@@ -1,0 +1,111 @@
+@startuml
+title Join a session
+' Traces: SC-06, SC-07, SC-08, SC-09, SC-10, SC-11, SC-12, SC-13, SC-14, SC-15, SC-16
+
+|Participant's device|
+start
+:Start a QR handshake;
+if (Usable camera?) then (no)
+  :Explain that nobody can join through this device;
+  :Propose to create the session again from a device
+  with a usable camera, or to join through another participant;
+  stop
+else (yes)
+endif
+:Start the camera;
+:Show the offer;
+|Newcomer's device|
+if (Camera access allowed and usable camera?) then (no)
+  :Explain why the camera is needed;
+  :Propose to allow the camera, or to join
+  from a device with a usable camera;
+  stop
+else (yes)
+endif
+repeat
+  :Read the offer with the phone's camera app
+  or Qrew's in-page scanner;
+repeat while (Offer read?) is (no: propose to try again) not (yes)
+:Show the answer;
+|Participant's device|
+repeat
+  :Read the answer;
+repeat while (Answer read?) is (no: propose to try again) not (yes)
+|Newcomer's device|
+if (Local network access denied?) then (yes)
+  :Explain and propose to allow local network access;
+  stop
+else (no)
+endif
+if (Link opens?) then (no)
+  fork
+    |Participant's device|
+    :Offer to swap roles;
+  fork again
+    |Newcomer's device|
+    :Offer to swap roles;
+  end fork
+  |Newcomer's device|
+  if (Does either device choose to swap roles?) then (no)
+    :The newcomer does not join;
+    stop
+  else (yes)
+  endif
+  :Start the camera;
+  :Show a fresh offer;
+  |Participant's device|
+  :Read the fresh offer;
+  :Show the answer;
+  |Newcomer's device|
+  :Read the answer;
+  if (Link opens?) then (no)
+    fork
+      |Participant's device|
+      :Explain that this network may not let devices
+      reach each other; propose another Wi-Fi network;
+    fork again
+      |Newcomer's device|
+      :Explain that this network may not let devices
+      reach each other; propose another Wi-Fi network;
+    end fork
+    stop
+  else (yes)
+  endif
+else (yes)
+endif
+|Participant's device|
+if (Session full or Qrew versions incompatible?) then (yes)
+  fork
+    :Explain why the newcomer is refused
+    and what to do next;
+  fork again
+    |Newcomer's device|
+    :Explain why the newcomer is refused
+    and what to do next;
+  end fork
+  stop
+else (no)
+endif
+|Other participants' devices|
+while (Another participant not yet linked\nwith the newcomer?) is (yes)
+  :Exchange a forwarded handshake with the newcomer;
+  if (Link opens?) then (no)
+    |Participant's device|
+    :Relay the messages between the newcomer
+    and that participant;
+  else (yes)
+  endif
+  |Other participants' devices|
+endwhile (no)
+|Newcomer's device|
+:Show the current app state;
+stop
+
+note right
+  With the phone's camera app, Qrew opens on the
+  newcomer's device only once the offer is read.
+  During a role swap, the failures of the first
+  exchange (camera, unreadable code, local network)
+  are handled in the same way.
+end note
+@enduml

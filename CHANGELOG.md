@@ -26,6 +26,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `render.sh` renders either module through `MODULE`.
 - `gherkin-scenarios` skill, the platform requirements (Step 1: user stories
   US-01 to US-13, scenarios SC-01 to SC-35) and their reviewer report.
+- `use-case-diagrams`, `class-diagrams`, `state-diagrams` and
+  `activity-diagrams` skills, the platform analysis (Step 2: use cases, domain
+  model, state and activity diagrams) and their reviewer reports.
 
 ### Changed
 
@@ -40,3 +43,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   OUT-16 puts devices without one out of scope.
 - Platform glossary: new terms "Display name", "In-page scanner", "Qrew
   version" and "Role swap".
+- Platform glossary: new term "Follower"; "Qrew version" now says that
+  incompatible versions cannot take part in the same session.

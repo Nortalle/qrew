@@ -1,0 +1,27 @@
+@startuml
+title Session, as seen by its participants
+' Traces: SC-01, SC-02, SC-03, SC-29, SC-30, SC-35
+
+state created <<choice>>
+[*] --> created : a participant creates the session\n/ the creator is the leader
+created --> WaitingForParticipants : [fewer participants than the app's minimum]
+created --> Running : [participants reach the app's minimum]
+
+WaitingForParticipants : the creator's device shows how many\nmore participants are needed
+WaitingForParticipants : a participant joins [still below the app's minimum],\n  or leaves [participants remain] / show how many are still needed
+WaitingForParticipants --> Running : a participant joins\n[participants reach the app's minimum]
+WaitingForParticipants --> Ended : a participant leaves [no participant remains]
+
+Running : the app runs on every participant's device
+Running --> Running : a participant joins, leaves or is disconnected\n[participants remain] / tell the app
+Running --> Ended : a participant leaves [no participant remains]
+
+Ended : the shell is shown;\na page reload does not resume the session
+Ended --> [*]
+
+note left of Running
+  The session stays Running when the number of
+  participants falls below the app's minimum:
+  the app is told and decides (I-01).
+end note
+@enduml

@@ -1,0 +1,42 @@
+@startuml
+title Platform use cases
+' Traces: SC-01, SC-02, SC-03, SC-04, SC-05, SC-06, SC-07, SC-08, SC-09, SC-10, SC-11, SC-12, SC-13, SC-14, SC-15, SC-16, SC-17, SC-18, SC-19, SC-24, SC-25, SC-26, SC-28, SC-29, SC-30, SC-31, SC-32, SC-33, SC-34, SC-35
+left to right direction
+skinparam packageStyle rectangle
+
+actor Creator
+actor Participant
+actor Newcomer
+Participant <|-- Creator
+
+rectangle Qrew {
+  usecase "UC-01\nCreate a session" as UC01
+  usecase "UC-05\nChoose a display name" as UC05
+  usecase "UC-02\nJoin a session" as UC02
+  usecase "UC-09\nChoose the language" as UC09
+  usecase "UC-03\nStart a QR handshake" as UC03
+  usecase "UC-04\nSwap roles" as UC04
+  usecase "UC-07\nCome back through\na reconnection" as UC07
+  usecase "UC-06\nPropose an action" as UC06
+  usecase "UC-08\nLeave a session" as UC08
+  usecase "UC-10\nAdd an app" as UC10
+}
+
+actor "App developer" as Developer
+
+Creator --> UC01
+Newcomer --> UC02
+Newcomer --> UC09
+Participant --> UC03
+Participant --> UC06
+Participant --> UC07
+Participant --> UC08
+Participant --> UC09
+Developer --> UC10
+
+UC02 ..> UC03 : <<include>>
+UC07 ..> UC03 : <<include>>
+UC04 ..> UC03 : <<extend>>\n[the link did not open]
+UC05 ..> UC01 : <<extend>>\n[a name is chosen]
+UC05 ..> UC02 : <<extend>>\n[a name is chosen]
+@enduml

@@ -1,0 +1,38 @@
+@startuml
+title Participant, as seen by the session
+' Traces: SC-01, SC-07, SC-21, SC-22, SC-23, SC-24, SC-25, SC-26, SC-27, SC-28, SC-29
+
+state start <<choice>>
+state Connected : linked with every other participant,\ndirectly or through a relay
+state Disconnected {
+  state Waiting : the replica and the place\nin the session are kept (I-02)
+  state Reconnecting : a QR handshake with any participant
+  [*] --> Waiting
+  Waiting --> Reconnecting : reads the offer of a participant
+  Reconnecting --> Waiting : the handshake fails
+}
+Disconnected : their own device shows that they are disconnected;\nthe other devices show it too
+
+note bottom of Disconnected
+  During a network split, the participants of the
+  other group are disconnected as seen from this
+  group; each group goes on with its own leader.
+end note
+
+[*] --> start : becomes a participant
+start --> Connected : [creates the session] / is the leader
+start --> Connected : [joins through a QR handshake]\n/ forwarded handshakes with the other participants
+
+Connected -down-> Disconnected : links stop working,\nor page reloaded
+Waiting --> Connected : its group and the other group are linked again\n(another participant came back through a reconnection)\n/ forwarded handshakes with the participants of the other group
+Reconnecting --> Connected : link opens / forwarded handshakes with the other\nparticipants, resume from the current app state,\nsame display name, seniority as if joining now
+Connected --> [*] : leaves the session\n/ the other devices show that they left
+Disconnected -right-> [*] : leaves the session
+
+note right of start
+  Before the link opens, the person is a newcomer:
+  they become a participant only if the session has
+  a place left and their Qrew version is compatible
+  (QR handshake state diagram, activity diagram).
+end note
+@enduml

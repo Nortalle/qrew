@@ -1,0 +1,157 @@
+@startuml
+title Platform domain model
+' Traces: SC-01, SC-02, SC-03, SC-04, SC-05, SC-07, SC-08, SC-09, SC-11, SC-12, SC-13, SC-16, SC-17, SC-18, SC-19, SC-20, SC-21, SC-22, SC-24, SC-25, SC-26, SC-27, SC-28, SC-29, SC-30, SC-32, SC-33, SC-34, SC-35
+hide empty methods
+hide empty members
+skinparam classAttributeIconSize 0
+
+  class Platform
+  class App {
+    name: Text
+    minParticipants: Number
+    maxParticipants: Number
+  }
+  class MessageCatalog {
+    locale: Language
+  }
+  class Session {
+    state: SessionState
+  }
+  enum SessionState {
+    waitingForParticipants
+    running
+    ended
+  }
+  enum Language {
+    english
+    french
+  }
+
+  class Participant {
+    displayName: Text
+    lastJoinedAt: Number
+  /seniority: Number
+    status: ParticipantStatus
+    language: Language
+    qrewVersion: Text
+    hasUsableCamera: Boolean
+  }
+  class Newcomer {
+    displayName: Text [0..1]
+    language: Language
+    qrewVersion: Text
+    hasUsableCamera: Boolean
+  }
+  enum ParticipantStatus {
+    connected
+    disconnected
+  }
+
+  class Link
+  class Relay
+  abstract class Handshake
+  class QrHandshake {
+    roleSwapped: Boolean
+  }
+  class ForwardedHandshake
+  abstract class ConnectionData
+  class Offer
+  class Answer
+
+  class Epoch {
+    number: Number
+  }
+  abstract class Message
+  class Action {
+    sequenceNumber: Number [0..1]
+  }
+  class Heartbeat
+  class Replica
+  class AppState
+  class Branch
+
+Platform "0..1" *-- "2" MessageCatalog : platform catalogs >
+Platform "1" o-- "1..*" App : builds in >
+App "0..1" *-- "2" MessageCatalog : app catalogs >
+Session "*" -- "1" App : runs >
+Session "1" *-- "0..8" Participant : has >
+Session "1" *-- "1..*" Epoch
+
+Epoch "*" -- "0..1" Participant : led by >
+
+Link "*" -- "2" Participant : between >
+Participant "relay 1" -down- "*" Relay : relays for <
+Participant "ends 2" -down- "*" Relay : between <
+
+Newcomer "0..1" -- "0..1" Participant : becomes >
+
+note left of Newcomer
+  {once it becomes a participant, its data are the
+   participant's and the newcomer no longer exists}
+end note
+
+Handshake <|-- QrHandshake
+Handshake <|-- ForwardedHandshake
+Handshake "1" *-- "1" Offer
+Handshake "1" *-- "0..1" Answer
+ConnectionData <|-- Offer
+ConnectionData <|-- Answer
+Handshake "1" -- "0..1" Link : opens >
+QrHandshake "*" -- "1" Participant : with >
+QrHandshake "*" -- "0..1" Newcomer : joins through <
+QrHandshake "*" -- "0..1" Participant : comes back through <
+ForwardedHandshake "*" -- "2" Participant : between >
+ForwardedHandshake "*" -- "1..*" Link : carried over >
+
+Message <|-- Action
+Message <|-- Heartbeat
+Link "1..*" -- "*" Message : carries >
+Participant "0..1" -- "*" Action : proposes >
+Epoch "0..1" -- "*" Action : numbered in <
+Epoch "1" -- "*" Heartbeat : sent in <
+Participant "1" *-- "1" Replica
+Replica "1" *-- "1" AppState
+Replica "*" o-- "*" Action : applied, in order >
+Branch "0..1" -- "1" Epoch : accepted in >
+Branch "0..1" -- "*" Action : /actions >
+
+note right of Session
+  {participants, disconnected ones included (I-02),
+   are at most min(8, app.maxParticipants)}
+  {the app starts once participants reach
+   app.minParticipants (I-01)}
+  {no participant only when state = ended}
+end note
+
+note right of Epoch
+  {one leader per epoch}
+  {one current epoch per group of
+   participants that can reach each other}
+end note
+
+note bottom of QrHandshake
+  {exactly one of: a newcomer joins,
+   or a disconnected participant comes back}
+  {the participant shows the offer; after a role swap,
+   the other device shows a fresh offer (D-10)}
+end note
+
+note bottom of Relay
+  {the relaying participant has a link with both;
+   the two have no link with each other}
+end note
+
+note top of MessageCatalog
+  {each catalog belongs to either
+   the platform or one app}
+end note
+
+note top of Participant
+  {/seniority: rank by lastJoinedAt, earliest first;
+   a reconnection sets lastJoinedAt again}
+end note
+
+note bottom of Action
+  {numbered only when the app's rules accept it}
+end note
+@enduml

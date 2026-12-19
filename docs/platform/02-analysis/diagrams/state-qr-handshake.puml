@@ -1,0 +1,50 @@
+@startuml
+title QR handshake, as seen by its two devices
+' Traces: SC-06, SC-07, SC-10, SC-11, SC-14, SC-15, SC-16
+
+state camera <<choice>>
+state StartingCamera : the participant's camera starts
+state OfferShown : the participant's device shows the offer
+state AnswerShown : the other device shows the answer
+state Linking : connectivity checks run
+state LinkFailed : both devices offer to swap roles
+state RoleSwap {
+  state StartingCameraAgain : the other device's camera starts
+  state FreshOfferShown : the other device shows a fresh offer
+  state FreshAnswerShown : the participant's device shows the answer
+  state LinkingAgain : connectivity checks run
+  [*] --> StartingCameraAgain
+  StartingCameraAgain --> FreshOfferShown : camera running / show a fresh offer
+  FreshOfferShown --> FreshOfferShown : the participant cannot read the fresh offer\n/ explain and propose to try again
+  FreshOfferShown --> FreshAnswerShown : the participant reads the fresh offer\n/ show the answer
+  FreshAnswerShown --> FreshAnswerShown : the other device cannot read the answer\n/ explain and propose to try again
+  FreshAnswerShown --> LinkingAgain : the other device reads the answer
+}
+state Explained : the device explains the failure\nand proposes a next action
+state Linked
+
+[*] --> camera : the participant starts a QR handshake
+camera --> StartingCamera : [usable camera]
+camera --> Explained : [no usable camera]
+StartingCamera --> OfferShown : camera running\n/ show the offer
+OfferShown --> OfferShown : the in-page scanner cannot read the offer\n/ explain and propose to try again
+OfferShown --> AnswerShown : the other device reads the offer with the phone's\ncamera app or Qrew's in-page scanner\n/ show the answer
+OfferShown --> Explained : the other device refuses camera access\nor has no usable camera
+AnswerShown --> AnswerShown : the participant's camera cannot read the answer\n/ explain and propose to try again
+AnswerShown --> Linking : the participant's camera reads the answer
+Linking --> Linked : link opens
+Linking --> LinkFailed : link does not open
+Linking --> Explained : the browser denies local network access
+LinkFailed --> RoleSwap : a device chooses to swap roles
+RoleSwap --> Explained : the other device refuses camera access,\nor the browser denies local network access
+LinkingAgain --> Linked : link opens
+LinkingAgain --> Explained : link does not open\n/ propose another Wi-Fi network
+Linked --> [*]
+Explained --> [*]
+
+note right of camera
+  "The other device" is the newcomer's,
+  or the device of a disconnected
+  participant who comes back.
+end note
+@enduml
