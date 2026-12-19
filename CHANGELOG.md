@@ -51,3 +51,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The Step 1 requirements are amended next to cover IN-19 and K10.
 - Decision D-12 and ADRs 0011 to 0013: React, React Aria Components
   and Tailwind CSS v4 for the user interface.
+- `CLAUDE.md` proposed stack: React, React Aria Components, Tailwind CSS v4
+  and axe-core.

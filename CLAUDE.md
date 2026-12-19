@@ -101,7 +101,9 @@ Prettier, GitHub Actions, GitHub Pages, devcontainer, `.node-version`, lockfile.
 QR generation lean-qr, QR scanning qr-scanner (not the native BarcodeDetector).
 Native WebRTC behind a transport port, tested with a fake transport. i18n:
 Paraglide JS as main candidate. PlantUML jar + Graphviz, pinned, in the
-devcontainer and in CI.
+devcontainer and in CI. UI: React, React Aria Components and Tailwind CSS v4
+(ADRs 0011 to 0013). Accessibility testing: axe-core in end-to-end tests
+(success criterion K10), to record at Step 5.
 
 Topics to evaluate with current sources before relying on them: SDP size versus
 QR capacity (sdp-minify, sdp-compact, data-channel-only offers, no-trickle ICE,
