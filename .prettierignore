@@ -1,3 +1,4 @@
 package-lock.json
 **/*.svg
 **/*.puml
+.github/workflows/actions.lock
