@@ -22,6 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - GitHub Actions workflow lockfile and its verification workflow.
 - `feasibility-spike` skill, the platform feasibility spike report with its
   raw logs, and its reviewer report.
+- Manim sources of a recap video (framing, decisions, spike, next steps);
+  `render.sh` renders either module through `MODULE`.
 
 ### Changed
 
