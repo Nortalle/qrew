@@ -1,0 +1,115 @@
+{
+ "exportedAt": "2026-12-19T18:30:22.579Z",
+ "devices": {
+  "07395522": {
+   "name": "chrome incognito",
+   "ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+   "entries": [
+    {
+     "t": 1797704655943,
+     "p": 9851,
+     "dev": "07395522",
+     "ev": "log-cleared"
+    },
+    {
+     "t": 1797704676008,
+     "p": 29916,
+     "dev": "07395522",
+     "ev": "offer-shown",
+     "sdpBytes": 716,
+     "candidates": [
+      "mdns",
+      "mdns"
+     ],
+     "droppedCandidates": 0,
+     "reduced": true,
+     "payloadBytes": 107,
+     "gatheringComplete": true,
+     "urlLength": 177,
+     "qrVersion": 9,
+     "delay": 0,
+     "camera": "prompt",
+     "ms": 153
+    },
+    {
+     "t": 1797704747868,
+     "p": 101777,
+     "dev": "07395522",
+     "ev": "camera-started",
+     "camera": "granted"
+    },
+    {
+     "t": 1797704759995,
+     "p": 113904,
+     "dev": "07395522",
+     "ev": "scan",
+     "ms": 22435,
+     "length": 136
+    },
+    {
+     "t": 1797704759997,
+     "p": 113906,
+     "dev": "07395522",
+     "ev": "ice-state",
+     "label": "qr-offer",
+     "state": "checking"
+    },
+    {
+     "t": 1797704759999,
+     "p": 113907,
+     "dev": "07395522",
+     "ev": "answer-applied",
+     "remoteCandidates": [
+      "ipv4",
+      "ipv4",
+      "ipv4"
+     ],
+     "from": "55fec649",
+     "reduced": true,
+     "ms": 84144
+    },
+    {
+     "t": 1797704759999,
+     "p": 113908,
+     "dev": "07395522",
+     "ev": "pc-state",
+     "label": "qr-offer",
+     "state": "connecting"
+    },
+    {
+     "t": 1797704774999,
+     "p": 128907,
+     "dev": "07395522",
+     "ev": "link-failed",
+     "peer": "55fec649",
+     "afterAnswerMs": 15000
+    },
+    {
+     "t": 1797704775051,
+     "p": 128959,
+     "dev": "07395522",
+     "ev": "ice-state",
+     "label": "qr-offer",
+     "state": "disconnected"
+    },
+    {
+     "t": 1797704775051,
+     "p": 128959,
+     "dev": "07395522",
+     "ev": "pc-state",
+     "label": "qr-offer",
+     "state": "failed"
+    },
+    {
+     "t": 1797704775052,
+     "p": 128961,
+     "dev": "07395522",
+     "ev": "ice-stats",
+     "label": "qr-offer",
+     "state": "failed",
+     "pairs": []
+    }
+   ]
+  }
+ }
+}

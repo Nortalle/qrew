@@ -20,6 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   elected leader).
 - `framing` and `architecture-and-adr` skills, and their reviewer reports.
 - GitHub Actions workflow lockfile and its verification workflow.
+- `feasibility-spike` skill, the platform feasibility spike report with its
+  raw logs, and its reviewer report.
 
 ### Changed
 
@@ -27,3 +29,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The devcontainer installs Java, Graphviz and fonts from a dated Debian
   snapshot; diagram rendering through Docker always uses `linux/amd64`.
 - Order of work: a feasibility spike after each framing, before Step 1.
+- Platform risk register and scope updated with the spike results; new risk
+  R-17 (devices that publish only `.local` addresses).

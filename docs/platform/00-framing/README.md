@@ -11,6 +11,7 @@ scope here, using the terms of the glossary.
 | [glossary.md](glossary.md)             | Domain terms                                                   |
 | [risks.md](risks.md)                   | Risk register with sources                                     |
 | [topology-study.md](topology-study.md) | Study behind the session topology decision                     |
+| [spike.md](spike.md)                   | Feasibility spike: plan, results and consequences              |
 
 Decisions taken during this step are in [docs/decisions/](../../decisions/README.md).
 

@@ -2,3 +2,6 @@ package-lock.json
 **/*.svg
 **/*.puml
 .github/workflows/actions.lock
+
+# Raw spike logs, not reformatted (see the spike report for edits)
+docs/*/00-framing/spike/*.json

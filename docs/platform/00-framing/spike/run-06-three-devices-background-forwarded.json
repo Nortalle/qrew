@@ -1,0 +1,3898 @@
+{
+ "exportedAt": "2026-12-19T18:37:55.976Z",
+ "devices": {
+  "bb649f60": {
+   "name": "debian",
+   "ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+   "entries": [
+    {
+     "t": 1797704592722,
+     "p": 2056,
+     "dev": "bb649f60",
+     "ev": "log-cleared"
+    },
+    {
+     "t": 1797705050676,
+     "p": 460010,
+     "dev": "bb649f60",
+     "ev": "pagehide",
+     "visibility": "visible"
+    },
+    {
+     "t": 1797705050676,
+     "p": 460011,
+     "dev": "bb649f60",
+     "ev": "visibilitychange",
+     "visibility": "hidden"
+    },
+    {
+     "t": 1797705050726,
+     "p": 83,
+     "dev": "bb649f60",
+     "ev": "page-load",
+     "ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+     "url": "/qrew/",
+     "hasOffer": false,
+     "fragmentLength": 0,
+     "standalone": false,
+     "referrer": ""
+    },
+    {
+     "t": 1797705050734,
+     "p": 91,
+     "dev": "bb649f60",
+     "ev": "pageshow",
+     "visibility": "visible"
+    },
+    {
+     "t": 1797705056300,
+     "p": 5658,
+     "dev": "bb649f60",
+     "ev": "offer-shown",
+     "sdpBytes": 1411,
+     "candidates": [
+      "ipv4",
+      "ipv4",
+      "ipv6",
+      "ipv6"
+     ],
+     "droppedCandidates": 4,
+     "reduced": true,
+     "payloadBytes": 121,
+     "gatheringComplete": true,
+     "urlLength": 196,
+     "qrVersion": 10,
+     "delay": 0,
+     "camera": "granted",
+     "ms": 138
+    },
+    {
+     "t": 1797705060301,
+     "p": 9659,
+     "dev": "bb649f60",
+     "ev": "ice-state",
+     "label": "qr-offer",
+     "state": "checking"
+    },
+    {
+     "t": 1797705060303,
+     "p": 9660,
+     "dev": "bb649f60",
+     "ev": "pc-state",
+     "label": "qr-offer",
+     "state": "connecting"
+    },
+    {
+     "t": 1797705064075,
+     "p": 13432,
+     "dev": "bb649f60",
+     "ev": "camera-started",
+     "camera": "granted"
+    },
+    {
+     "t": 1797705066295,
+     "p": 15653,
+     "dev": "bb649f60",
+     "ev": "scan",
+     "ms": 3553,
+     "length": 136
+    },
+    {
+     "t": 1797705066301,
+     "p": 15658,
+     "dev": "bb649f60",
+     "ev": "answer-applied",
+     "remoteCandidates": [
+      "ipv4",
+      "ipv4",
+      "ipv4"
+     ],
+     "from": "55fec649",
+     "reduced": true,
+     "ms": 10138
+    },
+    {
+     "t": 1797705066361,
+     "p": 15718,
+     "dev": "bb649f60",
+     "ev": "ice-state",
+     "label": "qr-offer",
+     "state": "connected"
+    },
+    {
+     "t": 1797705066442,
+     "p": 15800,
+     "dev": "bb649f60",
+     "ev": "pc-state",
+     "label": "qr-offer",
+     "state": "connected"
+    },
+    {
+     "t": 1797705066446,
+     "p": 15803,
+     "dev": "bb649f60",
+     "ev": "ice-stats",
+     "label": "qr-offer",
+     "state": "connected",
+     "pairs": [
+      {
+       "state": "waiting",
+       "nominated": false,
+       "local": "host:ipv4",
+       "remote": "host:ipv4",
+       "requestsSent": 0,
+       "responsesReceived": 0,
+       "requestsReceived": 6
+      },
+      {
+       "state": "in-progress",
+       "nominated": true,
+       "local": "host:ipv4",
+       "remote": "host:ipv4",
+       "requestsSent": 2,
+       "responsesReceived": 1,
+       "requestsReceived": 2
+      },
+      {
+       "state": "in-progress",
+       "nominated": false,
+       "local": "host:ipv4",
+       "remote": "host:ipv4",
+       "requestsSent": 1,
+       "responsesReceived": 0,
+       "requestsReceived": 6
+      },
+      {
+       "state": "waiting",
+       "nominated": false,
+       "local": "host:ipv4",
+       "remote": "host:ipv4",
+       "requestsSent": 0,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      },
+      {
+       "state": "waiting",
+       "nominated": false,
+       "local": "host:ipv4",
+       "remote": "host:ipv4",
+       "requestsSent": 0,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      },
+      {
+       "state": "waiting",
+       "nominated": false,
+       "local": "host:ipv4",
+       "remote": "host:ipv4",
+       "requestsSent": 0,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      }
+     ]
+    },
+    {
+     "t": 1797705066598,
+     "p": 15955,
+     "dev": "bb649f60",
+     "ev": "link-after-answer",
+     "peer": "55fec649",
+     "ms": 298
+    },
+    {
+     "t": 1797705066598,
+     "p": 15956,
+     "dev": "bb649f60",
+     "ev": "link-open",
+     "peer": "55fec649",
+     "via": "qr-offerer",
+     "ms": 10436
+    },
+    {
+     "t": 1797705089177,
+     "p": 38535,
+     "dev": "bb649f60",
+     "ev": "hb-gap",
+     "peer": "55fec649",
+     "ms": 14448
+    },
+    {
+     "t": 1797705183695,
+     "p": 133052,
+     "dev": "bb649f60",
+     "ev": "hb-gap",
+     "peer": "55fec649",
+     "ms": 46490
+    },
+    {
+     "t": 1797705233426,
+     "p": 182783,
+     "dev": "bb649f60",
+     "ev": "hb-gap",
+     "peer": "55fec649",
+     "ms": 35699
+    },
+    {
+     "t": 1797705302842,
+     "p": 252199,
+     "dev": "bb649f60",
+     "ev": "fwd-start",
+     "peer": "fbad7981",
+     "via": "55fec649"
+    },
+    {
+     "t": 1797705303186,
+     "p": 252544,
+     "dev": "bb649f60",
+     "ev": "ice-state",
+     "label": "fwd-fbad7981",
+     "state": "checking"
+    },
+    {
+     "t": 1797705303187,
+     "p": 252544,
+     "dev": "bb649f60",
+     "ev": "pc-state",
+     "label": "fwd-fbad7981",
+     "state": "connecting"
+    },
+    {
+     "t": 1797705303248,
+     "p": 252605,
+     "dev": "bb649f60",
+     "ev": "ice-state",
+     "label": "fwd-fbad7981",
+     "state": "connected"
+    },
+    {
+     "t": 1797705303353,
+     "p": 252710,
+     "dev": "bb649f60",
+     "ev": "pc-state",
+     "label": "fwd-fbad7981",
+     "state": "connected"
+    },
+    {
+     "t": 1797705303354,
+     "p": 252711,
+     "dev": "bb649f60",
+     "ev": "ice-stats",
+     "label": "fwd-fbad7981",
+     "state": "connected",
+     "pairs": [
+      {
+       "state": "in-progress",
+       "nominated": true,
+       "local": "host:ipv6",
+       "remote": "host:ipv6",
+       "requestsSent": 2,
+       "responsesReceived": 1,
+       "requestsReceived": 3
+      },
+      {
+       "state": "waiting",
+       "nominated": false,
+       "local": "host:ipv6",
+       "remote": "host:ipv6",
+       "requestsSent": 0,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      },
+      {
+       "state": "waiting",
+       "nominated": false,
+       "local": "host:ipv4",
+       "remote": "host:ipv4",
+       "requestsSent": 0,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      },
+      {
+       "state": "in-progress",
+       "nominated": false,
+       "local": "host:ipv6",
+       "remote": "host:ipv6",
+       "requestsSent": 1,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      },
+      {
+       "state": "waiting",
+       "nominated": false,
+       "local": "host:ipv6",
+       "remote": "host:ipv6",
+       "requestsSent": 0,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      },
+      {
+       "state": "waiting",
+       "nominated": false,
+       "local": "host:ipv4",
+       "remote": "host:ipv4",
+       "requestsSent": 0,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      }
+     ]
+    },
+    {
+     "t": 1797705303363,
+     "p": 252721,
+     "dev": "bb649f60",
+     "ev": "link-open",
+     "peer": "fbad7981",
+     "via": "forwarded",
+     "ms": 523
+    },
+    {
+     "t": 1797705311039,
+     "p": 260396,
+     "dev": "bb649f60",
+     "ev": "ice-state",
+     "label": "stress-in-0",
+     "state": "checking"
+    },
+    {
+     "t": 1797705311039,
+     "p": 260397,
+     "dev": "bb649f60",
+     "ev": "pc-state",
+     "label": "stress-in-0",
+     "state": "connecting"
+    },
+    {
+     "t": 1797705311045,
+     "p": 260403,
+     "dev": "bb649f60",
+     "ev": "ice-state",
+     "label": "stress-in-0",
+     "state": "connected"
+    },
+    {
+     "t": 1797705311077,
+     "p": 260434,
+     "dev": "bb649f60",
+     "ev": "ice-state",
+     "label": "stress-in-2",
+     "state": "checking"
+    },
+    {
+     "t": 1797705311078,
+     "p": 260435,
+     "dev": "bb649f60",
+     "ev": "ice-state",
+     "label": "stress-in-3",
+     "state": "checking"
+    },
+    {
+     "t": 1797705311078,
+     "p": 260436,
+     "dev": "bb649f60",
+     "ev": "ice-state",
+     "label": "stress-in-5",
+     "state": "checking"
+    },
+    {
+     "t": 1797705311078,
+     "p": 260436,
+     "dev": "bb649f60",
+     "ev": "ice-state",
+     "label": "stress-in-1",
+     "state": "checking"
+    },
+    {
+     "t": 1797705311079,
+     "p": 260436,
+     "dev": "bb649f60",
+     "ev": "ice-state",
+     "label": "stress-in-4",
+     "state": "checking"
+    },
+    {
+     "t": 1797705311079,
+     "p": 260436,
+     "dev": "bb649f60",
+     "ev": "pc-state",
+     "label": "stress-in-2",
+     "state": "connecting"
+    },
+    {
+     "t": 1797705311079,
+     "p": 260436,
+     "dev": "bb649f60",
+     "ev": "pc-state",
+     "label": "stress-in-3",
+     "state": "connecting"
+    },
+    {
+     "t": 1797705311079,
+     "p": 260436,
+     "dev": "bb649f60",
+     "ev": "pc-state",
+     "label": "stress-in-5",
+     "state": "connecting"
+    },
+    {
+     "t": 1797705311079,
+     "p": 260436,
+     "dev": "bb649f60",
+     "ev": "pc-state",
+     "label": "stress-in-1",
+     "state": "connecting"
+    },
+    {
+     "t": 1797705311079,
+     "p": 260436,
+     "dev": "bb649f60",
+     "ev": "pc-state",
+     "label": "stress-in-4",
+     "state": "connecting"
+    },
+    {
+     "t": 1797705311091,
+     "p": 260449,
+     "dev": "bb649f60",
+     "ev": "pc-state",
+     "label": "stress-in-0",
+     "state": "connected"
+    },
+    {
+     "t": 1797705311092,
+     "p": 260449,
+     "dev": "bb649f60",
+     "ev": "ice-state",
+     "label": "stress-in-2",
+     "state": "connected"
+    },
+    {
+     "t": 1797705311092,
+     "p": 260449,
+     "dev": "bb649f60",
+     "ev": "ice-state",
+     "label": "stress-in-3",
+     "state": "connected"
+    },
+    {
+     "t": 1797705311092,
+     "p": 260450,
+     "dev": "bb649f60",
+     "ev": "ice-state",
+     "label": "stress-in-5",
+     "state": "connected"
+    },
+    {
+     "t": 1797705311093,
+     "p": 260450,
+     "dev": "bb649f60",
+     "ev": "ice-state",
+     "label": "stress-in-1",
+     "state": "connected"
+    },
+    {
+     "t": 1797705311093,
+     "p": 260450,
+     "dev": "bb649f60",
+     "ev": "ice-state",
+     "label": "stress-in-4",
+     "state": "connected"
+    },
+    {
+     "t": 1797705311094,
+     "p": 260451,
+     "dev": "bb649f60",
+     "ev": "ice-stats",
+     "label": "stress-in-0",
+     "state": "connected",
+     "pairs": [
+      {
+       "state": "succeeded",
+       "nominated": true,
+       "local": "host:ipv4",
+       "remote": "prflx:ipv4",
+       "requestsSent": 1,
+       "responsesReceived": 1,
+       "requestsReceived": 1
+      }
+     ]
+    },
+    {
+     "t": 1797705311103,
+     "p": 260460,
+     "dev": "bb649f60",
+     "ev": "pc-state",
+     "label": "stress-in-2",
+     "state": "connected"
+    },
+    {
+     "t": 1797705311104,
+     "p": 260461,
+     "dev": "bb649f60",
+     "ev": "ice-stats",
+     "label": "stress-in-2",
+     "state": "connected",
+     "pairs": [
+      {
+       "state": "succeeded",
+       "nominated": true,
+       "local": "host:ipv4",
+       "remote": "prflx:ipv4",
+       "requestsSent": 1,
+       "responsesReceived": 1,
+       "requestsReceived": 1
+      }
+     ]
+    },
+    {
+     "t": 1797705311131,
+     "p": 260489,
+     "dev": "bb649f60",
+     "ev": "pc-state",
+     "label": "stress-in-3",
+     "state": "connected"
+    },
+    {
+     "t": 1797705311132,
+     "p": 260490,
+     "dev": "bb649f60",
+     "ev": "pc-state",
+     "label": "stress-in-5",
+     "state": "connected"
+    },
+    {
+     "t": 1797705311133,
+     "p": 260491,
+     "dev": "bb649f60",
+     "ev": "pc-state",
+     "label": "stress-in-1",
+     "state": "connected"
+    },
+    {
+     "t": 1797705311134,
+     "p": 260491,
+     "dev": "bb649f60",
+     "ev": "pc-state",
+     "label": "stress-in-4",
+     "state": "connected"
+    },
+    {
+     "t": 1797705311134,
+     "p": 260492,
+     "dev": "bb649f60",
+     "ev": "ice-stats",
+     "label": "stress-in-3",
+     "state": "connected",
+     "pairs": [
+      {
+       "state": "in-progress",
+       "nominated": true,
+       "local": "host:ipv4",
+       "remote": "prflx:ipv4",
+       "requestsSent": 2,
+       "responsesReceived": 1,
+       "requestsReceived": 1
+      }
+     ]
+    },
+    {
+     "t": 1797705311135,
+     "p": 260492,
+     "dev": "bb649f60",
+     "ev": "ice-stats",
+     "label": "stress-in-5",
+     "state": "connected",
+     "pairs": [
+      {
+       "state": "in-progress",
+       "nominated": true,
+       "local": "host:ipv4",
+       "remote": "prflx:ipv4",
+       "requestsSent": 2,
+       "responsesReceived": 1,
+       "requestsReceived": 1
+      }
+     ]
+    },
+    {
+     "t": 1797705311135,
+     "p": 260492,
+     "dev": "bb649f60",
+     "ev": "ice-stats",
+     "label": "stress-in-1",
+     "state": "connected",
+     "pairs": [
+      {
+       "state": "in-progress",
+       "nominated": true,
+       "local": "host:ipv4",
+       "remote": "prflx:ipv4",
+       "requestsSent": 2,
+       "responsesReceived": 1,
+       "requestsReceived": 1
+      }
+     ]
+    },
+    {
+     "t": 1797705311135,
+     "p": 260493,
+     "dev": "bb649f60",
+     "ev": "ice-stats",
+     "label": "stress-in-4",
+     "state": "connected",
+     "pairs": [
+      {
+       "state": "in-progress",
+       "nominated": true,
+       "local": "host:ipv4",
+       "remote": "prflx:ipv4",
+       "requestsSent": 2,
+       "responsesReceived": 1,
+       "requestsReceived": 1
+      }
+     ]
+    },
+    {
+     "t": 1797705325607,
+     "p": 274964,
+     "dev": "bb649f60",
+     "ev": "stress-start",
+     "peer": "fbad7981",
+     "links": 7,
+     "seconds": 120
+    },
+    {
+     "t": 1797705325919,
+     "p": 275276,
+     "dev": "bb649f60",
+     "ev": "ice-state",
+     "label": "stress-0",
+     "state": "checking"
+    },
+    {
+     "t": 1797705325919,
+     "p": 275277,
+     "dev": "bb649f60",
+     "ev": "pc-state",
+     "label": "stress-0",
+     "state": "connecting"
+    },
+    {
+     "t": 1797705325931,
+     "p": 275289,
+     "dev": "bb649f60",
+     "ev": "ice-state",
+     "label": "stress-0",
+     "state": "connected"
+    },
+    {
+     "t": 1797705326000,
+     "p": 275357,
+     "dev": "bb649f60",
+     "ev": "pc-state",
+     "label": "stress-0",
+     "state": "connected"
+    },
+    {
+     "t": 1797705326001,
+     "p": 275358,
+     "dev": "bb649f60",
+     "ev": "ice-stats",
+     "label": "stress-0",
+     "state": "connected",
+     "pairs": [
+      {
+       "state": "waiting",
+       "nominated": false,
+       "local": "host:ipv6",
+       "remote": "host:ipv6",
+       "requestsSent": 0,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      },
+      {
+       "state": "in-progress",
+       "nominated": true,
+       "local": "host:ipv6",
+       "remote": "host:ipv6",
+       "requestsSent": 2,
+       "responsesReceived": 1,
+       "requestsReceived": 2
+      },
+      {
+       "state": "waiting",
+       "nominated": false,
+       "local": "host:ipv4",
+       "remote": "host:ipv4",
+       "requestsSent": 0,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      },
+      {
+       "state": "waiting",
+       "nominated": false,
+       "local": "host:ipv4",
+       "remote": "host:ipv4",
+       "requestsSent": 0,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      },
+      {
+       "state": "waiting",
+       "nominated": false,
+       "local": "host:ipv6",
+       "remote": "host:ipv6",
+       "requestsSent": 0,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      },
+      {
+       "state": "waiting",
+       "nominated": false,
+       "local": "host:ipv6",
+       "remote": "host:ipv6",
+       "requestsSent": 0,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      }
+     ]
+    },
+    {
+     "t": 1797705326058,
+     "p": 275416,
+     "dev": "bb649f60",
+     "ev": "ice-state",
+     "label": "stress-1",
+     "state": "checking"
+    },
+    {
+     "t": 1797705326059,
+     "p": 275416,
+     "dev": "bb649f60",
+     "ev": "pc-state",
+     "label": "stress-1",
+     "state": "connecting"
+    },
+    {
+     "t": 1797705326075,
+     "p": 275432,
+     "dev": "bb649f60",
+     "ev": "ice-state",
+     "label": "stress-1",
+     "state": "connected"
+    },
+    {
+     "t": 1797705326160,
+     "p": 275518,
+     "dev": "bb649f60",
+     "ev": "pc-state",
+     "label": "stress-1",
+     "state": "connected"
+    },
+    {
+     "t": 1797705326161,
+     "p": 275518,
+     "dev": "bb649f60",
+     "ev": "ice-stats",
+     "label": "stress-1",
+     "state": "connected",
+     "pairs": [
+      {
+       "state": "waiting",
+       "nominated": false,
+       "local": "host:ipv4",
+       "remote": "host:ipv4",
+       "requestsSent": 0,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      },
+      {
+       "state": "waiting",
+       "nominated": false,
+       "local": "host:ipv4",
+       "remote": "host:ipv4",
+       "requestsSent": 0,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      },
+      {
+       "state": "waiting",
+       "nominated": false,
+       "local": "host:ipv6",
+       "remote": "host:ipv6",
+       "requestsSent": 0,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      },
+      {
+       "state": "waiting",
+       "nominated": false,
+       "local": "host:ipv6",
+       "remote": "host:ipv6",
+       "requestsSent": 0,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      },
+      {
+       "state": "waiting",
+       "nominated": false,
+       "local": "host:ipv6",
+       "remote": "host:ipv6",
+       "requestsSent": 0,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      },
+      {
+       "state": "in-progress",
+       "nominated": true,
+       "local": "host:ipv6",
+       "remote": "host:ipv6",
+       "requestsSent": 2,
+       "responsesReceived": 1,
+       "requestsReceived": 2
+      }
+     ]
+    },
+    {
+     "t": 1797705326190,
+     "p": 275548,
+     "dev": "bb649f60",
+     "ev": "ice-state",
+     "label": "stress-2",
+     "state": "checking"
+    },
+    {
+     "t": 1797705326191,
+     "p": 275548,
+     "dev": "bb649f60",
+     "ev": "pc-state",
+     "label": "stress-2",
+     "state": "connecting"
+    },
+    {
+     "t": 1797705326258,
+     "p": 275616,
+     "dev": "bb649f60",
+     "ev": "ice-state",
+     "label": "stress-2",
+     "state": "connected"
+    },
+    {
+     "t": 1797705326350,
+     "p": 275707,
+     "dev": "bb649f60",
+     "ev": "ice-state",
+     "label": "stress-3",
+     "state": "checking"
+    },
+    {
+     "t": 1797705326350,
+     "p": 275708,
+     "dev": "bb649f60",
+     "ev": "pc-state",
+     "label": "stress-3",
+     "state": "connecting"
+    },
+    {
+     "t": 1797705326381,
+     "p": 275738,
+     "dev": "bb649f60",
+     "ev": "pc-state",
+     "label": "stress-2",
+     "state": "connected"
+    },
+    {
+     "t": 1797705326382,
+     "p": 275739,
+     "dev": "bb649f60",
+     "ev": "ice-stats",
+     "label": "stress-2",
+     "state": "connected",
+     "pairs": [
+      {
+       "state": "waiting",
+       "nominated": false,
+       "local": "host:ipv6",
+       "remote": "host:ipv6",
+       "requestsSent": 0,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      },
+      {
+       "state": "waiting",
+       "nominated": false,
+       "local": "host:ipv6",
+       "remote": "host:ipv6",
+       "requestsSent": 0,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      },
+      {
+       "state": "waiting",
+       "nominated": false,
+       "local": "host:ipv6",
+       "remote": "host:ipv6",
+       "requestsSent": 0,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      },
+      {
+       "state": "in-progress",
+       "nominated": true,
+       "local": "host:ipv6",
+       "remote": "host:ipv6",
+       "requestsSent": 3,
+       "responsesReceived": 1,
+       "requestsReceived": 3
+      },
+      {
+       "state": "waiting",
+       "nominated": false,
+       "local": "host:ipv4",
+       "remote": "host:ipv4",
+       "requestsSent": 0,
+       "responsesReceived": 0,
+       "requestsReceived": 1
+      },
+      {
+       "state": "waiting",
+       "nominated": false,
+       "local": "host:ipv4",
+       "remote": "host:ipv4",
+       "requestsSent": 0,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      }
+     ]
+    },
+    {
+     "t": 1797705326384,
+     "p": 275741,
+     "dev": "bb649f60",
+     "ev": "ice-state",
+     "label": "stress-3",
+     "state": "connected"
+    },
+    {
+     "t": 1797705326431,
+     "p": 275788,
+     "dev": "bb649f60",
+     "ev": "ice-state",
+     "label": "stress-4",
+     "state": "checking"
+    },
+    {
+     "t": 1797705326432,
+     "p": 275789,
+     "dev": "bb649f60",
+     "ev": "pc-state",
+     "label": "stress-4",
+     "state": "connecting"
+    },
+    {
+     "t": 1797705326432,
+     "p": 275789,
+     "dev": "bb649f60",
+     "ev": "pc-state",
+     "label": "stress-3",
+     "state": "connected"
+    },
+    {
+     "t": 1797705326433,
+     "p": 275791,
+     "dev": "bb649f60",
+     "ev": "ice-stats",
+     "label": "stress-3",
+     "state": "connected",
+     "pairs": [
+      {
+       "state": "waiting",
+       "nominated": false,
+       "local": "host:ipv4",
+       "remote": "host:ipv4",
+       "requestsSent": 0,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      },
+      {
+       "state": "in-progress",
+       "nominated": true,
+       "local": "host:ipv6",
+       "remote": "host:ipv6",
+       "requestsSent": 2,
+       "responsesReceived": 1,
+       "requestsReceived": 2
+      },
+      {
+       "state": "waiting",
+       "nominated": false,
+       "local": "host:ipv6",
+       "remote": "host:ipv6",
+       "requestsSent": 0,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      },
+      {
+       "state": "waiting",
+       "nominated": false,
+       "local": "host:ipv6",
+       "remote": "host:ipv6",
+       "requestsSent": 0,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      },
+      {
+       "state": "waiting",
+       "nominated": false,
+       "local": "host:ipv6",
+       "remote": "host:ipv6",
+       "requestsSent": 0,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      },
+      {
+       "state": "waiting",
+       "nominated": false,
+       "local": "host:ipv4",
+       "remote": "host:ipv4",
+       "requestsSent": 0,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      }
+     ]
+    },
+    {
+     "t": 1797705326487,
+     "p": 275845,
+     "dev": "bb649f60",
+     "ev": "ice-state",
+     "label": "stress-4",
+     "state": "connected"
+    },
+    {
+     "t": 1797705326498,
+     "p": 275856,
+     "dev": "bb649f60",
+     "ev": "pc-state",
+     "label": "stress-4",
+     "state": "connected"
+    },
+    {
+     "t": 1797705326500,
+     "p": 275857,
+     "dev": "bb649f60",
+     "ev": "ice-stats",
+     "label": "stress-4",
+     "state": "connected",
+     "pairs": [
+      {
+       "state": "waiting",
+       "nominated": false,
+       "local": "host:ipv4",
+       "remote": "host:ipv4",
+       "requestsSent": 0,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      },
+      {
+       "state": "waiting",
+       "nominated": false,
+       "local": "host:ipv4",
+       "remote": "host:ipv4",
+       "requestsSent": 0,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      },
+      {
+       "state": "waiting",
+       "nominated": false,
+       "local": "host:ipv6",
+       "remote": "host:ipv6",
+       "requestsSent": 0,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      },
+      {
+       "state": "waiting",
+       "nominated": false,
+       "local": "host:ipv6",
+       "remote": "host:ipv6",
+       "requestsSent": 0,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      },
+      {
+       "state": "succeeded",
+       "nominated": true,
+       "local": "host:ipv6",
+       "remote": "host:ipv6",
+       "requestsSent": 1,
+       "responsesReceived": 1,
+       "requestsReceived": 2
+      },
+      {
+       "state": "waiting",
+       "nominated": false,
+       "local": "host:ipv6",
+       "remote": "host:ipv6",
+       "requestsSent": 0,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      }
+     ]
+    },
+    {
+     "t": 1797705326582,
+     "p": 275940,
+     "dev": "bb649f60",
+     "ev": "ice-state",
+     "label": "stress-5",
+     "state": "checking"
+    },
+    {
+     "t": 1797705326583,
+     "p": 275940,
+     "dev": "bb649f60",
+     "ev": "pc-state",
+     "label": "stress-5",
+     "state": "connecting"
+    },
+    {
+     "t": 1797705326603,
+     "p": 275960,
+     "dev": "bb649f60",
+     "ev": "ice-state",
+     "label": "stress-5",
+     "state": "connected"
+    },
+    {
+     "t": 1797705326653,
+     "p": 276010,
+     "dev": "bb649f60",
+     "ev": "pc-state",
+     "label": "stress-5",
+     "state": "connected"
+    },
+    {
+     "t": 1797705326654,
+     "p": 276011,
+     "dev": "bb649f60",
+     "ev": "ice-stats",
+     "label": "stress-5",
+     "state": "connected",
+     "pairs": [
+      {
+       "state": "waiting",
+       "nominated": false,
+       "local": "host:ipv4",
+       "remote": "host:ipv4",
+       "requestsSent": 0,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      },
+      {
+       "state": "waiting",
+       "nominated": false,
+       "local": "host:ipv6",
+       "remote": "host:ipv6",
+       "requestsSent": 0,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      },
+      {
+       "state": "waiting",
+       "nominated": false,
+       "local": "host:ipv6",
+       "remote": "host:ipv6",
+       "requestsSent": 0,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      },
+      {
+       "state": "waiting",
+       "nominated": false,
+       "local": "host:ipv4",
+       "remote": "host:ipv4",
+       "requestsSent": 0,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      },
+      {
+       "state": "waiting",
+       "nominated": false,
+       "local": "host:ipv6",
+       "remote": "host:ipv6",
+       "requestsSent": 0,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      },
+      {
+       "state": "in-progress",
+       "nominated": true,
+       "local": "host:ipv6",
+       "remote": "host:ipv6",
+       "requestsSent": 2,
+       "responsesReceived": 1,
+       "requestsReceived": 2
+      }
+     ]
+    },
+    {
+     "t": 1797705329364,
+     "p": 278721,
+     "dev": "bb649f60",
+     "ev": "stress-links-open",
+     "opened": 7,
+     "expected": 7
+    },
+    {
+     "t": 1797705451369,
+     "p": 400726,
+     "dev": "bb649f60",
+     "ev": "stress-result",
+     "opened": 7,
+     "sent": 8400,
+     "received": 8400,
+     "lost": 0,
+     "medianMs": 32,
+     "p95Ms": 103,
+     "maxMs": 541
+    },
+    {
+     "t": 1797705461346,
+     "p": 410703,
+     "dev": "bb649f60",
+     "ev": "log-received",
+     "from": "55fec649",
+     "entries": 111
+    },
+    {
+     "t": 1797705467638,
+     "p": 416996,
+     "dev": "bb649f60",
+     "ev": "log-received",
+     "from": "fbad7981",
+     "entries": 118
+    }
+   ]
+  },
+  "55fec649": {
+   "name": "",
+   "ua": "Mozilla/5.0 (Android 15; Mobile; rv:162.0) Gecko/162.0 Firefox/162.0",
+   "entries": [
+    {
+     "t": 1797704707365,
+     "p": 516,
+     "dev": "55fec649",
+     "ev": "page-load",
+     "ua": "Mozilla/5.0 (Android 15; Mobile; rv:162.0) Gecko/162.0 Firefox/162.0",
+     "url": "/qrew/",
+     "hasOffer": false,
+     "fragmentLength": 0,
+     "standalone": false,
+     "referrer": ""
+    },
+    {
+     "t": 1797704707394,
+     "p": 546,
+     "dev": "55fec649",
+     "ev": "pageshow",
+     "visibility": "visible"
+    },
+    {
+     "t": 1797704720571,
+     "p": 13722,
+     "dev": "55fec649",
+     "ev": "camera-started",
+     "camera": "prompt"
+    },
+    {
+     "t": 1797704723074,
+     "p": 16225,
+     "dev": "55fec649",
+     "ev": "scan",
+     "ms": 4840,
+     "length": 177
+    },
+    {
+     "t": 1797704723197,
+     "p": 16347,
+     "dev": "55fec649",
+     "ev": "offer-applied",
+     "remoteCandidates": [
+      "mdns",
+      "mdns"
+     ],
+     "from": "07395522",
+     "reduced": true,
+     "source": "in-page-scanner",
+     "ms": 122
+    },
+    {
+     "t": 1797704723300,
+     "p": 16451,
+     "dev": "55fec649",
+     "ev": "answer-shown",
+     "sdpBytes": 923,
+     "candidates": [
+      "ipv4",
+      "ipv4",
+      "ipv4"
+     ],
+     "droppedCandidates": 3,
+     "reduced": true,
+     "payloadBytes": 102,
+     "gatheringComplete": true,
+     "qrVersion": 8,
+     "delay": 0,
+     "camera": "prompt",
+     "ms": 226
+    },
+    {
+     "t": 1797704728186,
+     "p": 21337,
+     "dev": "55fec649",
+     "ev": "ice-state",
+     "label": "qr-answer",
+     "state": "failed"
+    },
+    {
+     "t": 1797704728188,
+     "p": 21340,
+     "dev": "55fec649",
+     "ev": "pc-state",
+     "label": "qr-answer",
+     "state": "failed"
+    },
+    {
+     "t": 1797704728197,
+     "p": 21348,
+     "dev": "55fec649",
+     "ev": "ice-stats",
+     "label": "qr-answer",
+     "state": "failed",
+     "pairs": []
+    },
+    {
+     "t": 1797704778307,
+     "p": 71458,
+     "dev": "55fec649",
+     "ev": "visibilitychange",
+     "visibility": "hidden"
+    },
+    {
+     "t": 1797705048609,
+     "p": 341759,
+     "dev": "55fec649",
+     "ev": "visibilitychange",
+     "visibility": "visible"
+    },
+    {
+     "t": 1797705052168,
+     "p": 345320,
+     "dev": "55fec649",
+     "ev": "pagehide",
+     "visibility": "visible"
+    },
+    {
+     "t": 1797705052177,
+     "p": 345328,
+     "dev": "55fec649",
+     "ev": "visibilitychange",
+     "visibility": "hidden"
+    },
+    {
+     "t": 1797705052393,
+     "p": 533,
+     "dev": "55fec649",
+     "ev": "page-load",
+     "ua": "Mozilla/5.0 (Android 15; Mobile; rv:162.0) Gecko/162.0 Firefox/162.0",
+     "url": "/qrew/",
+     "hasOffer": false,
+     "fragmentLength": 0,
+     "standalone": false,
+     "referrer": ""
+    },
+    {
+     "t": 1797705052463,
+     "p": 603,
+     "dev": "55fec649",
+     "ev": "pageshow",
+     "visibility": "visible"
+    },
+    {
+     "t": 1797705057578,
+     "p": 5718,
+     "dev": "55fec649",
+     "ev": "camera-started",
+     "camera": "prompt"
+    },
+    {
+     "t": 1797705059842,
+     "p": 7983,
+     "dev": "55fec649",
+     "ev": "scan",
+     "ms": 6323,
+     "length": 196
+    },
+    {
+     "t": 1797705059897,
+     "p": 8037,
+     "dev": "55fec649",
+     "ev": "ice-state",
+     "label": "qr-answer",
+     "state": "checking"
+    },
+    {
+     "t": 1797705059898,
+     "p": 8038,
+     "dev": "55fec649",
+     "ev": "pc-state",
+     "label": "qr-answer",
+     "state": "connecting"
+    },
+    {
+     "t": 1797705059910,
+     "p": 8050,
+     "dev": "55fec649",
+     "ev": "offer-applied",
+     "remoteCandidates": [
+      "ipv4",
+      "ipv4",
+      "ipv6",
+      "ipv6"
+     ],
+     "from": "bb649f60",
+     "reduced": true,
+     "source": "in-page-scanner",
+     "ms": 65
+    },
+    {
+     "t": 1797705059970,
+     "p": 8110,
+     "dev": "55fec649",
+     "ev": "answer-shown",
+     "sdpBytes": 923,
+     "candidates": [
+      "ipv4",
+      "ipv4",
+      "ipv4"
+     ],
+     "droppedCandidates": 3,
+     "reduced": true,
+     "payloadBytes": 102,
+     "gatheringComplete": true,
+     "qrVersion": 8,
+     "delay": 0,
+     "camera": "prompt",
+     "ms": 125
+    },
+    {
+     "t": 1797705066069,
+     "p": 14210,
+     "dev": "55fec649",
+     "ev": "ice-state",
+     "label": "qr-answer",
+     "state": "connected"
+    },
+    {
+     "t": 1797705066211,
+     "p": 14352,
+     "dev": "55fec649",
+     "ev": "pc-state",
+     "label": "qr-answer",
+     "state": "connected"
+    },
+    {
+     "t": 1797705066221,
+     "p": 14362,
+     "dev": "55fec649",
+     "ev": "ice-stats",
+     "label": "qr-answer",
+     "state": "connected",
+     "pairs": [
+      {
+       "state": "in-progress",
+       "nominated": false,
+       "local": "host:ipv4",
+       "remote": "host:ipv4",
+       "responsesReceived": 0
+      },
+      {
+       "state": "succeeded",
+       "nominated": true,
+       "local": "host:ipv4",
+       "remote": "host:ipv4",
+       "responsesReceived": 1
+      },
+      {
+       "state": "in-progress",
+       "nominated": false,
+       "local": "host:ipv4",
+       "remote": "host:ipv4",
+       "responsesReceived": 0
+      },
+      {
+       "state": "in-progress",
+       "nominated": false,
+       "local": "host:ipv4",
+       "remote": "host:ipv4",
+       "responsesReceived": 0
+      },
+      {
+       "state": "in-progress",
+       "nominated": false,
+       "local": "host:ipv4",
+       "remote": "host:ipv4",
+       "responsesReceived": 0
+      },
+      {
+       "state": "in-progress",
+       "nominated": false,
+       "local": "host:ipv4",
+       "remote": "host:ipv4",
+       "responsesReceived": 0
+      }
+     ]
+    },
+    {
+     "t": 1797705066340,
+     "p": 14480,
+     "dev": "55fec649",
+     "ev": "link-open",
+     "peer": "bb649f60",
+     "via": "qr-answerer",
+     "ms": 6495
+    },
+    {
+     "t": 1797705074747,
+     "p": 22888,
+     "dev": "55fec649",
+     "ev": "visibilitychange",
+     "visibility": "hidden"
+    },
+    {
+     "t": 1797705088911,
+     "p": 37051,
+     "dev": "55fec649",
+     "ev": "visibilitychange",
+     "visibility": "visible"
+    },
+    {
+     "t": 1797705117472,
+     "p": 65612,
+     "dev": "55fec649",
+     "ev": "note",
+     "text": "10s sur accueil"
+    },
+    {
+     "t": 1797705137624,
+     "p": 85765,
+     "dev": "55fec649",
+     "ev": "visibilitychange",
+     "visibility": "hidden"
+    },
+    {
+     "t": 1797705183393,
+     "p": 131534,
+     "dev": "55fec649",
+     "ev": "visibilitychange",
+     "visibility": "visible"
+    },
+    {
+     "t": 1797705192292,
+     "p": 140433,
+     "dev": "55fec649",
+     "ev": "note",
+     "text": "30s sur accueil"
+    },
+    {
+     "t": 1797705197610,
+     "p": 145752,
+     "dev": "55fec649",
+     "ev": "visibilitychange",
+     "visibility": "hidden"
+    },
+    {
+     "t": 1797705233169,
+     "p": 181309,
+     "dev": "55fec649",
+     "ev": "visibilitychange",
+     "visibility": "visible"
+    },
+    {
+     "t": 1797705244020,
+     "p": 192160,
+     "dev": "55fec649",
+     "ev": "note",
+     "text": "30s verrouillé"
+    },
+    {
+     "t": 1797705250244,
+     "p": 198384,
+     "dev": "55fec649",
+     "ev": "offer-shown",
+     "sdpBytes": 716,
+     "candidates": [
+      "mdns"
+     ],
+     "droppedCandidates": 1,
+     "reduced": true,
+     "payloadBytes": 100,
+     "gatheringComplete": true,
+     "urlLength": 168,
+     "qrVersion": 9,
+     "delay": 0,
+     "camera": "prompt",
+     "ms": 124
+    },
+    {
+     "t": 1797705289619,
+     "p": 237759,
+     "dev": "55fec649",
+     "ev": "camera-started",
+     "camera": "prompt"
+    },
+    {
+     "t": 1797705301921,
+     "p": 250061,
+     "dev": "55fec649",
+     "ev": "scan",
+     "ms": 14054,
+     "length": 152
+    },
+    {
+     "t": 1797705301947,
+     "p": 250086,
+     "dev": "55fec649",
+     "ev": "answer-applied",
+     "remoteCandidates": [
+      "ipv4",
+      "ipv6",
+      "ipv6"
+     ],
+     "from": "fbad7981",
+     "reduced": true,
+     "ms": 51824
+    },
+    {
+     "t": 1797705301949,
+     "p": 250089,
+     "dev": "55fec649",
+     "ev": "ice-state",
+     "label": "qr-offer",
+     "state": "checking"
+    },
+    {
+     "t": 1797705301951,
+     "p": 250092,
+     "dev": "55fec649",
+     "ev": "pc-state",
+     "label": "qr-offer",
+     "state": "connecting"
+    },
+    {
+     "t": 1797705302408,
+     "p": 250549,
+     "dev": "55fec649",
+     "ev": "ice-state",
+     "label": "qr-offer",
+     "state": "connected"
+    },
+    {
+     "t": 1797705302565,
+     "p": 250705,
+     "dev": "55fec649",
+     "ev": "pc-state",
+     "label": "qr-offer",
+     "state": "connected"
+    },
+    {
+     "t": 1797705302569,
+     "p": 250709,
+     "dev": "55fec649",
+     "ev": "ice-stats",
+     "label": "qr-offer",
+     "state": "connected",
+     "pairs": [
+      {
+       "state": "succeeded",
+       "nominated": true,
+       "local": "host:mdns",
+       "remote": "host:ipv4",
+       "responsesReceived": 1
+      }
+     ]
+    },
+    {
+     "t": 1797705302579,
+     "p": 250719,
+     "dev": "55fec649",
+     "ev": "link-after-answer",
+     "peer": "fbad7981",
+     "ms": 635
+    },
+    {
+     "t": 1797705302580,
+     "p": 250720,
+     "dev": "55fec649",
+     "ev": "link-open",
+     "peer": "fbad7981",
+     "via": "qr-offerer",
+     "ms": 52460
+    },
+    {
+     "t": 1797705310385,
+     "p": 258525,
+     "dev": "55fec649",
+     "ev": "stress-start",
+     "peer": "bb649f60",
+     "links": 7,
+     "seconds": 120
+    },
+    {
+     "t": 1797705310783,
+     "p": 258923,
+     "dev": "55fec649",
+     "ev": "ice-state",
+     "label": "stress-0",
+     "state": "checking"
+    },
+    {
+     "t": 1797705310784,
+     "p": 258924,
+     "dev": "55fec649",
+     "ev": "pc-state",
+     "label": "stress-0",
+     "state": "connecting"
+    },
+    {
+     "t": 1797705310786,
+     "p": 258926,
+     "dev": "55fec649",
+     "ev": "ice-state",
+     "label": "stress-1",
+     "state": "checking"
+    },
+    {
+     "t": 1797705310787,
+     "p": 258928,
+     "dev": "55fec649",
+     "ev": "pc-state",
+     "label": "stress-1",
+     "state": "connecting"
+    },
+    {
+     "t": 1797705310788,
+     "p": 258929,
+     "dev": "55fec649",
+     "ev": "ice-state",
+     "label": "stress-2",
+     "state": "checking"
+    },
+    {
+     "t": 1797705310789,
+     "p": 258929,
+     "dev": "55fec649",
+     "ev": "pc-state",
+     "label": "stress-2",
+     "state": "connecting"
+    },
+    {
+     "t": 1797705310790,
+     "p": 258930,
+     "dev": "55fec649",
+     "ev": "ice-state",
+     "label": "stress-3",
+     "state": "checking"
+    },
+    {
+     "t": 1797705310791,
+     "p": 258931,
+     "dev": "55fec649",
+     "ev": "pc-state",
+     "label": "stress-3",
+     "state": "connecting"
+    },
+    {
+     "t": 1797705310793,
+     "p": 258933,
+     "dev": "55fec649",
+     "ev": "ice-state",
+     "label": "stress-4",
+     "state": "checking"
+    },
+    {
+     "t": 1797705310794,
+     "p": 258934,
+     "dev": "55fec649",
+     "ev": "pc-state",
+     "label": "stress-4",
+     "state": "connecting"
+    },
+    {
+     "t": 1797705310795,
+     "p": 258935,
+     "dev": "55fec649",
+     "ev": "ice-state",
+     "label": "stress-5",
+     "state": "checking"
+    },
+    {
+     "t": 1797705310796,
+     "p": 258936,
+     "dev": "55fec649",
+     "ev": "pc-state",
+     "label": "stress-5",
+     "state": "connecting"
+    },
+    {
+     "t": 1797705310797,
+     "p": 258937,
+     "dev": "55fec649",
+     "ev": "ice-state",
+     "label": "stress-0",
+     "state": "connected"
+    },
+    {
+     "t": 1797705310828,
+     "p": 258969,
+     "dev": "55fec649",
+     "ev": "ice-state",
+     "label": "stress-2",
+     "state": "connected"
+    },
+    {
+     "t": 1797705310830,
+     "p": 258971,
+     "dev": "55fec649",
+     "ev": "ice-state",
+     "label": "stress-3",
+     "state": "connected"
+    },
+    {
+     "t": 1797705310833,
+     "p": 258972,
+     "dev": "55fec649",
+     "ev": "ice-state",
+     "label": "stress-1",
+     "state": "connected"
+    },
+    {
+     "t": 1797705310834,
+     "p": 258974,
+     "dev": "55fec649",
+     "ev": "ice-state",
+     "label": "stress-4",
+     "state": "connected"
+    },
+    {
+     "t": 1797705310835,
+     "p": 258975,
+     "dev": "55fec649",
+     "ev": "ice-state",
+     "label": "stress-5",
+     "state": "connected"
+    },
+    {
+     "t": 1797705310839,
+     "p": 258979,
+     "dev": "55fec649",
+     "ev": "pc-state",
+     "label": "stress-0",
+     "state": "connected"
+    },
+    {
+     "t": 1797705310853,
+     "p": 258992,
+     "dev": "55fec649",
+     "ev": "ice-stats",
+     "label": "stress-0",
+     "state": "connected",
+     "pairs": [
+      {
+       "state": "in-progress",
+       "nominated": false,
+       "local": "host:mdns",
+       "remote": "host:ipv4",
+       "responsesReceived": 0
+      },
+      {
+       "state": "succeeded",
+       "nominated": true,
+       "local": "host:mdns",
+       "remote": "host:ipv4",
+       "responsesReceived": 1
+      }
+     ]
+    },
+    {
+     "t": 1797705310879,
+     "p": 259019,
+     "dev": "55fec649",
+     "ev": "pc-state",
+     "label": "stress-2",
+     "state": "connected"
+    },
+    {
+     "t": 1797705310884,
+     "p": 259024,
+     "dev": "55fec649",
+     "ev": "pc-state",
+     "label": "stress-3",
+     "state": "connected"
+    },
+    {
+     "t": 1797705310887,
+     "p": 259026,
+     "dev": "55fec649",
+     "ev": "pc-state",
+     "label": "stress-1",
+     "state": "connected"
+    },
+    {
+     "t": 1797705310888,
+     "p": 259028,
+     "dev": "55fec649",
+     "ev": "pc-state",
+     "label": "stress-5",
+     "state": "connected"
+    },
+    {
+     "t": 1797705310891,
+     "p": 259032,
+     "dev": "55fec649",
+     "ev": "ice-stats",
+     "label": "stress-2",
+     "state": "connected",
+     "pairs": [
+      {
+       "state": "in-progress",
+       "nominated": false,
+       "local": "host:mdns",
+       "remote": "host:ipv4",
+       "responsesReceived": 0
+      },
+      {
+       "state": "succeeded",
+       "nominated": true,
+       "local": "host:mdns",
+       "remote": "host:ipv4",
+       "responsesReceived": 1
+      }
+     ]
+    },
+    {
+     "t": 1797705310901,
+     "p": 259041,
+     "dev": "55fec649",
+     "ev": "pc-state",
+     "label": "stress-4",
+     "state": "connected"
+    },
+    {
+     "t": 1797705310904,
+     "p": 259044,
+     "dev": "55fec649",
+     "ev": "ice-stats",
+     "label": "stress-3",
+     "state": "connected",
+     "pairs": [
+      {
+       "state": "in-progress",
+       "nominated": false,
+       "local": "host:mdns",
+       "remote": "host:ipv4",
+       "responsesReceived": 0
+      },
+      {
+       "state": "succeeded",
+       "nominated": true,
+       "local": "host:mdns",
+       "remote": "host:ipv4",
+       "responsesReceived": 1
+      }
+     ]
+    },
+    {
+     "t": 1797705310906,
+     "p": 259045,
+     "dev": "55fec649",
+     "ev": "ice-stats",
+     "label": "stress-1",
+     "state": "connected",
+     "pairs": [
+      {
+       "state": "in-progress",
+       "nominated": false,
+       "local": "host:mdns",
+       "remote": "host:ipv4",
+       "responsesReceived": 0
+      },
+      {
+       "state": "succeeded",
+       "nominated": true,
+       "local": "host:mdns",
+       "remote": "host:ipv4",
+       "responsesReceived": 1
+      }
+     ]
+    },
+    {
+     "t": 1797705310907,
+     "p": 259048,
+     "dev": "55fec649",
+     "ev": "ice-stats",
+     "label": "stress-5",
+     "state": "connected",
+     "pairs": [
+      {
+       "state": "in-progress",
+       "nominated": false,
+       "local": "host:mdns",
+       "remote": "host:ipv4",
+       "responsesReceived": 0
+      },
+      {
+       "state": "succeeded",
+       "nominated": true,
+       "local": "host:mdns",
+       "remote": "host:ipv4",
+       "responsesReceived": 1
+      }
+     ]
+    },
+    {
+     "t": 1797705310922,
+     "p": 259061,
+     "dev": "55fec649",
+     "ev": "ice-stats",
+     "label": "stress-4",
+     "state": "connected",
+     "pairs": [
+      {
+       "state": "in-progress",
+       "nominated": false,
+       "local": "host:mdns",
+       "remote": "host:ipv4",
+       "responsesReceived": 0
+      },
+      {
+       "state": "succeeded",
+       "nominated": true,
+       "local": "host:mdns",
+       "remote": "host:ipv4",
+       "responsesReceived": 1
+      }
+     ]
+    },
+    {
+     "t": 1797705311841,
+     "p": 259981,
+     "dev": "55fec649",
+     "ev": "stress-start",
+     "peer": "fbad7981",
+     "links": 7,
+     "seconds": 120
+    },
+    {
+     "t": 1797705312187,
+     "p": 260327,
+     "dev": "55fec649",
+     "ev": "ice-state",
+     "label": "stress-0",
+     "state": "checking"
+    },
+    {
+     "t": 1797705312189,
+     "p": 260329,
+     "dev": "55fec649",
+     "ev": "pc-state",
+     "label": "stress-0",
+     "state": "connecting"
+    },
+    {
+     "t": 1797705312191,
+     "p": 260331,
+     "dev": "55fec649",
+     "ev": "ice-state",
+     "label": "stress-1",
+     "state": "checking"
+    },
+    {
+     "t": 1797705312193,
+     "p": 260333,
+     "dev": "55fec649",
+     "ev": "pc-state",
+     "label": "stress-1",
+     "state": "connecting"
+    },
+    {
+     "t": 1797705312202,
+     "p": 260342,
+     "dev": "55fec649",
+     "ev": "ice-state",
+     "label": "stress-2",
+     "state": "checking"
+    },
+    {
+     "t": 1797705312204,
+     "p": 260344,
+     "dev": "55fec649",
+     "ev": "pc-state",
+     "label": "stress-2",
+     "state": "connecting"
+    },
+    {
+     "t": 1797705312324,
+     "p": 260465,
+     "dev": "55fec649",
+     "ev": "ice-state",
+     "label": "stress-0",
+     "state": "connected"
+    },
+    {
+     "t": 1797705312339,
+     "p": 260480,
+     "dev": "55fec649",
+     "ev": "ice-state",
+     "label": "stress-1",
+     "state": "connected"
+    },
+    {
+     "t": 1797705312341,
+     "p": 260481,
+     "dev": "55fec649",
+     "ev": "ice-state",
+     "label": "stress-2",
+     "state": "connected"
+    },
+    {
+     "t": 1797705312373,
+     "p": 260513,
+     "dev": "55fec649",
+     "ev": "ice-state",
+     "label": "stress-3",
+     "state": "checking"
+    },
+    {
+     "t": 1797705312374,
+     "p": 260515,
+     "dev": "55fec649",
+     "ev": "pc-state",
+     "label": "stress-3",
+     "state": "connecting"
+    },
+    {
+     "t": 1797705312385,
+     "p": 260524,
+     "dev": "55fec649",
+     "ev": "ice-state",
+     "label": "stress-4",
+     "state": "checking"
+    },
+    {
+     "t": 1797705312387,
+     "p": 260527,
+     "dev": "55fec649",
+     "ev": "pc-state",
+     "label": "stress-4",
+     "state": "connecting"
+    },
+    {
+     "t": 1797705312389,
+     "p": 260529,
+     "dev": "55fec649",
+     "ev": "ice-state",
+     "label": "stress-5",
+     "state": "checking"
+    },
+    {
+     "t": 1797705312391,
+     "p": 260531,
+     "dev": "55fec649",
+     "ev": "pc-state",
+     "label": "stress-5",
+     "state": "connecting"
+    },
+    {
+     "t": 1797705312478,
+     "p": 260618,
+     "dev": "55fec649",
+     "ev": "pc-state",
+     "label": "stress-1",
+     "state": "connected"
+    },
+    {
+     "t": 1797705312486,
+     "p": 260627,
+     "dev": "55fec649",
+     "ev": "ice-state",
+     "label": "stress-3",
+     "state": "connected"
+    },
+    {
+     "t": 1797705312488,
+     "p": 260629,
+     "dev": "55fec649",
+     "ev": "ice-state",
+     "label": "stress-4",
+     "state": "connected"
+    },
+    {
+     "t": 1797705312490,
+     "p": 260631,
+     "dev": "55fec649",
+     "ev": "ice-state",
+     "label": "stress-5",
+     "state": "connected"
+    },
+    {
+     "t": 1797705312505,
+     "p": 260645,
+     "dev": "55fec649",
+     "ev": "ice-stats",
+     "label": "stress-1",
+     "state": "connected",
+     "pairs": [
+      {
+       "state": "succeeded",
+       "nominated": true,
+       "local": "host:mdns",
+       "remote": "host:ipv4",
+       "responsesReceived": 1
+      }
+     ]
+    },
+    {
+     "t": 1797705312530,
+     "p": 260670,
+     "dev": "55fec649",
+     "ev": "pc-state",
+     "label": "stress-0",
+     "state": "connected"
+    },
+    {
+     "t": 1797705312533,
+     "p": 260673,
+     "dev": "55fec649",
+     "ev": "pc-state",
+     "label": "stress-2",
+     "state": "connected"
+    },
+    {
+     "t": 1797705312541,
+     "p": 260681,
+     "dev": "55fec649",
+     "ev": "ice-stats",
+     "label": "stress-0",
+     "state": "connected",
+     "pairs": [
+      {
+       "state": "succeeded",
+       "nominated": true,
+       "local": "host:mdns",
+       "remote": "host:ipv4",
+       "responsesReceived": 1
+      }
+     ]
+    },
+    {
+     "t": 1797705312553,
+     "p": 260694,
+     "dev": "55fec649",
+     "ev": "ice-stats",
+     "label": "stress-2",
+     "state": "connected",
+     "pairs": [
+      {
+       "state": "succeeded",
+       "nominated": true,
+       "local": "host:mdns",
+       "remote": "host:ipv4",
+       "responsesReceived": 1
+      }
+     ]
+    },
+    {
+     "t": 1797705312591,
+     "p": 260731,
+     "dev": "55fec649",
+     "ev": "pc-state",
+     "label": "stress-3",
+     "state": "connected"
+    },
+    {
+     "t": 1797705312605,
+     "p": 260745,
+     "dev": "55fec649",
+     "ev": "pc-state",
+     "label": "stress-4",
+     "state": "connected"
+    },
+    {
+     "t": 1797705312607,
+     "p": 260747,
+     "dev": "55fec649",
+     "ev": "pc-state",
+     "label": "stress-5",
+     "state": "connected"
+    },
+    {
+     "t": 1797705312621,
+     "p": 260761,
+     "dev": "55fec649",
+     "ev": "ice-stats",
+     "label": "stress-3",
+     "state": "connected",
+     "pairs": [
+      {
+       "state": "succeeded",
+       "nominated": true,
+       "local": "host:mdns",
+       "remote": "host:ipv4",
+       "responsesReceived": 1
+      }
+     ]
+    },
+    {
+     "t": 1797705312624,
+     "p": 260764,
+     "dev": "55fec649",
+     "ev": "ice-stats",
+     "label": "stress-4",
+     "state": "connected",
+     "pairs": [
+      {
+       "state": "succeeded",
+       "nominated": true,
+       "local": "host:mdns",
+       "remote": "host:ipv4",
+       "responsesReceived": 1
+      }
+     ]
+    },
+    {
+     "t": 1797705312637,
+     "p": 260778,
+     "dev": "55fec649",
+     "ev": "ice-stats",
+     "label": "stress-5",
+     "state": "connected",
+     "pairs": [
+      {
+       "state": "succeeded",
+       "nominated": true,
+       "local": "host:mdns",
+       "remote": "host:ipv4",
+       "responsesReceived": 1
+      }
+     ]
+    },
+    {
+     "t": 1797705313475,
+     "p": 261616,
+     "dev": "55fec649",
+     "ev": "stress-links-open",
+     "opened": 7,
+     "expected": 7
+    },
+    {
+     "t": 1797705314924,
+     "p": 263065,
+     "dev": "55fec649",
+     "ev": "stress-links-open",
+     "opened": 7,
+     "expected": 7
+    },
+    {
+     "t": 1797705435483,
+     "p": 383623,
+     "dev": "55fec649",
+     "ev": "stress-result",
+     "opened": 7,
+     "sent": 8358,
+     "received": 8358,
+     "lost": 0,
+     "medianMs": 32,
+     "p95Ms": 89,
+     "maxMs": 1190
+    },
+    {
+     "t": 1797705436929,
+     "p": 385069,
+     "dev": "55fec649",
+     "ev": "stress-result",
+     "opened": 7,
+     "sent": 8358,
+     "received": 8358,
+     "lost": 0,
+     "medianMs": 54,
+     "p95Ms": 152,
+     "maxMs": 274
+    }
+   ]
+  },
+  "fbad7981": {
+   "name": "",
+   "ua": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Mobile Safari/537.36",
+   "entries": [
+    {
+     "t": 1797705267919,
+     "p": 878,
+     "dev": "fbad7981",
+     "ev": "page-load",
+     "ua": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Mobile Safari/537.36",
+     "url": "/qrew/",
+     "hasOffer": true,
+     "fragmentLength": 137,
+     "standalone": false,
+     "referrer": ""
+    },
+    {
+     "t": 1797705268063,
+     "p": 1022,
+     "dev": "fbad7981",
+     "ev": "pageshow",
+     "visibility": "visible"
+    },
+    {
+     "t": 1797705268244,
+     "p": 1203,
+     "dev": "fbad7981",
+     "ev": "offer-applied",
+     "remoteCandidates": [
+      "mdns"
+     ],
+     "from": "55fec649",
+     "reduced": true,
+     "source": "url-fragment",
+     "ms": 315
+    },
+    {
+     "t": 1797705268325,
+     "p": 1284,
+     "dev": "fbad7981",
+     "ev": "answer-shown",
+     "sdpBytes": 664,
+     "candidates": [
+      "ipv4",
+      "ipv6"
+     ],
+     "droppedCandidates": 0,
+     "reduced": true,
+     "payloadBytes": 95,
+     "gatheringComplete": true,
+     "qrVersion": 8,
+     "delay": 0,
+     "camera": "prompt",
+     "ms": 396
+    },
+    {
+     "t": 1797705274897,
+     "p": 7856,
+     "dev": "fbad7981",
+     "ev": "camera-started",
+     "camera": "granted"
+    },
+    {
+     "t": 1797705282598,
+     "p": 15558,
+     "dev": "fbad7981",
+     "ev": "scan",
+     "ms": 12415,
+     "length": 168
+    },
+    {
+     "t": 1797705282762,
+     "p": 15721,
+     "dev": "fbad7981",
+     "ev": "offer-applied",
+     "remoteCandidates": [
+      "mdns"
+     ],
+     "from": "55fec649",
+     "reduced": true,
+     "source": "in-page-scanner",
+     "ms": 158
+    },
+    {
+     "t": 1797705282782,
+     "p": 15741,
+     "dev": "fbad7981",
+     "ev": "answer-shown",
+     "sdpBytes": 1226,
+     "candidates": [
+      "ipv4",
+      "ipv6",
+      "ipv6"
+     ],
+     "droppedCandidates": 3,
+     "reduced": true,
+     "payloadBytes": 114,
+     "gatheringComplete": true,
+     "qrVersion": 8,
+     "delay": 0,
+     "camera": "granted",
+     "ms": 178
+    },
+    {
+     "t": 1797705301708,
+     "p": 34667,
+     "dev": "fbad7981",
+     "ev": "ice-state",
+     "label": "qr-answer",
+     "state": "checking"
+    },
+    {
+     "t": 1797705301710,
+     "p": 34670,
+     "dev": "fbad7981",
+     "ev": "pc-state",
+     "label": "qr-answer",
+     "state": "connecting"
+    },
+    {
+     "t": 1797705301811,
+     "p": 34770,
+     "dev": "fbad7981",
+     "ev": "ice-state",
+     "label": "qr-answer",
+     "state": "connected"
+    },
+    {
+     "t": 1797705301838,
+     "p": 34797,
+     "dev": "fbad7981",
+     "ev": "pc-state",
+     "label": "qr-answer",
+     "state": "connected"
+    },
+    {
+     "t": 1797705301859,
+     "p": 34819,
+     "dev": "fbad7981",
+     "ev": "ice-stats",
+     "label": "qr-answer",
+     "state": "connected",
+     "pairs": [
+      {
+       "state": "in-progress",
+       "nominated": true,
+       "local": "host:ipv4",
+       "remote": "prflx:ipv4",
+       "requestsSent": 3,
+       "responsesReceived": 2,
+       "requestsReceived": 3
+      }
+     ]
+    },
+    {
+     "t": 1797705301973,
+     "p": 34932,
+     "dev": "fbad7981",
+     "ev": "link-open",
+     "peer": "55fec649",
+     "via": "qr-answerer",
+     "ms": 19369
+    },
+    {
+     "t": 1797705302155,
+     "p": 35115,
+     "dev": "fbad7981",
+     "ev": "fwd-offer-received",
+     "peer": "bb649f60",
+     "via": "55fec649"
+    },
+    {
+     "t": 1797705302189,
+     "p": 35149,
+     "dev": "fbad7981",
+     "ev": "ice-state",
+     "label": "fwd-bb649f60",
+     "state": "checking"
+    },
+    {
+     "t": 1797705302193,
+     "p": 35152,
+     "dev": "fbad7981",
+     "ev": "pc-state",
+     "label": "fwd-bb649f60",
+     "state": "connecting"
+    },
+    {
+     "t": 1797705302348,
+     "p": 35308,
+     "dev": "fbad7981",
+     "ev": "ice-state",
+     "label": "fwd-bb649f60",
+     "state": "connected"
+    },
+    {
+     "t": 1797705302397,
+     "p": 35356,
+     "dev": "fbad7981",
+     "ev": "pc-state",
+     "label": "fwd-bb649f60",
+     "state": "connected"
+    },
+    {
+     "t": 1797705302410,
+     "p": 35370,
+     "dev": "fbad7981",
+     "ev": "ice-stats",
+     "label": "fwd-bb649f60",
+     "state": "connected",
+     "pairs": [
+      {
+       "state": "in-progress",
+       "nominated": false,
+       "local": "host:ipv4",
+       "remote": "host:ipv4",
+       "requestsSent": 1,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      },
+      {
+       "state": "waiting",
+       "nominated": false,
+       "local": "host:ipv4",
+       "remote": "host:ipv4",
+       "requestsSent": 0,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      },
+      {
+       "state": "in-progress",
+       "nominated": true,
+       "local": "host:ipv6",
+       "remote": "host:ipv6",
+       "requestsSent": 1,
+       "responsesReceived": 0,
+       "requestsReceived": 1
+      },
+      {
+       "state": "succeeded",
+       "nominated": true,
+       "local": "host:ipv6",
+       "remote": "host:ipv6",
+       "requestsSent": 2,
+       "responsesReceived": 2,
+       "requestsReceived": 1
+      },
+      {
+       "state": "waiting",
+       "nominated": false,
+       "local": "host:ipv6",
+       "remote": "host:ipv6",
+       "requestsSent": 0,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      },
+      {
+       "state": "waiting",
+       "nominated": false,
+       "local": "host:ipv6",
+       "remote": "host:ipv6",
+       "requestsSent": 0,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      }
+     ]
+    },
+    {
+     "t": 1797705302504,
+     "p": 35463,
+     "dev": "fbad7981",
+     "ev": "link-open",
+     "peer": "bb649f60",
+     "via": "forwarded",
+     "ms": 366
+    },
+    {
+     "t": 1797705311581,
+     "p": 44540,
+     "dev": "fbad7981",
+     "ev": "ice-state",
+     "label": "stress-in-0",
+     "state": "checking"
+    },
+    {
+     "t": 1797705311581,
+     "p": 44541,
+     "dev": "fbad7981",
+     "ev": "pc-state",
+     "label": "stress-in-0",
+     "state": "connecting"
+    },
+    {
+     "t": 1797705311589,
+     "p": 44549,
+     "dev": "fbad7981",
+     "ev": "ice-state",
+     "label": "stress-in-2",
+     "state": "checking"
+    },
+    {
+     "t": 1797705311590,
+     "p": 44549,
+     "dev": "fbad7981",
+     "ev": "ice-state",
+     "label": "stress-in-1",
+     "state": "checking"
+    },
+    {
+     "t": 1797705311590,
+     "p": 44549,
+     "dev": "fbad7981",
+     "ev": "pc-state",
+     "label": "stress-in-2",
+     "state": "connecting"
+    },
+    {
+     "t": 1797705311590,
+     "p": 44549,
+     "dev": "fbad7981",
+     "ev": "pc-state",
+     "label": "stress-in-1",
+     "state": "connecting"
+    },
+    {
+     "t": 1797705311728,
+     "p": 44688,
+     "dev": "fbad7981",
+     "ev": "ice-state",
+     "label": "stress-in-1",
+     "state": "connected"
+    },
+    {
+     "t": 1797705311733,
+     "p": 44692,
+     "dev": "fbad7981",
+     "ev": "ice-state",
+     "label": "stress-in-0",
+     "state": "connected"
+    },
+    {
+     "t": 1797705311747,
+     "p": 44706,
+     "dev": "fbad7981",
+     "ev": "ice-state",
+     "label": "stress-in-2",
+     "state": "connected"
+    },
+    {
+     "t": 1797705311749,
+     "p": 44709,
+     "dev": "fbad7981",
+     "ev": "pc-state",
+     "label": "stress-in-1",
+     "state": "connected"
+    },
+    {
+     "t": 1797705311759,
+     "p": 44719,
+     "dev": "fbad7981",
+     "ev": "ice-stats",
+     "label": "stress-in-1",
+     "state": "connected",
+     "pairs": [
+      {
+       "state": "succeeded",
+       "nominated": true,
+       "local": "host:ipv4",
+       "remote": "prflx:ipv4",
+       "requestsSent": 3,
+       "responsesReceived": 3,
+       "requestsReceived": 2
+      }
+     ]
+    },
+    {
+     "t": 1797705311865,
+     "p": 44824,
+     "dev": "fbad7981",
+     "ev": "ice-state",
+     "label": "stress-in-3",
+     "state": "checking"
+    },
+    {
+     "t": 1797705311866,
+     "p": 44825,
+     "dev": "fbad7981",
+     "ev": "ice-state",
+     "label": "stress-in-4",
+     "state": "checking"
+    },
+    {
+     "t": 1797705311868,
+     "p": 44827,
+     "dev": "fbad7981",
+     "ev": "ice-state",
+     "label": "stress-in-5",
+     "state": "checking"
+    },
+    {
+     "t": 1797705311868,
+     "p": 44827,
+     "dev": "fbad7981",
+     "ev": "pc-state",
+     "label": "stress-in-3",
+     "state": "connecting"
+    },
+    {
+     "t": 1797705311877,
+     "p": 44836,
+     "dev": "fbad7981",
+     "ev": "pc-state",
+     "label": "stress-in-4",
+     "state": "connecting"
+    },
+    {
+     "t": 1797705311877,
+     "p": 44836,
+     "dev": "fbad7981",
+     "ev": "pc-state",
+     "label": "stress-in-5",
+     "state": "connecting"
+    },
+    {
+     "t": 1797705311885,
+     "p": 44845,
+     "dev": "fbad7981",
+     "ev": "pc-state",
+     "label": "stress-in-0",
+     "state": "connected"
+    },
+    {
+     "t": 1797705311897,
+     "p": 44856,
+     "dev": "fbad7981",
+     "ev": "ice-stats",
+     "label": "stress-in-0",
+     "state": "connected",
+     "pairs": [
+      {
+       "state": "succeeded",
+       "nominated": true,
+       "local": "host:ipv4",
+       "remote": "prflx:ipv4",
+       "requestsSent": 3,
+       "responsesReceived": 3,
+       "requestsReceived": 2
+      }
+     ]
+    },
+    {
+     "t": 1797705311904,
+     "p": 44863,
+     "dev": "fbad7981",
+     "ev": "ice-state",
+     "label": "stress-in-3",
+     "state": "connected"
+    },
+    {
+     "t": 1797705311905,
+     "p": 44864,
+     "dev": "fbad7981",
+     "ev": "ice-state",
+     "label": "stress-in-4",
+     "state": "connected"
+    },
+    {
+     "t": 1797705311905,
+     "p": 44865,
+     "dev": "fbad7981",
+     "ev": "pc-state",
+     "label": "stress-in-2",
+     "state": "connected"
+    },
+    {
+     "t": 1797705311906,
+     "p": 44865,
+     "dev": "fbad7981",
+     "ev": "ice-state",
+     "label": "stress-in-5",
+     "state": "connected"
+    },
+    {
+     "t": 1797705311908,
+     "p": 44867,
+     "dev": "fbad7981",
+     "ev": "ice-stats",
+     "label": "stress-in-2",
+     "state": "connected",
+     "pairs": [
+      {
+       "state": "succeeded",
+       "nominated": true,
+       "local": "host:ipv4",
+       "remote": "prflx:ipv4",
+       "requestsSent": 3,
+       "responsesReceived": 3,
+       "requestsReceived": 2
+      }
+     ]
+    },
+    {
+     "t": 1797705311938,
+     "p": 44897,
+     "dev": "fbad7981",
+     "ev": "pc-state",
+     "label": "stress-in-3",
+     "state": "connected"
+    },
+    {
+     "t": 1797705311956,
+     "p": 44916,
+     "dev": "fbad7981",
+     "ev": "pc-state",
+     "label": "stress-in-4",
+     "state": "connected"
+    },
+    {
+     "t": 1797705311960,
+     "p": 44920,
+     "dev": "fbad7981",
+     "ev": "ice-stats",
+     "label": "stress-in-3",
+     "state": "connected",
+     "pairs": [
+      {
+       "state": "in-progress",
+       "nominated": true,
+       "local": "host:ipv4",
+       "remote": "prflx:ipv4",
+       "requestsSent": 2,
+       "responsesReceived": 1,
+       "requestsReceived": 2
+      }
+     ]
+    },
+    {
+     "t": 1797705311961,
+     "p": 44920,
+     "dev": "fbad7981",
+     "ev": "pc-state",
+     "label": "stress-in-5",
+     "state": "connected"
+    },
+    {
+     "t": 1797705311987,
+     "p": 44946,
+     "dev": "fbad7981",
+     "ev": "ice-stats",
+     "label": "stress-in-4",
+     "state": "connected",
+     "pairs": [
+      {
+       "state": "in-progress",
+       "nominated": true,
+       "local": "host:ipv4",
+       "remote": "prflx:ipv4",
+       "requestsSent": 2,
+       "responsesReceived": 1,
+       "requestsReceived": 2
+      }
+     ]
+    },
+    {
+     "t": 1797705311989,
+     "p": 44949,
+     "dev": "fbad7981",
+     "ev": "ice-stats",
+     "label": "stress-in-5",
+     "state": "connected",
+     "pairs": [
+      {
+       "state": "in-progress",
+       "nominated": true,
+       "local": "host:ipv4",
+       "remote": "prflx:ipv4",
+       "requestsSent": 2,
+       "responsesReceived": 1,
+       "requestsReceived": 2
+      }
+     ]
+    },
+    {
+     "t": 1797705324924,
+     "p": 57883,
+     "dev": "fbad7981",
+     "ev": "ice-state",
+     "label": "stress-in-0",
+     "state": "checking"
+    },
+    {
+     "t": 1797705324927,
+     "p": 57886,
+     "dev": "fbad7981",
+     "ev": "pc-state",
+     "label": "stress-in-0",
+     "state": "connecting"
+    },
+    {
+     "t": 1797705325039,
+     "p": 57999,
+     "dev": "fbad7981",
+     "ev": "ice-state",
+     "label": "stress-in-1",
+     "state": "checking"
+    },
+    {
+     "t": 1797705325042,
+     "p": 58001,
+     "dev": "fbad7981",
+     "ev": "pc-state",
+     "label": "stress-in-1",
+     "state": "connecting"
+    },
+    {
+     "t": 1797705325063,
+     "p": 58022,
+     "dev": "fbad7981",
+     "ev": "ice-state",
+     "label": "stress-in-0",
+     "state": "connected"
+    },
+    {
+     "t": 1797705325131,
+     "p": 58090,
+     "dev": "fbad7981",
+     "ev": "pc-state",
+     "label": "stress-in-0",
+     "state": "connected"
+    },
+    {
+     "t": 1797705325158,
+     "p": 58117,
+     "dev": "fbad7981",
+     "ev": "ice-stats",
+     "label": "stress-in-0",
+     "state": "connected",
+     "pairs": [
+      {
+       "state": "in-progress",
+       "nominated": false,
+       "local": "host:ipv6",
+       "remote": "host:ipv6",
+       "requestsSent": 1,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      },
+      {
+       "state": "succeeded",
+       "nominated": true,
+       "local": "host:ipv6",
+       "remote": "host:ipv6",
+       "requestsSent": 2,
+       "responsesReceived": 2,
+       "requestsReceived": 2
+      },
+      {
+       "state": "waiting",
+       "nominated": false,
+       "local": "host:ipv6",
+       "remote": "host:ipv6",
+       "requestsSent": 0,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      },
+      {
+       "state": "waiting",
+       "nominated": false,
+       "local": "host:ipv6",
+       "remote": "host:ipv6",
+       "requestsSent": 0,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      },
+      {
+       "state": "in-progress",
+       "nominated": false,
+       "local": "host:ipv4",
+       "remote": "host:ipv4",
+       "requestsSent": 1,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      },
+      {
+       "state": "waiting",
+       "nominated": false,
+       "local": "host:ipv4",
+       "remote": "host:ipv4",
+       "requestsSent": 0,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      }
+     ]
+    },
+    {
+     "t": 1797705325182,
+     "p": 58142,
+     "dev": "fbad7981",
+     "ev": "ice-state",
+     "label": "stress-in-2",
+     "state": "checking"
+    },
+    {
+     "t": 1797705325183,
+     "p": 58143,
+     "dev": "fbad7981",
+     "ev": "pc-state",
+     "label": "stress-in-2",
+     "state": "connecting"
+    },
+    {
+     "t": 1797705325202,
+     "p": 58161,
+     "dev": "fbad7981",
+     "ev": "ice-state",
+     "label": "stress-in-1",
+     "state": "connected"
+    },
+    {
+     "t": 1797705325291,
+     "p": 58250,
+     "dev": "fbad7981",
+     "ev": "pc-state",
+     "label": "stress-in-1",
+     "state": "connected"
+    },
+    {
+     "t": 1797705325331,
+     "p": 58291,
+     "dev": "fbad7981",
+     "ev": "ice-stats",
+     "label": "stress-in-1",
+     "state": "connected",
+     "pairs": [
+      {
+       "state": "in-progress",
+       "nominated": true,
+       "local": "host:ipv6",
+       "remote": "host:ipv6",
+       "requestsSent": 3,
+       "responsesReceived": 2,
+       "requestsReceived": 2
+      },
+      {
+       "state": "in-progress",
+       "nominated": false,
+       "local": "host:ipv6",
+       "remote": "host:ipv6",
+       "requestsSent": 1,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      },
+      {
+       "state": "waiting",
+       "nominated": false,
+       "local": "host:ipv4",
+       "remote": "host:ipv4",
+       "requestsSent": 0,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      },
+      {
+       "state": "in-progress",
+       "nominated": false,
+       "local": "host:ipv4",
+       "remote": "host:ipv4",
+       "requestsSent": 1,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      },
+      {
+       "state": "waiting",
+       "nominated": false,
+       "local": "host:ipv6",
+       "remote": "host:ipv6",
+       "requestsSent": 0,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      },
+      {
+       "state": "waiting",
+       "nominated": false,
+       "local": "host:ipv6",
+       "remote": "host:ipv6",
+       "requestsSent": 0,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      }
+     ]
+    },
+    {
+     "t": 1797705325337,
+     "p": 58296,
+     "dev": "fbad7981",
+     "ev": "ice-state",
+     "label": "stress-in-2",
+     "state": "connected"
+    },
+    {
+     "t": 1797705325361,
+     "p": 58321,
+     "dev": "fbad7981",
+     "ev": "ice-state",
+     "label": "stress-in-3",
+     "state": "checking"
+    },
+    {
+     "t": 1797705325362,
+     "p": 58322,
+     "dev": "fbad7981",
+     "ev": "pc-state",
+     "label": "stress-in-3",
+     "state": "connecting"
+    },
+    {
+     "t": 1797705325424,
+     "p": 58383,
+     "dev": "fbad7981",
+     "ev": "ice-state",
+     "label": "stress-in-4",
+     "state": "checking"
+    },
+    {
+     "t": 1797705325425,
+     "p": 58384,
+     "dev": "fbad7981",
+     "ev": "pc-state",
+     "label": "stress-in-4",
+     "state": "connecting"
+    },
+    {
+     "t": 1797705325511,
+     "p": 58471,
+     "dev": "fbad7981",
+     "ev": "pc-state",
+     "label": "stress-in-2",
+     "state": "connected"
+    },
+    {
+     "t": 1797705325545,
+     "p": 58505,
+     "dev": "fbad7981",
+     "ev": "ice-stats",
+     "label": "stress-in-2",
+     "state": "connected",
+     "pairs": [
+      {
+       "state": "succeeded",
+       "nominated": true,
+       "local": "host:ipv6",
+       "remote": "host:ipv6",
+       "requestsSent": 3,
+       "responsesReceived": 3,
+       "requestsReceived": 3
+      },
+      {
+       "state": "in-progress",
+       "nominated": false,
+       "local": "host:ipv6",
+       "remote": "host:ipv6",
+       "requestsSent": 1,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      },
+      {
+       "state": "in-progress",
+       "nominated": false,
+       "local": "host:ipv4",
+       "remote": "host:ipv4",
+       "requestsSent": 1,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      },
+      {
+       "state": "in-progress",
+       "nominated": false,
+       "local": "host:ipv4",
+       "remote": "host:ipv4",
+       "requestsSent": 1,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      },
+      {
+       "state": "waiting",
+       "nominated": false,
+       "local": "host:ipv6",
+       "remote": "host:ipv6",
+       "requestsSent": 0,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      },
+      {
+       "state": "waiting",
+       "nominated": false,
+       "local": "host:ipv6",
+       "remote": "host:ipv6",
+       "requestsSent": 0,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      }
+     ]
+    },
+    {
+     "t": 1797705325547,
+     "p": 58506,
+     "dev": "fbad7981",
+     "ev": "ice-state",
+     "label": "stress-in-3",
+     "state": "connected"
+    },
+    {
+     "t": 1797705325561,
+     "p": 58520,
+     "dev": "fbad7981",
+     "ev": "pc-state",
+     "label": "stress-in-3",
+     "state": "connected"
+    },
+    {
+     "t": 1797705325568,
+     "p": 58527,
+     "dev": "fbad7981",
+     "ev": "ice-stats",
+     "label": "stress-in-3",
+     "state": "connected",
+     "pairs": [
+      {
+       "state": "in-progress",
+       "nominated": false,
+       "local": "host:ipv6",
+       "remote": "host:ipv6",
+       "requestsSent": 1,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      },
+      {
+       "state": "in-progress",
+       "nominated": true,
+       "local": "host:ipv6",
+       "remote": "host:ipv6",
+       "requestsSent": 2,
+       "responsesReceived": 1,
+       "requestsReceived": 1
+      },
+      {
+       "state": "waiting",
+       "nominated": false,
+       "local": "host:ipv6",
+       "remote": "host:ipv6",
+       "requestsSent": 0,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      },
+      {
+       "state": "waiting",
+       "nominated": false,
+       "local": "host:ipv6",
+       "remote": "host:ipv6",
+       "requestsSent": 0,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      },
+      {
+       "state": "waiting",
+       "nominated": false,
+       "local": "host:ipv4",
+       "remote": "host:ipv4",
+       "requestsSent": 0,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      },
+      {
+       "state": "in-progress",
+       "nominated": false,
+       "local": "host:ipv4",
+       "remote": "host:ipv4",
+       "requestsSent": 1,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      }
+     ]
+    },
+    {
+     "t": 1797705325581,
+     "p": 58540,
+     "dev": "fbad7981",
+     "ev": "ice-state",
+     "label": "stress-in-5",
+     "state": "checking"
+    },
+    {
+     "t": 1797705325582,
+     "p": 58542,
+     "dev": "fbad7981",
+     "ev": "pc-state",
+     "label": "stress-in-5",
+     "state": "connecting"
+    },
+    {
+     "t": 1797705325595,
+     "p": 58554,
+     "dev": "fbad7981",
+     "ev": "ice-state",
+     "label": "stress-in-4",
+     "state": "connected"
+    },
+    {
+     "t": 1797705325629,
+     "p": 58588,
+     "dev": "fbad7981",
+     "ev": "pc-state",
+     "label": "stress-in-4",
+     "state": "connected"
+    },
+    {
+     "t": 1797705325641,
+     "p": 58601,
+     "dev": "fbad7981",
+     "ev": "ice-stats",
+     "label": "stress-in-4",
+     "state": "connected",
+     "pairs": [
+      {
+       "state": "waiting",
+       "nominated": false,
+       "local": "host:ipv6",
+       "remote": "host:ipv6",
+       "requestsSent": 0,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      },
+      {
+       "state": "waiting",
+       "nominated": false,
+       "local": "host:ipv6",
+       "remote": "host:ipv6",
+       "requestsSent": 0,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      },
+      {
+       "state": "in-progress",
+       "nominated": false,
+       "local": "host:ipv4",
+       "remote": "host:ipv4",
+       "requestsSent": 1,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      },
+      {
+       "state": "waiting",
+       "nominated": false,
+       "local": "host:ipv4",
+       "remote": "host:ipv4",
+       "requestsSent": 0,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      },
+      {
+       "state": "in-progress",
+       "nominated": false,
+       "local": "host:ipv6",
+       "remote": "host:ipv6",
+       "requestsSent": 1,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      },
+      {
+       "state": "succeeded",
+       "nominated": true,
+       "local": "host:ipv6",
+       "remote": "host:ipv6",
+       "requestsSent": 2,
+       "responsesReceived": 2,
+       "requestsReceived": 1
+      }
+     ]
+    },
+    {
+     "t": 1797705325740,
+     "p": 58699,
+     "dev": "fbad7981",
+     "ev": "ice-state",
+     "label": "stress-in-5",
+     "state": "connected"
+    },
+    {
+     "t": 1797705325781,
+     "p": 58740,
+     "dev": "fbad7981",
+     "ev": "pc-state",
+     "label": "stress-in-5",
+     "state": "connected"
+    },
+    {
+     "t": 1797705325794,
+     "p": 58753,
+     "dev": "fbad7981",
+     "ev": "ice-stats",
+     "label": "stress-in-5",
+     "state": "connected",
+     "pairs": [
+      {
+       "state": "in-progress",
+       "nominated": false,
+       "local": "host:ipv4",
+       "remote": "host:ipv4",
+       "requestsSent": 1,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      },
+      {
+       "state": "waiting",
+       "nominated": false,
+       "local": "host:ipv4",
+       "remote": "host:ipv4",
+       "requestsSent": 0,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      },
+      {
+       "state": "waiting",
+       "nominated": false,
+       "local": "host:ipv6",
+       "remote": "host:ipv6",
+       "requestsSent": 0,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      },
+      {
+       "state": "waiting",
+       "nominated": false,
+       "local": "host:ipv6",
+       "remote": "host:ipv6",
+       "requestsSent": 0,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      },
+      {
+       "state": "succeeded",
+       "nominated": true,
+       "local": "host:ipv6",
+       "remote": "host:ipv6",
+       "requestsSent": 2,
+       "responsesReceived": 2,
+       "requestsReceived": 2
+      },
+      {
+       "state": "in-progress",
+       "nominated": false,
+       "local": "host:ipv6",
+       "remote": "host:ipv6",
+       "requestsSent": 1,
+       "responsesReceived": 0,
+       "requestsReceived": 0
+      }
+     ]
+    },
+    {
+     "t": 1797705441103,
+     "p": 174063,
+     "dev": "fbad7981",
+     "ev": "ice-state",
+     "label": "stress-in-0",
+     "state": "disconnected"
+    },
+    {
+     "t": 1797705441107,
+     "p": 174066,
+     "dev": "fbad7981",
+     "ev": "pc-state",
+     "label": "stress-in-0",
+     "state": "disconnected"
+    },
+    {
+     "t": 1797705441129,
+     "p": 174089,
+     "dev": "fbad7981",
+     "ev": "ice-state",
+     "label": "stress-in-2",
+     "state": "disconnected"
+    },
+    {
+     "t": 1797705441133,
+     "p": 174092,
+     "dev": "fbad7981",
+     "ev": "ice-state",
+     "label": "stress-in-1",
+     "state": "disconnected"
+    },
+    {
+     "t": 1797705441140,
+     "p": 174100,
+     "dev": "fbad7981",
+     "ev": "pc-state",
+     "label": "stress-in-2",
+     "state": "disconnected"
+    },
+    {
+     "t": 1797705441141,
+     "p": 174100,
+     "dev": "fbad7981",
+     "ev": "pc-state",
+     "label": "stress-in-1",
+     "state": "disconnected"
+    },
+    {
+     "t": 1797705441386,
+     "p": 174345,
+     "dev": "fbad7981",
+     "ev": "ice-state",
+     "label": "stress-in-3",
+     "state": "disconnected"
+    },
+    {
+     "t": 1797705441388,
+     "p": 174347,
+     "dev": "fbad7981",
+     "ev": "ice-state",
+     "label": "stress-in-4",
+     "state": "disconnected"
+    },
+    {
+     "t": 1797705441390,
+     "p": 174350,
+     "dev": "fbad7981",
+     "ev": "ice-state",
+     "label": "stress-in-5",
+     "state": "disconnected"
+    },
+    {
+     "t": 1797705441392,
+     "p": 174352,
+     "dev": "fbad7981",
+     "ev": "pc-state",
+     "label": "stress-in-3",
+     "state": "disconnected"
+    },
+    {
+     "t": 1797705441395,
+     "p": 174354,
+     "dev": "fbad7981",
+     "ev": "pc-state",
+     "label": "stress-in-4",
+     "state": "disconnected"
+    },
+    {
+     "t": 1797705441413,
+     "p": 174372,
+     "dev": "fbad7981",
+     "ev": "pc-state",
+     "label": "stress-in-5",
+     "state": "disconnected"
+    },
+    {
+     "t": 1797705451106,
+     "p": 184066,
+     "dev": "fbad7981",
+     "ev": "pc-state",
+     "label": "stress-in-0",
+     "state": "failed"
+    },
+    {
+     "t": 1797705451111,
+     "p": 184070,
+     "dev": "fbad7981",
+     "ev": "ice-stats",
+     "label": "stress-in-0",
+     "state": "failed",
+     "pairs": []
+    },
+    {
+     "t": 1797705451124,
+     "p": 184083,
+     "dev": "fbad7981",
+     "ev": "pc-state",
+     "label": "stress-in-2",
+     "state": "failed"
+    },
+    {
+     "t": 1797705451137,
+     "p": 184097,
+     "dev": "fbad7981",
+     "ev": "ice-stats",
+     "label": "stress-in-2",
+     "state": "failed",
+     "pairs": []
+    },
+    {
+     "t": 1797705451138,
+     "p": 184097,
+     "dev": "fbad7981",
+     "ev": "pc-state",
+     "label": "stress-in-1",
+     "state": "failed"
+    },
+    {
+     "t": 1797705451141,
+     "p": 184100,
+     "dev": "fbad7981",
+     "ev": "ice-stats",
+     "label": "stress-in-1",
+     "state": "failed",
+     "pairs": []
+    },
+    {
+     "t": 1797705451390,
+     "p": 184349,
+     "dev": "fbad7981",
+     "ev": "pc-state",
+     "label": "stress-in-3",
+     "state": "failed"
+    },
+    {
+     "t": 1797705451416,
+     "p": 184376,
+     "dev": "fbad7981",
+     "ev": "ice-stats",
+     "label": "stress-in-3",
+     "state": "failed",
+     "pairs": []
+    },
+    {
+     "t": 1797705451426,
+     "p": 184385,
+     "dev": "fbad7981",
+     "ev": "pc-state",
+     "label": "stress-in-4",
+     "state": "failed"
+    },
+    {
+     "t": 1797705451427,
+     "p": 184386,
+     "dev": "fbad7981",
+     "ev": "pc-state",
+     "label": "stress-in-5",
+     "state": "failed"
+    },
+    {
+     "t": 1797705451433,
+     "p": 184393,
+     "dev": "fbad7981",
+     "ev": "ice-stats",
+     "label": "stress-in-4",
+     "state": "failed",
+     "pairs": []
+    },
+    {
+     "t": 1797705451434,
+     "p": 184393,
+     "dev": "fbad7981",
+     "ev": "ice-stats",
+     "label": "stress-in-5",
+     "state": "failed",
+     "pairs": []
+    },
+    {
+     "t": 1797705458183,
+     "p": 191143,
+     "dev": "fbad7981",
+     "ev": "ice-state",
+     "label": "stress-in-1",
+     "state": "disconnected"
+    },
+    {
+     "t": 1797705458209,
+     "p": 191168,
+     "dev": "fbad7981",
+     "ev": "ice-state",
+     "label": "stress-in-5",
+     "state": "disconnected"
+    },
+    {
+     "t": 1797705458210,
+     "p": 191169,
+     "dev": "fbad7981",
+     "ev": "pc-state",
+     "label": "stress-in-1",
+     "state": "disconnected"
+    },
+    {
+     "t": 1797705458211,
+     "p": 191170,
+     "dev": "fbad7981",
+     "ev": "ice-state",
+     "label": "stress-in-2",
+     "state": "disconnected"
+    },
+    {
+     "t": 1797705458220,
+     "p": 191179,
+     "dev": "fbad7981",
+     "ev": "pc-state",
+     "label": "stress-in-5",
+     "state": "disconnected"
+    },
+    {
+     "t": 1797705458221,
+     "p": 191180,
+     "dev": "fbad7981",
+     "ev": "pc-state",
+     "label": "stress-in-2",
+     "state": "disconnected"
+    },
+    {
+     "t": 1797705458229,
+     "p": 191188,
+     "dev": "fbad7981",
+     "ev": "ice-state",
+     "label": "stress-in-3",
+     "state": "disconnected"
+    },
+    {
+     "t": 1797705458229,
+     "p": 191189,
+     "dev": "fbad7981",
+     "ev": "pc-state",
+     "label": "stress-in-3",
+     "state": "disconnected"
+    },
+    {
+     "t": 1797705458230,
+     "p": 191189,
+     "dev": "fbad7981",
+     "ev": "ice-state",
+     "label": "stress-in-4",
+     "state": "disconnected"
+    },
+    {
+     "t": 1797705458230,
+     "p": 191190,
+     "dev": "fbad7981",
+     "ev": "pc-state",
+     "label": "stress-in-4",
+     "state": "disconnected"
+    },
+    {
+     "t": 1797705458323,
+     "p": 191282,
+     "dev": "fbad7981",
+     "ev": "ice-state",
+     "label": "stress-in-0",
+     "state": "disconnected"
+    },
+    {
+     "t": 1797705458324,
+     "p": 191283,
+     "dev": "fbad7981",
+     "ev": "pc-state",
+     "label": "stress-in-0",
+     "state": "disconnected"
+    },
+    {
+     "t": 1797705460628,
+     "p": 193587,
+     "dev": "fbad7981",
+     "ev": "log-received",
+     "from": "55fec649",
+     "entries": 111
+    }
+   ]
+  }
+ }
+}
