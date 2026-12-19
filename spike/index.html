@@ -4,6 +4,12 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Qrew spike</title>
+    <script>
+      // The camera needs HTTPS; the hosting does not force it.
+      if (location.protocol === 'http:' && location.hostname !== 'localhost') {
+        location.replace('https:' + location.href.slice(5));
+      }
+    </script>
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
