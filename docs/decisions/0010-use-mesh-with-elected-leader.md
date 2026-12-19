@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-19
 ---
 
@@ -44,7 +44,7 @@ to 6 in detail.
 ## Decision outcome
 
 Chosen option: "3. Full mesh with an elected leader", chosen by the maintainer
-on 2026-12-19 (the ADR stays `proposed` until the framing is frozen), because
+on 2026-12-19, because
 it is the simplest option that both survives the loss of any device without a new
 scan (G3) and settles simultaneous actions in one place, as the planned quizzes
 and role-playing game require (D-09), while apps are written as a validation
