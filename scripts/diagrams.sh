@@ -42,8 +42,10 @@ fi
 
 if [[ "$use_docker" == true ]]; then
   image="qrew-devcontainer:local"
-  docker build --quiet --tag "$image" .devcontainer >/dev/null
-  exec docker run --rm --user "$(id -u):$(id -g)" --volume "$root:/work" --workdir /work \
+  # Always linux/amd64, as in CI: Java and Graphviz built for another
+  # architecture could lay diagrams out differently.
+  docker build --quiet --platform linux/amd64 --tag "$image" .devcontainer >/dev/null
+  exec docker run --rm --platform linux/amd64 --user "$(id -u):$(id -g)" --volume "$root:/work" --workdir /work \
     "$image" bash scripts/diagrams.sh "$mode"
 fi
 
