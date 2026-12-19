@@ -14,3 +14,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `CLAUDE.md` recording the project rules.
 - `project-conventions` skill (producer guide and reviewer checklist) and its
   first reviewer report.
+- Platform framing (Step 0): vision, goals, success criteria, scope, glossary,
+  risk register, topology study and its Manim video sources.
+- ADRs 0001 to 0010, including the session topology (full mesh with an
+  elected leader).
+- `framing` and `architecture-and-adr` skills, and their reviewer reports.
+- GitHub Actions workflow lockfile and its verification workflow.
+
+### Changed
+
+- CI actions are locked by `actions.lock` instead of SHA pins in workflows.
+- The devcontainer installs Java, Graphviz and fonts from a dated Debian
+  snapshot; diagram rendering through Docker always uses `linux/amd64`.
+- Order of work: a feasibility spike after each framing, before Step 1.
