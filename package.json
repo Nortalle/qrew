@@ -1,0 +1,27 @@
+{
+  "name": "qrew",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Static, serverless platform for peer-to-peer apps between nearby devices, connected by QR codes over WebRTC.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Nortalle/qrew.git"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "docs:diagrams": "bash scripts/diagrams.sh render",
+    "docs:diagrams:check": "bash scripts/diagrams.sh check",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "devDependencies": {
+    "prettier": "3.10.3"
+  }
+}

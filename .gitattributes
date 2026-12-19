@@ -1,0 +1,4 @@
+* text=auto eol=lf
+*.svg text eol=lf linguist-generated=true
+*.png binary
+*.jpg binary

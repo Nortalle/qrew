@@ -1,0 +1,32 @@
+name: Bug report
+description: Something does not work as expected.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Include what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open the shell on device A
+        2. ...
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Devices and browsers
+      description: For each device, the OS, browser and version, and whether both are on the same Wi-Fi.
+    validations:
+      required: true
+  - type: input
+    id: scenario
+    attributes:
+      label: Related scenario ID
+      placeholder: SC-xx
