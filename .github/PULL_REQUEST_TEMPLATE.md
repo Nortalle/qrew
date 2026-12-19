@@ -4,7 +4,7 @@
 
 ## Traceability
 
-<!-- Scenario IDs (SC-xx), ADRs or issues this change relates to. -->
+<!-- Scenario IDs (SC-xx, TTT-SC-xx), ADRs or issues this change relates to. -->
 
 ## Checklist
 

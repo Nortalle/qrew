@@ -17,7 +17,7 @@ plug into the platform through a small app contract.
 | ------------------------------------ | ------------------------------------------------------------ |
 | `docs/platform/`, `docs/apps/<app>/` | Step documents `00-framing` to `05-testing`                  |
 | `docs/decisions/`                    | Architecture decision records (MADR)                         |
-| `docs/reviews/`                      | Reviewer reports, one per step                               |
+| `docs/reviews/`                      | Reviewer reports, one per step and skill                     |
 | `features/`                          | Gherkin `.feature` files (`platform/`, `apps/<app>/`)        |
 | `packages/`                          | `core` (QR, signaling, transport, session), `sdk`, `ui-kit`  |
 | `apps/`                              | `shell` (create or join a session, pick an app), `tictactoe` |

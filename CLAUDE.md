@@ -15,7 +15,8 @@ internationalized: English source, French first translation. Docs stay English.
 
 - Talk to the maintainer in French.
 - Everything inside the repository is English: docs, code, comments, commits,
-  scenarios, skills, reviewer reports.
+  scenarios, skills, reviewer reports. Only exception: translation message
+  catalogs for non-English locales.
 
 ## Working loop (every step)
 
@@ -46,7 +47,8 @@ the maintainer's explicit go. Ask before creating any remote resource or pushing
 ## Order of work (platform first, then each app)
 
 0. Framing: vision, scope, glossary, first ADR.
-1. Requirements: user stories, Gherkin scenarios with IDs `SC-xx`.
+1. Requirements: user stories, Gherkin scenarios with IDs `SC-xx`
+   (platform) or `<APP>-SC-xx` (apps, for example `TTT-SC-01`).
 2. Analysis: use cases, domain class diagram, state diagrams, activity diagram.
 3. Mockups: mobile-first, one per scenario state.
 4. Design: architecture and components, sequence diagrams, design classes,
@@ -61,9 +63,12 @@ Keep design "just enough": no feature outside the stated scope.
 
 ## Conventions
 
+The `project-conventions` skill details and checks all of these.
+
 - **Diagrams:** PlantUML `.puml` files in a `diagrams/` folder next to the doc
   that uses them (for example `docs/platform/04-design/diagrams/`). Real UML
-  only: class, sequence, state, activity. No flowchart approximations.
+  only: use case, class, sequence, state, activity, component. No flowchart
+  approximations.
   `@startuml` without a name, so the SVG takes the file's name.
 - **Rendering:** local only, never through a public PlantUML server.
   `npm run docs:diagrams` renders, `npm run docs:diagrams:check` verifies.
@@ -73,7 +78,9 @@ Keep design "just enough": no feature outside the stated scope.
 - **Decisions:** MADR records in `docs/decisions/` (status, options,
   consequences). Every stack choice is a proposal recorded in an ADR and may be
   challenged.
-- **Traceability:** every scenario has an ID `SC-xx`, traced to diagrams,
+- **Traceability:** every scenario has an ID (`SC-xx` for the
+  platform, `<APP>-SC-xx` for an app, the app code being declared in its
+  framing; tic-tac-toe is `TTT`), traced to diagrams,
   mockups and tests; the matrix lives in `05-testing/`.
 - **Features:** Gherkin `.feature` files in `features/platform/` and
   `features/apps/<app>/`, executed with playwright-bdd where relevant.
