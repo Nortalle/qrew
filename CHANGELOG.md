@@ -11,3 +11,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Repository skeleton: folder layout, community files, devcontainer, PlantUML
   rendering script and CI check.
+- `CLAUDE.md` recording the project rules.
+- `project-conventions` skill (producer guide and reviewer checklist) and its
+  first reviewer report.
