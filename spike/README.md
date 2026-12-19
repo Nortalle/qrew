@@ -6,7 +6,11 @@ merged. The plan, protocol and results are in
 
 ## Run
 
-From the repository root, with Docker:
+Every push to this branch deploys the page to the repository's GitHub
+Pages site (`.github/workflows/spike-pages.yml`). Open it on each device.
+
+To serve it from the laptop instead, with a private certificate authority
+that every device must trust, from the repository root, with Docker:
 
 ```bash
 spike/certs.sh 192.168.1.20   # the laptop's address on the local network
