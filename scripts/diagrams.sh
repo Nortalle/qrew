@@ -68,22 +68,32 @@ fi
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
-# Render each diagrams/ folder in one JVM run, into a temporary folder.
 mapfile -t dirs < <(printf '%s\n' "${sources[@]}" | xargs -d '\n' -n1 dirname | sort -u)
+render() {
+  java -Djava.awt.headless=true -jar "$PLANTUML_JAR" -tsvg -nometadata -failfast2 -o "$@"
+}
+
+# Render each diagrams/ folder in one JVM run. If a folder fails, render its
+# files one by one so that valid diagrams are still rendered and checked.
 declare -A failed=()
 for dir in "${dirs[@]}"; do
   out="$tmp/$dir"
   mkdir -p "$out"
-  if ! java -Djava.awt.headless=true -jar "$PLANTUML_JAR" \
-    -tsvg -nometadata -failfast2 -o "$out" "$dir"/*.puml; then
-    echo "PlantUML failed in $dir (see errors above)." >&2
-    failed["$dir"]=1
-    status=1
+  if render "$out" "$dir"/*.puml 2>/dev/null; then
+    continue
   fi
+  rm -f "$out"/*
+  for puml in "$dir"/*.puml; do
+    if ! render "$out" "$puml"; then
+      echo "PlantUML failed on $puml (see errors above)." >&2
+      failed["$puml"]=1
+      status=1
+    fi
+  done
 done
 
 for puml in "${sources[@]}"; do
-  [[ -n "${failed[$(dirname "$puml")]:-}" ]] && continue
+  [[ -n "${failed[$puml]:-}" ]] && continue
   svg="${puml%.puml}.svg"
   rendered="$tmp/$svg"
   if [[ ! -f "$rendered" ]]; then
