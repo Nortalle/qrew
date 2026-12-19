@@ -4,7 +4,7 @@
 
 import { generate, correction } from 'lean-qr';
 import QrScanner from 'qr-scanner';
-import { encodeSdp, decodeSdp } from './sdp.js';
+import { encodeSdp, decodeSdp, parseSdp } from './sdp.js';
 
 const $ = (id) => document.getElementById(id);
 const randomHex = (n) =>
@@ -87,8 +87,40 @@ function newPeerConnection(label) {
   pc.addEventListener('iceconnectionstatechange', () =>
     log('ice-state', { label, state: pc.iceConnectionState }),
   );
+  pc.addEventListener('connectionstatechange', () => {
+    if (['connected', 'failed'].includes(pc.connectionState)) logIceStats(label, pc);
+  });
   const channel = pc.createDataChannel('qrew', { negotiated: true, id: 0 });
   return { pc, channel };
+}
+
+function candidateKinds(sdp) {
+  return parseSdp(sdp).candidates.map((c) => ['ipv4', 'ipv6', 'mdns'][c.family]);
+}
+
+/** Logs every candidate pair the browser tried: what it says about reachability. */
+async function logIceStats(label, pc) {
+  try {
+    const stats = await pc.getStats();
+    const byId = new Map([...stats.values()].map((r) => [r.id, r]));
+    const describe = (c) =>
+      c &&
+      `${c.candidateType}:${/\.local$/.test(c.address ?? c.ip ?? '') ? 'mdns' : (c.address ?? c.ip ?? '?').includes(':') ? 'ipv6' : 'ipv4'}`;
+    const pairs = [...stats.values()]
+      .filter((r) => r.type === 'candidate-pair')
+      .map((r) => ({
+        state: r.state,
+        nominated: r.nominated,
+        local: describe(byId.get(r.localCandidateId)),
+        remote: describe(byId.get(r.remoteCandidateId)),
+        requestsSent: r.requestsSent,
+        responsesReceived: r.responsesReceived,
+        requestsReceived: r.requestsReceived,
+      }));
+    log('ice-stats', { label, state: pc.connectionState, pairs });
+  } catch (error) {
+    log('ice-stats-error', { label, message: String(error) });
+  }
 }
 
 function gatheringComplete(pc, timeoutMs = 4000) {
@@ -228,6 +260,7 @@ async function answerOffer(payload, delaySeconds, source) {
     addPeer({ id: offer.peerId, pc, channel, via: 'qr-answerer', t0 });
   });
   log('offer-applied', {
+    remoteCandidates: candidateKinds(offer.sdp),
     from: offer.peerId,
     reduced: offer.reduced,
     source,
@@ -267,6 +300,7 @@ async function applyAnswer(payload) {
   }
   const tAnswer = performance.now();
   log('answer-applied', {
+    remoteCandidates: candidateKinds(answer.sdp),
     from: answer.peerId,
     reduced: answer.reduced,
     ms: Math.round(tAnswer - pending.t0),
