@@ -24,6 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   raw logs, and its reviewer report.
 - Manim sources of a recap video (framing, decisions, spike, next steps);
   `render.sh` renders either module through `MODULE`.
+- `gherkin-scenarios` skill, the platform requirements (Step 1: user stories
+  US-01 to US-13, scenarios SC-01 to SC-35) and their reviewer report.
 
 ### Changed
 
@@ -36,3 +38,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Decision D-10 settles the first QR handshake flow (former question Q-08);
   assumption AS-04 now requires a usable camera on both devices, and
   OUT-16 puts devices without one out of scope.
+- Platform glossary: new terms "Display name", "In-page scanner", "Qrew
+  version" and "Role swap".
