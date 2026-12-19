@@ -1,7 +1,7 @@
 # Architecture decision records
 
 Decisions are recorded with [MADR](https://adr.github.io/madr/), one file per
-decision, named `NNNN-short-title.md` (for example `0001-record-decisions.md`).
+decision, named `NNNN-short-title.md` (for example `0001-record-decisions-with-madr.md`).
 Start from [`adr-template.md`](adr-template.md).
 
 Status values: `proposed`, `accepted`, `rejected`, `deprecated`,
@@ -9,19 +9,19 @@ Status values: `proposed`, `accepted`, `rejected`, `deprecated`,
 
 ## Index
 
-No decision recorded yet.
+| ADR                                                       | Title                                                                            | Status   |
+| --------------------------------------------------------- | -------------------------------------------------------------------------------- | -------- |
+| [0001](0001-record-decisions-with-madr.md)                | Record architecture decisions as MADR files in the repository                    | proposed |
+| [0002](0002-use-node-26-lts-pinned.md)                    | Use Node.js 26 LTS, pinned in `.node-version`                                    | proposed |
+| [0003](0003-use-npm-workspaces-monorepo.md)               | Use npm workspaces for the monorepo                                              | proposed |
+| [0004](0004-use-prettier-for-formatting.md)               | Use Prettier to format the repository                                            | proposed |
+| [0005](0005-use-github-actions-for-ci.md)                 | Use GitHub Actions for continuous integration                                    | proposed |
+| [0006](0006-use-devcontainer-as-reference-environment.md) | Use a devcontainer as the reference development environment                      | proposed |
+| [0007](0007-render-plantuml-in-devcontainer-image.md)     | Render PlantUML diagrams locally with a pinned jar inside the devcontainer image | proposed |
+| [0008](0008-use-dependabot-for-updates.md)                | Use Dependabot to propose dependency updates                                     | proposed |
+| [0009](0009-lock-github-actions-with-a-lockfile.md)       | Lock GitHub Actions dependencies with a workflow lockfile                        | proposed |
+| [0010](0010-use-mesh-with-elected-leader.md)              | Use a full mesh with an elected leader for sessions                              | proposed |
 
-## Provisional choices (skeleton)
+## Provisional choices
 
-The repository skeleton had to make these choices before Step 0. Each one gets
-its own ADR during platform Step 0, where it may be challenged.
-
-| Choice                       | Current value                                                                                                                        |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| Node.js runtime              | Node 26 LTS, pinned in `.node-version`                                                                                               |
-| Package manager and monorepo | npm workspaces (`packages/*`, `apps/*`), committed lockfile                                                                          |
-| Formatter                    | Prettier                                                                                                                             |
-| CI                           | GitHub Actions, actions pinned by commit SHA                                                                                         |
-| Development environment      | devcontainer based on `mcr.microsoft.com/devcontainers/typescript-node`                                                              |
-| Diagram rendering            | PlantUML 1.2026.10 jar + Graphviz inside the devcontainer image, locally and in CI; alternative to evaluate: a local PlantUML server |
-| Dependency updates           | Dependabot (npm, GitHub Actions, Docker, devcontainers)                                                                              |
+None. Every skeleton choice now has an ADR.
