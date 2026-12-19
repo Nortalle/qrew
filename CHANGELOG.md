@@ -31,3 +31,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Order of work: a feasibility spike after each framing, before Step 1.
 - Platform risk register and scope updated with the spike results; new risk
   R-17 (devices that publish only `.local` addresses).
+- Decision D-10 settles the first QR handshake flow (former question Q-08);
+  assumption AS-04 now requires a usable camera on both devices, and
+  OUT-16 puts devices without one out of scope.
