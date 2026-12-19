@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Qrew spike</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <header>
+      <h1>Qrew spike</h1>
+      <p>
+        Device <code id="my-id"></code>
+        <input
+          id="my-name"
+          aria-label="Device name"
+          placeholder="Device name, e.g. iPhone Safari"
+        />
+      </p>
+    </header>
+
+    <section id="handshake">
+      <h2>First QR handshake</h2>
+      <p class="row">
+        <label
+          >Answer delay
+          <select id="delay">
+            <option value="0">0 s</option>
+            <option value="10">10 s</option>
+            <option value="30">30 s</option>
+            <option value="60">60 s</option>
+          </select>
+        </label>
+        <button id="show-offer">Show offer</button>
+        <button id="scan">Scan a code</button>
+        <button id="cancel">Cancel</button>
+      </p>
+      <p id="status" role="status"></p>
+      <canvas id="qr" hidden></canvas>
+      <p id="qr-info" class="small"></p>
+      <video id="video" hidden playsinline muted></video>
+    </section>
+
+    <section>
+      <h2>Participants</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Device</th>
+            <th>Link</th>
+            <th>State</th>
+            <th>RTT</th>
+            <th>Last hb</th>
+            <th>Max gap</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody id="peers"></tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2>Log</h2>
+      <p class="row">
+        <input id="note" placeholder="Note, e.g. permission prompt appeared" />
+        <button id="add-note">Add note</button>
+      </p>
+      <p class="row">
+        <button id="send-log">Send my log to all</button>
+        <button id="download-log">Download all logs</button>
+        <button id="clear-log">Clear my log</button>
+      </p>
+      <p id="log-info" class="small"></p>
+      <pre id="log"></pre>
+    </section>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

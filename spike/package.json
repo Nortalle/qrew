@@ -1,0 +1,16 @@
+{
+  "name": "qrew-spike-platform-webrtc-qr",
+  "private": true,
+  "description": "Throwaway feasibility spike: QR handshakes and WebRTC data channels on real devices. Never merged.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite"
+  },
+  "dependencies": {
+    "lean-qr": "2.7.4",
+    "qr-scanner": "1.4.2"
+  },
+  "devDependencies": {
+    "vite": "8.4.4"
+  }
+}

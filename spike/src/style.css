@@ -1,0 +1,68 @@
+body {
+  font-family: system-ui, sans-serif;
+  margin: 0 auto;
+  max-width: 48rem;
+  padding: 0.75rem;
+  line-height: 1.4;
+}
+h1 {
+  font-size: 1.3rem;
+  margin: 0;
+}
+h2 {
+  font-size: 1.05rem;
+  margin: 1.2rem 0 0.4rem;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+button,
+select,
+input {
+  font-size: 1rem;
+  padding: 0.45rem 0.7rem;
+}
+#qr {
+  display: block;
+  width: min(92vw, 26rem);
+  height: auto;
+  image-rendering: pixelated;
+  background: #fff;
+  margin: 0.5rem auto;
+}
+#video {
+  width: 100%;
+  max-height: 60vh;
+  background: #000;
+}
+#status {
+  font-weight: bold;
+  min-height: 1.4em;
+}
+.small {
+  font-size: 0.85rem;
+  color: #555;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.85rem;
+}
+th,
+td {
+  border-bottom: 1px solid #ddd;
+  padding: 0.25rem;
+  text-align: left;
+}
+#log {
+  font-size: 0.72rem;
+  max-height: 40vh;
+  overflow: auto;
+  background: #f4f4f4;
+  padding: 0.5rem;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
