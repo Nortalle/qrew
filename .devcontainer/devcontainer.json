@@ -1,0 +1,20 @@
+{
+  "name": "Qrew",
+  "build": {
+    "dockerfile": "Dockerfile"
+  },
+  "features": {
+    "ghcr.io/devcontainers/features/github-cli:1": {}
+  },
+  "postCreateCommand": "npm ci",
+  "customizations": {
+    "vscode": {
+      "extensions": ["jebbs.plantuml", "esbenp.prettier-vscode", "EditorConfig.EditorConfig"],
+      "settings": {
+        "plantuml.render": "Local",
+        "plantuml.jar": "/opt/plantuml/plantuml.jar",
+        "editor.defaultFormatter": "esbenp.prettier-vscode"
+      }
+    }
+  }
+}
