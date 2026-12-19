@@ -71,6 +71,9 @@ propose them in an ADR first.
   is in the name (`sc-03-scanning.svg`, `ttt-sc-02-board-full.svg`).
 - ADRs: `docs/decisions/NNNN-short-title.md`, four digits, never renumbered.
 - Feature files: `features/<scope>/<capability>.feature`.
+- Feasibility spikes: code on a branch `spike/<scope>-<topic>` (for example
+  `spike/platform-qr-handshake`), never merged into `main`; results in
+  `docs/<scope>/00-framing/spike.md`.
 - Reviewer reports: `docs/reviews/<scope>-<NN>-<skill>.md`, where `<scope>` is
   `platform`, `repo` or the app name and `<NN>` the step number (`00` for the
   `repo` scope), for example `platform-01-gherkin-scenarios.md`. One report per
@@ -237,3 +240,6 @@ Anything worth raising that no checklist item covers.
 
 Verdict rules: any blocking failure means "changes required"; only major or
 minor findings mean "approved with corrections"; no finding means "approved".
+A reviewer may lower a finding by one severity level when the deliverable
+already states the gap openly, or when the claim at fault does not affect any
+decision, and says so in the finding.

@@ -40,13 +40,17 @@ the maintainer's explicit go. Ask before creating any remote resource or pushing
   what it does AND when to use it, with explicit trigger phrases.
 - Diagram skills make their reviewer render the `.puml` files before reviewing,
   and check each diagram against the scenarios it traces to.
-- Planned skills: project-conventions, gherkin-scenarios, class-diagrams,
+- Planned skills: project-conventions, framing, gherkin-scenarios, class-diagrams,
   sequence-diagrams, state-diagrams, activity-diagrams, mockups, test-strategy,
   architecture-and-adr.
 
 ## Order of work (platform first, then each app)
 
 0. Framing: vision, scope, glossary, first ADR.
+   - Feasibility spike, after the framing is frozen and before Step 1, for the
+     platform and for each app: throwaway code on a `spike/<scope>-<topic>`
+     branch, never merged; results in `docs/<scope>/00-framing/spike.md`. It
+     tests the framing's riskiest assumptions on real devices.
 1. Requirements: user stories, Gherkin scenarios with IDs `SC-xx`
    (platform) or `<APP>-SC-xx` (apps, for example `TTT-SC-01`).
 2. Analysis: use cases, domain class diagram, state diagrams, activity diagram.

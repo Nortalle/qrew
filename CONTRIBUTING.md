@@ -20,7 +20,8 @@ source, French first translation).
 
 Work follows a fixed order, first for the platform, then for each app:
 
-0. Framing (vision, scope, glossary, first ADR)
+0. Framing (vision, scope, glossary, first ADR), then a feasibility spike on
+   real devices (throwaway code, results documented)
 1. Requirements (user stories, Gherkin scenarios with IDs `SC-xx` or `<APP>-SC-xx`)
 2. Analysis (use cases, domain class diagram, state diagrams, activity diagram)
 3. Mockups (mobile-first, one per scenario state)
