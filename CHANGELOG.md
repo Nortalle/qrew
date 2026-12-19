@@ -45,3 +45,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   version" and "Role swap".
 - Platform glossary: new term "Follower"; "Qrew version" now says that
   incompatible versions cannot take part in the same session.
+- Accessibility baseline: goal G9, success criterion K10, constraint C9,
+  scope item IN-19, decision D-11 (WCAG 2.2 AA, former question Q-05), risk
+  R-18 and decision D-13 (a QR handshake must be possible without help).
+  The Step 1 requirements are amended next to cover IN-19 and K10.
+- Decision D-12 and ADRs 0011 to 0013: React, React Aria Components
+  and Tailwind CSS v4 for the user interface.
