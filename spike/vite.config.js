@@ -5,6 +5,8 @@ import { defineConfig } from 'vite';
 const dir = process.env.SPIKE_CERT_DIR;
 
 export default defineConfig({
+  // GitHub Pages serves the site under /qrew/.
+  base: process.env.SPIKE_BASE ?? '/',
   server: {
     host: true,
     port: 8443,

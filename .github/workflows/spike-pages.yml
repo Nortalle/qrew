@@ -1,0 +1,52 @@
+# Throwaway: deploys the feasibility spike page to GitHub Pages. Lives only on
+# the spike branch, which is never merged.
+name: Spike Pages
+
+on:
+  push:
+    branches: [spike/platform-webrtc-qr]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: spike/package-lock.json
+      - run: npm ci
+        working-directory: spike
+      - run: npx vite build
+        working-directory: spike
+        env:
+          SPIKE_BASE: /qrew/
+      - uses: actions/upload-pages-artifact@v5.0.1
+        with:
+          path: spike/dist
+
+  deploy:
+    name: Deploy
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5.0.1
