@@ -64,6 +64,10 @@ epoch}`).
   of `project-conventions` (domain, app logic, UI); the transport is an
   interface.
 - Each design class names the domain class or scenario it realizes.
+- The design follows the domain-driven design section of the design README
+  (ADR-0021): the aggregate's invariants are checked by domain classes, not
+  by the session logic or an adapter; entities and value objects are the ones
+  that section names, and value objects are immutable.
 
 ## Reviewer checklist
 
@@ -101,8 +105,12 @@ glossary. Answer each item pass, fail or n/a.
 10. M7 No redundancy: no fact is stored in two places; computable attributes
     and associations given by another path are marked derived (`/`) or
     removed.
+11. M8 In a design model, the aggregate's invariants named in the design
+    README's domain-driven design section are checked by domain classes, not
+    by the session logic or an adapter; entities and value objects match that
+    section, and value objects are immutable. n/a for a domain model.
 
 ### Minor
 
-11. m1 Notes hold the constraints that the diagram cannot show.
-12. m2 The diagram is readable: related classes close, few crossings.
+12. m1 Notes hold the constraints that the diagram cannot show.
+13. m2 The diagram is readable: related classes close, few crossings.

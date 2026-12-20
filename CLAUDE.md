@@ -98,7 +98,7 @@ The `project-conventions` skill details and checks all of these.
 
 TypeScript, Vite, npm workspaces, Vitest, Playwright + playwright-bdd, ESLint,
 Prettier, GitHub Actions, GitHub Pages, devcontainer, `.node-version`, lockfile.
-QR generation lean-qr, QR scanning qr-scanner (not the native BarcodeDetector).
+QR generation lean-qr, QR scanning zxing-wasm, its `.wasm` file served by Qrew (ADR-0014).
 Native WebRTC behind a transport port, tested with a fake transport. i18n:
 Paraglide JS as main candidate. PlantUML jar + Graphviz, pinned, in the
 devcontainer and in CI. UI: React, React Aria Components and Tailwind CSS v4

@@ -35,9 +35,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   rules, the domain-driven design vocabulary and bounded contexts, and the
   design response to each success criterion.
 - Platform mockups: failure text for a camera blocked by an in-app browser.
+- ADRs 0014 to 0021: zxing-wasm, lean-qr, the compact connection
+  data, Paraglide JS, Vite, vite-plugin-pwa, GitHub Pages, and domain-driven
+  design.
 
 ### Changed
 
+- `CLAUDE.md`: QR scanning with zxing-wasm instead of qr-scanner (ADR-0014).
+- `class-diagrams` skill: reviewer item M8 on the aggregate's invariants.
 - `architecture-and-adr` skill: the Step 4 architecture documents
   (components and message protocol) and their reviewer items.
 - CI actions are locked by `actions.lock` instead of SHA pins in workflows.
