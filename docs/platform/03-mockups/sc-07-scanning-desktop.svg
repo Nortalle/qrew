@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1360" height="1188" viewBox="0 0 1360 1188" font-family="system-ui, sans-serif">
+  <title>QR handshake: a computer&#x27;s camera view reads a code</title>
+  <desc>Ana&#x27;s computer reads the newcomer&#x27;s answer through its built-in camera; the preview is mirrored, and the guidance speaks to whoever holds the code, with the same words as on a phone.</desc>
+  <!-- Traces: SC-07, SC-36 -->
+  <defs>
+    <symbol id="camera" viewBox="0 0 20 20"><rect x="2" y="5" width="16" height="12" rx="2" fill="none" stroke="#1A1A1A" stroke-width="2"/><circle cx="10" cy="11" r="3" fill="none" stroke="#1A1A1A" stroke-width="2"/></symbol>
+  </defs>
+  <rect width="1360" height="1188" fill="#FFFFFF"/>
+  <text x="20" y="882" font-size="14" fill="#4D4D4D">SC-07 · Scanning on a computer (Ana reads the answer) · 1280 × 800 CSS px</text>
+  <g transform="translate(20,40)">
+    <rect x="0" y="0" width="1280" height="800" fill="#FFFFFF" stroke="#6B6B6B"/>
+    <line x1="0" y1="56" x2="1280" y2="56" stroke="#6B6B6B"/>
+    <rect x="416" y="6" width="92" height="44" rx="6" fill="#FFFFFF" stroke="#6B6B6B" stroke-width="2"/>
+    <text x="462" y="34" font-size="15" font-weight="700" fill="#1A1A1A" text-anchor="middle">Cancel</text>
+    <rect x="684" y="6" width="180" height="44" rx="6" fill="#FFFFFF" stroke="#6B6B6B" stroke-width="2"/>
+    <text x="696" y="34" font-size="15" fill="#1A1A1A">Language: English ▾</text>
+    <text x="416" y="84" font-size="14" font-weight="700" fill="#1A1A1A">Step 2 of 2: read their answer</text>
+    <rect x="416" y="94" width="220" height="6" rx="3" fill="#1A1A1A"/>
+    <rect x="644" y="94" width="220" height="6" rx="3" fill="#1A1A1A"/>
+    <text x="416" y="140" font-size="26" font-weight="700" fill="#1A1A1A">Read their answer</text>
+    <rect x="416" y="156" width="448" height="336" fill="#F2F2F2" stroke="#6B6B6B"/>
+    <path d="M530 242 V214 H558" fill="none" stroke="#1A1A1A" stroke-width="4"/>
+    <path d="M750 242 V214 H722" fill="none" stroke="#1A1A1A" stroke-width="4"/>
+    <path d="M530 406 V434 H558" fill="none" stroke="#1A1A1A" stroke-width="4"/>
+    <path d="M750 406 V434 H722" fill="none" stroke="#1A1A1A" stroke-width="4"/>
+    <text x="640" y="320.0" font-size="15" fill="#4D4D4D" text-anchor="middle">Camera view, mirrored</text>
+    <text x="640" y="342.0" font-size="14" fill="#4D4D4D" text-anchor="middle">like a mirror for the person in front</text>
+    <rect x="416" y="504" width="448" height="60" rx="6" fill="#F2F2F2" stroke="#6B6B6B"/>
+    <use href="#camera" x="426" y="524" width="20" height="20"/>
+    <text x="456" y="529" font-size="15" fill="#1A1A1A">No code in view yet.</text>
+    <text x="456" y="549" font-size="15" fill="#1A1A1A">Move the code or the camera slowly.</text>
+    <text x="416" y="604" font-size="16" fill="#1A1A1A">Sound and vibration</text>
+    <rect x="808" y="584" width="52" height="30" rx="15" fill="#1A1A1A" stroke="#1A1A1A" stroke-width="2"/>
+    <circle cx="845" cy="599" r="10" fill="#FFFFFF" stroke="#1A1A1A" stroke-width="2"/>
+    <text x="800" y="604" font-size="14" fill="#4D4D4D" text-anchor="end">On</text>
+    <rect x="416" y="630" width="448" height="44" rx="6" fill="#FFFFFF" stroke="#6B6B6B" stroke-width="2"/>
+    <text x="640" y="658" font-size="15" font-weight="700" fill="#1A1A1A" text-anchor="middle">Show my code again</text>
+  </g>
+  <g stroke="#6A1B9A" stroke-width="1.5"><line x1="420" y1="852" x2="900" y2="852"/><line x1="420" y1="846" x2="420" y2="858"/><line x1="900" y1="846" x2="900" y2="858"/></g>
+  <text x="910" y="857" font-size="13" fill="#6A1B9A">column: 480 CSS px at most</text>
+  <g stroke="#6A1B9A" stroke-width="1.5"><line x1="482" y1="35" x2="482" y2="46"/><line x1="794" y1="35" x2="794" y2="46"/><line x1="885" y1="132" x2="1305" y2="132"/><line x1="709" y1="172" x2="1305" y2="172"/><line x1="885" y1="364" x2="1305" y2="364"/><line x1="885" y1="574" x2="1305" y2="574"/><line x1="885" y1="639" x2="1305" y2="639"/><line x1="885" y1="692" x2="1305" y2="692"/></g>
+  <g font-size="13" font-weight="700" fill="#FFFFFF" text-anchor="middle"><circle cx="482" cy="24" r="11" fill="#6A1B9A"/><text x="482" y="29">1</text><circle cx="794" cy="24" r="11" fill="#6A1B9A"/><text x="794" y="29">2</text><circle cx="1316" cy="132" r="11" fill="#6A1B9A"/><text x="1316" y="137">3</text><circle cx="1316" cy="172" r="11" fill="#6A1B9A"/><text x="1316" y="177">4</text><circle cx="1316" cy="364" r="11" fill="#6A1B9A"/><text x="1316" y="369">5</text><circle cx="1316" cy="574" r="11" fill="#6A1B9A"/><text x="1316" y="579">6</text><circle cx="1316" cy="639" r="11" fill="#6A1B9A"/><text x="1316" y="644">7</text><circle cx="1316" cy="692" r="11" fill="#6A1B9A"/><text x="1316" y="697">8</text></g>
+  <g font-size="13" fill="#1A1A1A">
+    <text x="20" y="916" font-size="15" font-weight="700">Annotations</text>
+    <text x="20" y="940"><tspan font-weight="700">1 Button</tspan> &quot;Cancel&quot; ends the QR handshake.</text>
+    <text x="20" y="960"><tspan font-weight="700">2 Select</tspan> &quot;Language&quot;.</text>
+    <text x="20" y="980"><tspan font-weight="700">3 ProgressList</tspan> &quot;Step 2 of 2: read their answer&quot;, and the</text>
+    <text x="20" y="997">other labels of sc-07-scanning.</text>
+    <text x="20" y="1017"><tspan font-weight="700">4 h1</tspan> &quot;Read their answer&quot;; page title &quot;Read the answer –</text>
+    <text x="20" y="1034">Qrew&quot;.</text>
+    <text x="470" y="940"><tspan font-weight="700">5 video</tspan> 448 x 336 px, hidden from screen readers. A</text>
+    <text x="470" y="957">built-in camera faces the person, so the preview is</text>
+    <text x="470" y="974">mirrored: moving the code to the left moves it to the left</text>
+    <text x="470" y="991">on the screen. The code is read from the frame as filmed,</text>
+    <text x="470" y="1008">not mirrored.</text>
+    <text x="470" y="1028"><tspan font-weight="700">6 p role=&quot;status&quot;</tspan> the guidance of sc-07-scanning, word</text>
+    <text x="470" y="1045">for word (SC-36, D-13): it speaks to whoever holds the</text>
+    <text x="470" y="1062">code or the camera, so it holds when a computer cannot be</text>
+    <text x="470" y="1079">moved.</text>
+    <text x="470" y="1099"><tspan font-weight="700">7 Switch</tspan> &quot;Sound and vibration&quot;: a tone while a code is</text>
+    <text x="470" y="1116">in view; a device that cannot vibrate plays the tone only.</text>
+    <text x="470" y="1136"><tspan font-weight="700">8 Button</tspan> &quot;Show my code again&quot; (44 px, secondary).</text>
+    <text x="920" y="916" font-size="15" font-weight="700">Focus order</text>
+    <text x="920" y="940">1, 2, 7, 8, the same order as on the phone. On arrival the</text>
+    <text x="920" y="957">focus moves to the h1.</text>
+    <text x="920" y="991" font-size="15" font-weight="700">Announcements</text>
+    <text x="920" y="1015">The same as on the phone: the guidance of 6, at most every</text>
+    <text x="920" y="1032">2 s, without moving the focus.</text>
+    <text x="920" y="1066" font-size="15" font-weight="700">Notes</text>
+    <text x="920" y="1090">Wide screen rule (README). This mockup stands for every</text>
+    <text x="920" y="1107">camera view.</text>
+    <text x="920" y="1127">The person whose code is read holds it in front of the</text>
+    <text x="920" y="1144">camera; the computer does not move.</text>
+  </g>
+</svg>

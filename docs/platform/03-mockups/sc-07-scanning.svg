@@ -27,8 +27,8 @@
     <text x="180" y="311.0" font-size="15" text-anchor="middle" fill="#4D4D4D">Camera view</text>
     <rect x="16" y="468" width="328" height="60" rx="6" fill="#F2F2F2" stroke="#6B6B6B"/>
     <use href="#camera" x="26" y="488" width="20" height="20"/>
-    <text x="56" y="493" font-size="15" fill="#1A1A1A">No code in view yet.</text>
-    <text x="56" y="513" font-size="15" fill="#1A1A1A">Move the phone slowly.</text>
+    <text x="56" y="493" font-size="15" fill="#1A1A1A">No code in view yet. Move the</text>
+    <text x="56" y="513" font-size="15" fill="#1A1A1A">code or the camera slowly.</text>
     <text x="16" y="562" font-size="16" fill="#1A1A1A">Sound and vibration</text>
     <rect x="288" y="542" width="52" height="30" rx="15" fill="#1A1A1A" stroke="#1A1A1A" stroke-width="2"/>
     <circle cx="325" cy="557" r="10" fill="#FFFFFF" stroke="#1A1A1A" stroke-width="2"/>
@@ -74,19 +74,21 @@
     <text x="414" y="283">screen readers; the corners show where to aim.</text>
     <text x="414" y="303"><tspan font-weight="700">6 p role="status"</tspan> guidance (SC-36, D-13): "No</text>
     <text x="414" y="320">code in view", "Code in view, hold still",</text>
-    <text x="414" y="337">"Code read". Spoken at most every 2 s.</text>
-    <text x="414" y="357"><tspan font-weight="700">7 Switch</tspan> "Sound and vibration", on by default:</text>
-    <text x="414" y="374">a tone while a code is in view, a vibration</text>
-    <text x="414" y="391">when it is read.</text>
-    <text x="414" y="411"><tspan font-weight="700">8 Button</tspan> "Show my code again" (44 px,</text>
-    <text x="414" y="428">secondary): back to the code. Shown only to</text>
-    <text x="414" y="445">the device that showed the code.</text>
-    <text x="414" y="478" font-size="15" font-weight="700">Focus order</text>
-    <text x="414" y="498">1, 2, 7, 8. On arrival the focus moves to the</text>
-    <text x="414" y="515">h1.</text>
-    <text x="414" y="545" font-size="15" font-weight="700">Announcements</text>
-    <text x="414" y="565">The guidance of 6, without moving the focus.</text>
-    <text x="414" y="582">No time limit; one set in Step 4 is adjustable</text>
-    <text x="414" y="599">(WCAG 2.2.1).</text>
+    <text x="414" y="337">"Code read", for whoever holds the code or the</text>
+    <text x="414" y="354">camera; the same words on any device. Spoken</text>
+    <text x="414" y="371">at most every 2 s.</text>
+    <text x="414" y="391"><tspan font-weight="700">7 Switch</tspan> "Sound and vibration", on by default:</text>
+    <text x="414" y="408">a tone while a code is in view, a vibration</text>
+    <text x="414" y="425">when it is read.</text>
+    <text x="414" y="445"><tspan font-weight="700">8 Button</tspan> "Show my code again" (44 px,</text>
+    <text x="414" y="462">secondary): back to the code. Shown only to</text>
+    <text x="414" y="479">the device that showed the code.</text>
+    <text x="414" y="512" font-size="15" font-weight="700">Focus order</text>
+    <text x="414" y="532">1, 2, 7, 8. On arrival the focus moves to the</text>
+    <text x="414" y="549">h1.</text>
+    <text x="414" y="579" font-size="15" font-weight="700">Announcements</text>
+    <text x="414" y="599">The guidance of 6, without moving the focus.</text>
+    <text x="414" y="616">No time limit; one set in Step 4 is adjustable</text>
+    <text x="414" y="633">(WCAG 2.2.1).</text>
   </g>
 </svg>

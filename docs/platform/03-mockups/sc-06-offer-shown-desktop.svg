@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1360" height="1188" viewBox="0 0 1360 1188" font-family="system-ui, sans-serif">
+  <title>QR handshake, step 1 of 2: a computer shows the offer</title>
+  <desc>Ana&#x27;s computer shows the offer as a QR code, its webcam already running, in the same centred column as every screen; the primary action follows the content.</desc>
+  <!-- Traces: SC-06, SC-07 -->
+  <defs>
+    <symbol id="camera" viewBox="0 0 20 20"><rect x="2" y="5" width="16" height="12" rx="2" fill="none" stroke="#1A1A1A" stroke-width="2"/><circle cx="10" cy="11" r="3" fill="none" stroke="#1A1A1A" stroke-width="2"/></symbol>
+  </defs>
+  <rect width="1360" height="1188" fill="#FFFFFF"/>
+  <text x="20" y="882" font-size="14" fill="#4D4D4D">SC-06 · Offer shown on a computer (Ana) · 1280 × 800 CSS px</text>
+  <g transform="translate(20,40)">
+    <rect x="0" y="0" width="1280" height="800" fill="#FFFFFF" stroke="#6B6B6B"/>
+    <line x1="0" y1="56" x2="1280" y2="56" stroke="#6B6B6B"/>
+    <rect x="416" y="6" width="92" height="44" rx="6" fill="#FFFFFF" stroke="#6B6B6B" stroke-width="2"/>
+    <text x="462" y="34" font-size="15" font-weight="700" fill="#1A1A1A" text-anchor="middle">Cancel</text>
+    <rect x="684" y="6" width="180" height="44" rx="6" fill="#FFFFFF" stroke="#6B6B6B" stroke-width="2"/>
+    <text x="696" y="34" font-size="15" fill="#1A1A1A">Language: English ▾</text>
+    <text x="416" y="84" font-size="14" font-weight="700" fill="#1A1A1A">Step 1 of 2: show the code</text>
+    <rect x="416" y="94" width="220" height="6" rx="3" fill="#1A1A1A"/>
+    <rect x="644" y="94" width="220" height="6" rx="3" fill="#FFFFFF" stroke="#6B6B6B"/>
+    <text x="416" y="140" font-size="26" font-weight="700" fill="#1A1A1A">Show the code to join</text>
+    <text x="416" y="170" font-size="16" fill="#1A1A1A">Ask the person joining or coming back to read it with</text>
+    <text x="416" y="192" font-size="16" fill="#1A1A1A">their camera app or Qrew.</text>
+    <rect x="524" y="212" width="232" height="232" fill="#FFFFFF" stroke="#6B6B6B" stroke-dasharray="4 4"/>
+    <g fill="#1A1A1A"><rect x="540" y="228" width="56" height="56"/><rect x="548" y="236" width="40" height="40" fill="#FFFFFF"/><rect x="556" y="244" width="24" height="24"/><rect x="684" y="228" width="56" height="56"/><rect x="692" y="236" width="40" height="40" fill="#FFFFFF"/><rect x="700" y="244" width="24" height="24"/><rect x="540" y="372" width="56" height="56"/><rect x="548" y="380" width="40" height="40" fill="#FFFFFF"/><rect x="556" y="388" width="24" height="24"/><rect x="612" y="228" width="16" height="16"/><rect x="644" y="244" width="16" height="16"/><rect x="612" y="276" width="16" height="16"/><rect x="564" y="308" width="16" height="16"/><rect x="628" y="308" width="16" height="16"/><rect x="660" y="308" width="16" height="16"/><rect x="692" y="324" width="16" height="16"/><rect x="596" y="340" width="16" height="16"/><rect x="644" y="356" width="16" height="16"/><rect x="708" y="372" width="16" height="16"/><rect x="676" y="388" width="16" height="16"/><rect x="628" y="404" width="16" height="16"/></g>
+    <rect x="416" y="460" width="448" height="60" rx="6" fill="#F2F2F2" stroke="#6B6B6B"/>
+    <use href="#camera" x="426" y="480" width="20" height="20"/>
+    <text x="456" y="485" font-size="15" fill="#1A1A1A">Camera on.</text>
+    <text x="456" y="505" font-size="15" fill="#1A1A1A">Ready to read their answer.</text>
+    <rect x="416" y="536" width="448" height="52" rx="8" fill="#1A1A1A"/>
+    <text x="640" y="568" font-size="18" font-weight="700" fill="#FFFFFF" text-anchor="middle">Read their answer</text>
+  </g>
+  <g stroke="#6A1B9A" stroke-width="1.5"><line x1="420" y1="852" x2="900" y2="852"/><line x1="420" y1="846" x2="420" y2="858"/><line x1="900" y1="846" x2="900" y2="858"/></g>
+  <text x="910" y="857" font-size="13" fill="#6A1B9A">column: 480 CSS px at most</text>
+  <g stroke="#6A1B9A" stroke-width="1.5"><line x1="482" y1="35" x2="482" y2="46"/><line x1="794" y1="35" x2="794" y2="46"/><line x1="885" y1="132" x2="1305" y2="132"/><line x1="763" y1="172" x2="1305" y2="172"/><line x1="777" y1="368" x2="1305" y2="368"/><line x1="885" y1="530" x2="1305" y2="530"/><line x1="885" y1="602" x2="1305" y2="602"/></g>
+  <g font-size="13" font-weight="700" fill="#FFFFFF" text-anchor="middle"><circle cx="482" cy="24" r="11" fill="#6A1B9A"/><text x="482" y="29">1</text><circle cx="794" cy="24" r="11" fill="#6A1B9A"/><text x="794" y="29">2</text><circle cx="1316" cy="132" r="11" fill="#6A1B9A"/><text x="1316" y="137">3</text><circle cx="1316" cy="172" r="11" fill="#6A1B9A"/><text x="1316" y="177">4</text><circle cx="1316" cy="368" r="11" fill="#6A1B9A"/><text x="1316" y="373">5</text><circle cx="1316" cy="530" r="11" fill="#6A1B9A"/><text x="1316" y="535">6</text><circle cx="1316" cy="602" r="11" fill="#6A1B9A"/><text x="1316" y="607">7</text></g>
+  <g font-size="13" fill="#1A1A1A">
+    <text x="20" y="916" font-size="15" font-weight="700">Annotations</text>
+    <text x="20" y="940"><tspan font-weight="700">1 Button</tspan> &quot;Cancel&quot; ends the QR handshake.</text>
+    <text x="20" y="960"><tspan font-weight="700">2 Select</tspan> &quot;Language&quot;.</text>
+    <text x="20" y="980"><tspan font-weight="700">3 ProgressList</tspan> &quot;Step 1 of 2: show the code&quot;.</text>
+    <text x="20" y="1000"><tspan font-weight="700">4 h1</tspan> &quot;Show the code to join&quot;; the paragraph is the</text>
+    <text x="20" y="1017">phone&#x27;s, word for word: the texts never depend on the</text>
+    <text x="20" y="1034">width.</text>
+    <text x="470" y="940"><tspan font-weight="700">5 img</tspan> alt &quot;QR code to join the session&quot;; 232 px, the</text>
+    <text x="470" y="957">same as on the phone, shown only once the camera runs</text>
+    <text x="470" y="974">(SC-06, D-10).</text>
+    <text x="470" y="994"><tspan font-weight="700">6 p role=&quot;status&quot;</tspan> &quot;Camera on. Ready to read their</text>
+    <text x="470" y="1011">answer.&quot;</text>
+    <text x="470" y="1031"><tspan font-weight="700">7 Button</tspan> &quot;Read their answer&quot;: opens sc-07-scanning-</text>
+    <text x="470" y="1048">desktop. Placed right after the content (Proximity), since</text>
+    <text x="470" y="1065">the window is wider than tall.</text>
+    <text x="920" y="916" font-size="15" font-weight="700">Focus order</text>
+    <text x="920" y="940">1, 2, 7, the same order as on the phone. On arrival the</text>
+    <text x="920" y="957">focus moves to the h1.</text>
+    <text x="920" y="991" font-size="15" font-weight="700">Announcements</text>
+    <text x="920" y="1015">On arrival the h1, then the text of 6; no separate</text>
+    <text x="920" y="1032">announcement.</text>
+    <text x="920" y="1066" font-size="15" font-weight="700">Notes</text>
+    <text x="920" y="1090">Wide screen rule (README). This mockup stands for every</text>
+    <text x="920" y="1107">content screen: forms, messages and codes shown.</text>
+    <text x="920" y="1127">Without a usable camera, the failure texts of SC-14 and</text>
+    <text x="920" y="1144">SC-16 apply.</text>
+  </g>
+</svg>

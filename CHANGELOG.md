@@ -64,3 +64,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Platform analysis: SC-36 and SC-37 noted as traced by the mockups.
 - Platform mockups: the 15 remaining screen states of the inventory, and
   the failure texts of SC-14 and SC-16.
+- Platform mockups: the wide screen rule and three desktop mockups, texts
+  that never depend on the device, and a close button for persistent
+  messages; the mockups skill covers wide screens.

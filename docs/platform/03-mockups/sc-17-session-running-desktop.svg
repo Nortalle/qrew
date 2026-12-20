@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1360" height="1259" viewBox="0 0 1360 1259" font-family="system-ui, sans-serif">
+  <title>A session runs its app: on a computer</title>
+  <desc>Ben&#x27;s computer during a session of three: the same screen as on a phone, in a centred column of at most 480 px; the header spans the window and its controls align with the column.</desc>
+  <!-- Traces: SC-01, SC-17, SC-34, SC-37 -->
+  <defs>
+    <symbol id="broken" viewBox="0 0 20 20"><rect x="1" y="7" width="8" height="6" rx="3" fill="none" stroke="#1A1A1A" stroke-width="2"/><rect x="11" y="7" width="8" height="6" rx="3" fill="none" stroke="#1A1A1A" stroke-width="2"/><line x1="10" y1="1" x2="10" y2="5" stroke="#1A1A1A" stroke-width="2"/><line x1="10" y1="15" x2="10" y2="19" stroke="#1A1A1A" stroke-width="2"/></symbol>
+  </defs>
+  <rect width="1360" height="1259" fill="#FFFFFF"/>
+  <text x="20" y="882" font-size="14" fill="#4D4D4D">SC-17 · Session running on a computer (Ben) · 1280 × 800 CSS px</text>
+  <g transform="translate(20,40)">
+    <rect x="0" y="0" width="1280" height="800" fill="#FFFFFF" stroke="#6B6B6B"/>
+    <line x1="0" y1="56" x2="1280" y2="56" stroke="#6B6B6B"/>
+    <rect x="416" y="6" width="120" height="44" rx="6" fill="#FFFFFF" stroke="#6B6B6B" stroke-width="2"/>
+    <text x="430" y="34" font-size="15" font-weight="700" fill="#1A1A1A">Session ▾</text>
+    <rect x="684" y="6" width="180" height="44" rx="6" fill="#FFFFFF" stroke="#6B6B6B" stroke-width="2"/>
+    <text x="696" y="34" font-size="15" fill="#1A1A1A">Language: English ▾</text>
+    <text x="416" y="100" font-size="24" font-weight="700" fill="#1A1A1A">Tic-tac-toe</text>
+    <rect x="416" y="116" width="448" height="40" rx="6" fill="#F2F2F2" stroke="#6B6B6B"/>
+    <use href="#broken" x="426" y="126" width="20" height="20"/>
+    <text x="456" y="141" font-size="15" fill="#1A1A1A">Chloe is disconnected</text>
+    <rect x="416" y="168" width="448" height="48" rx="6" fill="#FFFFFF" stroke="#6B6B6B" stroke-width="2"/>
+    <text x="430" y="198" font-size="16" font-weight="700" fill="#1A1A1A">▸ Participants (3)</text>
+    <text x="590" y="198" font-size="15" fill="#4D4D4D">· 1 disconnected</text>
+    <rect x="416" y="228" width="448" height="556" fill="#FFFFFF" stroke="#6B6B6B" stroke-dasharray="6 4"/>
+    <text x="640" y="490" font-size="15" fill="#4D4D4D" text-anchor="middle">App area</text>
+    <text x="640" y="512" font-size="14" fill="#4D4D4D" text-anchor="middle">448 px wide by default; an app may ask for up to 960 px</text>
+    <text x="640" y="532" font-size="14" fill="#4D4D4D" text-anchor="middle">(its own mockups say so)</text>
+  </g>
+  <g stroke="#6A1B9A" stroke-width="1.5"><line x1="420" y1="852" x2="900" y2="852"/><line x1="420" y1="846" x2="420" y2="858"/><line x1="900" y1="846" x2="900" y2="858"/></g>
+  <text x="910" y="857" font-size="13" fill="#6A1B9A">column: 480 CSS px at most</text>
+  <g stroke="#6A1B9A" stroke-width="1.5"><line x1="496" y1="35" x2="496" y2="46"/><line x1="794" y1="35" x2="794" y2="46"/><line x1="589" y1="136" x2="1305" y2="136"/><line x1="885" y1="176" x2="1305" y2="176"/><line x1="885" y1="232" x2="1305" y2="232"/><line x1="885" y1="540" x2="1305" y2="540"/></g>
+  <g font-size="13" font-weight="700" fill="#FFFFFF" text-anchor="middle"><circle cx="496" cy="24" r="11" fill="#6A1B9A"/><text x="496" y="29">1</text><circle cx="794" cy="24" r="11" fill="#6A1B9A"/><text x="794" y="29">2</text><circle cx="1316" cy="136" r="11" fill="#6A1B9A"/><text x="1316" y="141">3</text><circle cx="1316" cy="176" r="11" fill="#6A1B9A"/><text x="1316" y="181">4</text><circle cx="1316" cy="232" r="11" fill="#6A1B9A"/><text x="1316" y="237">5</text><circle cx="1316" cy="540" r="11" fill="#6A1B9A"/><text x="1316" y="545">6</text></g>
+  <g font-size="13" fill="#1A1A1A">
+    <text x="20" y="916" font-size="15" font-weight="700">Annotations</text>
+    <text x="20" y="940"><tspan font-weight="700">1 Menu</tspan> &quot;Session&quot;: Invite someone, Read a code, Leave, as</text>
+    <text x="20" y="957">on the phone mockup sc-17-session-running.</text>
+    <text x="20" y="977"><tspan font-weight="700">2 Select</tspan> &quot;Language&quot;.</text>
+    <text x="20" y="997"><tspan font-weight="700">3 h1</tspan> the app&#x27;s name; page title &quot;Tic-tac-toe – Qrew&quot;.</text>
+    <text x="470" y="940"><tspan font-weight="700">4 p role=&quot;status&quot;</tspan> broken-link icon and text, as on the</text>
+    <text x="470" y="957">phone (SC-37).</text>
+    <text x="470" y="977"><tspan font-weight="700">5 Disclosure</tspan> &quot;Participants (3)&quot;, folded as on the phone:</text>
+    <text x="470" y="994">the state does not depend on the width.</text>
+    <text x="470" y="1014"><tspan font-weight="700">6 section</tspan> the app area: 448 px wide by default. Only the</text>
+    <text x="470" y="1031">app area may grow, up to 960 px and the window less 32 px,</text>
+    <text x="470" y="1048">when its app asks for it in its own mockups (SC-17). The</text>
+    <text x="470" y="1065">header, h1, status and participants stay in the 480 px</text>
+    <text x="470" y="1082">column.</text>
+    <text x="920" y="916" font-size="15" font-weight="700">Focus order</text>
+    <text x="920" y="940">1, 2, 5, then the app&#x27;s controls, the same order as on the</text>
+    <text x="920" y="957">phone. On arrival the focus moves to the h1.</text>
+    <text x="920" y="991" font-size="15" font-weight="700">Announcements</text>
+    <text x="920" y="1015">The same as on the phone: the messages of 4, without</text>
+    <text x="920" y="1032">moving the focus.</text>
+    <text x="920" y="1066" font-size="15" font-weight="700">Notes</text>
+    <text x="920" y="1090">Wide screen rule (README): a column of at most 480 px at</text>
+    <text x="920" y="1107">every width; the header line spans the window and its</text>
+    <text x="920" y="1124">controls align with the column. The texts never depend on</text>
+    <text x="920" y="1141">the width.</text>
+    <text x="920" y="1161">Pointer and keyboard: the controls keep their 44 to 52 px</text>
+    <text x="920" y="1178">size; hover never reveals anything that the keyboard</text>
+    <text x="920" y="1195">cannot reach.</text>
+    <text x="920" y="1215">Same layout for one participant (SC-01).</text>
+  </g>
+</svg>

@@ -9,7 +9,8 @@ styled with Tailwind CSS
 ([ADR-0013](../../decisions/0013-use-tailwind-css-for-styling.md)). The
 `mockups` skill gives the rules and the review checklist.
 
-All 18 mockups of the inventory are drawn.
+All 21 mockups of the inventory are drawn: 18 phone mockups and 3 desktop
+mockups.
 
 ## Conventions
 
@@ -36,6 +37,9 @@ All 18 mockups of the inventory are drawn.
   announced without moving the focus (I-14). Their box grows with the text.
   A new message replaces the last one, except a message that stays until
   dismissed (`sc-28-actions-discarded`): a new message then shows below it.
+  Such a message has an X button named "Dismiss message", 44 px, drawn at
+  the right of its box but placed after the `p` in the page, so that it is
+  not read as part of the message; dismissing moves the focus to the `h1`.
 - **Arrival on a new screen:** the focus moves to its `h1`; the screen reader
   reads the `h1`, then the status text already on the screen. That status is
   not announced a second time. A message that appears later is announced.
@@ -44,6 +48,24 @@ All 18 mockups of the inventory are drawn.
 - **Focus indicator:** a 3 px outline in `#0050B3`, drawn 2 px away from the
   control so that its contrast is measured against the page background;
   shown on the home mockup.
+- **Wide screens** (a computer, a tablet, a phone in landscape): at every
+  width, the content is a centred column of at most 480 CSS px. The header
+  line spans the window and its controls align with the column; the `h1`,
+  the status, the participants and every control stay in the column. Only
+  the app area of a session screen may grow, up to 960 CSS px and the
+  window less 32 px, when its app asks for it in its own mockups.
+- **Primary action:** when the window is taller than wide, it sits at the
+  bottom, in the thumb zone; when the window is wider than tall, it follows
+  the content (Proximity).
+- **Same texts everywhere:** the texts, the element order, the focus order
+  and the announcements never depend on the width, since the width does not
+  tell which device is used. A camera's guidance speaks to whoever holds the
+  code or the camera, so it holds when the device cannot be moved.
+- **Desktop mockups** show the rule for each kind of layout: content screens
+  (forms, messages and codes shown: `sc-06-offer-shown-desktop`), camera
+  views (`sc-07-scanning-desktop`) and session screens
+  (`sc-17-session-running-desktop`). The other screens follow it without a
+  mockup of their own.
 - Text is English; labels leave room for French, about 30% longer. The
   section "French strings" checks the tightest ones.
 - A disconnected participant is shown by a broken-link icon and the word
@@ -68,7 +90,8 @@ Contrast ratios computed with the WCAG 2.2 relative luminance formula.
 
 ## Screen inventory
 
-A state that differs between the two devices of a QR handshake gets one
+The phone mockups come first; the three desktop mockups at the end show the
+wide screen rule. A state that differs between the two devices of a QR handshake gets one
 mockup per device; a state that is the same on both devices gets one mockup
 that says so.
 
@@ -92,6 +115,9 @@ that says so.
 | `sc-17-session-running`          | A session runs its app                                                    | SC-01, SC-03, SC-04, SC-05, SC-17, SC-19, SC-21, SC-22, SC-27, SC-28, SC-29, SC-30, SC-34, SC-37 | drawn  |
 | `sc-23-disconnected`             | This participant is disconnected and can come back                        | SC-23, SC-24, SC-25, SC-37                                                                       | drawn  |
 | `sc-28-actions-discarded`        | After a network split, this participant's actions were discarded          | SC-28                                                                                            | drawn  |
+| `sc-17-session-running-desktop`  | A session runs its app, on a computer                                     | SC-01, SC-17, SC-34, SC-37                                                                       | drawn  |
+| `sc-06-offer-shown-desktop`      | QR handshake step 1, on a computer                                        | SC-06, SC-07                                                                                     | drawn  |
+| `sc-07-scanning-desktop`         | Camera view reading a code, on a computer                                 | SC-07, SC-36                                                                                     | drawn  |
 
 ## Mockups
 
@@ -238,9 +264,38 @@ up.
 
 ![After a network split, this participant's actions were discarded](sc-28-actions-discarded.svg)
 
-- Components: Menu "Session", Select "Language", p role="status", Button "Dismiss", Disclosure "Participants (4)", section.
-- Focus order: 1, 2, 5, 6, then the app's controls. The focus does not move.
+- Components: Menu "Session", Select "Language", p role="status", Button "Dismiss message" (an X), Disclosure "Participants (4)", section.
+- Focus order: 1, 2, 5, 6, then the app's controls. On arrival the focus does not move.
 - Announcements: The text of 4, without moving the focus. Participants whose actions were kept are not told anything.
+
+### A session runs its app: on a computer
+
+![A session runs its app: on a computer](sc-17-session-running-desktop.svg)
+
+- Components: the same as `sc-17-session-running`, in the 480 px column; the
+  app area is 448 px wide unless its app asks for up to 960 px.
+- Focus order: 1, 2, 5, then the app's controls, as on the phone.
+- Announcements: the same as on the phone.
+
+### QR handshake, step 1 of 2: a computer shows the offer
+
+![QR handshake, step 1 of 2: a computer shows the offer](sc-06-offer-shown-desktop.svg)
+
+- Components: the same as `sc-06-offer-shown`, with the same texts;
+  "Read their answer" follows the status.
+- Focus order: 1, 2, 7, as on the phone.
+- Announcements: on arrival the h1, then the status text; no separate
+  announcement.
+
+### QR handshake: a computer's camera view reads a code
+
+![QR handshake: a computer's camera view reads a code](sc-07-scanning-desktop.svg)
+
+- Components: the same as `sc-07-scanning`, with the same texts; the camera
+  preview is mirrored, and the code is read from the frame as filmed.
+- Focus order: 1, 2, 7, 8, as on the phone.
+- Announcements: the guidance of `sc-07-scanning`, at most every 2 s,
+  without moving the focus.
 
 ## Failure texts
 
@@ -264,58 +319,58 @@ The tightest English strings, with their French translation, to check that
 the layouts hold it. Status boxes and headings wrap; buttons stay on one
 line.
 
-| Where                   | English                                                                            | French                                                                                         | Fits          |
-| ----------------------- | ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | ------------- |
-| `sc-13` heading         | The newcomer cannot join                                                           | Le nouveau venu ne peut pas rejoindre                                                          | on two lines  |
-| `sc-13` status          | Your Qrew versions are incompatible.                                               | Vos versions de Qrew sont incompatibles.                                                       | on two lines  |
-| `sc-11` progress        | Roles swapped: step 1 of 2                                                         | Rôles échangés : étape 1 sur 2                                                                 | on one line   |
-| `sc-12` button          | Back to the home screen                                                            | Retour à l'écran d'accueil                                                                     | on one line   |
-| `sc-10` button          | Swap roles                                                                         | Échanger les rôles                                                                             | on one line   |
-| `sc-07-scanning` switch | Sound and vibration                                                                | SC-07, SC-11, SC-36                                                                            | on one line   |
-| `sc-28` status          | The groups are linked again. Your actions during the network split were discarded. | Les groupes sont de nouveau reliés. Vos actions pendant la coupure du réseau ont été écartées. | on four lines |
-| Header                  | Language: English                                                                  | Langue : français                                                                              | on one line   |
+| Where                   | English                                                                            | French                                                                                         | Fits                        |
+| ----------------------- | ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | --------------------------- |
+| `sc-13` heading         | The newcomer cannot join                                                           | Le nouveau venu ne peut pas rejoindre                                                          | on two lines                |
+| `sc-13` status          | Your Qrew versions are incompatible.                                               | Vos versions de Qrew sont incompatibles.                                                       | on two lines                |
+| `sc-11` progress        | Roles swapped: step 1 of 2                                                         | Rôles échangés : étape 1 sur 2                                                                 | on one line                 |
+| `sc-12` button          | Back to the home screen                                                            | Retour à l'écran d'accueil                                                                     | on one line                 |
+| `sc-10` button          | Swap roles                                                                         | Échanger les rôles                                                                             | on one line                 |
+| `sc-07-scanning` switch | Sound and vibration                                                                | SC-07, SC-11, SC-36                                                                            | on one line                 |
+| `sc-28` status          | The groups are linked again. Your actions during the network split were discarded. | Les groupes sont de nouveau reliés. Vos actions pendant la coupure du réseau ont été écartées. | on six lines; the box grows |
+| Header                  | Language: English                                                                  | Langue : français                                                                              | on one line                 |
 
 ## Scenario coverage
 
 Every platform scenario is traced by a mockup of the inventory, or has no
 screen of its own for the reason given.
 
-| Scenario | Mockups                                                                                                                     | Note                                                                    |
-| -------- | --------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| SC-01    | sc-17-session-running, sc-32-home                                                                                           |                                                                         |
-| SC-02    | sc-02-waiting, sc-32-home                                                                                                   |                                                                         |
-| SC-03    | sc-02-waiting, sc-17-session-running                                                                                        |                                                                         |
-| SC-04    | sc-04-display-name, sc-17-session-running                                                                                   |                                                                         |
-| SC-05    | sc-04-display-name, sc-17-session-running                                                                                   |                                                                         |
-| SC-06    | sc-06-camera-starting, sc-06-offer-shown                                                                                    |                                                                         |
-| SC-07    | sc-06-offer-shown, sc-07-answer-shown, sc-07-linking, sc-07-scanning, sc-32-home                                            |                                                                         |
-| SC-08    | sc-06-offer-shown                                                                                                           | The newcomer's links with the other participants open without a screen. |
-| SC-09    | none                                                                                                                        | Relaying is invisible to participants.                                  |
-| SC-10    | sc-10-swap-offered-newcomer, sc-10-swap-offered-participant                                                                 |                                                                         |
-| SC-11    | sc-06-camera-starting, sc-07-scanning, sc-10-swap-offered-newcomer, sc-10-swap-offered-participant, sc-11-fresh-offer-shown |                                                                         |
-| SC-12    | sc-12-refused-newcomer                                                                                                      |                                                                         |
-| SC-13    | sc-12-refused-newcomer, sc-13-versions-participant                                                                          |                                                                         |
-| SC-14    | sc-14-handshake-failure                                                                                                     |                                                                         |
-| SC-15    | sc-15-network-failure                                                                                                       |                                                                         |
-| SC-16    | sc-14-handshake-failure                                                                                                     |                                                                         |
-| SC-17    | sc-17-session-running                                                                                                       | The app's own mockups show its actions.                                 |
-| SC-18    | none                                                                                                                        | A refused action changes nothing on screen; the app's mockups show it.  |
-| SC-19    | sc-17-session-running                                                                                                       | The app goes on; nothing shows who leads.                               |
-| SC-20    | none                                                                                                                        | A refused message from an older epoch changes nothing on screen.        |
-| SC-21    | sc-17-session-running                                                                                                       |                                                                         |
-| SC-22    | sc-17-session-running                                                                                                       |                                                                         |
-| SC-23    | sc-23-disconnected                                                                                                          |                                                                         |
-| SC-24    | sc-06-offer-shown, sc-07-answer-shown, sc-07-linking, sc-23-disconnected                                                    |                                                                         |
-| SC-25    | sc-06-offer-shown, sc-23-disconnected                                                                                       |                                                                         |
-| SC-26    | sc-12-refused-newcomer                                                                                                      |                                                                         |
-| SC-27    | sc-17-session-running                                                                                                       | Each group goes on with the app.                                        |
-| SC-28    | sc-17-session-running, sc-28-actions-discarded                                                                              |                                                                         |
-| SC-29    | sc-17-session-running                                                                                                       |                                                                         |
-| SC-30    | sc-17-session-running, sc-32-home                                                                                           | Leaving from the Session menu leads to the home screen.                 |
-| SC-31    | sc-06-offer-shown, sc-32-home                                                                                               | Offline use looks the same.                                             |
-| SC-32    | sc-32-home                                                                                                                  |                                                                         |
-| SC-33    | sc-32-home                                                                                                                  |                                                                         |
-| SC-34    | sc-17-session-running                                                                                                       |                                                                         |
-| SC-35    | none                                                                                                                        | What the app is told is shown by each app's own mockups.                |
-| SC-36    | sc-07-scanning                                                                                                              |                                                                         |
-| SC-37    | sc-17-session-running, sc-23-disconnected                                                                                   |                                                                         |
+| Scenario | Mockups                                                                                                                             | Note                                                                    |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| SC-01    | sc-17-session-running-desktop, sc-17-session-running, sc-32-home                                                                    |                                                                         |
+| SC-02    | sc-02-waiting, sc-32-home                                                                                                           |                                                                         |
+| SC-03    | sc-02-waiting, sc-17-session-running                                                                                                |                                                                         |
+| SC-04    | sc-04-display-name, sc-17-session-running                                                                                           |                                                                         |
+| SC-05    | sc-04-display-name, sc-17-session-running                                                                                           |                                                                         |
+| SC-06    | sc-06-camera-starting, sc-06-offer-shown-desktop, sc-06-offer-shown                                                                 |                                                                         |
+| SC-07    | sc-06-offer-shown-desktop, sc-06-offer-shown, sc-07-answer-shown, sc-07-linking, sc-07-scanning-desktop, sc-07-scanning, sc-32-home |                                                                         |
+| SC-08    | sc-06-offer-shown                                                                                                                   | The newcomer's links with the other participants open without a screen. |
+| SC-09    | none                                                                                                                                | Relaying is invisible to participants.                                  |
+| SC-10    | sc-10-swap-offered-newcomer, sc-10-swap-offered-participant                                                                         |                                                                         |
+| SC-11    | sc-06-camera-starting, sc-07-scanning, sc-10-swap-offered-newcomer, sc-10-swap-offered-participant, sc-11-fresh-offer-shown         |                                                                         |
+| SC-12    | sc-12-refused-newcomer                                                                                                              |                                                                         |
+| SC-13    | sc-12-refused-newcomer, sc-13-versions-participant                                                                                  |                                                                         |
+| SC-14    | sc-14-handshake-failure                                                                                                             |                                                                         |
+| SC-15    | sc-15-network-failure                                                                                                               |                                                                         |
+| SC-16    | sc-14-handshake-failure                                                                                                             |                                                                         |
+| SC-17    | sc-17-session-running-desktop, sc-17-session-running                                                                                | The app's own mockups show its actions.                                 |
+| SC-18    | none                                                                                                                                | A refused action changes nothing on screen; the app's mockups show it.  |
+| SC-19    | sc-17-session-running                                                                                                               | The app goes on; nothing shows who leads.                               |
+| SC-20    | none                                                                                                                                | A refused message from an older epoch changes nothing on screen.        |
+| SC-21    | sc-17-session-running                                                                                                               |                                                                         |
+| SC-22    | sc-17-session-running                                                                                                               |                                                                         |
+| SC-23    | sc-23-disconnected                                                                                                                  |                                                                         |
+| SC-24    | sc-06-offer-shown, sc-07-answer-shown, sc-07-linking, sc-23-disconnected                                                            |                                                                         |
+| SC-25    | sc-06-offer-shown, sc-23-disconnected                                                                                               |                                                                         |
+| SC-26    | sc-12-refused-newcomer                                                                                                              |                                                                         |
+| SC-27    | sc-17-session-running                                                                                                               | Each group goes on with the app.                                        |
+| SC-28    | sc-17-session-running, sc-28-actions-discarded                                                                                      |                                                                         |
+| SC-29    | sc-17-session-running                                                                                                               |                                                                         |
+| SC-30    | sc-17-session-running, sc-32-home                                                                                                   | Leaving from the Session menu leads to the home screen.                 |
+| SC-31    | sc-06-offer-shown, sc-32-home                                                                                                       | Offline use looks the same.                                             |
+| SC-32    | sc-32-home                                                                                                                          |                                                                         |
+| SC-33    | sc-32-home                                                                                                                          |                                                                         |
+| SC-34    | sc-17-session-running-desktop, sc-17-session-running                                                                                |                                                                         |
+| SC-35    | none                                                                                                                                | What the app is told is shown by each app's own mockups.                |
+| SC-36    | sc-07-scanning-desktop, sc-07-scanning                                                                                              |                                                                         |
+| SC-37    | sc-17-session-running-desktop, sc-17-session-running, sc-23-disconnected                                                            |                                                                         |

@@ -27,10 +27,11 @@ the framing glossary; the components come from React Aria Components
 
 ### 1. Files
 
-| File                                                | Content                                                        |
-| --------------------------------------------------- | -------------------------------------------------------------- |
-| `docs/<scope>/03-mockups/README.md`                 | Conventions used, screen inventory, scenario coverage, palette |
-| `docs/<scope>/03-mockups/<scenario-id>-<state>.svg` | One mockup per screen state, named after its main scenario     |
+| File                                                        | Content                                                        |
+| ----------------------------------------------------------- | -------------------------------------------------------------- |
+| `docs/<scope>/03-mockups/README.md`                         | Conventions used, screen inventory, scenario coverage, palette |
+| `docs/<scope>/03-mockups/<scenario-id>-<state>.svg`         | One mockup per screen state, named after its main scenario     |
+| `docs/<scope>/03-mockups/<scenario-id>-<state>-desktop.svg` | The same state in a wide window, one per kind of layout        |
 
 - The file name carries the main scenario ID in lowercase
   (`sc-06-offer-shown.svg`, `ttt-sc-02-board-full.svg`). Other scenarios that
@@ -46,7 +47,10 @@ the framing glossary; the components come from React Aria Components
   fonts or links, no scripts.
 - One SVG unit is one CSS pixel. The phone viewport is 360 × 640 CSS px,
   drawn as a frame at the left; annotations sit in a panel at the right of
-  the frame, never on top of the screen.
+  the frame, never on top of the screen. A desktop mockup draws a
+  1280 × 800 CSS px window, with its callout markers at its right and its
+  annotations in three columns below it; the column width is measured below
+  the window, never inside it.
 - Wireframe fidelity: neutral greys, real sizes, real text. Use only the
   palette of the README, whose contrast ratios are computed and listed there.
 - Text in English (source locale), in the platform's real words. Leave room
@@ -104,10 +108,19 @@ the framing glossary; the components come from React Aria Components
   and at 200% zoom without horizontal scrolling (1.4.10, 1.4.4); nothing is
   locked to one orientation (1.3.4). The README states how the header and
   any row of controls reflow at 320 CSS px and with 200% text.
+- **Wide screens:** the README states the wide screen rule: how the column,
+  the header and the primary action lay out when the window is wide (a
+  computer, a tablet, a phone in landscape). Texts, element order, focus
+  order and announcements never depend on the width, since the width does
+  not tell which device is used. One desktop mockup per kind of layout shows
+  the rule; the kinds are content screens (forms, messages, codes shown),
+  camera views and session screens.
 - **Timing:** a time limit is annotated as adjustable or removable (2.2.1).
 - **Camera:** a camera view is annotated with its non-visual guidance
   (decision D-13, scenario SC-36): what is announced while aiming and when a
-  code is read.
+  code is read. The guidance speaks to whoever holds the code or the camera,
+  so it holds for a device that cannot be moved; a desktop camera view says
+  whether its preview is mirrored.
 - **Input:** no dragging needed (2.5.7); no information asked twice (3.3.7);
   no account, so 3.3.8 is n/a.
 
@@ -116,8 +129,9 @@ the framing glossary; the components come from React Aria Components
 Apply the laws that change a mockup; name them in the annotation when a choice
 rests on one.
 
-- **Fitts's Law:** large primary controls, in the lower half of the screen,
-  within the thumb's reach.
+- **Fitts's Law:** large primary controls; within the thumb's reach, in the
+  lower half, when the window is taller than wide; right after the content
+  when it is wider than tall.
 - **Hick's Law, Choice Overload:** one primary action per screen; secondary
   actions are fewer and visually quieter.
 - **Von Restorff Effect:** the primary action is the one control that stands
@@ -149,7 +163,8 @@ Position) are considered and applied where a screen calls for them.
 
 Mockups are SVG already: no build step. To look at one, render it to PNG with
 a headless browser outside the repository, for example
-`chromium --headless --screenshot=/tmp/x.png --window-size=760,720 file://<path>`.
+`chromium --headless --screenshot=/tmp/x.png --window-size=780,720 file://<path>`;
+for a desktop mockup, `--window-size=1360,<the SVG's height>`.
 Never commit the PNG.
 
 ## Reviewer checklist
@@ -180,11 +195,13 @@ pass, fail or n/a.
 6. M2 Focus order annotated and logical; headings and page title stated.
 7. M3 Every annotated component exists in React Aria Components, or the
    annotation names the HTML element used instead and why.
-8. M4 One primary action per screen, in the lower half, standing out; the
+8. M4 One primary action per screen, in the lower half on a phone, standing out; the
    layout follows the Laws of UX of the producer guide, and a choice that
    breaks one says why.
 9. M5 One column that reflows at 320 CSS px; room for 30% longer French text;
-   time limits adjustable; camera views carry their non-visual guidance.
+   time limits adjustable; camera views carry their non-visual guidance; a
+   wide screen rule in the README, shown by desktop mockups that keep the
+   phone's element order, focus order and announcements.
 10. M6 Glossary terms only, no technical words; the `Traces` comments and the
     README agree.
 

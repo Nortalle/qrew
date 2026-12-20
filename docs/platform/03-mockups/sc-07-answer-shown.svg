@@ -19,7 +19,7 @@
     <rect x="16" y="94" width="160" height="6" rx="3" fill="#1A1A1A"/>
     <rect x="184" y="94" width="160" height="6" rx="3" fill="#1A1A1A"/>
     <text x="16" y="138" font-size="24" font-weight="700" fill="#1A1A1A">Show your answer</text>
-    <text x="16" y="166" font-size="16" fill="#1A1A1A">Hold your screen toward the camera of</text>
+    <text x="16" y="166" font-size="16" fill="#1A1A1A">Turn your screen toward the camera of</text>
     <text x="16" y="187" font-size="16" fill="#1A1A1A">the device that showed the code.</text>
     <rect x="64" y="204" width="232" height="232" fill="#FFFFFF" stroke="#6B6B6B" stroke-dasharray="4 4"/>
     <g fill="#1A1A1A"><rect x="80" y="220" width="56" height="56"/><rect x="88" y="228" width="40" height="40" fill="#FFFFFF"/><rect x="96" y="236" width="24" height="24"/><rect x="224" y="220" width="56" height="56"/><rect x="232" y="228" width="40" height="40" fill="#FFFFFF"/><rect x="240" y="236" width="24" height="24"/><rect x="80" y="364" width="56" height="56"/><rect x="88" y="372" width="40" height="40" fill="#FFFFFF"/><rect x="96" y="380" width="24" height="24"/><rect x="152" y="220" width="16" height="16"/><rect x="184" y="236" width="16" height="16"/><rect x="152" y="268" width="16" height="16"/><rect x="168" y="300" width="16" height="16"/><rect x="200" y="300" width="16" height="16"/><rect x="232" y="316" width="16" height="16"/><rect x="104" y="300" width="16" height="16"/><rect x="136" y="332" width="16" height="16"/><rect x="184" y="348" width="16" height="16"/><rect x="216" y="380" width="16" height="16"/><rect x="248" y="364" width="16" height="16"/><rect x="168" y="396" width="16" height="16"/></g>

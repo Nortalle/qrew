@@ -16,38 +16,39 @@
     <rect x="168" y="6" width="180" height="44" rx="6" fill="#FFFFFF" stroke="#6B6B6B" stroke-width="2"/>
     <text x="180" y="34" font-size="15" fill="#1A1A1A">Language: English ▾</text>
     <text x="16" y="92" font-size="24" font-weight="700" fill="#1A1A1A">Tic-tac-toe</text>
-    <rect x="16" y="104" width="328" height="80" rx="6" fill="#F2F2F2" stroke="#6B6B6B"/>
-    <use href="#info" x="26" y="134" width="20" height="20"/>
-    <text x="56" y="129" font-size="15" fill="#1A1A1A">The groups are linked again. Your</text>
-    <text x="56" y="149" font-size="15" fill="#1A1A1A">actions during the network split</text>
-    <text x="56" y="169" font-size="15" fill="#1A1A1A">were discarded.</text>
-    <rect x="16" y="184" width="120" height="44" rx="6" fill="#FFFFFF" stroke="#6B6B6B" stroke-width="2"/>
-    <text x="76.0" y="212.0" font-size="15" font-weight="700" text-anchor="middle" fill="#1A1A1A">Dismiss</text>
-    <rect x="16" y="240" width="328" height="48" rx="6" fill="#FFFFFF" stroke="#6B6B6B" stroke-width="2"/>
-    <text x="30" y="270" font-size="16" font-weight="700" fill="#1A1A1A">▸ Participants (4)</text>
-    <text x="190" y="270" font-size="15" fill="#4D4D4D">· all connected</text>
-    <rect x="16" y="300" width="328" height="328" fill="#FFFFFF" stroke="#6B6B6B" stroke-dasharray="6 4"/>
-    <text x="180" y="454.0" font-size="15" text-anchor="middle" fill="#4D4D4D">App area</text>
-    <text x="180" y="474.0" font-size="14" text-anchor="middle" fill="#4D4D4D">the app state of the kept branch</text>
+    <rect x="16" y="104" width="328" height="100" rx="6" fill="#F2F2F2" stroke="#6B6B6B"/>
+    <use href="#info" x="26" y="144" width="20" height="20"/>
+    <text x="56" y="129" font-size="15" fill="#1A1A1A">The groups are linked</text>
+    <text x="56" y="149" font-size="15" fill="#1A1A1A">again. Your actions during</text>
+    <text x="56" y="169" font-size="15" fill="#1A1A1A">the network split were</text>
+    <text x="56" y="189" font-size="15" fill="#1A1A1A">discarded.</text>
+    <rect x="294" y="132" width="44" height="44" rx="6" fill="#FFFFFF" stroke="#6B6B6B" stroke-width="2"/>
+    <path d="M308 146 L324 162 M324 146 L308 162" stroke="#1A1A1A" stroke-width="2.5" stroke-linecap="round"/>
+    <rect x="16" y="216" width="328" height="48" rx="6" fill="#FFFFFF" stroke="#6B6B6B" stroke-width="2"/>
+    <text x="30" y="246" font-size="16" font-weight="700" fill="#1A1A1A">▸ Participants (4)</text>
+    <text x="190" y="246" font-size="15" fill="#4D4D4D">· all connected</text>
+    <rect x="16" y="276" width="328" height="352" fill="#FFFFFF" stroke="#6B6B6B" stroke-dasharray="6 4"/>
+    <text x="180" y="442.0" font-size="15" text-anchor="middle" fill="#4D4D4D">App area</text>
+    <text x="180" y="462.0" font-size="14" text-anchor="middle" fill="#4D4D4D">the app state of the kept branch</text>
   </g>
 
   <g stroke="#6A1B9A" stroke-width="1.5">
     <line x1="88" y1="35" x2="88" y2="46"/>
     <line x1="278" y1="35" x2="278" y2="46"/>
     <line x1="234" y1="124" x2="383" y2="124"/>
-    <line x1="365" y1="174" x2="383" y2="174"/>
-    <line x1="156" y1="246" x2="383" y2="246"/>
-    <line x1="365" y1="304" x2="383" y2="304"/>
-    <line x1="365" y1="504" x2="383" y2="504"/>
+    <line x1="365" y1="232" x2="383" y2="232"/>
+    <line x1="359" y1="194" x2="383" y2="194"/>
+    <line x1="365" y1="280" x2="383" y2="280"/>
+    <line x1="365" y1="492" x2="383" y2="492"/>
   </g>
   <g font-size="13" font-weight="700" fill="#FFFFFF" text-anchor="middle">
     <circle cx="88" cy="24" r="11" fill="#6A1B9A"/><text x="88" y="29">1</text>
     <circle cx="278" cy="24" r="11" fill="#6A1B9A"/><text x="278" y="29">2</text>
     <circle cx="394" cy="124" r="11" fill="#6A1B9A"/><text x="394" y="129">3</text>
-    <circle cx="394" cy="174" r="11" fill="#6A1B9A"/><text x="394" y="179">4</text>
-    <circle cx="394" cy="246" r="11" fill="#6A1B9A"/><text x="394" y="251">5</text>
-    <circle cx="394" cy="304" r="11" fill="#6A1B9A"/><text x="394" y="309">6</text>
-    <circle cx="394" cy="504" r="11" fill="#6A1B9A"/><text x="394" y="509">7</text>
+    <circle cx="394" cy="232" r="11" fill="#6A1B9A"/><text x="394" y="237">4</text>
+    <circle cx="394" cy="194" r="11" fill="#6A1B9A"/><text x="394" y="199">5</text>
+    <circle cx="394" cy="280" r="11" fill="#6A1B9A"/><text x="394" y="285">6</text>
+    <circle cx="394" cy="492" r="11" fill="#6A1B9A"/><text x="394" y="497">7</text>
   </g>
 
   <g font-size="13" fill="#1A1A1A">
@@ -60,23 +61,27 @@
     <text x="414" y="178"><tspan font-weight="700">4 p role="status"</tspan> what happened, in words,</text>
     <text x="414" y="195">with an info icon (SC-28). It stays until</text>
     <text x="414" y="212">dismissed, so it can be read again.</text>
-    <text x="414" y="232"><tspan font-weight="700">5 Button</tspan> "Dismiss" (44 px) hides the message.</text>
-    <text x="414" y="252"><tspan font-weight="700">6 Disclosure</tspan> "Participants (4)", summary "all</text>
-    <text x="414" y="269">connected".</text>
-    <text x="414" y="289"><tspan font-weight="700">7 section</tspan> the app, showing the state of the</text>
-    <text x="414" y="306">kept branch on every device (SC-28).</text>
-    <text x="414" y="339" font-size="15" font-weight="700">Focus order</text>
-    <text x="414" y="359">1, 2, 5, 6, then the app's controls. The focus</text>
-    <text x="414" y="376">does not move.</text>
-    <text x="414" y="406" font-size="15" font-weight="700">Announcements</text>
-    <text x="414" y="426">The text of 4, without moving the focus.</text>
-    <text x="414" y="443">Participants whose actions were kept are not</text>
-    <text x="414" y="460">told anything.</text>
-    <text x="414" y="490" font-size="15" font-weight="700">Notes</text>
-    <text x="414" y="510">Chloe reached this screen by "Read a code" in</text>
-    <text x="414" y="527">the Session menu of sc-17-session-running</text>
-    <text x="414" y="544">(I-09). A newer status message shows below</text>
-    <text x="414" y="561">this one. Which branch is kept is open</text>
-    <text x="414" y="578">question Q-09.</text>
+    <text x="414" y="232"><tspan font-weight="700">5 Button</tspan> icon only, an X, named "Dismiss</text>
+    <text x="414" y="249">message"; 44 px. Drawn inside the box of 4 but</text>
+    <text x="414" y="266">a sibling of the p in the page, so it is not</text>
+    <text x="414" y="283">read as part of the message. Dismissing moves</text>
+    <text x="414" y="300">the focus to the h1.</text>
+    <text x="414" y="320"><tspan font-weight="700">6 Disclosure</tspan> "Participants (4)", summary "all</text>
+    <text x="414" y="337">connected".</text>
+    <text x="414" y="357"><tspan font-weight="700">7 section</tspan> the app, showing the state of the</text>
+    <text x="414" y="374">kept branch on every device (SC-28).</text>
+    <text x="414" y="407" font-size="15" font-weight="700">Focus order</text>
+    <text x="414" y="427">1, 2, 5, 6, then the app's controls. On</text>
+    <text x="414" y="444">arrival the focus does not move.</text>
+    <text x="414" y="474" font-size="15" font-weight="700">Announcements</text>
+    <text x="414" y="494">The text of 4, without moving the focus.</text>
+    <text x="414" y="511">Participants whose actions were kept are not</text>
+    <text x="414" y="528">told anything.</text>
+    <text x="414" y="558" font-size="15" font-weight="700">Notes</text>
+    <text x="414" y="578">Chloe reached this screen by "Read a code" in</text>
+    <text x="414" y="595">the Session menu of sc-17-session-running</text>
+    <text x="414" y="612">(I-09). A newer status message shows below</text>
+    <text x="414" y="629">this one. Which branch is kept is open</text>
+    <text x="414" y="646">question Q-09.</text>
   </g>
 </svg>
