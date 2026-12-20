@@ -24,8 +24,8 @@ Test names follow the strategy: `<ID>: <scenario name>`, or
 The strategy's coverage threshold on the domain and the protocol holds from
 slice 1. Beyond the listed tests, each slice brings unit tests for every branch
 of the domain and protocol code it adds: for example, the connection data
-codec's round trip on descriptions created in Playwright's Chromium and
-Firefox in slice 1, and the codec of the messages of a QR handshake in slice 3.
+codec's round trip on descriptions created in Playwright's Chromium in slice 1
+(Firefox's carry no candidate there, strategy, Browser adapters), and the codec of the messages of a QR handshake in slice 3.
 
 ## How phones and other devices reach a slice
 
@@ -56,27 +56,29 @@ registry holds the test app, with 1 to 8 participants and no refused action. The
 `tests/e2e/shipped/real-link.html`, built beside the shipped build from the
 shell's `WebRtcTransport` and the connection data codec, and never deployed.
 
-| Test                                                                                                                                        | Level         | Rows                                                         |
-| ------------------------------------------------------------------------------------------------------------------------------------------- | ------------- | ------------------------------------------------------------ |
-| `session-creation.feature`, `@SC-01`                                                                                                        | E2E           | SC-01                                                        |
-| `tests/integration/session-creation.test.ts`, SC-01                                                                                         | Integration   | SC-01                                                        |
-| `packages/core/src/domain/session.test.ts`, creating a session makes its creator the leader                                                 | Unit          | SC-01                                                        |
-| `packages/core/src/domain/display-name.test.ts`, trimming, at most 32 code points (the creator's name, I-03)                                | Unit          | SC-04 (unit part)                                            |
-| `tests/e2e/shipped/k2-own-origin.spec.ts`, every request of opening Qrew and creating a session goes to Qrew's origin, locally and deployed | E2E, shipped  | K2 (requests), ADR-0020                                      |
-| `apps/shell/src/adapters/web-rtc-transport.test.ts`, no ICE server in the configuration                                                     | Adapter       | D-14 (adapter part)                                          |
-| `packages/core/src/testing/contracts/transport.contract.ts`, against the FakeTransport and the WebRtcTransport                              | Unit, adapter | Strategy: contract suites                                    |
-| `tests/e2e/shipped/real-link.spec.ts`, on the test page: a link between two contexts from rebuilt connection data, in Chromium (see below)  | E2E, shipped  | ADR-0016 (real link)                                         |
-| `apps/shell/src/adapters/crypto-random.test.ts`, the bytes asked come from `crypto.getRandomValues`                                         | Adapter       | Strategy: adapter tests                                      |
-| `tests/e2e/shipped/offline.spec.ts`, load, go offline, reload, create a session with the first registered app                               | E2E, shipped  | SC-31, K6, ADR-0019, ADR-0029                                |
-| `scripts/check-precache.mjs`                                                                                                                | Static        | SC-31, ADR-0019                                              |
-| `scripts/check-catalogs.mjs`; Oxlint's `react/jsx-no-literals`; `tsc` on a missing message function                                         | Static        | K9 (static part), ADR-0017 (static part), ADR-0022           |
-| `depcruise` rules, `no-non-package-json` included; `scripts/check-dependency-rules.mjs`                                                     | Static        | DR-13, ADR-0003 (consequences), ADR-0021, ADR-0024, ADR-0029 |
-| `scripts/check-traceability.mjs`                                                                                                            | Static        | ADR-0027 (mechanism)                                         |
-| `tests/e2e/steps/accessibility.steps.ts`, the step hook: axe-core with K10's tags, status regions announced, focus on the `h1`              | E2E           | K10, I-14, ADR-0028 (hook; every state by slice 5)           |
+| Test                                                                                                                                                                          | Level         | Rows                                                         |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- | ------------------------------------------------------------ |
+| `session-creation.feature`, `@SC-01`                                                                                                                                          | E2E           | SC-01                                                        |
+| `tests/integration/session-creation.test.ts`, SC-01                                                                                                                           | Integration   | SC-01                                                        |
+| `packages/core/src/domain/session.test.ts`, creating a session makes its creator the leader                                                                                   | Unit          | SC-01                                                        |
+| `packages/core/src/domain/display-name.test.ts`, trimming, at most 32 code points (the creator's name, I-03)                                                                  | Unit          | SC-04 (unit part)                                            |
+| `packages/core/src/session/session-logic.test.ts` and `packages/core/src/domain/display-names.test.ts`, the creator's name or "Participant 1"                                 | Unit          | I-03                                                         |
+| `tests/e2e/shipped/k2-own-origin.spec.ts`, every request of opening Qrew and creating a session goes to Qrew's origin, locally and deployed                                   | E2E, shipped  | K2 (requests), ADR-0020                                      |
+| `apps/shell/src/adapters/web-rtc-transport.test.ts`, no ICE server in the configuration                                                                                       | Adapter       | D-14 (adapter part)                                          |
+| `packages/core/src/testing/contracts/transport.contract.ts`, against the FakeTransport and the WebRtcTransport                                                                | Unit, adapter | Strategy: contract suites                                    |
+| `tests/e2e/shipped/real-link.spec.ts`, on the test page: a link between two contexts from rebuilt connection data, in Chromium (see below)                                    | E2E, shipped  | ADR-0016 (real link)                                         |
+| `apps/shell/src/adapters/crypto-random.test.ts`, the bytes asked come from `crypto.getRandomValues`                                                                           | Adapter       | Strategy: adapter tests                                      |
+| `tests/e2e/shipped/offline.spec.ts`, load, go offline, reload, create a session with the first registered app                                                                 | E2E, shipped  | SC-31, K6, ADR-0019, ADR-0029                                |
+| `scripts/check-precache.mjs`                                                                                                                                                  | Static        | SC-31, ADR-0019                                              |
+| `scripts/check-catalogs.mjs`; Oxlint's `react/jsx-no-literals`; `tsc` on a missing message function                                                                           | Static        | K9 (static part), ADR-0017 (static part), ADR-0022           |
+| `depcruise` rules, `no-non-package-json` included; `scripts/check-dependency-rules.mjs`                                                                                       | Static        | DR-13, ADR-0003 (consequences), ADR-0021, ADR-0024, ADR-0029 |
+| `scripts/check-traceability.mjs`                                                                                                                                              | Static        | ADR-0027 (mechanism)                                         |
+| `tests/e2e/steps/screen-checks.ts`, run by the step hook and by a step that reaches a screen within it: axe-core with K10's tags, status regions announced, focus on the `h1` | E2E           | K10, I-14, ADR-0028 (hook; every state by slice 5)           |
+| `tests/e2e/rules/adr-0012-focus-visible.spec.ts`, every control focused by keyboard shows the 3 px focus indicator, on the shipped build                                      | E2E           | ADR-0012 (focus visible)                                     |
 
-**Rows marked written:** SC-01, SC-31, K6, DR-13, ADR-0003 (consequences),
-ADR-0013, ADR-0018, ADR-0019, ADR-0020, ADR-0021, ADR-0022, ADR-0023, ADR-0024,
-ADR-0025, ADR-0026, ADR-0029. SC-31 and K6 keep their manual item, M-04.
+**Rows marked written:** SC-01, SC-31, K6, DR-13, I-03, ADR-0003
+(consequences), ADR-0013 (with the implementation review), ADR-0018, ADR-0019, ADR-0020, ADR-0021, ADR-0022, ADR-0023, ADR-0024,
+ADR-0025, ADR-0026, ADR-0029, ADR-0030. SC-31 and K6 keep their manual item, M-04.
 
 **CI jobs added:** every job of the strategy's CI table: Type check, Lint,
 Unit and integration tests, Build, End-to-end tests, and the deployment
@@ -85,8 +87,9 @@ recorded in `actions.lock` (ADR-0009).
 
 **ADR items met:** ADR-0011 (React only in the UI layer, checked by
 dependency-cruiser), ADR-0012 (each new UI component checked against WCAG 2.2
-AA), ADR-0013 (Tailwind CSS v4 with its plugin, no runtime styling), ADR-0018
-(CI builds the shell; the skeleton is deployed from that build), ADR-0019 (the
+AA; the focus indicator checked by keyboard), ADR-0013 (Tailwind CSS v4 with its plugin, no runtime styling), ADR-0018
+(CI builds the shell; the skeleton is deployed from a second build of the same
+commit), ADR-0019 (the
 precache manifest and the offline reload), ADR-0020 (deployment from `main`
 after CI; K2 on the deployed site), ADR-0022 to ADR-0026 (their CI jobs),
 ADR-0027 (the mechanism: `bddgen`, the tag expression, the traceability
@@ -196,7 +199,7 @@ swap when the link does not open, guided without sight.
 | `session-creation.feature`, `@SC-03`                                                                                                                     | E2E           | SC-03                                                                        |
 | `tests/integration/session-creation.test.ts`, SC-03                                                                                                      | Integration   | SC-03                                                                        |
 | `display-names.feature`, `@SC-04` and `@SC-05`                                                                                                           | E2E           | SC-04, SC-05                                                                 |
-| `packages/core/src/domain/default-names.test.ts`, each default number is unique, I-10                                                                    | Unit          | SC-05                                                                        |
+| `packages/core/src/domain/display-names.test.ts`, each default number is unique, I-10                                                                    | Unit          | SC-05                                                                        |
 | `joining.feature`, `@SC-06`, `@SC-07`, `@SC-10`, `@SC-11`                                                                                                | E2E           | SC-06, SC-07, SC-10, SC-11, DR-01                                            |
 | `tests/integration/joining.test.ts`, SC-07                                                                                                               | Integration   | SC-07                                                                        |
 | `packages/core/src/session/qr-handshake.test.ts`, the offer after the camera starts, `LINK_OPEN_TIMEOUT`, the role swap, no scan time limit              | Unit          | SC-06, SC-10, SC-11, DR-01, DR-04                                            |
