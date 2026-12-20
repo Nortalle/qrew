@@ -55,8 +55,8 @@ the maintainer's explicit go. Ask before creating any remote resource or pushing
    (platform) or `<APP>-SC-xx` (apps, for example `TTT-SC-01`).
 2. Analysis: use cases, domain class diagram, state diagrams, activity diagram.
 3. Mockups: mobile-first, one per scenario state.
-4. Design: architecture and components, sequence diagrams, design classes,
-   message protocol.
+4. Design: architecture and components, message protocol, sequence diagrams,
+   design classes.
 5. Test strategy: test pyramid, scenario-to-test traceability matrix.
 6. Implementation in vertical slices with TDD: walking skeleton deployed first,
    then local game, QR connection, networked game, error cases. CI green at

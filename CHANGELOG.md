@@ -29,9 +29,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `use-case-diagrams`, `class-diagrams`, `state-diagrams` and
   `activity-diagrams` skills, the platform analysis (Step 2: use cases, domain
   model, state and activity diagrams) and their reviewer reports.
+- `mockups` skill (producer guide and reviewer checklist).
+- `sequence-diagrams` skill.
 
 ### Changed
 
+- `architecture-and-adr` skill: the Step 4 architecture documents
+  (components and message protocol) and their reviewer items.
 - CI actions are locked by `actions.lock` instead of SHA pins in workflows.
 - The devcontainer installs Java, Graphviz and fonts from a dated Debian
   snapshot; diagram rendering through Docker always uses `linux/amd64`.
@@ -57,7 +61,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (accessibility, D-13), interpretations I-14 and I-15, coverage of IN-19 and
   K10.
 - Platform glossary: new term "Announcement".
-- `mockups` skill (producer guide and reviewer checklist).
 - Platform mockups (Step 3, first delivery): conventions, palette, screen
   inventory, scenario coverage, and the home, offer shown and session
   running mockups.
