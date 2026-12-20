@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="780" height="720" viewBox="0 0 780 720" font-family="system-ui, sans-serif">
   <title>Choose a display name</title>
   <desc>Before joining or after creating a session, a person chooses the display name the others see; it is optional.</desc>
-  <!-- Traces: SC-04, SC-05 -->
+  <!-- Traces: SC-01, SC-04, SC-05 -->
   <rect width="780" height="720" fill="#FFFFFF"/>
   <text x="20" y="706" font-size="14" fill="#4D4D4D">SC-04 · Display name (Ben, a newcomer) · 360 × 640 CSS px</text>
 
