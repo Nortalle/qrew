@@ -1,0 +1,172 @@
+@startuml
+title Design classes: ports (packages/core/src/ports), their adapters and fakes
+' Traces: SC-01, SC-06, SC-07, SC-08, SC-09, SC-10, SC-11, SC-14, SC-15, SC-16, SC-19, SC-21, SC-22, SC-23, SC-24, SC-25, SC-27, SC-28, SC-29, SC-30, SC-32, SC-33, SC-36
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam defaultFontName sans-serif
+hide empty members
+
+  interface Transport {
+    + createOffer() : Promise<Opened>
+    + acceptOffer(description : string) : Promise<Opened>
+    + acceptAnswer(link : LinkId, description : string) : void
+    + send(link : LinkId, bytes : Uint8Array) : void
+    + close(link : LinkId) : void
+    + publishesRealAddress() : Promise<boolean>
+    + listen(listener : TransportListener) : void
+  }
+  interface TransportListener {
+    + linkChecking(link : LinkId) : void
+    + linkOpen(link : LinkId) : void
+    + message(link : LinkId, bytes : Uint8Array) : void
+    + linkClosed(link : LinkId) : void
+    + linkFailed(link : LinkId, reason : LinkFailure) : void
+  }
+  class Opened <<value object>> {
+    + link : LinkId
+    + description : string
+  }
+  class LinkId <<value object>> {
+    + value : number
+  }
+  enum LinkFailure {
+    timeout
+    localNetworkDenied
+  }
+
+  interface Camera {
+    + listen(listener : CameraListener) : void
+    + start() : Promise<PreviewHandle | CameraFailure>
+    + stop() : void
+  }
+  interface CameraListener {
+    + frame(frame : Frame) : void
+  }
+  class Frame <<value object>> {
+    + kind : FrameKind
+    + text : string [0..1]
+  }
+  enum FrameKind {
+    noCode
+    codeInViewNotRead
+    codeRead
+  }
+  enum CameraFailure {
+    denied
+    missing
+    inAppBrowser
+  }
+  class PreviewHandle <<value object>>
+
+  interface Storage {
+    + load() : Promise<SavedRecord [0..1]>
+    + save(record : SavedRecord) : Promise<void>
+    + requestPersistence() : Promise<boolean>
+  }
+  class SavedRecord <<value object>> {
+    + session : string [0..1]
+    + language : string [0..1] {"en" or "fr"}
+    + feedback : boolean
+  }
+
+  interface WakeLock {
+    + keepScreenOn() : Promise<void>
+    + release() : void
+  }
+  interface Visibility {
+    + isHidden() : boolean
+    + listen(listener : VisibilityListener) : void
+  }
+  interface VisibilityListener {
+    + hidden() : void
+    + visible() : void
+  }
+  interface Feedback {
+    + tone(kind : FeedbackKind) : void
+    + vibrate(kind : FeedbackKind) : void
+    + canVibrate() : boolean
+  }
+  enum FeedbackKind {
+    codeInView
+    codeRead
+  }
+  interface Clock {
+    + now() : number
+    + setTimer(delay : number, callback : () => void) : TimerId
+    + cancelTimer(timer : TimerId) : void
+  }
+  class TimerId <<value object>>
+  interface Random {
+    + bytes(count : number) : Uint8Array
+  }
+
+class WebRtcTransport <<browser adapter>>
+class FakeTransport <<fake>>
+class CameraScanner <<browser adapter>>
+class FakeCamera <<fake>>
+class IndexedDbStorage <<browser adapter>>
+class MemoryStorage <<fake>>
+class ScreenWakeLock <<browser adapter>>
+class FakeWakeLock <<fake>>
+class PageVisibility <<browser adapter>>
+class FakeVisibility <<fake>>
+class SoundAndVibration <<browser adapter>>
+class FakeFeedback <<fake>>
+class SystemClock <<browser adapter>>
+class FakeClock <<fake>>
+class CryptoRandom <<browser adapter>>
+class SeededRandom <<fake>>
+
+Transport ..> TransportListener : notifies
+Transport ..> Opened
+Camera ..> CameraListener : notifies
+CameraListener ..> Frame
+Storage ..> SavedRecord
+Visibility ..> VisibilityListener : notifies
+
+Transport <|.. WebRtcTransport
+Transport <|.. FakeTransport
+Camera <|.. CameraScanner
+Camera <|.. FakeCamera
+Storage <|.. IndexedDbStorage
+Storage <|.. MemoryStorage
+WakeLock <|.. ScreenWakeLock
+WakeLock <|.. FakeWakeLock
+Visibility <|.. PageVisibility
+Visibility <|.. FakeVisibility
+Feedback <|.. SoundAndVibration
+Feedback <|.. FakeFeedback
+Clock <|.. SystemClock
+Clock <|.. FakeClock
+Random <|.. CryptoRandom
+Random <|.. SeededRandom
+
+Opened -[hidden]down- LinkId
+LinkId -[hidden]down- LinkFailure
+Frame -[hidden]down- FrameKind
+FrameKind -[hidden]down- CameraFailure
+CameraFailure -[hidden]down- PreviewHandle
+FeedbackKind -[hidden]down- TimerId
+LinkFailure -[hidden]down- WakeLock
+FakeTransport -[hidden]down- Visibility
+FrameKind -[hidden]down- Feedback
+FakeCamera -[hidden]down- Clock
+MemoryStorage -[hidden]down- Random
+Feedback -[hidden]right- FeedbackKind
+
+note bottom of Opened
+  createOffer and acceptOffer return the link
+  handle with the description; acceptAnswer,
+  send and close use it; the listener's events
+  name it. linkChecking: ICE state "checking",
+  from which LINK_OPEN_TIMEOUT counts (SC-07).
+end note
+note bottom of SavedRecord
+  session: absent when no session is under way; else
+  the replica as Protocol's encodeReplica gives it.
+  Leaving removes it and keeps the language and the
+  feedback choice (SC-29, SC-30). language absent:
+  follow the browser (SC-32).
+end note
+note "The ports and their types are in packages/core/src/ports and\ndepend on nothing. Browser adapters: apps/shell/src/adapters.\nFakes: packages/core/src/testing. The ports table describes them." as Where
+@enduml

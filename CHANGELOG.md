@@ -41,12 +41,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Platform design, part 3: eleven sequence diagrams (QR handshake, its
   failures and the role swap, admission, forwarded handshakes, actions,
   failover, leaving, reconnection, network split, merging groups).
+- Platform design, part 4: design classes of the session aggregate, the
+  domain's value objects and services, the handshakes and the mesh, the
+  protocol, the session logic, the ports and the app contract.
 - ADRs 0014 to 0021: zxing-wasm, lean-qr, the compact connection
   data, Paraglide JS, Vite, vite-plugin-pwa, GitHub Pages, and domain-driven
   design.
 
 ### Changed
 
+- Ports: the Transport port returns the link handle with the description
+  and reports when connectivity checks start; the Camera port takes its
+  listener through `listen`, like the others; the Storage port loses
+  `clear()` and saves plain values; the Clock port gains `cancelTimer`.
+- Domain interface: the session aggregate's commands number the entries and
+  refuse what breaks an invariant, in place of the queries `canJoin`,
+  `isRepeat` and `nextSequenceNumber`; the sequence diagrams `action`,
+  `admission`, `forwarded-handshake`, `leave` and `reconnection` call them.
+- Protocol interface: `encodeConnectionData` takes the offer URL's start;
+  `encodeRefusal`, `whoMustUpdate`, `encodeReplica` and `decodeReplica` are
+  added. The shell, not the session logic, removes an offer's fragment from
+  the address (message protocol, sequence diagram `qr-handshake`).
 - Message protocol: a former leader that comes back leads a group of its own
   and goes through the merge of groups, never through resync; a group's size
   counts only the participants that follow its leader; a returning

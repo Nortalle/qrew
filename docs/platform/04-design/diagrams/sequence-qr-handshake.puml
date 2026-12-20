@@ -38,8 +38,8 @@ end note
 anaLogic -> anaTr : createOffer()
 anaTr --> anaLogic : description, ICE gathering complete (D-14)
 note over anaLogic
-  Protocol: encodeConnectionData(description)
-  gives the offer URL <origin>/qrew/#o=...,
+  Protocol: encodeConnectionData(description,
+  offer, offerPrefix) gives the offer URL <origin>/qrew/#o=...,
   QR version 10 at most at level M.
 end note
 anaLogic ->> anaScreens : state: offer shown, camera preview
@@ -47,8 +47,8 @@ anaLogic ->> anaScreens : state: offer shown, camera preview
 alt Ben reads the offer with his phone's camera app
   anaScreens ->> Ben : offer code, read through the camera app
   Ben -> benScreens : opens the offer URL
-  benScreens -> benLogic : joinFromOffer(offerText)
-  note over benLogic : Clears the URL fragment\n(history.replaceState).
+  note over benScreens : Takes the fragment and removes it\nfrom the address (history.replaceState).
+  benScreens -> benLogic : joinFromOffer(fragment)
 else Ben reads the offer with Qrew's in-page scanner
   Ben -> benScreens : Read a code
   benScreens -> benLogic : readACode()

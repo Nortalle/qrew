@@ -38,12 +38,12 @@ note over chloeLogic : Chloe is not the leader:\nforwards it to the leader she f
 chloeLogic -> chloeTr : send(link to Ana, JoinRequest)
 chloeTr ->> anaTr : JoinRequest (from: Dan, unchanged)
 anaTr ->> anaLogic : message JoinRequest
-anaLogic -> anaDomain : canJoin(session, app)
-anaDomain --> anaLogic : true
+anaLogic -> anaDomain : admit(Dan, displayName, realAddress, app)
+anaDomain --> anaLogic : Applied: Entry {participant-joined: Dan}
 note over anaLogic
-  Admits Dan as in sequence-admission (numbers
-  participant-joined); a refusal returns
-  JoinRefused by the same route (SC-12).
+  As in sequence-admission; a refusal
+  (full) returns JoinRefused by the
+  same route (SC-12).
 end note
 par
   anaTr ->> benTr : Entry {participant-joined: Dan}
@@ -65,7 +65,7 @@ loop for each participant P without a link with Dan (Ana, then Ben)
   end note
   danLogic -> danTr : createOffer()
   danTr --> danLogic : description
-  note over danLogic : Protocol: encodeConnectionData(description)
+  note over danLogic : Protocol: encodeConnectionData(description, offer)
   danTr ->> chloeTr : ForwardedOffer {data} (to: P)
   chloeTr ->> benTr : ForwardedOffer (relayed to P; Ben shown)
   benTr ->> benLogic : message ForwardedOffer

@@ -56,7 +56,7 @@ note over chloeLogic
 end note
 note over benDomain, chloeLogic
   If Ben came back through a reconnection earlier (SC-21), he is at the end
-  of the list: chooseLeader gives [Chloe, Ben], and Chloe plays Ben's part
+  of the list: chooseLeader gives Chloe, and Chloe plays Ben's part
   below, within the same times.
 end note
 

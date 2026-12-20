@@ -31,26 +31,23 @@ note left of benTr
   without Welcome or JoinRefused.
 end note
 anaTr ->> anaLogic : message JoinRequest
-anaLogic -> anaDomain : canJoin(session, app)
+anaLogic -> anaDomain : admit(Ben, displayName, realAddress, app)
 
 alt no place left (SC-12)
-  anaDomain --> anaLogic : false
+  anaDomain --> anaLogic : refused: full
   anaLogic -> anaTr : send(link, JoinRefused)
   anaTr ->> benTr : JoinRefused {reason: full}
   benTr ->> benLogic : message JoinRefused
   benLogic -> benTr : close(link)
   benLogic ->> benScreens : state: the session is full
 else a place is left
-  anaDomain --> anaLogic : true
   opt Ben chose no display name (SC-05)
-    anaLogic -> anaDomain : defaultDisplayName(participants)
-    anaDomain --> anaLogic : "Participant" and a number no one has
+    anaDomain -> anaDomain : defaultDisplayName(participants)
+    note right of anaDomain : "Participant" and a\nnumber no one has
   end
-  anaLogic -> anaDomain : nextSequenceNumber(replica)
-  anaDomain --> anaLogic : n
+  anaDomain --> anaLogic : Applied: Entry {n, kind: participant-joined,\nsubject: Ben, displayName, realAddress}
   note over anaLogic
-    Applies Entry {n, kind: participant-joined, subject: Ben,
-    displayName, realAddress}, saves the replica, and sends it
+    Records it in the replica, saves it, and sends the entry
     to the other participants (sequence-action shows how).
     The app starts when its minimum is first reached (SC-03).
   end note

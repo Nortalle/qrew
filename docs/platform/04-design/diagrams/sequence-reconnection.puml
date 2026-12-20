@@ -45,8 +45,8 @@ note over chloeLogic, anaLogic
   The app accepts at most 3 participants; Ben is disconnected.
   Dan's JoinRequest reaches Ana through his QR handshake participant.
 end note
-anaLogic -> anaDomain : canJoin(session, app)
-anaDomain --> anaLogic : false: Ben keeps his place
+anaLogic -> anaDomain : admit(Dan, displayName, realAddress, app)
+anaDomain --> anaLogic : refused: full, Ben keeps his place
 note over anaLogic : JoinRefused {reason: full} to Dan, by the same route\n(sequence-admission, SC-12); Ben stays a participant.
 
 == Ben comes back ==

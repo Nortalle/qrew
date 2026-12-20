@@ -100,10 +100,10 @@ candidate, and `a=end-of-candidates` (non-trickle ICE, D-14).
 
 The offer is a URL that the phone's camera app can open (D-10, spike H-05):
 `<origin>/qrew/#o=<base64url>`. The connection data stay in the fragment,
-which the browser never sends to the server. Opening such a URL calls
-`joinFromOffer()`, which reads the fragment and then removes it from the
-address with `history.replaceState`, so that the offer does not stay in the
-browser's history entry. The answer is the base64url text alone: only Qrew's
+which the browser never sends to the server. When such a URL is opened, the shell
+reads the fragment, removes it from the address with `history.replaceState`,
+so that the offer does not stay in the browser's history entry, and passes it
+to `joinFromOffer(fragment)`. The answer is the base64url text alone: only Qrew's
 own scanner reads it.
 
 ### Size against the QR capacity
@@ -361,7 +361,8 @@ split, so in a two-participant session nothing is discarded.
 
 - Two devices are compatible when each one's `PROTOCOL_VERSION` is at least
   the other's `OLDEST_COMPATIBLE`. The Protocol component offers
-  `isCompatible(own, other)`, each with both values.
+  `isCompatible(own, other)` and `whoMustUpdate(own, other)`, each with both
+  values.
 - The check happens on the connection data, before any link: their first two
   bytes are their maker's two values (SC-13).
   - A newcomer that reads an incompatible offer shows the refusal and, as its

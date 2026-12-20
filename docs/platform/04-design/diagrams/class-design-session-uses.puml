@@ -1,0 +1,84 @@
+@startuml
+title Design classes: session logic, what each part uses (packages/core/src/session)
+' Traces: SC-01, SC-05, SC-06, SC-07, SC-08, SC-09, SC-17, SC-19, SC-20, SC-21, SC-22, SC-24, SC-25, SC-27, SC-28, SC-29, SC-35, SC-36
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam defaultFontName sans-serif
+hide empty members
+left to right direction
+
+package "session" {
+  class SessionLogic <<application service>>
+  class HandshakeRunner
+  class ScanGuidance
+  class MeshRunner
+  class LeadershipRunner
+  class ActionPipeline
+  class AppAdapter
+}
+package "domain" {
+  class Session <<aggregate root>>
+  class Leadership <<domain service>>
+  class Branches <<domain service>>
+  class DisplayNames <<domain service>>
+  interface AppStep
+}
+package "protocol" {
+  class Codec <<utility>>
+}
+package "ports" {
+  interface TransportListener
+  interface VisibilityListener
+  interface CameraListener
+  interface Transport
+  interface Camera
+  interface Storage
+  interface WakeLock
+  interface Visibility
+  interface Feedback
+  interface Clock
+  interface Random
+}
+package "@qrew/sdk" {
+  interface AppContract
+}
+
+SessionLogic ..|> TransportListener
+SessionLogic ..|> VisibilityListener
+HandshakeRunner ..|> CameraListener
+AppAdapter ..|> AppStep
+
+SessionLogic ..> Session : create
+SessionLogic ..> DisplayNames
+SessionLogic ..> Storage
+SessionLogic ..> Visibility
+SessionLogic ..> Random
+SessionLogic ..> Codec : encodeReplica
+HandshakeRunner ..> Transport
+HandshakeRunner ..> Camera
+HandshakeRunner ..> WakeLock
+HandshakeRunner ..> Clock
+HandshakeRunner ..> Codec
+HandshakeRunner ..> MeshRunner : send
+ScanGuidance ..> Feedback
+ScanGuidance ..> Clock
+MeshRunner ..> Transport
+MeshRunner ..> Codec
+MeshRunner ..> Clock
+LeadershipRunner ..> Session : startEpoch, follow,\nreadmit, remove
+LeadershipRunner ..> Leadership
+LeadershipRunner ..> Branches
+LeadershipRunner ..> Clock
+LeadershipRunner ..> MeshRunner : send
+ActionPipeline ..> Session : admit, number,\napplyEntry, adopt
+ActionPipeline ..> MeshRunner : send
+ActionPipeline ..> AppAdapter : passes as AppStep
+AppAdapter ..> AppContract : adapts
+
+note top of SessionLogic
+  Receives the Transport and Visibility
+  events and dispatches them to the
+  runners; on hidden and visible, the
+  mesh runner sends Away and Back (DR-07).
+end note
+@enduml

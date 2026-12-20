@@ -45,9 +45,9 @@ benStorage --> benLogic
 note over benLogic : Keeps the language and the sound and vibration choice,\nso that a reload does not resume the session it left.\nAfter LEAVE_GRACE (1 s), close(link) for each link.
 benLogic ->> benScreens : state: the shell
 anaTr ->> anaLogic : message Leave
-anaLogic -> anaDomain : nextSequenceNumber(replica)
-anaDomain --> anaLogic : n
-note over anaLogic : Applies Entry {n, kind: participant-left, subject: Ben}:\nBen is removed from the list; saves the replica.
+anaLogic -> anaDomain : remove(Ben, app)
+anaDomain --> anaLogic : Applied: Entry {n, kind: participant-left, subject: Ben}
+note over anaLogic : Ben is removed from the list;\nrecords it in the replica and saves it.
 anaTr ->> chloeTr : Entry {participant-left: Ben}
 anaLogic ->> anaScreens : state: Ben left
 note over chloeLogic : Applies it the same way;\nChloe's device shows that Ben left.

@@ -1,0 +1,220 @@
+@startuml
+title Design classes: session logic, its structure (packages/core/src/session)
+' Traces: SC-01, SC-02, SC-03, SC-04, SC-05, SC-06, SC-07, SC-08, SC-09, SC-10, SC-11, SC-12, SC-13, SC-14, SC-15, SC-16, SC-17, SC-18, SC-19, SC-20, SC-21, SC-22, SC-23, SC-24, SC-25, SC-26, SC-27, SC-28, SC-29, SC-30, SC-32, SC-33, SC-34, SC-35, SC-36, SC-37
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam defaultFontName sans-serif
+hide empty members
+
+package "session (application service)" {
+  interface SessionApi {
+    + createSession(appId : string) : void
+    + joinFromOffer(fragment : string) : void
+    + setDisplayName(name : string) : void
+    + inviteSomeone() : void
+    + readACode() : void
+    + showMyCodeAgain() : void
+    + swapRoles() : void
+    + cancelHandshake() : void
+    + proposeAction(action : AppJson) : void
+    + dismissMessage(id : number) : void
+    + setFeedback(on : boolean) : void
+    + setLanguage(language : Language) : void
+    + leave() : void
+    + resumeAfterReload() : Promise<void>
+    + subscribe(listener : StateListener) : Unsubscribe
+  }
+  interface StateListener {
+    + changed(state : ViewState) : void
+  }
+  note bottom of StateListener
+    Unsubscribe: () => void.
+  end note
+
+  class SessionLogic <<application service>> {
+    - language : Language [0..1]
+    - feedback : boolean
+    + SessionLogic(ports : Ports, apps : AppContract[1..*], offerPrefix : string)
+  }
+  note top of SessionLogic
+    Runs one device's part of a session through the ports. Every rule of the
+    aggregate is a domain call; the runners hold the timing rules (elections,
+    catching up, one merge at a time, retries). It receives the Transport and
+    Visibility events and dispatches them to the runners. offerPrefix:
+    <origin>/qrew/#o=, from the composition root. The screens see only
+    SessionApi and ViewState.
+  end note
+  class Ports <<parameter object>> {
+    + transport : Transport
+    + camera : Camera
+    + storage : Storage
+    + wakeLock : WakeLock
+    + visibility : Visibility
+    + feedback : Feedback
+    + clock : Clock
+    + random : Random
+  }
+
+  class HandshakeRunner {
+    - qr : QrHandshake [0..1]
+    - forwarded : ForwardedHandshake[0..7]
+    - newcomer : Participant [0..1] {until Welcome}
+    + invite() : void
+    + joinFromOffer(fragment : string) : void
+    + readACode() : void
+    + showMyCodeAgain() : void
+    + swapRoles() : void
+    + cancel() : void
+    + joinRequest(link : LinkId, body : MessageBody) : void
+    + forwarded(body : MessageBody) : void
+  }
+  note bottom of HandshakeRunner
+    Holds the screen on while a code is shown (DR-06);
+    sends JoinRequest again after JOIN_RETRY until
+    Welcome, JoinRefused or GroupSummary.
+  end note
+  class ScanGuidance {
+    + frame(frame : Frame) : GuidanceMessage [0..1]
+  }
+  note bottom of ScanGuidance
+    At most one message every 2 s, a tone
+    while a code is in view, a vibration
+    when it is read, unless switched off (DR-05).
+  end note
+
+  class MeshRunner {
+    - mesh : Mesh
+    - lastHeard : Map<ParticipantId, number>
+    - away : ParticipantId[0..7]
+    - seen : Map<ParticipantId, number[0..256]>
+    - nextId : number
+    + send(to : ParticipantId [0..1], type : MessageType, body : MessageBody [0..1]) : void
+    + linkChecking(link : LinkId) : void
+    + linkOpen(link : LinkId) : void
+    + message(link : LinkId, bytes : Uint8Array) : void
+    + linkClosed(link : LinkId) : void
+    + linkFailed(link : LinkId, reason : LinkFailure) : void
+  }
+  note bottom of MeshRunner
+    Heartbeats every HEARTBEAT_INTERVAL; silence after
+    SILENCE_TIMEOUT, for a member marked away only once
+    its links have closed (DR-07); LinkState, routes and
+    relays; message identifiers against copies.
+  end note
+  class Connection <<value object>> {
+    + link : LinkId
+  }
+  note bottom of Connection
+    A link of this device; its domain
+    Link exists once its peer is known.
+  end note
+
+  class LeadershipRunner {
+    - role : Role
+    - acks : Map<ParticipantId, LogPoint>
+    + silenceOf(member : ParticipantId) : void
+    + epochStarted(sender : ParticipantId, body : MessageBody, e : Epoch) : void
+    + epochAck(sender : ParticipantId, body : MessageBody) : void
+    + groupSummary(body : MessageBody) : void
+  }
+  enum Role {
+    leader
+    follower
+    candidate
+    catchingUp
+    merging
+  }
+  class ActionPipeline {
+    + propose(payload : AppJson) : void
+    + proposal(sender : ParticipantId, body : MessageBody) : void
+    + entry(body : MessageBody, e : Epoch) : void
+    + refused(body : MessageBody, e : Epoch) : void
+    + resync(body : MessageBody, e : Epoch) : void
+  }
+  class AppAdapter {
+    + limits() : AppLimits
+    + toAppParticipant(member : Participant) : AppParticipant
+  }
+  note bottom of AppAdapter
+    Realizes AppStep with the app contract: converts
+    AppJson to the app's own state and action types,
+    members to AppParticipant with an opaque id, and
+    domain events to ParticipantsChanged (SC-35).
+  end note
+
+  class ViewState <<value object>> {
+    + screen : Screen
+    + scanGuidance : GuidanceMessage [0..1]
+    + code : string [0..1]
+    + paused : boolean
+    + cameraPreview : PreviewHandle [0..1]
+    + language : Language [0..1]
+    + appId : string [0..1]
+    + appState : AppJson [0..1]
+  }
+  note bottom of ViewState
+    code: the text drawn as a QR code: the offer URL,
+    the answer or a refusal code (SC-06, SC-07, SC-13).
+    language absent: the browser's (SC-32).
+  end note
+  enum Screen {
+    shell
+    displayName
+    startingCamera
+    offerShown
+    scanning
+    answerShown
+    linking
+    swapOffered
+    explained
+    session
+  }
+  class ParticipantView <<value object>> {
+    + id : string {opaque}
+    + displayName : string
+    + connected : boolean
+    + isLocal : boolean
+  }
+  class StatusMessage <<value object>> {
+    + id : number
+    + code : MessageCode
+    + values : Record<string, string>
+    + nextAction : MessageCode [0..1]
+    + dismissible : boolean
+  }
+  enum MessageCode
+  note bottom of MessageCode
+    One code for each status message and
+    next action of the mockups; the shell's
+    catalogs give its text (SC-34, SC-37).
+  end note
+  enum GuidanceMessage {
+    noCodeInView
+    codeInViewHoldStill
+    codeRead
+  }
+}
+
+package "domain" {
+  class Replica <<entity>>
+  class Link <<entity>>
+}
+
+SessionApi <|.. SessionLogic
+SessionLogic ..> StateListener : notifies
+SessionLogic --> "1" Ports
+SessionLogic --> "0..1" Replica : replica
+SessionLogic "1" *-- "1" HandshakeRunner
+SessionLogic "1" *-- "1" MeshRunner
+SessionLogic "1" *-- "1" LeadershipRunner
+SessionLogic "1" *-- "1" ActionPipeline
+SessionLogic "1" *-- "1" AppAdapter
+HandshakeRunner "1" *-- "1" ScanGuidance
+MeshRunner "1" *-- "0..7" Connection : connections >
+Connection "1" *-- "0..1" Link
+StateListener ..> ViewState
+ViewState "1" *-- "0..8" ParticipantView : participants >
+ViewState "1" *-- "*" StatusMessage : messages >
+
+ScanGuidance -[hidden]right- Connection
+@enduml

@@ -1,0 +1,100 @@
+@startuml
+title Design classes: app contract (packages/sdk)
+' Traces: SC-02, SC-03, SC-17, SC-18, SC-34, SC-35
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam defaultFontName sans-serif
+hide empty members
+
+package "@qrew/sdk (logic, no React)" {
+  interface "AppContract<S, A>" as AppContract {
+    + id : string
+    + name : MessageKey
+    + minParticipants : number {1 to 8}
+    + maxParticipants : number {min to 8}
+    + wideArea : boolean
+    + initialState(participants : AppParticipant[*]) : S
+    + validate(state : S, action : A, proposer : AppParticipant) : boolean
+    + apply(state : S, action : A) : S
+    + participantsChanged(state : S, event : ParticipantsChanged) : S
+  }
+  class AppParticipant <<value object>> {
+    + id : string {opaque}
+    + displayName : string
+    + connected : boolean
+  }
+  class ParticipantsChanged <<value object>> {
+    + kind : ChangeKind
+    + participant : AppParticipant
+    + participants : AppParticipant[*]
+  }
+  enum ChangeKind {
+    joined
+    cameBack
+    disconnected
+    left
+  }
+  class MessageCatalogs <<value object>> {
+    + en : Catalog
+    + fr : Catalog
+  }
+  note bottom of MessageCatalogs
+    MessageKey: a key of the app's catalogs.
+    Catalog: its messages for one language,
+    by key (ADR-0017).
+  end note
+}
+package "@qrew/sdk/view (React types only)" {
+  interface "AppViewProps<S, A>" as AppViewProps {
+    + state : S
+    + participants : AppParticipant[*]
+    + local : AppParticipant
+    + propose(action : A) : void
+  }
+  interface "AppView<S, A>" as AppView {
+    + View : ComponentType<AppViewProps<S, A>>
+  }
+}
+package "apps" {
+  class TicTacToeLogic
+  class TicTacToeView
+  class SharedCounterLogic
+  class SharedCounterView
+}
+package "packages/core/src/session" {
+  class AppAdapter
+}
+package "packages/core/src/domain" {
+  interface AppStep
+}
+
+AppContract ..> AppParticipant
+AppContract ..> ParticipantsChanged
+AppContract "1" *-- "1" MessageCatalogs : messages >
+ParticipantsChanged ..> ChangeKind
+AppView ..> AppViewProps
+AppViewProps ..> AppParticipant
+AppContract <|.. TicTacToeLogic
+AppView <|.. TicTacToeView
+AppContract <|.. SharedCounterLogic
+AppView <|.. SharedCounterView
+AppStep <|.. AppAdapter
+AppAdapter ..> AppContract : adapts
+
+note bottom of AppContract
+  S and A are the app's own JSON types: an action at most 4 KiB,
+  a state at most 32 KiB (message protocol).
+  validate runs on the leader only; apply and
+  participantsChanged run on every replica, in the
+  leader's order, and must be pure (SC-17).
+  An app never sees links, epochs or leaders (K7).
+  Logic and view are separate modules, so that the
+  logic loads without React (DR-13).
+end note
+note bottom of AppAdapter
+  Anticorruption layer: turns participant
+  identifiers into opaque ids, AppJson into
+  S and A, and domain events into
+  ParticipantsChanged (SC-35).
+end note
+@enduml

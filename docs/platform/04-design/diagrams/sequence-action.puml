@@ -47,34 +47,31 @@ end
 
 loop for each proposal, in the order it arrives; shown for Ben's, Chloe's goes the same way
   anaTr ->> anaLogic : message ProposeAction
-  anaLogic -> anaDomain : isRepeat(replica, action)
-  anaDomain --> anaLogic : false
-  note right of anaDomain : A repeat (counter not above the proposer's\nlast numbered one) is dropped (DR-03).
-  anaLogic -> anaDomain : isPaused(connectedCount, app)
+  anaLogic -> anaDomain : number(action, app)
+  note right of anaDomain : A repeat (counter not above the proposer's\nlast numbered one) is refused as repeat\nand dropped (DR-03).
   alt the app is paused (D-16)
-    anaDomain --> anaLogic : true
+    anaDomain --> anaLogic : refused: paused
     anaTr ->> benTr : ActionRefused {counter, reason: paused}
     benTr ->> benLogic : message ActionRefused
     benLogic ->> benScreens : state: more participants are needed (mockup sc-02-waiting)
   else the app runs
-    anaDomain --> anaLogic : false
-    anaLogic -> anaApp : validate(state, action, proposer)
+    anaDomain -> anaApp : validate(state, action, proposer)
     alt the app's rules refuse it (SC-18)
-      anaApp --> anaLogic : refused
+      anaApp --> anaDomain : refused
+      anaDomain --> anaLogic : refused: rules
       anaTr ->> benTr : ActionRefused {counter, reason: rules}
       benTr ->> benLogic : message ActionRefused
       note over benLogic : Forgets the proposal; the app is told.\nNo participant applies it.
     else the app's rules accept it
-      anaApp --> anaLogic : accepted
-      anaLogic -> anaDomain : nextSequenceNumber(replica)
-      anaDomain --> anaLogic : n
-      anaLogic -> anaApp : apply(state, action)
-      anaApp --> anaLogic : new state
-      note over anaLogic : Saves the replica (Storage port).
+      anaApp --> anaDomain : accepted
+      anaDomain -> anaApp : apply(state, action)
+      anaApp --> anaDomain : new state
+      anaDomain --> anaLogic : Applied: entry n, new session
+      note over anaLogic : Records it in the replica\nand saves it (Storage port).
       par
         anaTr ->> benTr : Entry {n, epoch, kind: action, subject, counter, action}
         benTr ->> benLogic : message Entry
-        note over benLogic : Next n: applies it (Ordering,\nduplicates and loss in the protocol).
+        note over benLogic : Next n: the domain's applyEntry accepts it\nand calls the app's apply (Ordering,\nduplicates and loss in the protocol).
         benLogic -> benApp : apply(state, action)
         benApp --> benLogic : new state
         benLogic ->> benScreens : state: app state

@@ -1,0 +1,180 @@
+@startuml
+title Design classes: protocol (packages/core/src/protocol)
+' Traces: SC-06, SC-07, SC-08, SC-09, SC-13, SC-15, SC-17, SC-19, SC-20, SC-24, SC-25, SC-28, SC-34
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam defaultFontName sans-serif
+hide empty members
+
+package "protocol (depends on domain)" {
+
+  class Codec <<utility>> {
+    + {static} encodeMessage(envelope : Envelope) : Uint8Array
+    + {static} decodeMessage(bytes : Uint8Array) : Envelope | Invalid
+    + {static} encodeConnectionData(description : string, kind : ConnectionKind, qrPrefix : string [0..1]) : string | Impossible
+    + {static} encodeRefusal() : string
+    + {static} decodeConnectionData(text : string) : ConnectionData | Invalid
+    + {static} toDescription(data : ConnectionData) : string
+    + {static} isCompatible(own : ProtocolVersions, other : ProtocolVersions) : boolean
+    + {static} whoMustUpdate(own : ProtocolVersions, other : ProtocolVersions) : UpdateSide
+    + {static} encodeReplica(replica : Replica) : string
+    + {static} decodeReplica(text : string) : Replica | Invalid
+  }
+  note right of Codec
+    encodeConnectionData parses the browser's description and keeps
+    at most 4 UDP host candidates. qrPrefix: the offer URL's start,
+    <origin>/qrew/#o=, for an offer code; empty for an answer code;
+    absent for a forwarded handshake. For a QR code it drops candidates
+    until prefix and text fit QR version 10 at level M; Impossible
+    ends the handshake (IN-15, SC-15). encodeRefusal: this device's
+    versions and the kind refusal (SC-13).
+    decodeConnectionData takes the base64url text: an answer code,
+    or an offer URL's fragment without "o=". toDescription rebuilds
+    the minimal description (D-14). whoMustUpdate: the side whose
+    version is below the other's oldest compatible one, when
+    isCompatible is false.
+    decodeMessage checks every field and limit; Invalid is dropped.
+    The limits of the domain come from AppLimits.MAX_PARTICIPANTS
+    and DisplayName.MAX_LENGTH.
+    encodeReplica gives the JSON that the Storage port saves: the
+    snapshot fields, the log, self, nextCounter and the pending action.
+  end note
+  class Invalid <<value object>>
+  class Impossible <<value object>>
+  enum UpdateSide {
+    own
+    other
+  }
+
+  class ProtocolVersions <<value object>> {
+    + version : number {1 to 255}
+    + oldestCompatible : number {1 to 255}
+  }
+  class ConnectionData <<value object>> {
+    + versions : ProtocolVersions
+    + kind : ConnectionKind
+    + setup : DtlsSetup [0..1]
+    + ufrag : string [0..1] {4 to 32 bytes}
+    + pwd : string [0..1] {22 to 32 bytes}
+    + fingerprint : Uint8Array [0..1] {32 bytes, SHA-256}
+  }
+  note bottom of ConnectionData
+    {kind = refusal: only versions and kind}
+    {kind <> refusal: setup, ufrag, pwd, fingerprint
+     present, and 1 to 4 candidates}
+  end note
+  enum ConnectionKind {
+    offer
+    answer
+    refusal
+  }
+  enum DtlsSetup {
+    actpass
+    active
+    passive
+  }
+  class Candidate <<value object>> {
+    + family : AddressFamily
+    + address : Uint8Array {4 bytes for IPv4, 16 for IPv6 or an mDNS name's UUID}
+    + port : number
+  }
+  enum AddressFamily {
+    ipv4
+    ipv6
+    mdns
+  }
+
+  class Envelope <<value object>> {
+    + v : number
+    + t : MessageType
+    + id : number
+    + from : ParticipantId
+    + to : ParticipantId [0..1]
+    + e : Epoch
+  }
+  enum MessageType {
+    JoinRequest
+    JoinRefused
+    Welcome
+    ForwardedOffer
+    ForwardedAnswer
+    LinkState
+    Heartbeat
+    Away
+    Back
+    EpochStarted
+    EpochAck
+    EntriesRequest
+    Entries
+    ProposeAction
+    ActionRefused
+    Entry
+    ResyncRequest
+    Snapshot
+    GroupSummary
+    Leave
+  }
+  abstract class MessageBody <<value object>>
+  note right of MessageBody
+    One subclass for each message type that has a body,
+    with the fields and limits of the message protocol's
+    table; the four below carry domain values instead of
+    copying them. Away, Back and Leave have no body.
+  end note
+  class SnapshotBody <<value object>>
+  note left of SnapshotBody
+    Welcome and Snapshot. Encodes a domain
+    Session as the protocol's snapshot table:
+    lastSequence and lastEntryEpoch are its /last,
+    started is written from /started; the log is
+    not sent. The receiver's base is that point.
+  end note
+  class EntryBody <<value object>>
+  note top of EntryBody
+    Entry. An action entry's subject
+    and counter are written from its
+    Action's proposer and counter.
+  end note
+  class EntriesBody <<value object>>
+  class GroupSummaryBody <<value object>>
+
+  class Constants <<utility>> {
+    + {static} PROTOCOL_VERSION = 1
+    + {static} OLDEST_COMPATIBLE = 1
+    + {static} HEARTBEAT_INTERVAL = 1 s
+    + {static} SILENCE_TIMEOUT = 4 s
+    + {static} ELECTION_WAIT = 2 s
+    + {static} LINK_OPEN_TIMEOUT = 15 s
+    + {static} JOIN_RETRY = 5 s
+    + {static} LEAVE_GRACE = 1 s
+    + {static} MAX_MESSAGE_SIZE = 64 KiB
+    + {static} MAX_ACTION_SIZE = 4 KiB
+    + {static} MAX_APP_STATE_SIZE = 32 KiB
+  }
+}
+
+package "domain" {
+  class Session <<aggregate root>>
+  class Entry <<value object>>
+  class GroupSummary <<value object>>
+  class Replica <<entity>>
+}
+
+ConnectionData "1" *-- "0..4" Candidate : candidates\n{ordered} >
+Envelope "1" *-- "0..1" MessageBody : body >
+MessageBody <|-- SnapshotBody
+MessageBody <|-- EntryBody
+MessageBody <|-- EntriesBody
+MessageBody <|-- GroupSummaryBody
+SnapshotBody -down-> "1" Session : snapshot
+EntryBody -down-> "1" Entry : entry
+EntriesBody -down-> "1..16" Entry : entries\n{ordered}
+GroupSummaryBody -down-> "1" GroupSummary : summary
+
+Codec .down.> Replica : encodes
+ProtocolVersions -[hidden]down- ConnectionData
+Invalid -[hidden]right- Impossible
+Impossible -[hidden]right- UpdateSide
+ConnectionKind -[hidden]down- DtlsSetup
+DtlsSetup -[hidden]down- AddressFamily
+@enduml

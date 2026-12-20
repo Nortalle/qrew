@@ -1,0 +1,135 @@
+@startuml
+title Design classes: domain, handshakes and the mesh (packages/core/src/domain)
+' Traces: SC-06, SC-07, SC-08, SC-09, SC-10, SC-11, SC-13, SC-14, SC-15, SC-16, SC-22
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam defaultFontName sans-serif
+hide empty members
+
+package "domain (depends on nothing)" {
+
+  class QrHandshake <<entity>> {
+    + role : HandshakeRole {readOnly}
+    + state : QrHandshakeState {readOnly}
+    + swapped : boolean {readOnly}
+    + failure : HandshakeFailure [0..1] {readOnly}
+    + {static} start(role : HandshakeRole, cameraUsable : boolean) : QrHandshake
+    + on(event : HandshakeEvent, failure : HandshakeFailure [0..1]) : QrHandshake
+  }
+  note bottom of QrHandshake
+    One device's side of a QR handshake (state-qr-handshake, per device):
+    offerer:  startingCamera -cameraRunning-> offerShown -answerRead-> linking
+    answerer: scanning -offerRead-> answerShown -linkChecking-> linking
+              (Qrew opened from an offer's URL starts at answerShown)
+    both:     linking -linkOpen-> linked
+              linking -linkFailed-> linkFailed, or explained once swapped
+              linkFailed -swapChosen-> roles exchanged, swapped:
+                the new offerer at startingCamera, the new answerer at scanning
+              cameraFailed, localNetworkDenied, versionsIncompatible,
+                refusalRead, encodingImpossible -> explained, failure kept
+              invalidCode -> same state (explain and try again)
+    start gives explained with cameraMissing when no camera is usable.
+  end note
+  enum HandshakeRole {
+    offerer
+    answerer
+  }
+  enum QrHandshakeState {
+    startingCamera
+    offerShown
+    scanning
+    answerShown
+    linking
+    linkFailed
+    linked
+    explained
+  }
+  enum HandshakeEvent {
+    cameraRunning
+    cameraFailed
+    offerRead
+    answerRead
+    invalidCode
+    refusalRead
+    versionsIncompatible
+    encodingImpossible
+    linkChecking
+    linkOpen
+    linkFailed
+    localNetworkDenied
+    swapChosen
+  }
+  enum HandshakeFailure {
+    cameraDenied
+    cameraMissing
+    inAppBrowser
+    linkFailedAfterSwap
+    localNetworkDenied
+    ownMustUpdate
+    otherMustUpdate
+    encodingImpossible
+  }
+
+  class ForwardedHandshake <<entity>> {
+    + offerer : ParticipantId {readOnly}
+    + answerer : ParticipantId {readOnly}
+    + state : ForwardedHandshakeState {readOnly}
+    + {static} chooseOfferer(a : Participant, b : Participant) : ParticipantId
+    + on(event : HandshakeEvent) : ForwardedHandshake
+  }
+  note right of ForwardedHandshake
+    chooseOfferer applies DR-02: the device that
+    publishes a real address, else the smaller
+    participant identifier. offerSent -answerRead->
+    linking -linkOpen-> linked; -refusalRead or
+    versionsIncompatible-> refused (SC-13);
+    linking -linkFailed-> relayed (SC-09).
+  end note
+  enum ForwardedHandshakeState {
+    offerSent
+    linking
+    linked
+    refused
+    relayed
+  }
+
+  class Link <<entity>> {
+    + peer : ParticipantId {readOnly}
+    + status : LinkStatus {readOnly}
+  }
+  note bottom of Link
+    Created once its peer is known: at the newcomer's
+    JoinRequest for a QR handshake's link, at once
+    for a forwarded handshake's link.
+  end note
+  enum LinkStatus {
+    open
+    closed
+  }
+
+  class Mesh <<value object>> {
+    + withLinks(owner : ParticipantId, peers : ParticipantId[0..7]) : Mesh
+    + routeTo(from : ParticipantId, to : ParticipantId, seniority : ParticipantId[1..8]) : ParticipantId[0..2]
+    + reaches(from : ParticipantId, to : ParticipantId) : boolean
+  }
+  note bottom of Mesh
+    Built from the links of this device and the
+    LinkState messages of the others. routeTo gives
+    the relays: none for a direct link, else the shortest
+    path, then the relay with the highest seniority
+    (IN-04, SC-09). reaches: whether a member is
+    reached, through relays included, and so is
+    connected (SC-22).
+  end note
+  class LinkList <<value object>> {
+    + owner : ParticipantId
+    + peers : ParticipantId[0..7]
+  }
+}
+
+ForwardedHandshake "0..1" -- "0..1" Link : opens >
+Mesh "1" *-- "0..8" LinkList : lists >
+HandshakeRole -[hidden]down- HandshakeFailure
+QrHandshakeState -[hidden]right- HandshakeEvent
+ForwardedHandshakeState -[hidden]right- LinkStatus
+@enduml

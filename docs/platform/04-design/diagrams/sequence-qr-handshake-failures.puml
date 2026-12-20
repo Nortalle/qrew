@@ -52,7 +52,9 @@ else a camera sees a code but cannot read it (SC-14)
 else the versions are incompatible (SC-13)
   note over benLogic
     After decodeConnectionData, Protocol's
-    isCompatible(own, offer's) is false.
+    isCompatible(own, offer's) is false;
+    whoMustUpdate names the device to update,
+    and encodeRefusal gives the refusal code.
   end note
   benLogic ->> benScreens : state: versions incompatible, which device must update,\nrefusal code shown (its two version bytes, kind refusal)
   benScreens ->> anaCamera : refusal code, through Ana's camera
