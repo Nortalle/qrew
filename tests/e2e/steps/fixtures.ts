@@ -31,6 +31,25 @@ export class Harness {
     await this.device(name).locator('[data-screen="sc-32-home"]').waitFor();
   }
 
+  /**
+   * Gives the device's frame these preferred languages, before it opens: each
+   * frame stands for one device, so the browser language is set per frame.
+   */
+  async setBrowserLanguages(name: string, languages: readonly string[]): Promise<void> {
+    await this.page.addInitScript(
+      ([device, preferred]) => {
+        if (window.name !== device) return;
+        Object.defineProperty(navigator, 'languages', { get: () => preferred });
+        Object.defineProperty(navigator, 'language', { get: () => preferred[0] });
+      },
+      [name, languages] as const,
+    );
+  }
+
+  isOpen(name: string): boolean {
+    return this.names.includes(name);
+  }
+
   device(name: string): FrameLocator {
     return this.page.frameLocator(`iframe[name="${name}"]`);
   }
