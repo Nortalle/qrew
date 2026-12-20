@@ -1,0 +1,13 @@
+const MAX = 2 ** 31 - 1;
+
+/** A leader's term (IN-07): 1 for the creator's, increased by each new leader. */
+export class Epoch {
+  static readonly FIRST = new Epoch(1);
+
+  private constructor(readonly number: number) {}
+
+  /** The epoch of this number, or nothing outside 1 to 2^31 − 1. */
+  static of(number: number): Epoch | undefined {
+    return Number.isInteger(number) && number >= 1 && number <= MAX ? new Epoch(number) : undefined;
+  }
+}

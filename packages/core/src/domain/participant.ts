@@ -9,5 +9,9 @@ export class Participant {
     readonly id: ParticipantId,
     readonly displayName: DisplayName,
     readonly status: ParticipantStatus,
+    /** The last proposal counter numbered for this member (DR-03). */
+    readonly lastCounter = 0,
+    /** Whether the member publishes its real address (DR-02). */
+    readonly realAddress = false,
   ) {}
 }
