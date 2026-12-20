@@ -68,6 +68,7 @@ Logic ..> Domain
 Protocol ..> Domain
 Adapters -- Ports
 Ports -- Fakes
+Fakes -- AppContract
 
 note right of Ports
   Eight interfaces, detailed in

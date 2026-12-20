@@ -61,6 +61,9 @@ package "apps" {
   class SharedCounterLogic
   class SharedCounterView
 }
+package "packages/core/src/testing" {
+  class TestAppLogic <<fake>>
+}
 package "packages/core/src/session" {
   class AppAdapter
 }
@@ -78,6 +81,7 @@ AppContract <|.. TicTacToeLogic
 AppView <|.. TicTacToeView
 AppContract <|.. SharedCounterLogic
 AppView <|.. SharedCounterView
+AppContract <|.. TestAppLogic
 AppStep <|.. AppAdapter
 AppAdapter ..> AppContract : adapts
 
@@ -90,6 +94,13 @@ note bottom of AppContract
   An app never sees links, epochs or leaders (K7).
   Logic and view are separate modules, so that the
   logic loads without React (DR-13).
+end note
+note right of TestAppLogic
+  For tests: minimum and maximum set by
+  each test; actions append to a list; a
+  rule refuses chosen actions (SC-18);
+  records the participant events (SC-35).
+  Its view lives in tests/e2e/harness.
 end note
 note bottom of AppAdapter
   Anticorruption layer: turns participant

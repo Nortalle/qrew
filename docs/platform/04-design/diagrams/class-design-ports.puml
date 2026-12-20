@@ -1,6 +1,6 @@
 @startuml
 title Design classes: ports (packages/core/src/ports), their adapters and fakes
-' Traces: SC-01, SC-06, SC-07, SC-08, SC-09, SC-10, SC-11, SC-14, SC-15, SC-16, SC-19, SC-21, SC-22, SC-23, SC-24, SC-25, SC-27, SC-28, SC-29, SC-30, SC-32, SC-33, SC-36
+' Traces: SC-01, SC-06, SC-07, SC-08, SC-09, SC-10, SC-11, SC-14, SC-15, SC-16, SC-19, SC-20, SC-21, SC-22, SC-23, SC-24, SC-25, SC-27, SC-28, SC-29, SC-30, SC-32, SC-33, SC-36
 skinparam classAttributeIconSize 0
 skinparam shadowing false
 skinparam defaultFontName sans-serif
@@ -102,6 +102,17 @@ hide empty members
 
 class WebRtcTransport <<browser adapter>>
 class FakeTransport <<fake>>
+class FakeNetwork <<fake>> {
+  + addDevice(name : string, publishesRealAddress : boolean) : FakeTransport
+  + cut(link : LinkId) : void
+  + failNext(device : string, reason : LinkFailure) : void
+  + holdInChecks(device : string) : void
+  + silence(device : string) : void
+  + restore(device : string) : void
+  + reload(device : string) : void
+  + split(groupA : string[], groupB : string[]) : void
+  + openLinks(device : string) : LinkId[]
+}
 class CameraScanner <<browser adapter>>
 class FakeCamera <<fake>>
 class IndexedDbStorage <<browser adapter>>
@@ -126,6 +137,8 @@ Visibility ..> VisibilityListener : notifies
 
 Transport <|.. WebRtcTransport
 Transport <|.. FakeTransport
+FakeNetwork "1" *-- "2..9" FakeTransport : owns >
+FakeNetwork ..> FakeClock : delivers when it moves
 Camera <|.. CameraScanner
 Camera <|.. FakeCamera
 Storage <|.. IndexedDbStorage
@@ -154,6 +167,15 @@ FakeCamera -[hidden]down- Clock
 MemoryStorage -[hidden]down- Random
 Feedback -[hidden]right- FeedbackKind
 
+note right of FakeNetwork
+  Links the fake devices of one test in one
+  process. Messages of each link arrive in order
+  when the FakeClock moves. silence drops a
+  device's messages both ways while its links
+  stay open (SC-19, SC-20); reload closes all
+  its links (SC-25, SC-30); split cuts every
+  link between two groups (SC-27).
+end note
 note bottom of Opened
   createOffer and acceptOffer return the link
   handle with the description; acceptAnswer,
