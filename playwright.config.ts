@@ -79,6 +79,12 @@ export default defineConfig<HarnessOptions>({
       use: { ...devices['Desktop Chrome'], baseURL: SHIPPED },
     },
     {
+      // The rules checked on the shipped screens; their computed styles come from the shared CSS.
+      name: 'rules-chromium',
+      testDir: 'tests/e2e/rules',
+      use: { ...devices['Desktop Chrome'], baseURL: SHIPPED },
+    },
+    {
       // Chromium only: Firefox and WebKit open no link on the test machines (strategy, Browser adapters).
       name: 'real-link-chromium',
       testDir: 'tests/e2e/shipped',
