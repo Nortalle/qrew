@@ -56,33 +56,34 @@ registry holds the test app, with 1 to 8 participants and no refused action. The
 `tests/e2e/shipped/real-link.html`, built beside the shipped build from the
 shell's `WebRtcTransport` and the connection data codec, and never deployed.
 
-| Test                                                                                                                                                                          | Level         | Rows                                                         |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- | ------------------------------------------------------------ |
-| `session-creation.feature`, `@SC-01`                                                                                                                                          | E2E           | SC-01                                                        |
-| `tests/integration/session-creation.test.ts`, SC-01                                                                                                                           | Integration   | SC-01                                                        |
-| `packages/core/src/domain/session.test.ts`, creating a session makes its creator the leader                                                                                   | Unit          | SC-01                                                        |
-| `packages/core/src/domain/display-name.test.ts`, trimming, at most 32 code points (the creator's name, I-03)                                                                  | Unit          | SC-04 (unit part)                                            |
-| `packages/core/src/session/session-logic.test.ts` and `packages/core/src/domain/display-names.test.ts`, the creator's name or "Participant 1"                                 | Unit          | I-03                                                         |
-| `tests/e2e/shipped/k2-own-origin.spec.ts`, every request of opening Qrew and creating a session goes to Qrew's origin, locally and deployed                                   | E2E, shipped  | K2 (requests), ADR-0020                                      |
-| `apps/shell/src/adapters/web-rtc-transport.test.ts`, no ICE server in the configuration                                                                                       | Adapter       | D-14 (adapter part)                                          |
-| `packages/core/src/testing/contracts/transport.contract.ts`, against the FakeTransport and the WebRtcTransport                                                                | Unit, adapter | Strategy: contract suites                                    |
-| `tests/e2e/shipped/real-link.spec.ts`, on the test page: a link between two contexts from rebuilt connection data, in Chromium (see below)                                    | E2E, shipped  | ADR-0016 (real link)                                         |
-| `apps/shell/src/adapters/crypto-random.test.ts`, the bytes asked come from `crypto.getRandomValues`                                                                           | Adapter       | Strategy: adapter tests                                      |
-| `tests/e2e/shipped/offline.spec.ts`, load, go offline, reload, create a session with the first registered app                                                                 | E2E, shipped  | SC-31, K6, ADR-0019, ADR-0029                                |
-| `scripts/check-precache.mjs`                                                                                                                                                  | Static        | SC-31, ADR-0019                                              |
-| `scripts/check-catalogs.mjs`; Oxlint's `react/jsx-no-literals`; `tsc` on a missing message function                                                                           | Static        | K9 (static part), ADR-0017 (static part), ADR-0022           |
-| `depcruise` rules, `no-non-package-json` included; `scripts/check-dependency-rules.mjs`                                                                                       | Static        | DR-13, ADR-0003 (consequences), ADR-0021, ADR-0024, ADR-0029 |
-| `scripts/check-traceability.mjs`                                                                                                                                              | Static        | ADR-0027 (mechanism)                                         |
-| `tests/e2e/steps/screen-checks.ts`, run by the step hook and by a step that reaches a screen within it: axe-core with K10's tags, status regions announced, focus on the `h1` | E2E           | K10, I-14, ADR-0028 (hook; every state by slice 5)           |
-| `tests/e2e/rules/adr-0012-focus-visible.spec.ts`, every control focused by keyboard shows the 3 px focus indicator, on the shipped build                                      | E2E           | ADR-0012 (focus visible)                                     |
+| Test                                                                                                                                                                          | Level                        | Rows                                                         |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- | ------------------------------------------------------------ |
+| `session-creation.feature`, `@SC-01`                                                                                                                                          | E2E                          | SC-01                                                        |
+| `tests/integration/session-creation.test.ts`, SC-01                                                                                                                           | Integration                  | SC-01                                                        |
+| `packages/core/src/domain/session.test.ts`, creating a session makes its creator the leader                                                                                   | Unit                         | SC-01                                                        |
+| `packages/core/src/domain/display-name.test.ts`, trimming, at most 32 code points (the creator's name, I-03)                                                                  | Unit                         | SC-04 (unit part)                                            |
+| `packages/core/src/session/session-logic.test.ts` and `packages/core/src/domain/display-names.test.ts`, the creator's name or "Participant 1"                                 | Unit                         | I-03                                                         |
+| `tests/e2e/shipped/k2-own-origin.spec.ts`, every request of opening Qrew and creating a session goes to Qrew's origin, locally and deployed                                   | E2E, shipped                 | K2 (requests), ADR-0020                                      |
+| `tests/e2e/shipped/deployed-https.spec.ts`, on the deployed site: an `https://` address, HTTP redirected to it, a secure context with the camera API and the offline cache    | E2E, shipped (deployed site) | C4                                                           |
+| `apps/shell/src/adapters/web-rtc-transport.test.ts`, no ICE server in the configuration                                                                                       | Adapter                      | D-14 (adapter part)                                          |
+| `packages/core/src/testing/contracts/transport.contract.ts`, against the FakeTransport and the WebRtcTransport                                                                | Unit, adapter                | Strategy: contract suites                                    |
+| `tests/e2e/shipped/real-link.spec.ts`, on the test page: a link between two contexts from rebuilt connection data, in Chromium (see below)                                    | E2E, shipped                 | ADR-0016 (real link)                                         |
+| `apps/shell/src/adapters/crypto-random.test.ts`, the bytes asked come from `crypto.getRandomValues`                                                                           | Adapter                      | Strategy: adapter tests                                      |
+| `tests/e2e/shipped/offline.spec.ts`, load, go offline, reload, create a session with the first registered app                                                                 | E2E, shipped                 | SC-31, K6, ADR-0019, ADR-0029                                |
+| `scripts/check-precache.mjs`                                                                                                                                                  | Static                       | SC-31, ADR-0019                                              |
+| `scripts/check-catalogs.mjs`; Oxlint's `react/jsx-no-literals`; `tsc` on a missing message function                                                                           | Static                       | K9 (static part), ADR-0017 (static part), ADR-0022           |
+| `depcruise` rules, `no-non-package-json` included; `scripts/check-dependency-rules.mjs`                                                                                       | Static                       | DR-13, ADR-0003 (consequences), ADR-0021, ADR-0024, ADR-0029 |
+| `scripts/check-traceability.mjs`                                                                                                                                              | Static                       | ADR-0027 (mechanism)                                         |
+| `tests/e2e/steps/screen-checks.ts`, run by the step hook and by a step that reaches a screen within it: axe-core with K10's tags, status regions announced, focus on the `h1` | E2E                          | K10, I-14, ADR-0028 (hook; every state by slice 5)           |
+| `tests/e2e/rules/adr-0012-focus-visible.spec.ts`, every control focused by keyboard shows the 3 px focus indicator, on the shipped build                                      | E2E                          | ADR-0012 (focus visible)                                     |
 
-**Rows marked written:** SC-01, SC-31, K6, DR-13, I-03, ADR-0003
+**Rows marked written:** SC-01, SC-31, K6, C4, DR-13, I-03, ADR-0003
 (consequences), ADR-0013 (with the implementation review), ADR-0018, ADR-0019, ADR-0020, ADR-0021, ADR-0022, ADR-0023, ADR-0024,
 ADR-0025, ADR-0026, ADR-0029, ADR-0030. SC-31 and K6 keep their manual item, M-04.
 
 **CI jobs added:** every job of the strategy's CI table: Type check, Lint,
 Unit and integration tests, Build, End-to-end tests, and the deployment
-followed by the K2 test against the deployed site. Each new action is
+followed by the K2 and C4 tests against the deployed site. Each new action is
 recorded in `actions.lock` (ADR-0009).
 
 **ADR items met:** ADR-0011 (React only in the UI layer, checked by
@@ -91,7 +92,7 @@ AA; the focus indicator checked by keyboard), ADR-0013 (Tailwind CSS v4 with its
 (CI builds the shell; the skeleton is deployed from a second build of the same
 commit), ADR-0019 (the
 precache manifest and the offline reload), ADR-0020 (deployment from `main`
-after CI; K2 on the deployed site), ADR-0022 to ADR-0026 (their CI jobs),
+after CI; K2 and C4 on the deployed site), ADR-0022 to ADR-0026 (their CI jobs),
 ADR-0027 (the mechanism: `bddgen`, the tag expression, the traceability
 script), ADR-0028 (the axe-core step), ADR-0029 (the shell's registry holds
 the test app).
@@ -146,13 +147,13 @@ creator chooses a display name (I-03), but the matrix and the mockups'
 scenario coverage table list only SC-04 and SC-05 for that state. Slice 1
 adds SC-01 to both, through the `test-strategy` and `mockups` skills (done).
 
-**Before the push:** the maintainer enables GitHub Pages for the repository
-(ADR-0020).
+**Before the push:** the maintainer enables GitHub Pages for the repository,
+with "GitHub Actions" as its source and "Enforce HTTPS" ticked (ADR-0020, C4).
 
 **Manual items made possible:** M-12 for creating a session, on the next
 release candidate.
 
-**Status:** in progress.
+**Status:** done.
 
 ## 2. Local session
 

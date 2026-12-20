@@ -74,9 +74,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reached by keyboard) and the traceability script.
 - CI jobs for all of them, and the deployment to GitHub Pages from `main`
   followed by the K2 test against the deployed site (ADR-0020).
+- A check, after each deployment, that the deployed site is served over
+  HTTPS, as a secure context with the camera API and the offline cache (C4).
 - ADR-0030: keep npm's hoisted install layout.
 - Reviewer reports of the walking skeleton: implementation, test strategy,
-  ADR-0030, class diagrams and mockups.
+  ADR-0030, class diagrams and mockups; and of the HTTPS check: test strategy
+  and implementation.
 
 ### Changed
 
