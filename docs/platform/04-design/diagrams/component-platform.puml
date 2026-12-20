@@ -1,0 +1,80 @@
+@startuml
+title Platform components and their dependencies
+' Traces: SC-01, SC-02, SC-03, SC-04, SC-05, SC-06, SC-07, SC-08, SC-09, SC-10, SC-11, SC-12, SC-13, SC-14, SC-15, SC-16, SC-17, SC-18, SC-19, SC-20, SC-21, SC-22, SC-23, SC-24, SC-25, SC-26, SC-27, SC-28, SC-29, SC-30, SC-31, SC-32, SC-33, SC-34, SC-35, SC-36, SC-37
+skinparam componentStyle uml2
+skinparam shadowing false
+skinparam defaultFontName sans-serif
+skinparam nodesep 40
+skinparam ranksep 60
+
+package "apps/shell" {
+  component "Composition root" as Root
+  component "Offline cache" as Offline
+  component "Browser adapters" as Adapters
+  component "Screens" as Screens
+  component "App registry" as Registry
+  component "Localization" as L10n
+}
+
+package "apps (one folder per app)" {
+  component "Tic-tac-toe" as Ttt
+  component "Shared counter" as Counter
+}
+
+package "packages/ui-kit" {
+  component "UI components" as UiKit
+}
+
+package "packages/sdk" {
+  interface "App view" as AppView
+  interface "App contract" as AppContract
+}
+
+package "packages/core" {
+  interface "Session API" as SessionApi
+  component "Session logic" as Logic
+  interface "Platform ports" as Ports
+  component "Test fakes" as Fakes
+  component "Protocol" as Protocol
+  component "Domain" as Domain
+}
+
+Root ..> Offline
+Root ..> Adapters : <<create>>
+Root ..> Screens
+Root ..> Registry
+Root ..> Logic : <<create>>
+
+Screens ..> L10n
+Screens ..> Registry
+Screens ..> UiKit
+Screens ..> AppView
+Screens ..> SessionApi
+Registry ..> Ttt
+Registry ..> Counter
+
+Ttt -- AppView
+Ttt -- AppContract
+Counter -- AppView
+Counter -- AppContract
+Ttt ..> UiKit
+Counter ..> UiKit
+
+SessionApi - Logic
+Logic ..> AppContract
+Logic ..> Ports
+Logic ..> Protocol
+Logic ..> Domain
+Protocol ..> Domain
+Adapters -- Ports
+Ports -- Fakes
+
+note right of Ports
+  Eight interfaces, detailed in
+  component-ports.
+end note
+
+note bottom of Domain
+  Depends on nothing.
+end note
+@enduml

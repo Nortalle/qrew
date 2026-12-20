@@ -303,15 +303,16 @@ The layout of `sc-14-handshake-failure` serves every failure of SC-14 and
 SC-16; the texts follow the scenarios. Each failure has its own primary
 action, so that no button leads back to the same failure.
 
-| Failure                                   | Device shown         | Explanation                                               | What to do                                                                         | Primary action          |
-| ----------------------------------------- | -------------------- | --------------------------------------------------------- | ---------------------------------------------------------------------------------- | ----------------------- |
-| Camera access refused                     | The device refusing  | Qrew reads the codes with the camera.                     | Allow the camera for this site in your browser settings, then try again.           | Try again               |
-| No camera on the newcomer's device        | Newcomer's device    | A device without a usable camera cannot join.             | Join from a device with a usable camera.                                           | Back to the home screen |
-| The in-page scanner cannot read the offer | Newcomer's device    | The code could not be read.                               | Hold the devices closer and try again.                                             | Try again               |
-| The camera cannot read the answer         | Participant's device | The code could not be read.                               | Hold the devices closer and try again.                                             | Try again               |
-| Local network access denied               | The device denied    | Qrew needs local network access to link devices.          | Allow local network access for this site in your browser settings, then try again. | Try again               |
-| The only participant has no usable camera | Participant's device | Nobody can join through a device without a usable camera. | Create the session again from a device with a usable camera.                       | Back to the home screen |
-| A participant without a usable camera     | Participant's device | Nobody can join through a device without a usable camera. | Let the newcomer join through another participant.                                 | Back to the session     |
+| Failure                                                          | Device shown         | Explanation                                               | What to do                                                                         | Primary action          |
+| ---------------------------------------------------------------- | -------------------- | --------------------------------------------------------- | ---------------------------------------------------------------------------------- | ----------------------- |
+| Camera access refused                                            | The device refusing  | Qrew reads the codes with the camera.                     | Allow the camera for this site in your browser settings, then try again.           | Try again               |
+| No camera on the newcomer's device                               | Newcomer's device    | A device without a usable camera cannot join.             | Join from a device with a usable camera.                                           | Back to the home screen |
+| The camera is blocked by an in-app browser (DR-11 of the design) | The device concerned | This app's browser does not let Qrew use the camera.      | Open Qrew in your device's browser.                                                | Back                    |
+| The in-page scanner cannot read the offer                        | Newcomer's device    | The code could not be read.                               | Hold the devices closer and try again.                                             | Try again               |
+| The camera cannot read the answer                                | Participant's device | The code could not be read.                               | Hold the devices closer and try again.                                             | Try again               |
+| Local network access denied                                      | The device denied    | Qrew needs local network access to link devices.          | Allow local network access for this site in your browser settings, then try again. | Try again               |
+| The only participant has no usable camera                        | Participant's device | Nobody can join through a device without a usable camera. | Create the session again from a device with a usable camera.                       | Back to the home screen |
+| A participant without a usable camera                            | Participant's device | Nobody can join through a device without a usable camera. | Let the newcomer join through another participant.                                 | Back to the session     |
 
 ## French strings
 

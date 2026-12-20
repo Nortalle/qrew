@@ -1,0 +1,61 @@
+@startuml
+title Platform ports: who requires and who provides each one
+' Traces: SC-06, SC-07, SC-08, SC-09, SC-10, SC-11, SC-14, SC-15, SC-16, SC-19, SC-21, SC-22, SC-23, SC-24, SC-25, SC-27, SC-28, SC-31, SC-36
+skinparam componentStyle uml2
+skinparam shadowing false
+skinparam defaultFontName sans-serif
+left to right direction
+
+package "packages/core" {
+  component "Session logic" as Logic
+  component "Test fakes" as Fakes
+  package "ports" {
+    interface "Transport" as PTransport
+    interface "Camera" as PCamera
+    interface "Storage" as PStorage
+    interface "Wake lock" as PWake
+    interface "Visibility" as PVisibility
+    interface "Feedback" as PFeedback
+    interface "Clock" as PClock
+    interface "Random" as PRandom
+  }
+}
+
+package "apps/shell: Browser adapters" {
+  component "WebRTC transport" as AWebRtc
+  component "Camera scanner" as ACamera
+  component "IndexedDB storage" as AStorage
+  component "Screen wake lock" as AWake
+  component "Page visibility" as AVisibility
+  component "Sound and vibration" as AFeedback
+  component "System clock" as AClock
+  component "Crypto random" as ARandom
+}
+
+Logic ..> PTransport
+Logic ..> PCamera
+Logic ..> PStorage
+Logic ..> PWake
+Logic ..> PVisibility
+Logic ..> PFeedback
+Logic ..> PClock
+Logic ..> PRandom
+
+Fakes -- PTransport
+Fakes -- PCamera
+Fakes -- PStorage
+Fakes -- PWake
+Fakes -- PVisibility
+Fakes -- PFeedback
+Fakes -- PClock
+Fakes -- PRandom
+
+PTransport -- AWebRtc
+PCamera -- ACamera
+PStorage -- AStorage
+PWake -- AWake
+PVisibility -- AVisibility
+PFeedback -- AFeedback
+PClock -- AClock
+PRandom -- ARandom
+@enduml

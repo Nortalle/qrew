@@ -31,6 +31,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   model, state and activity diagrams) and their reviewer reports.
 - `mockups` skill (producer guide and reviewer checklist).
 - `sequence-diagrams` skill.
+- Platform design, part 1: component diagrams, components, ports, design
+  rules, the domain-driven design vocabulary and bounded contexts, and the
+  design response to each success criterion.
+- Platform mockups: failure text for a camera blocked by an in-app browser.
 
 ### Changed
 
