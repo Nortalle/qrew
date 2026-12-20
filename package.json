@@ -18,7 +18,7 @@
   "scripts": {
     "postinstall": "npm run i18n --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present && tsc --noEmit -p .",
-    "test": "vitest run",
+    "test": "vitest run --coverage --project unit --project integration && vitest run --project adapter",
     "e2e": "bddgen && playwright test && node scripts/check-traceability.mjs",
     "docs:diagrams": "bash scripts/diagrams.sh render",
     "docs:diagrams:check": "bash scripts/diagrams.sh check",
