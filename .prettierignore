@@ -5,3 +5,6 @@ package-lock.json
 
 # Raw spike logs, not reformatted (see the spike report for edits)
 docs/*/00-framing/spike/*.json
+
+# Message functions that Paraglide compiles at each install (postinstall)
+**/src/paraglide/
