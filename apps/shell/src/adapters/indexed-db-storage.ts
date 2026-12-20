@@ -2,18 +2,22 @@ import type { SavedRecord, Storage } from '@qrew/core';
 
 const STORE = 'record';
 const KEY = 'record';
+/** The first screen waits for the record at most this long (DR-10). */
+const OPEN_TIMEOUT_MS = 2000;
 
 /** Storage port over IndexedDB: one store holding one record (design, Ports). */
 export class IndexedDbStorage implements Storage {
-  constructor(private readonly database = 'qrew') {}
+  constructor(
+    private readonly database = 'qrew',
+    private readonly openTimeoutMs = OPEN_TIMEOUT_MS,
+  ) {}
 
   async load(): Promise<SavedRecord | undefined> {
     const db = await this.open();
     try {
-      // The store holds only what save wrote, so the value read is a SavedRecord or nothing.
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-      return (await request(db.transaction(STORE).objectStore(STORE).get(KEY))) as
-        SavedRecord | undefined;
+      const value: unknown = await request(db.transaction(STORE).objectStore(STORE).get(KEY));
+      // Anything else, from an older version for example, counts as no record (DR-10).
+      return isSavedRecord(value) ? value : undefined;
     } finally {
       db.close();
     }
@@ -35,11 +39,35 @@ export class IndexedDbStorage implements Storage {
     return (await navigator.storage?.persist?.()) ?? false;
   }
 
-  private open(): Promise<IDBDatabase> {
+  /** Rejects when the database does not open in time: an open can stay blocked for good. */
+  private async open(): Promise<IDBDatabase> {
     const opening = indexedDB.open(this.database, 1);
     opening.addEventListener('upgradeneeded', () => opening.result.createObjectStore(STORE));
-    return request(opening);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<never>((_, reject) => {
+      timer = setTimeout(
+        () => reject(new Error(`IndexedDB did not open in ${this.openTimeoutMs} ms`)),
+        this.openTimeoutMs,
+      );
+    });
+    try {
+      return await Promise.race([request(opening), late]);
+    } finally {
+      clearTimeout(timer);
+    }
   }
+}
+
+function isSavedRecord(value: unknown): value is SavedRecord {
+  if (typeof value !== 'object' || value === null) return false;
+  const [session, language, feedback]: unknown[] = ['session', 'language', 'feedback'].map((key) =>
+    Reflect.get(value, key),
+  );
+  return (
+    typeof feedback === 'boolean' &&
+    (session === undefined || typeof session === 'string') &&
+    (language === undefined || language === 'en' || language === 'fr')
+  );
 }
 
 function request<T>(pending: IDBRequest<T>): Promise<T> {
