@@ -35,12 +35,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   rules, the domain-driven design vocabulary and bounded contexts, and the
   design response to each success criterion.
 - Platform mockups: failure text for a camera blocked by an in-app browser.
+- Framing decision D-16: an app pauses in a group below its minimum.
+- Platform design, part 2: the message protocol (QR connection data, data
+  channel messages, epochs, relays, merging groups, versioning, privacy).
 - ADRs 0014 to 0021: zxing-wasm, lean-qr, the compact connection
   data, Paraglide JS, Vite, vite-plugin-pwa, GitHub Pages, and domain-driven
   design.
 
 ### Changed
 
+- Glossary: every participant sends heartbeats, not only the leader; new
+  terms away, entry, group summary, paused, proposal counter and snapshot.
 - `CLAUDE.md`: QR scanning with zxing-wasm instead of qr-scanner (ADR-0014).
 - `class-diagrams` skill: reviewer item M8 on the aggregate's invariants.
 - `architecture-and-adr` skill: the Step 4 architecture documents

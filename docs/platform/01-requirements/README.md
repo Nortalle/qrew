@@ -141,6 +141,10 @@ validated by the maintainer with this step.
   ([ADR-0010](../../decisions/0010-use-mesh-with-elected-leader.md),
   consequences): a design rule for Step 4, observable through SC-17 and SC-19.
 
+- An app pauses in a group below its minimum number of participants
+  ([D-16](../00-framing/scope.md#decisions-taken-during-framing), decided in
+  Step 4): observable through SC-02 and SC-28; specified in the message
+  protocol.
 - The scan time limit of a QR handshake is adjustable (WCAG 2.2, 2.2.1; risk
   R-18): a design detail for Step 4, since the scenarios set no time limit.
 - Keyboard use, 200% zoom, reflow, contrast and labels (WCAG 2.2 AA, K10):
