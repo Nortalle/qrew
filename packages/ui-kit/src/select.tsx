@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { type ReactNode, useContext } from 'react';
 import {
   Select as AriaSelect,
   type SelectProps as AriaSelectProps,
@@ -8,6 +8,7 @@ import {
   ListBoxItem,
   type ListBoxItemProps,
   Popover,
+  SelectStateContext,
   SelectValue,
 } from 'react-aria-components';
 import { focusRing } from './focus-ring.ts';
@@ -22,22 +23,34 @@ export interface SelectProps<T extends object> extends Omit<
   readonly children: (item: T) => ReactNode;
 }
 
+/** The visible label: a press on it opens the list, as a press on the value does. */
+function OpeningLabel({ children }: { readonly children: string }) {
+  const state = useContext(SelectStateContext);
+  return (
+    <Label className="cursor-default py-1" onClick={() => state?.open()}>
+      {children}
+    </Label>
+  );
+}
+
 /**
  * A header select whose box shows its label and its value ("Language: English",
  * mockup sc-32-home). From React Aria's styled Tailwind example, without its
  * helper libraries (ADR-0012). The label is visible and outside the trigger,
  * so that the trigger's name holds its visible text (WCAG 2.5.3); a press on
- * the label opens the list too. The box is 44 px high and shows the focus for
- * its trigger, which has no outline of its own, even in forced colours.
+ * the label opens the list too. The box is at least 44 px high, wraps its
+ * label and value onto two rows when they do not fit (200 % text, mockups'
+ * Header), and shows the focus for its trigger, which has no outline of its
+ * own, even in forced colours.
  */
 export function Select<T extends object>({ label, items, children, ...props }: SelectProps<T>) {
   return (
     <AriaSelect
       {...props}
-      className="flex h-11 items-center rounded-md has-[[data-pressed]]:bg-surface border-2 border-line bg-white text-[0.9375rem] text-ink has-focus-visible:outline-solid has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus forced-colors:has-focus-visible:outline-[Highlight]"
+      className="flex min-h-11 max-w-full flex-wrap items-center gap-x-1.5 rounded-md border-2 border-line bg-white px-3 text-[0.9375rem] text-ink has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus has-focus-visible:outline-solid has-[[data-pressed]]:bg-surface forced-colors:has-focus-visible:outline-[Highlight]"
     >
-      <Label className="cursor-default ps-3 pe-1.5">{label}</Label>
-      <Button className="inline-flex h-full cursor-default items-center gap-1.5 rounded-e-md pe-3 outline-none">
+      <OpeningLabel>{label}</OpeningLabel>
+      <Button className="inline-flex min-h-10 cursor-default items-center gap-1.5 text-start outline-none">
         {/* The chosen option's text alone, without the option's check mark. */}
         <SelectValue>{({ selectedText }) => selectedText}</SelectValue>
         <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4 shrink-0">
@@ -53,8 +66,14 @@ export function Select<T extends object>({ label, items, children, ...props }: S
   );
 }
 
+export interface SelectItemProps extends Omit<ListBoxItemProps, 'className' | 'children'> {
+  /** Read by assistive technologies and by type-ahead, and shown as the value once chosen. */
+  readonly textValue: string;
+  readonly children: ReactNode;
+}
+
 /** An option of a Select: 44 px high; the chosen one is bold and marked with a check (WCAG 1.4.1). */
-export function SelectItem(props: Omit<ListBoxItemProps, 'className'>) {
+export function SelectItem({ children, ...props }: SelectItemProps) {
   return (
     <ListBoxItem
       {...props}
@@ -62,7 +81,7 @@ export function SelectItem(props: Omit<ListBoxItemProps, 'className'>) {
     >
       {({ isSelected }) => (
         <>
-          <span className="flex-1">{props.textValue}</span>
+          <span className="flex-1">{children}</span>
           <svg
             aria-hidden="true"
             viewBox="0 0 16 16"
