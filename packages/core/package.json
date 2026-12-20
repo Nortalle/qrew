@@ -12,5 +12,8 @@
   },
   "dependencies": {
     "@qrew/sdk": "0.0.0"
+  },
+  "devDependencies": {
+    "vitest": "5.1.2"
   }
 }
