@@ -9,13 +9,11 @@ import { focusRing } from './focus-ring.ts';
 
 export interface DisclosureProps {
   readonly title: ReactNode;
-  /** Shown beside the title, folded or not. */
-  readonly summary?: ReactNode;
   readonly children: ReactNode;
 }
 
 /** A folded section with its trigger in a heading (React Aria's Disclosure). */
-export function Disclosure({ title, summary, children }: DisclosureProps) {
+export function Disclosure({ title, children }: DisclosureProps) {
   return (
     <AriaDisclosure className="group rounded-md border-2 border-line bg-white">
       <Heading level={2} className="m-0 text-base font-normal">
@@ -31,12 +29,12 @@ export function Disclosure({ title, summary, children }: DisclosureProps) {
             <path d="M5 3l6 5-6 5z" fill="currentColor" />
           </svg>
           <span className="font-bold">{title}</span>
-          {summary === undefined ? null : (
-            <span className="text-[0.9375rem] text-muted">{summary}</span>
-          )}
         </AriaButton>
       </Heading>
-      <DisclosurePanel className="px-3 pb-3">{children}</DisclosurePanel>
+      {/* The padding sits inside the panel: a folded panel keeps its own box (hidden="until-found"). */}
+      <DisclosurePanel>
+        <div className="px-3 pb-3">{children}</div>
+      </DisclosurePanel>
     </AriaDisclosure>
   );
 }
