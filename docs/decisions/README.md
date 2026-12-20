@@ -32,13 +32,13 @@ Status values: `proposed`, `accepted`, `rejected`, `deprecated`,
 | [0019](0019-use-vite-plugin-pwa-for-the-offline-cache.md)                | Use vite-plugin-pwa for the offline cache                                        | accepted |
 | [0020](0020-host-on-github-pages.md)                                     | Host Qrew on GitHub Pages                                                        | accepted |
 | [0021](0021-use-domain-driven-design.md)                                 | Use domain-driven design                                                         | accepted |
-| [0022](0022-use-typescript-7-for-all-code.md)                            | Use TypeScript 7 for all code                                                    | proposed |
-| [0023](0023-use-oxlint-to-lint-the-code.md)                              | Use Oxlint to lint the code                                                      | proposed |
-| [0024](0024-use-dependency-cruiser-to-check-the-dependency-direction.md) | Use dependency-cruiser to check the dependency direction                         | proposed |
-| [0025](0025-use-vitest-for-unit-adapter-and-integration-tests.md)        | Use Vitest for unit, adapter and integration tests                               | proposed |
-| [0026](0026-use-playwright-to-drive-browsers-in-end-to-end-tests.md)     | Use Playwright to drive browsers in end-to-end tests                             | proposed |
-| [0027](0027-use-playwright-bdd-to-run-the-gherkin-features.md)           | Use playwright-bdd to run the Gherkin features                                   | proposed |
-| [0028](0028-use-axe-core-for-automated-accessibility-checks.md)          | Use axe-core for automated accessibility checks                                  | proposed |
+| [0022](0022-use-typescript-7-for-all-code.md)                            | Use TypeScript 7 for all code                                                    | accepted |
+| [0023](0023-use-oxlint-to-lint-the-code.md)                              | Use Oxlint to lint the code                                                      | accepted |
+| [0024](0024-use-dependency-cruiser-to-check-the-dependency-direction.md) | Use dependency-cruiser to check the dependency direction                         | accepted |
+| [0025](0025-use-vitest-for-unit-adapter-and-integration-tests.md)        | Use Vitest for unit, adapter and integration tests                               | accepted |
+| [0026](0026-use-playwright-to-drive-browsers-in-end-to-end-tests.md)     | Use Playwright to drive browsers in end-to-end tests                             | accepted |
+| [0027](0027-use-playwright-bdd-to-run-the-gherkin-features.md)           | Use playwright-bdd to run the Gherkin features                                   | accepted |
+| [0028](0028-use-axe-core-for-automated-accessibility-checks.md)          | Use axe-core for automated accessibility checks                                  | accepted |
 
 ## Provisional choices
 
