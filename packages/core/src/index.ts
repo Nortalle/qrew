@@ -7,6 +7,14 @@ export {
   Invalid,
   toDescription,
 } from './protocol/connection-data.ts';
+export type {
+  Camera,
+  CameraFailure,
+  CameraListener,
+  Frame,
+  FrameKind,
+  PreviewHandle,
+} from './ports/camera.ts';
 export type { Clock, TimerId } from './ports/clock.ts';
 export type { Language } from './domain/language.ts';
 export type { Random } from './ports/random.ts';
