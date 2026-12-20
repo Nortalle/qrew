@@ -115,6 +115,14 @@ ADR-0026 leaves these choices to the strategy:
   candidates comes from a hand-shaped description until M-14 records real
   ones.
 
+- **Storage.** The Storage contract runs against IndexedDbStorage in the
+  three engines, each test on a database of its own. Headless Firefox would
+  wait for a person to allow persistent storage, which stops the contract's
+  persistence test: the Firefox instance sets the testing preferences
+  `dom.storageManager.prompt.testing` and
+  `dom.storageManager.prompt.testing.allow`. Real Firefox asks the person
+  when a session starts (DR-10); M-12 meets that prompt when it creates a
+  session in Firefox.
 - **Installation.** The CI jobs that need browsers install them with
   `npx playwright install --with-deps`, at the version of the lockfile; the
   devcontainer installs them when it is created. The image stays as it is, so
@@ -143,6 +151,10 @@ and ADR-0010 for K4 and K5. The harness is how:
 - The parent keeps each device's MemoryStorage. Reloading a frame is a real
   page reload of that device: the FakeNetwork closes its links, and its record
   stays (K5, SC-25, SC-30).
+- A device's browser language is its frame's preferred languages: an init
+  script gives the frame named after the device its own `navigator.languages`
+  before the frame opens (SC-32), so that devices of one page can differ
+  (SC-34). The page's own locale stays the context's.
 - When a device shows a code, the step reads the encoded connection data from
   that device and gives them to the reading device's FakeCamera as frames: no
   code, a code in view, the code read. The camera's image path is tested at
@@ -163,6 +175,9 @@ and ADR-0010 for K4 and K5. The harness is how:
   violation. The same hook checks that a message appearing on the current
   screen is in a `role="status"` region and that focus does not move, and
   that on a new screen the focus is on its `h1` (I-14, the mockups' rules).
+  A step whose own action moves the focus and changes the status at once
+  (choosing a language) checks itself that the focus stays on the control it
+  used, then runs the same checks without the focus comparison.
   axe-core's "incomplete" results are attached to the Playwright report, kept
   as an artifact of the CI run.
 

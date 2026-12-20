@@ -80,9 +80,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Reviewer reports of the walking skeleton: implementation, test strategy,
   ADR-0030, class diagrams and mockups; and of the HTTPS check: test strategy
   and implementation.
+- Platform local session (Step 6, slice 2): an app waits for its minimum
+  number of participants (SC-02); Qrew follows the browser's language, and
+  the Language select in every screen's header changes it at once, without
+  a reload, for the shell and the apps (SC-32, SC-33); the language and the
+  session, with the participant's 128-bit identifier, are saved on the
+  device, and persistent storage is asked when a session starts (DR-10,
+  DR-16). The Storage port, MemoryStorage, the Storage contract suite and
+  the IndexedDB adapter; the UI kit's Select; React Aria's locales plugin
+  in the build.
 
 ### Changed
 
+- Design: the app contract's view part gains `followLanguage`, through which
+  an app's own message runtime reads the shell's language (ADR-0017); DR-13
+  lets Localization import React for React Aria's `I18nProvider`.
+- Platform test strategy: slice 2's plan corrected before its code; the
+  harness gives each device frame its own browser languages; the Storage
+  contract's Firefox preferences; the matrix marks SC-02, SC-32, SC-33 and
+  DR-14 written.
 - The devcontainer installs Playwright's browsers when it is created, and apt
   accepts the dated snapshot's expired index.
 - Platform test strategy: the walking skeleton's findings (the Transport

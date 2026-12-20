@@ -172,11 +172,13 @@ Aria's English and French strings ship (DR-14, ADR-0012).
 | `languages.feature`, `@SC-32` and `@SC-33`                                                                                                               | E2E         | SC-32, SC-33              |
 | `apps/shell/src/i18n/language.test.ts`, I-04                                                                                                             | Unit        | SC-32                     |
 | `apps/shell/src/i18n/localization.test.tsx`, React Aria's locale follows the catalogs                                                                    | Adapter     | DR-14                     |
+| `apps/shell/src/i18n/localization.test.tsx`, a registered app's view in the shell's language (ADR-0017)                                                  | Adapter     | SC-33 (adapter part)      |
 | `packages/core/src/session/session-logic.test.ts`, the chosen language saved, and given again by the Session API after a reload (the same MemoryStorage) | Unit        | SC-33 (unit part)         |
 | `packages/core/src/session/storage.test.ts`, persistent storage asked when a session starts                                                              | Unit        | DR-10 (unit part)         |
 | `apps/shell/src/adapters/indexed-db-storage.test.ts`, the Storage contract                                                                               | Adapter     | SC-25 (adapter part)      |
 | `packages/core/src/testing/contracts/storage.contract.ts`, against MemoryStorage                                                                         | Unit        | Strategy: contract suites |
 | `packages/core/src/session/identity.test.ts`, 128 random bits saved with the replica                                                                     | Unit        | DR-16 (identity part)     |
+| `packages/core/src/protocol/replica-encoding.test.ts`, the replica as the Storage port saves it, with base64url identifiers                              | Unit        | DR-16 (identity part)     |
 
 **Rows marked written:** SC-02, SC-32, SC-33, DR-14.
 
@@ -201,12 +203,29 @@ as on `sc-17-session-running`.
 **ADR items met:** ADR-0012 (the locales plugin; WCAG 2.2 AA for the new
 components) and ADR-0013 for the new components.
 
-**Choices settled:** none planned.
+**Choices settled:**
+
+- The app's view follows the shell's language through
+  `AppView.followLanguage`, which the shell's app registry calls once; the
+  app's own Paraglide runtime then reads the shell's language
+  (`overwriteGetLocale`, ADR-0017). The design classes had left it out; the
+  app contract diagram adds it. Found when the test app's view stayed in
+  English after a change to French.
+- Localization imports React for React Aria's `I18nProvider`: DR-13 and its
+  dependency-cruiser rule name it, and the shell's build configuration, which
+  imports React Aria's locales plugin.
+- The Select's label is visible beside its trigger, inside the same box, so
+  that the trigger's accessible name holds its visible text (WCAG 2.5.3,
+  axe-core's `label-content-name-mismatch`). The French catalogs put a narrow
+  no-break space (U+202F) before a colon.
+- The saved replica is JSON with base64url identifiers (`encodeReplica`); a
+  record that cannot be saved or loaded counts as one that vanished (DR-10).
 
 **Manual items made possible:** M-11 and M-12 for the screens of this slice,
-on the next release candidate.
+on the next release candidate. In Firefox, M-12 meets the persistent storage
+prompt when it creates a session.
 
-**Status:** in progress.
+**Status:** written; reviewed at the end of the slice.
 
 ## 3. QR connection
 
