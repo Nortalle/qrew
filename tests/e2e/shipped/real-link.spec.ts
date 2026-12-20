@@ -15,13 +15,13 @@ test('ADR-0016: a real link opens between two browser contexts from rebuilt conn
   const offer = await ana.evaluate(() => window.qrewRealLink.offer());
   const answer = await ben.evaluate((text) => window.qrewRealLink.answer(text), offer);
   await ana.evaluate((text) => window.qrewRealLink.complete(text), answer);
-  await testInfo.attach('candidate families', {
-    body: JSON.stringify({
-      offer: await ana.evaluate(() => window.qrewRealLink.families()),
-      answer: await ben.evaluate(() => window.qrewRealLink.families()),
-    }),
-    contentType: 'application/json',
+  const families = JSON.stringify({
+    offer: await ana.evaluate(() => window.qrewRealLink.families()),
+    answer: await ben.evaluate(() => window.qrewRealLink.families()),
   });
+  // Temporary trial on the CI runner: the families also go to the job's log.
+  console.log(`candidate families (${testInfo.project.name}): ${families}`);
+  await testInfo.attach('candidate families', { body: families, contentType: 'application/json' });
 
   for (const page of [ana, ben]) {
     await expect.poll(() => page.evaluate(() => window.qrewRealLink.isOpen())).toBe(true);

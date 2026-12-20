@@ -18,10 +18,9 @@ describe('WebRtcTransport', () => {
   });
 });
 
-// The links open in Chromium only on the test machines (strategy, Browser
-// adapters): in the devcontainer, Firefox gathers no ICE candidate, and
-// WebKit on Linux gathers `.local` names that nothing resolves.
-describe.runIf(server.browser === 'chromium')('in Chromium', () => {
+// Temporary trial on the CI runner (strategy, Browser adapters): the contract
+// runs in every engine once, then this commit is reverted.
+describe(`in ${server.browser} (trial)`, () => {
   transportContract('WebRtcTransport', () => ({
     offerer: new WebRtcTransport(),
     answerer: new WebRtcTransport(),
