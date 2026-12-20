@@ -122,10 +122,12 @@ Strategy records go through the `test-strategy` skill, new ADRs through
 - React stays: the shell precaches 8 files, 323.5 KiB, its script 94.5 kB
   compressed ([Tools](README.md#tools)).
 - The browsers are installed by the CI jobs and when the devcontainer is
-  created; `.local` names resolve between two Chromium contexts; Firefox
-  gathers no ICE candidate in the container and WebKit on Linux does not
-  resolve its `.local` names, so the Transport contract and the real link run
-  in Chromium only, and a link in Firefox and WebKit is checked by hand
+  created; `.local` names resolve between two Chromium contexts, on the CI
+  runner too; Firefox gathers no ICE candidate in the container or on the
+  runner, and WebKit on Linux resolves its `.local` names between two
+  contexts nowhere, and within one page on the runner only, so the Transport
+  contract and the real link run in Chromium only, and a link in Firefox and
+  WebKit is checked by hand
   ([Browser adapters](README.md#browser-adapters)).
 - TypeScript 7.1.2 reports TS2339 on a missing message function
   ([K9](README.md#success-criteria)).
@@ -227,7 +229,10 @@ R-18 keeps its manual item, M-11.
 how often a blurred code comes back located but not decoded), ADR-0015,
 ADR-0012 and ADR-0013 for the new components.
 
-**Choices settled:** none planned.
+**Choices settled:** whether WebKit's Transport contract links in the
+devcontainer and on the CI runner, tried again once the QR handshake uses the
+transport; if it links on both, it joins CI
+([Browser adapters](README.md#browser-adapters)).
 
 **Manual items made possible:**
 

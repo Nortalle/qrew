@@ -83,7 +83,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The devcontainer installs Playwright's browsers when it is created, and apt
   accepts the dated snapshot's expired index.
 - Platform test strategy: the walking skeleton's findings (the Transport
-  contract and the real link run in Chromium only, with the reasons; where
+  contract and the real link run in Chromium only, with the reasons, from
+  the devcontainer, the laptop and one trial on the CI runner; where
   the browsers are installed; TypeScript 7 on a missing message; React's
   size; the deployment's base path). The matrix marks slice 1's rows written,
   and SC-01 reaches `sc-04-display-name` in the matrix and the mockups.

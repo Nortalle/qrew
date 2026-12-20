@@ -89,28 +89,31 @@ ADR-0026 leaves these choices to the strategy:
   and the test carries the encoded connection data between them as plain
   text. It runs in Chromium only (project `real-link-chromium`). The walking
   skeleton found, in the devcontainer and on the laptop's own network
-  (Playwright 1.66.1); the CI runner (GitHub's `ubuntu-24.04`) has not been
-  tried yet:
+  (Playwright 1.66.1), then once on GitHub's `ubuntu-24.04` runner, where a
+  temporary commit ran the Transport contract and the real link in the three
+  engines (CI run 50680316065, 2026-12-20):
   - Chromium publishes `.local` names, and two contexts of one Chromium
-    resolve each other's: the link opens with `.local` candidates on both
-    sides, recorded in the test's attachment. No switch is needed there. If
-    the names did not resolve on the CI runner, the test run would start
-    Chromium with its `WebRtcHideLocalIpsWithMdns` feature turned off; the
-    shipped build would not change.
-  - Firefox gathers no ICE candidate on the container's network, whatever its
-    ICE preferences (local addresses shown, loopback, one interface): its
-    offers carry no candidate, so no link can open. On the laptop's own
-    network it gathered candidates in one run, and none in the runs after.
-  - WebKit on Linux gathers `.local` names that neither it nor the other
-    context resolves; the connection never leaves the `new` state.
+    resolve each other's on every machine: the link opens with `.local`
+    candidates on both sides, recorded in the test's attachment. No switch is
+    needed.
+  - Firefox gathers no ICE candidate on the container's network or on the
+    runner, whatever its ICE preferences (local addresses shown, loopback, one
+    interface): its offers carry no candidate, so no link can open. On the
+    laptop's own network it gathered candidates in one run, and none in the
+    runs after.
+  - WebKit on Linux gathers `.local` names. Between two contexts, nothing
+    resolves them on any machine: the connection never leaves the `new`
+    state. Within one page, the Transport contract's two ends link on the
+    runner, but not in the devcontainer.
 
-  So a WebRTC link in Firefox and WebKit is checked by hand, on real devices
-  (M-12, M-14), and the Firefox descriptions recorded in Playwright carry no
-  candidate: the codec's round trip on a Firefox description with candidates
-  comes from a hand-shaped description until M-14 records real ones. The
-  first CI run on GitHub's runner runs the real link and the Transport
-  contract once in the three engines, and this section records what it
-  shows; an engine that links there stays in CI.
+  An engine joins the WebRTC checks in CI once it links both on the runner
+  and in the devcontainer, so that a failure in CI can be reproduced
+  locally; WebKit's Transport contract is tried again in the QR connection
+  slice. So a WebRTC link in Firefox and WebKit is checked by hand, on real
+  devices (M-12, M-14), and the Firefox descriptions recorded in Playwright
+  carry no candidate: the codec's round trip on a Firefox description with
+  candidates comes from a hand-shaped description until M-14 records real
+  ones.
 
 - **Installation.** The CI jobs that need browsers install them with
   `npx playwright install --with-deps`, at the version of the lockfile; the
