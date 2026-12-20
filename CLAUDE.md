@@ -117,5 +117,6 @@ mobile background tabs dropping connections.
 - `docs/{platform,apps/tictactoe}/{00-framing..05-testing}` step documents
 - `docs/decisions/` ADRs, `docs/reviews/` reviewer reports
 - `features/` Gherkin, `tests/{unit,integration,e2e}`
-- `packages/{core,sdk,ui-kit}`, `apps/{shell,tictactoe}`
+- `packages/{core,sdk,ui-kit}`, `apps/{shell,test-app,tictactoe}` (`test-app`:
+  the test app, ADR-0029)
 - `scripts/diagrams.sh` diagram rendering, `.devcontainer/` pinned toolchain

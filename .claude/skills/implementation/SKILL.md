@@ -46,8 +46,9 @@ rule from the `project-conventions` skill.
    the plan goes through the same loop.
 2. **The walking skeleton.** The thinnest path through every layer and every
    stage of the pipeline: the scope's own workspaces (for the platform,
-   `packages/core`, `packages/sdk`, `packages/ui-kit` and `apps/shell`; each
-   app's workspace comes with that app's steps); the screens that its
+   `packages/core`, `packages/sdk`, `packages/ui-kit`, `apps/shell` and
+   `apps/test-app`, ADR-0029; each app's workspace comes with that app's
+   steps); the screens that its
    scenario reaches, with their English and French catalogs; the build and
    the offline cache; the harness running that scenario; the shipped-build
    checks that the strategy gives it (K2, the real link); every CI job of the

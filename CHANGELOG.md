@@ -73,6 +73,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   shell's app registry until the shared counter arrives (ADR-0029); its
   limits and refused actions are given when it is created; no file under
   `packages/` imports an app.
+- `CLAUDE.md`'s repository map, the `project-conventions` commit scopes and
+  the `implementation` skill's walking skeleton name `apps/test-app`.
 - Design: the test fakes add a FakeNetwork (silence and restore, links held in
   connectivity checks, reloads, delivery with the fake clock) and a test app,
   and serve end-to-end tests; the K3 row matches the framing (an end-to-end

@@ -146,7 +146,7 @@ propose them in an ADR first.
 - Types: `feat`, `fix`, `docs`, `test`, `refactor`, `build`, `ci`, `chore`,
   `perf`, `style`.
 - Scopes name a package or an app (`core`, `sdk`, `ui-kit`, `shell`,
-  `tictactoe`), the documents of one step (`framing`, `requirements`,
+  `test-app`, `tictactoe`), the documents of one step (`framing`, `requirements`,
   `analysis`, `mockups`, `design`, `testing`), or an area of the repository
   (`repo`, `devcontainer`, `tests`, `skills`, `decisions`, `diagrams`,
   `reviews`). `platform` covers platform documents of several steps. ADRs
