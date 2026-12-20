@@ -26,7 +26,7 @@ describe('SessionLogic, creating a session', () => {
     expect(device().shown()).toEqual({ screen: 'shell', participants: [] });
   });
 
-  it('asks the creator for a display name once an app is chosen (I-03)', () => {
+  it('I-03: asks the creator for a display name once an app is chosen', () => {
     const { logic, shown } = device();
     logic.createSession('list');
     expect(shown()?.screen).toBe('displayName');
@@ -52,7 +52,7 @@ describe('SessionLogic, creating a session', () => {
     expect(shown()?.participants[0]?.id).toMatch(/^[\w-]{22}$/);
   });
 
-  it('gives a creator who chose no name a default one (I-03)', () => {
+  it('I-03: gives a creator who chose no name a default one', () => {
     const { logic, shown } = device();
     logic.createSession('list');
     logic.setDisplayName('');
