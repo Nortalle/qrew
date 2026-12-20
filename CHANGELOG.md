@@ -53,3 +53,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and Tailwind CSS v4 for the user interface.
 - `CLAUDE.md` proposed stack: React, React Aria Components, Tailwind CSS v4
   and axe-core.
+- Platform requirements: user story US-14, scenarios SC-36 and SC-37
+  (accessibility, D-13), interpretations I-14 and I-15, coverage of IN-19 and
+  K10.
+- Platform glossary: new term "Announcement".
