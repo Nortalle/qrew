@@ -69,8 +69,12 @@ package "domain (depends on nothing)" {
     number numbered in the same epoch in both.
   end note
   class DisplayNames <<domain service>> {
-    + {static} defaultDisplayName(members : Participant[1..8]) : DisplayName
+    + {static} defaultDisplayName(members : Participant[0..8]) : DisplayName
   }
+  note bottom of DisplayNames
+    No members yet for the creator
+    (I-03): "Participant 1".
+  end note
 
   class EpochStart <<value object>>
   class Participant <<entity>>
