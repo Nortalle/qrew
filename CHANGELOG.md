@@ -47,6 +47,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - ADRs 0014 to 0021: zxing-wasm, lean-qr, the compact connection
   data, Paraglide JS, Vite, vite-plugin-pwa, GitHub Pages, and domain-driven
   design.
+- `test-strategy` skill (producer guide and reviewer checklist).
 
 ### Changed
 
