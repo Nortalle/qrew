@@ -91,19 +91,6 @@ export default defineConfig<HarnessOptions>({
       testMatch: 'real-link.spec.ts',
       use: { ...devices['Desktop Chrome'], baseURL: REAL_LINK },
     },
-    // Temporary trial on the CI runner (strategy, Browser adapters), reverted afterwards.
-    {
-      name: 'real-link-firefox',
-      testDir: 'tests/e2e/shipped',
-      testMatch: 'real-link.spec.ts',
-      use: { ...devices['Desktop Firefox'], baseURL: REAL_LINK },
-    },
-    {
-      name: 'real-link-webkit',
-      testDir: 'tests/e2e/shipped',
-      testMatch: 'real-link.spec.ts',
-      use: { ...devices['Desktop Safari'], baseURL: REAL_LINK },
-    },
     ...(DEPLOYED === undefined
       ? []
       : [
