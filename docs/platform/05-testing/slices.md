@@ -245,7 +245,7 @@ components) and ADR-0013 for the new components.
 on the next release candidate. In Firefox, M-12 meets the persistent storage
 prompt when it creates a session.
 
-**Status:** in progress.
+**Status:** done.
 
 ## 3. QR connection
 
