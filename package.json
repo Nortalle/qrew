@@ -16,12 +16,42 @@
     "node": ">=26"
   },
   "scripts": {
+    "postinstall": "npm run i18n --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present && tsc --noEmit -p .",
+    "test": "vitest run",
     "docs:diagrams": "bash scripts/diagrams.sh render",
     "docs:diagrams:check": "bash scripts/diagrams.sh check",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },
   "devDependencies": {
-    "prettier": "3.10.3"
-  }
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.66.1",
+    "@qrew/core": "0.0.0",
+    "@qrew/sdk": "0.0.0",
+    "@qrew/shell": "0.0.0",
+    "@qrew/test-app": "0.0.0",
+    "@qrew/ui-kit": "0.0.0",
+    "@tailwindcss/vite": "4.3.5",
+    "@types/node": "26.6.12",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "@vitest/browser": "5.1.2",
+    "@vitest/browser-playwright": "5.1.2",
+    "@vitest/coverage-v8": "5.1.2",
+    "dependency-cruiser": "18.9.1",
+    "oxlint": "1.98.0",
+    "oxlint-tsgolint": "7.1.2000",
+    "playwright-bdd": "10.0.0",
+    "prettier": "3.10.3",
+    "react": "19.3.1",
+    "react-aria-components": "1.23.0",
+    "react-dom": "19.3.1",
+    "tailwindcss": "4.3.5",
+    "typescript": "7.1.2",
+    "vite": "8.4.4",
+    "vitest": "5.1.2"
+  },
+  "type": "module"
 }

@@ -1,0 +1,31 @@
+{
+  "name": "@qrew/shell",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./screens": "./src/screens/index.ts",
+    "./i18n": "./src/i18n/index.ts",
+    "./adapters": "./src/adapters/index.ts",
+    "./styles.css": "./src/styles.css"
+  },
+  "dependencies": {
+    "@qrew/core": "0.0.0",
+    "@qrew/sdk": "0.0.0",
+    "@qrew/test-app": "0.0.0",
+    "@qrew/ui-kit": "0.0.0",
+    "react": "19.3.1",
+    "react-aria-components": "1.23.0",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@inlang/paraglide-js": "3.5.1",
+    "@tailwindcss/vite": "4.3.5",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "tailwindcss": "4.3.5",
+    "vite": "8.4.4",
+    "vite-plugin-pwa": "2.0.0"
+  }
+}

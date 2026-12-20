@@ -1,0 +1,5 @@
+{
+  "$schema": "https://inlang.com/schema/inlang-message-format",
+  "name": "Test app",
+  "no_action_yet": "No action yet."
+}
