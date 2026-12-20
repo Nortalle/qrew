@@ -1,0 +1,128 @@
+// ADR-0027 and the strategy's "Placement and naming": the traceability matrix
+// and the tests agree.
+// - A row marked written whose test cell names a test file has a test that
+//   cites its ID: a test title `<ID>: ...` (several IDs: `K6, ADR-0019: ...`),
+//   or, for a feature file, the scenario's tag selected for the end-to-end run.
+// - Every ID that a test title cites is a row of a matrix.
+// - The end-to-end selection holds exactly the written rows that name a
+//   feature file, and the desktop selection is part of it.
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { DESKTOP, WRITTEN } from '../tests/e2e/selection.ts';
+
+const ID = String.raw`[A-Z]+(?:-[A-Z]+)*-?\d+`;
+const MATRICES = ['docs/platform/05-testing/traceability.md', ...appMatrices()];
+const TEST_FILE = /`[^`]*\.(?:test|spec)\.tsx?`|`[^`]*\.feature`/;
+const FEATURE_FILE = /`[^`]*\.feature`/;
+const SKIPPED_FOLDERS = new Set(['node_modules', 'dist', '.features-gen', 'paraglide', 'coverage']);
+
+function appMatrices() {
+  const apps = 'docs/apps';
+  if (!existsSync(apps)) return [];
+  return readdirSync(apps)
+    .map((app) => join(apps, app, '05-testing', 'traceability.md'))
+    .filter((matrix) => existsSync(matrix));
+}
+
+/** The rows of every table of a matrix whose first cell starts with an ID. */
+function rows(matrix) {
+  const lines = readFileSync(matrix, 'utf8').split('\n');
+  const found = [];
+  let header;
+  lines.forEach((line, at) => {
+    if (!line.startsWith('|')) {
+      header = undefined;
+      return;
+    }
+    const cells = line
+      .split('|')
+      .slice(1, -1)
+      .map((cell) => cell.trim());
+    if (lines[at + 1]?.startsWith('| ---')) {
+      header = cells;
+      return;
+    }
+    const id = new RegExp(`^(${ID})\\b`).exec(cells[0] ?? '')?.[1];
+    if (header === undefined || id === undefined) return;
+    const column = (...names) => cells[header.findIndex((name) => names.includes(name))] ?? '';
+    found.push({ id, matrix, tests: column('Tests', 'Test'), status: column('Status') });
+  });
+  return found;
+}
+
+function files(folder, keep) {
+  return readdirSync(folder, { withFileTypes: true }).flatMap((entry) => {
+    if (SKIPPED_FOLDERS.has(entry.name)) return [];
+    const path = join(folder, entry.name);
+    if (entry.isDirectory()) return files(path, keep);
+    return keep(entry.name) ? [path] : [];
+  });
+}
+
+/** The IDs that each test title cites, from `describe`, `it` and `test` calls. */
+function titleCitations() {
+  const tests = ['apps', 'packages', 'tests'].flatMap((folder) =>
+    files(folder, (name) => /\.(?:test|spec|contract)\.tsx?$/.test(name)),
+  );
+  const title = new RegExp(
+    String.raw`\b(?:describe|it|test)(?:\.\w+(?:\([^)]*\))?)*\(\s*(['"\`])((?:${ID})(?:, ${ID})*): `,
+    'g',
+  );
+  return tests.flatMap((file) =>
+    [...readFileSync(file, 'utf8').matchAll(title)].flatMap(([, , ids]) =>
+      ids.split(', ').map((id) => ({ id, file })),
+    ),
+  );
+}
+
+/** The scenario tags of the feature files. */
+function featureTags() {
+  const features = files('features', (name) => name.endsWith('.feature'));
+  const tag = new RegExp(String.raw`@(${ID})\b`, 'g');
+  return new Set(
+    features.flatMap((file) => [...readFileSync(file, 'utf8').matchAll(tag)].map(([, id]) => id)),
+  );
+}
+
+const all = MATRICES.flatMap(rows);
+const ids = new Set(all.map(({ id }) => id));
+const cited = titleCitations();
+const citedIds = new Set(cited.map(({ id }) => id));
+const tags = featureTags();
+const selected = new Set(WRITTEN);
+const problems = [];
+
+for (const { id, matrix, tests, status } of all) {
+  if (status !== 'written' || !TEST_FILE.test(tests)) continue;
+  const byFeature = FEATURE_FILE.test(tests) && selected.has(id) && tags.has(id);
+  if (!citedIds.has(id) && !byFeature) {
+    problems.push(`${matrix}: ${id} is written, but no test cites it`);
+  }
+  if (FEATURE_FILE.test(tests) && !selected.has(id)) {
+    problems.push(
+      `${matrix}: ${id} is written with a feature file, but the end-to-end run does not select it`,
+    );
+  }
+}
+for (const { id, file } of cited) {
+  if (!ids.has(id)) problems.push(`${file}: a test cites ${id}, which no matrix row has`);
+}
+for (const id of WRITTEN) {
+  const row = all.find((candidate) => candidate.id === id && FEATURE_FILE.test(candidate.tests));
+  if (row?.status !== 'written')
+    problems.push(`tests/e2e/selection.ts: ${id} is selected, but its row is not written`);
+  if (!tags.has(id))
+    problems.push(`tests/e2e/selection.ts: ${id} is selected, but no feature file tags it`);
+}
+for (const id of DESKTOP) {
+  if (!selected.has(id))
+    problems.push(`tests/e2e/selection.ts: ${id} is a desktop scenario, but not selected`);
+}
+
+console.log(
+  `Matrix rows: ${ids.size}; written: ${all.filter(({ status }) => status === 'written').length}; IDs cited by test titles: ${citedIds.size}`,
+);
+if (problems.length > 0) {
+  console.error([...new Set(problems)].join('\n'));
+  process.exit(1);
+}

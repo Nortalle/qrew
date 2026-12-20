@@ -1,0 +1,8 @@
+@import 'tailwindcss';
+@import '@qrew/ui-kit/theme.css';
+
+/* Named here, not found from the build's root, since the harness builds these
+   screens too; the UI kit and the apps' views are other workspaces. */
+@source '.';
+@source '../../../packages/ui-kit/src';
+@source '../../test-app/src';

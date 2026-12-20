@@ -1,0 +1,20 @@
+{
+  "$schema": "https://inlang.com/schema/inlang-message-format",
+  "site_name": "Qrew",
+  "page_title": "{screen} – Qrew",
+  "home_title": "Démarrer",
+  "home_heading": "Démarrer une session ou en rejoindre une",
+  "home_choose_app": "Choisir une app",
+  "home_participants_range": "de {min} à {max} participants",
+  "home_create_session": "Créer une session",
+  "display_name_title": "Nom affiché",
+  "display_name_heading": "Choisir un nom affiché",
+  "display_name_intro": "Les autres vous voient sous ce nom.",
+  "display_name_label": "Nom affiché (facultatif)",
+  "display_name_help": "Laissez vide pour recevoir un nom comme « Participant 2 ».",
+  "display_name_continue": "Continuer",
+  "cancel": "Annuler",
+  "participants_summary": "Participants ({count})",
+  "participant_you": "{name} (vous)",
+  "participant_connected": "connecté"
+}

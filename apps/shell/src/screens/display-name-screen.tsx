@@ -1,0 +1,56 @@
+import type { SessionApi } from '@qrew/core';
+import { Button, ScreenHeading, ScreenLayout, TextField } from '@qrew/ui-kit';
+import { useId, useState } from 'react';
+import { m } from '../i18n/index.ts';
+import { usePageTitle } from './use-page-title.ts';
+
+// The field stops at 32 UTF-16 units, which never exceeds the domain's 32 code points.
+const MAX_INPUT_LENGTH = 32;
+
+export interface DisplayNameScreenProps {
+  readonly api: SessionApi;
+}
+
+/** sc-04-display-name: the creator chooses a display name (I-03). */
+export function DisplayNameScreen({ api }: DisplayNameScreenProps) {
+  const [name, setName] = useState('');
+  const form = useId();
+  usePageTitle(m.display_name_title());
+  return (
+    <ScreenLayout
+      screen="sc-04-display-name"
+      start={
+        <Button variant="header" onPress={() => api.cancelHandshake()}>
+          {m.cancel()}
+        </Button>
+      }
+      actions={
+        <Button type="submit" form={form}>
+          {m.display_name_continue()}
+        </Button>
+      }
+    >
+      <div className="flex flex-col gap-2">
+        <ScreenHeading>{m.display_name_heading()}</ScreenHeading>
+        <p className="m-0">{m.display_name_intro()}</p>
+      </div>
+      <form
+        id={form}
+        className="mt-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          api.setDisplayName(name);
+        }}
+      >
+        <TextField
+          label={m.display_name_label()}
+          description={m.display_name_help()}
+          autoComplete="nickname"
+          maxLength={MAX_INPUT_LENGTH}
+          value={name}
+          onChange={setName}
+        />
+      </form>
+    </ScreenLayout>
+  );
+}

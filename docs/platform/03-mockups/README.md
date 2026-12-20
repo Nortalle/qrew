@@ -98,7 +98,7 @@ that says so.
 | Mockup                           | State                                                                     | Scenarios                                                                                        | Status |
 | -------------------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ------ |
 | `sc-32-home`                     | Home: create a session or join one                                        | SC-01, SC-02, SC-07, SC-30, SC-31, SC-32, SC-33                                                  | drawn  |
-| `sc-04-display-name`             | Choose a display name (creator, I-03, and newcomer)                       | SC-04, SC-05                                                                                     | drawn  |
+| `sc-04-display-name`             | Choose a display name (creator, I-03, and newcomer)                       | SC-01, SC-04, SC-05                                                                              | drawn  |
 | `sc-02-waiting`                  | The app waits for 1 more participant                                      | SC-02, SC-03                                                                                     | drawn  |
 | `sc-06-camera-starting`          | The camera starts before the offer is shown                               | SC-06, SC-11                                                                                     | drawn  |
 | `sc-06-offer-shown`              | QR handshake step 1: a participant shows the offer                        | SC-06, SC-07, SC-08, SC-24, SC-25, SC-31                                                         | drawn  |
@@ -338,7 +338,7 @@ screen of its own for the reason given.
 
 | Scenario | Mockups                                                                                                                             | Note                                                                    |
 | -------- | ----------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| SC-01    | sc-17-session-running-desktop, sc-17-session-running, sc-32-home                                                                    |                                                                         |
+| SC-01    | sc-04-display-name, sc-17-session-running-desktop, sc-17-session-running, sc-32-home                                                |                                                                         |
 | SC-02    | sc-02-waiting, sc-32-home                                                                                                           |                                                                         |
 | SC-03    | sc-02-waiting, sc-17-session-running                                                                                                |                                                                         |
 | SC-04    | sc-04-display-name, sc-17-session-running                                                                                           |                                                                         |

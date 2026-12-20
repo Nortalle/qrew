@@ -1,0 +1,12 @@
+/* The mockups' palette (docs/platform/03-mockups, Palette) and the React Aria
+   variants (ADR-0013). */
+@plugin "tailwindcss-react-aria-components";
+
+@theme {
+  --color-ink: #1a1a1a;
+  --color-surface: #f2f2f2;
+  --color-muted: #4d4d4d;
+  --color-line: #6b6b6b;
+  --color-focus: #0050b3;
+  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
