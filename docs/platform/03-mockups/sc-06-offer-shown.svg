@@ -38,7 +38,7 @@
     </g>
 
     <!-- Camera status: icon and text, not colour -->
-    <rect x="16" y="452" width="328" height="60" rx="6" fill="#F2F2F2"/>
+    <rect x="16" y="452" width="328" height="60" rx="6" fill="#F2F2F2" stroke="#6B6B6B"/>
     <rect x="30" y="472" width="26" height="20" rx="3" fill="none" stroke="#1A1A1A" stroke-width="2"/>
     <circle cx="43" cy="482" r="5" fill="none" stroke="#1A1A1A" stroke-width="2"/>
     <text x="68" y="477" font-size="15" fill="#1A1A1A">Camera on.</text>
@@ -94,10 +94,11 @@
     <text x="414" y="478">1, 2, 7. On arrival the focus moves to the</text>
     <text x="414" y="495">h1, as on every new screen.</text>
     <text x="414" y="525" font-size="15" font-weight="700">Announcements</text>
-    <text x="414" y="545">The text of 6, without moving the focus.</text>
-    <text x="414" y="578" font-size="15" font-weight="700">Notes</text>
-    <text x="414" y="598">Opened from the Session menu, "Invite</text>
-    <text x="414" y="615">someone" (sc-17-session-running). Same</text>
-    <text x="414" y="632">screen offline (SC-31).</text>
+    <text x="414" y="545">On arrival the h1, then the text of 6; no</text>
+    <text x="414" y="562">separate announcement.</text>
+    <text x="414" y="592" font-size="15" font-weight="700">Notes</text>
+    <text x="414" y="612">Comes after sc-06-camera-starting ("Invite</text>
+    <text x="414" y="629">someone" in the Session menu). Same screen</text>
+    <text x="414" y="646">offline (SC-31).</text>
   </g>
 </svg>

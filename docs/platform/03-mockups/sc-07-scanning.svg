@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="780" height="720" viewBox="0 0 780 720" font-family="system-ui, sans-serif">
+  <title>QR handshake: the camera view reads a code, with non-visual guidance</title>
+  <desc>Ana's camera view reads the newcomer's answer; announcements, a sound and a vibration guide a person who cannot see the screen.</desc>
+  <!-- Traces: SC-07, SC-11, SC-36 -->
+  <defs>
+    <symbol id="camera" viewBox="0 0 20 20"><rect x="2" y="5" width="16" height="12" rx="2" fill="none" stroke="#1A1A1A" stroke-width="2"/><circle cx="10" cy="11" r="3" fill="none" stroke="#1A1A1A" stroke-width="2"/></symbol>
+  </defs>
+  <rect width="780" height="720" fill="#FFFFFF"/>
+  <text x="20" y="706" font-size="14" fill="#4D4D4D">SC-07 · Scanning (Ana reads the answer) · 360 × 640 CSS px</text>
+
+  <g transform="translate(20,40)">
+    <rect x="0" y="0" width="360" height="640" fill="#FFFFFF" stroke="#6B6B6B" stroke-width="1"/>
+    <line x1="0" y1="56" x2="360" y2="56" stroke="#6B6B6B"/>
+    <rect x="8" y="6" width="92" height="44" rx="6" fill="#FFFFFF" stroke="#6B6B6B" stroke-width="2"/>
+    <text x="54" y="34" font-size="15" font-weight="700" fill="#1A1A1A" text-anchor="middle">Cancel</text>
+    <rect x="168" y="6" width="180" height="44" rx="6" fill="#FFFFFF" stroke="#6B6B6B" stroke-width="2"/>
+    <text x="180" y="34" font-size="15" fill="#1A1A1A">Language: English ▾</text>
+    <text x="16" y="84" font-size="14" font-weight="700" fill="#1A1A1A">Step 2 of 2: read their answer</text>
+    <rect x="16" y="94" width="160" height="6" rx="3" fill="#1A1A1A"/>
+    <rect x="184" y="94" width="160" height="6" rx="3" fill="#1A1A1A"/>
+    <text x="16" y="138" font-size="24" font-weight="700" fill="#1A1A1A">Read their answer</text>
+    <rect x="16" y="156" width="328" height="300" fill="#F2F2F2" stroke="#6B6B6B"/>
+    <path d="M90 240 V216 H114" fill="none" stroke="#1A1A1A" stroke-width="4"/>
+    <path d="M270 240 V216 H246" fill="none" stroke="#1A1A1A" stroke-width="4"/>
+    <path d="M90 372 V396 H114" fill="none" stroke="#1A1A1A" stroke-width="4"/>
+    <path d="M270 372 V396 H246" fill="none" stroke="#1A1A1A" stroke-width="4"/>
+    <text x="180" y="311.0" font-size="15" text-anchor="middle" fill="#4D4D4D">Camera view</text>
+    <rect x="16" y="468" width="328" height="60" rx="6" fill="#F2F2F2" stroke="#6B6B6B"/>
+    <use href="#camera" x="26" y="488" width="20" height="20"/>
+    <text x="56" y="493" font-size="15" fill="#1A1A1A">No code in view yet.</text>
+    <text x="56" y="513" font-size="15" fill="#1A1A1A">Move the phone slowly.</text>
+    <text x="16" y="562" font-size="16" fill="#1A1A1A">Sound and vibration</text>
+    <rect x="288" y="542" width="52" height="30" rx="15" fill="#1A1A1A" stroke="#1A1A1A" stroke-width="2"/>
+    <circle cx="325" cy="557" r="10" fill="#FFFFFF" stroke="#1A1A1A" stroke-width="2"/>
+    <text x="280" y="562" font-size="14" text-anchor="end" fill="#4D4D4D">On</text>
+    <rect x="16" y="590" width="328" height="44" rx="6" fill="#FFFFFF" stroke="#6B6B6B" stroke-width="2"/>
+    <text x="180.0" y="618.0" font-size="15" font-weight="700" text-anchor="middle" fill="#1A1A1A">Show my code again</text>
+  </g>
+
+  <g stroke="#6A1B9A" stroke-width="1.5">
+    <line x1="74" y1="35" x2="74" y2="46"/>
+    <line x1="278" y1="35" x2="278" y2="46"/>
+    <line x1="365" y1="130" x2="383" y2="130"/>
+    <line x1="365" y1="172" x2="383" y2="172"/>
+    <line x1="365" y1="346" x2="383" y2="346"/>
+    <line x1="365" y1="538" x2="383" y2="538"/>
+    <line x1="365" y1="597" x2="383" y2="597"/>
+    <line x1="365" y1="652" x2="383" y2="652"/>
+  </g>
+  <g font-size="13" font-weight="700" fill="#FFFFFF" text-anchor="middle">
+    <circle cx="74" cy="24" r="11" fill="#6A1B9A"/><text x="74" y="29">1</text>
+    <circle cx="278" cy="24" r="11" fill="#6A1B9A"/><text x="278" y="29">2</text>
+    <circle cx="394" cy="130" r="11" fill="#6A1B9A"/><text x="394" y="135">3</text>
+    <circle cx="394" cy="172" r="11" fill="#6A1B9A"/><text x="394" y="177">4</text>
+    <circle cx="394" cy="346" r="11" fill="#6A1B9A"/><text x="394" y="351">5</text>
+    <circle cx="394" cy="538" r="11" fill="#6A1B9A"/><text x="394" y="543">6</text>
+    <circle cx="394" cy="597" r="11" fill="#6A1B9A"/><text x="394" y="602">7</text>
+    <circle cx="394" cy="652" r="11" fill="#6A1B9A"/><text x="394" y="657">8</text>
+  </g>
+
+  <g font-size="13" fill="#1A1A1A">
+    <text x="414" y="60" font-size="15" font-weight="700">Annotations</text>
+    <text x="414" y="84"><tspan font-weight="700">1 Button</tspan> "Cancel" ends the QR handshake.</text>
+    <text x="414" y="104"><tspan font-weight="700">2 Select</tspan> "Language".</text>
+    <text x="414" y="124"><tspan font-weight="700">3 ProgressList</tspan> "Step 2 of 2: read their</text>
+    <text x="414" y="141">answer". Newcomer or returning participant:</text>
+    <text x="414" y="158">"Step 1 of 2: read the offer", h1 "Read the</text>
+    <text x="414" y="175">code" (SC-07, I-15). After a role swap: "Roles</text>
+    <text x="414" y="192">swapped: step 2 of 2", h1 "Read their code"</text>
+    <text x="414" y="209">(SC-11).</text>
+    <text x="414" y="229"><tspan font-weight="700">4 h1</tspan> "Read their answer"; page title "Read the</text>
+    <text x="414" y="246">answer – Qrew".</text>
+    <text x="414" y="266"><tspan font-weight="700">5 video</tspan> (no React Aria component), hidden from</text>
+    <text x="414" y="283">screen readers; the corners show where to aim.</text>
+    <text x="414" y="303"><tspan font-weight="700">6 p role="status"</tspan> guidance (SC-36, D-13): "No</text>
+    <text x="414" y="320">code in view", "Code in view, hold still",</text>
+    <text x="414" y="337">"Code read". Spoken at most every 2 s.</text>
+    <text x="414" y="357"><tspan font-weight="700">7 Switch</tspan> "Sound and vibration", on by default:</text>
+    <text x="414" y="374">a tone while a code is in view, a vibration</text>
+    <text x="414" y="391">when it is read.</text>
+    <text x="414" y="411"><tspan font-weight="700">8 Button</tspan> "Show my code again" (44 px,</text>
+    <text x="414" y="428">secondary): back to the code. Shown only to</text>
+    <text x="414" y="445">the device that showed the code.</text>
+    <text x="414" y="478" font-size="15" font-weight="700">Focus order</text>
+    <text x="414" y="498">1, 2, 7, 8. On arrival the focus moves to the</text>
+    <text x="414" y="515">h1.</text>
+    <text x="414" y="545" font-size="15" font-weight="700">Announcements</text>
+    <text x="414" y="565">The guidance of 6, without moving the focus.</text>
+    <text x="414" y="582">No time limit; one set in Step 4 is adjustable</text>
+    <text x="414" y="599">(WCAG 2.2.1).</text>
+  </g>
+</svg>

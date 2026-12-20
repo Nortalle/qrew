@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="780" height="720" viewBox="0 0 780 720" font-family="system-ui, sans-serif">
+  <title>QR handshake: the answer was read and the devices are linking</title>
+  <desc>Once the answer is read, both devices show that the link is opening; the screen is the same on both.</desc>
+  <!-- Traces: SC-07, SC-24 -->
+  <defs>
+    <symbol id="busy" viewBox="0 0 20 20"><circle cx="10" cy="10" r="8" fill="none" stroke="#6B6B6B" stroke-width="2"/><path d="M10 2 A8 8 0 0 1 18 10" fill="none" stroke="#1A1A1A" stroke-width="3"/></symbol>
+  </defs>
+  <rect width="780" height="720" fill="#FFFFFF"/>
+  <text x="20" y="706" font-size="14" fill="#4D4D4D">SC-07 · Linking (same on both devices) · 360 × 640 CSS px</text>
+
+  <g transform="translate(20,40)">
+    <rect x="0" y="0" width="360" height="640" fill="#FFFFFF" stroke="#6B6B6B" stroke-width="1"/>
+    <line x1="0" y1="56" x2="360" y2="56" stroke="#6B6B6B"/>
+    <rect x="8" y="6" width="92" height="44" rx="6" fill="#FFFFFF" stroke="#6B6B6B" stroke-width="2"/>
+    <text x="54" y="34" font-size="15" font-weight="700" fill="#1A1A1A" text-anchor="middle">Cancel</text>
+    <rect x="168" y="6" width="180" height="44" rx="6" fill="#FFFFFF" stroke="#6B6B6B" stroke-width="2"/>
+    <text x="180" y="34" font-size="15" fill="#1A1A1A">Language: English ▾</text>
+    <text x="16" y="100" font-size="24" font-weight="700" fill="#1A1A1A">Linking the devices</text>
+    <text x="16" y="130" font-size="16" fill="#1A1A1A">This takes a few seconds. Keep both</text>
+    <text x="16" y="151" font-size="16" fill="#1A1A1A">devices on the same Wi-Fi.</text>
+    <rect x="16" y="190" width="328" height="40" rx="6" fill="#F2F2F2" stroke="#6B6B6B"/>
+    <use href="#busy" x="26" y="200" width="20" height="20"/>
+    <text x="56" y="215" font-size="15" fill="#1A1A1A">Code read. Linking…</text>
+  </g>
+
+  <g stroke="#6A1B9A" stroke-width="1.5">
+    <line x1="74" y1="35" x2="74" y2="46"/>
+    <line x1="278" y1="35" x2="278" y2="46"/>
+    <line x1="365" y1="132" x2="383" y2="132"/>
+    <line x1="365" y1="250" x2="383" y2="250"/>
+  </g>
+  <g font-size="13" font-weight="700" fill="#FFFFFF" text-anchor="middle">
+    <circle cx="74" cy="24" r="11" fill="#6A1B9A"/><text x="74" y="29">1</text>
+    <circle cx="278" cy="24" r="11" fill="#6A1B9A"/><text x="278" y="29">2</text>
+    <circle cx="394" cy="132" r="11" fill="#6A1B9A"/><text x="394" y="137">3</text>
+    <circle cx="394" cy="250" r="11" fill="#6A1B9A"/><text x="394" y="255">4</text>
+  </g>
+
+  <g font-size="13" fill="#1A1A1A">
+    <text x="414" y="60" font-size="15" font-weight="700">Annotations</text>
+    <text x="414" y="84"><tspan font-weight="700">1 Button</tspan> "Cancel" ends the QR handshake.</text>
+    <text x="414" y="104"><tspan font-weight="700">2 Select</tspan> "Language".</text>
+    <text x="414" y="124"><tspan font-weight="700">3 h1</tspan> "Linking the devices"; page title</text>
+    <text x="414" y="141">"Linking – Qrew".</text>
+    <text x="414" y="161"><tspan font-weight="700">4 ProgressBar</tspan> (indeterminate) labelled</text>
+    <text x="414" y="178">"Linking", with a busy icon and the text "Code</text>
+    <text x="414" y="195">read" (Doherty).</text>
+    <text x="414" y="228" font-size="15" font-weight="700">Focus order</text>
+    <text x="414" y="248">1, 2. On arrival the focus moves to the h1.</text>
+    <text x="414" y="278" font-size="15" font-weight="700">Announcements</text>
+    <text x="414" y="298">On arrival the focus moves to the h1, which is</text>
+    <text x="414" y="315">read first, then the text of 4; no separate</text>
+    <text x="414" y="332">announcement. Then: newcomer "You joined the</text>
+    <text x="414" y="349">session", other device "Ben joined" (SC-07);</text>
+    <text x="414" y="366">after a reconnection "You are back" and "Ben</text>
+    <text x="414" y="383">is back" (SC-24). A refusal leads to</text>
+    <text x="414" y="400">sc-12-refused-newcomer and sc-13-versions-</text>
+    <text x="414" y="417">participant; a link that does not open to the</text>
+    <text x="414" y="434">sc-10 screens.</text>
+    <text x="414" y="464" font-size="15" font-weight="700">Notes</text>
+    <text x="414" y="484">The same screen on both devices, so it is</text>
+    <text x="414" y="501">drawn once. The newcomer's device comes here</text>
+    <text x="414" y="518">when the link starts opening.</text>
+  </g>
+</svg>

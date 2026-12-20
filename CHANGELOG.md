@@ -62,3 +62,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   inventory, scenario coverage, and the home, offer shown and session
   running mockups.
 - Platform analysis: SC-36 and SC-37 noted as traced by the mockups.
+- Platform mockups: the 15 remaining screen states of the inventory, and
+  the failure texts of SC-14 and SC-16.

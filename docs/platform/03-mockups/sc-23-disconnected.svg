@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="780" height="720" viewBox="0 0 780 720" font-family="system-ui, sans-serif">
+  <title>This participant is disconnected and can come back</title>
+  <desc>Ben's device tells him that he is disconnected, that the others keep his place, and how to come back through a QR handshake with any participant.</desc>
+  <!-- Traces: SC-23, SC-24, SC-25, SC-37 -->
+  <defs>
+    <symbol id="broken" viewBox="0 0 20 20"><rect x="1" y="7" width="8" height="6" rx="3" fill="none" stroke="#1A1A1A" stroke-width="2"/><rect x="11" y="7" width="8" height="6" rx="3" fill="none" stroke="#1A1A1A" stroke-width="2"/><line x1="10" y1="1" x2="10" y2="5" stroke="#1A1A1A" stroke-width="2"/><line x1="10" y1="15" x2="10" y2="19" stroke="#1A1A1A" stroke-width="2"/></symbol>
+  </defs>
+  <rect width="780" height="720" fill="#FFFFFF"/>
+  <text x="20" y="706" font-size="14" fill="#4D4D4D">SC-23 · Disconnected (Ben) · 360 × 640 CSS px</text>
+
+  <g transform="translate(20,40)">
+    <rect x="0" y="0" width="360" height="640" fill="#FFFFFF" stroke="#6B6B6B" stroke-width="1"/>
+    <line x1="0" y1="56" x2="360" y2="56" stroke="#6B6B6B"/>
+    <rect x="8" y="6" width="120" height="44" rx="6" fill="#FFFFFF" stroke="#6B6B6B" stroke-width="2"/>
+    <text x="22" y="34" font-size="15" font-weight="700" fill="#1A1A1A">Session ▾</text>
+    <rect x="168" y="6" width="180" height="44" rx="6" fill="#FFFFFF" stroke="#6B6B6B" stroke-width="2"/>
+    <text x="180" y="34" font-size="15" fill="#1A1A1A">Language: English ▾</text>
+    <text x="16" y="92" font-size="24" font-weight="700" fill="#1A1A1A">Tic-tac-toe</text>
+    <rect x="16" y="104" width="328" height="40" rx="6" fill="#F2F2F2" stroke="#6B6B6B"/>
+    <use href="#broken" x="26" y="114" width="20" height="20"/>
+    <text x="56" y="129" font-size="15" fill="#1A1A1A">You are disconnected</text>
+    <text x="16" y="170" font-size="15" fill="#1A1A1A">The others keep your place. To come</text>
+    <text x="16" y="191" font-size="15" fill="#1A1A1A">back, ask any participant to show their</text>
+    <text x="16" y="212" font-size="15" fill="#1A1A1A">code, then read it.</text>
+    <rect x="16" y="244" width="328" height="48" rx="6" fill="#FFFFFF" stroke="#6B6B6B" stroke-width="2"/>
+    <text x="30" y="274" font-size="16" font-weight="700" fill="#1A1A1A">▸ Participants (3)</text>
+    <text x="190" y="274" font-size="15" fill="#4D4D4D">· 1 disconnected</text>
+    <rect x="16" y="304" width="328" height="254" fill="#FFFFFF" stroke="#6B6B6B" stroke-dasharray="6 4"/>
+    <text x="180" y="421.0" font-size="15" text-anchor="middle" fill="#4D4D4D">Last app state</text>
+    <text x="180" y="441.0" font-size="14" text-anchor="middle" fill="#4D4D4D">paused until you come back</text>
+    <rect x="16" y="578" width="328" height="52" rx="6" fill="#1A1A1A"/>
+    <text x="180.0" y="610.0" font-size="17" font-weight="700" text-anchor="middle" fill="#FFFFFF">Read a code</text>
+  </g>
+
+  <g stroke="#6A1B9A" stroke-width="1.5">
+    <line x1="88" y1="35" x2="88" y2="46"/>
+    <line x1="278" y1="35" x2="278" y2="46"/>
+    <line x1="234" y1="124" x2="383" y2="124"/>
+    <line x1="365" y1="164" x2="383" y2="164"/>
+    <line x1="365" y1="232" x2="383" y2="232"/>
+    <line x1="365" y1="308" x2="383" y2="308"/>
+    <line x1="365" y1="470" x2="383" y2="470"/>
+    <line x1="365" y1="644" x2="383" y2="644"/>
+  </g>
+  <g font-size="13" font-weight="700" fill="#FFFFFF" text-anchor="middle">
+    <circle cx="88" cy="24" r="11" fill="#6A1B9A"/><text x="88" y="29">1</text>
+    <circle cx="278" cy="24" r="11" fill="#6A1B9A"/><text x="278" y="29">2</text>
+    <circle cx="394" cy="124" r="11" fill="#6A1B9A"/><text x="394" y="129">3</text>
+    <circle cx="394" cy="164" r="11" fill="#6A1B9A"/><text x="394" y="169">4</text>
+    <circle cx="394" cy="232" r="11" fill="#6A1B9A"/><text x="394" y="237">5</text>
+    <circle cx="394" cy="308" r="11" fill="#6A1B9A"/><text x="394" y="313">6</text>
+    <circle cx="394" cy="470" r="11" fill="#6A1B9A"/><text x="394" y="475">7</text>
+    <circle cx="394" cy="644" r="11" fill="#6A1B9A"/><text x="394" y="649">8</text>
+  </g>
+
+  <g font-size="13" fill="#1A1A1A">
+    <text x="414" y="60" font-size="15" font-weight="700">Annotations</text>
+    <text x="414" y="84"><tspan font-weight="700">1 Menu</tspan> "Session": Leave; Invite someone is</text>
+    <text x="414" y="101">disabled while disconnected, and Read a code</text>
+    <text x="414" y="118">is the primary button here.</text>
+    <text x="414" y="138"><tspan font-weight="700">2 Select</tspan> "Language".</text>
+    <text x="414" y="158"><tspan font-weight="700">3 h1</tspan> the app's name; page title "Disconnected</text>
+    <text x="414" y="175">– Qrew".</text>
+    <text x="414" y="195"><tspan font-weight="700">4 p role="status"</tspan> "You are disconnected",</text>
+    <text x="414" y="212">broken-link icon (SC-23, SC-37).</text>
+    <text x="414" y="232"><tspan font-weight="700">5 p</tspan> how to come back, in words; the place is</text>
+    <text x="414" y="249">kept (I-02).</text>
+    <text x="414" y="269"><tspan font-weight="700">6 Disclosure</tspan> "Participants (3)", summary "1</text>
+    <text x="414" y="286">disconnected"; open, it shows "Ben (you):</text>
+    <text x="414" y="303">disconnected".</text>
+    <text x="414" y="323"><tspan font-weight="700">7 section</tspan> the last app state, paused: no</text>
+    <text x="414" y="340">action can be sent (text #4D4D4D, 8.5:1).</text>
+    <text x="414" y="360"><tspan font-weight="700">8 Button</tspan> "Read a code": opens sc-07-scanning</text>
+    <text x="414" y="377">("Read the offer") for a reconnection (SC-24).</text>
+    <text x="414" y="410" font-size="15" font-weight="700">Focus order</text>
+    <text x="414" y="430">1, 2, 6, 8. On arrival the focus stays where</text>
+    <text x="414" y="447">it was; the status is announced.</text>
+    <text x="414" y="477" font-size="15" font-weight="700">Announcements</text>
+    <text x="414" y="497">"You are disconnected", without moving the</text>
+    <text x="414" y="514">focus. After the reconnection: "You are back"</text>
+    <text x="414" y="531">and sc-17-session-running with the current app</text>
+    <text x="414" y="548">state (SC-24, SC-25).</text>
+    <text x="414" y="578" font-size="15" font-weight="700">Notes</text>
+    <text x="414" y="598">After a page reload the device shows this</text>
+    <text x="414" y="615">screen (SC-25, I-12).</text>
+  </g>
+</svg>

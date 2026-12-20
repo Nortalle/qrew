@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="780" height="720" viewBox="0 0 780 720" font-family="system-ui, sans-serif">
   <title>A session runs its app: Ben's device</title>
   <desc>Ben's device during a session of three: the app fills the screen and owns the thumb zone; the Session menu holds the shell's actions; the participants are folded under a summary that gives their status in words.</desc>
-  <!-- Traces: SC-01, SC-03, SC-04, SC-05, SC-17, SC-19, SC-21, SC-22, SC-27, SC-29, SC-30, SC-34, SC-37 -->
+  <!-- Traces: SC-01, SC-03, SC-04, SC-05, SC-17, SC-19, SC-21, SC-22, SC-27, SC-28, SC-29, SC-30, SC-34, SC-37 -->
   <defs>
     <symbol id="broken-link" viewBox="0 0 20 20">
       <rect x="1" y="7" width="8" height="6" rx="3" fill="none" stroke="#1A1A1A" stroke-width="2"/>
@@ -62,10 +62,10 @@
 
   <g font-size="13" fill="#1A1A1A">
     <text x="414" y="60" font-size="15" font-weight="700">Annotations</text>
-    <text x="414" y="84"><tspan font-weight="700">1 Menu</tspan> "Session": "Invite someone" opens</text>
-    <text x="414" y="101">sc-06-offer-shown; "Leave" leaves at once</text>
-    <text x="414" y="118">(SC-29; SC-30 when last). Out of the way of</text>
-    <text x="414" y="135">the app (Jakob, Hick).</text>
+    <text x="414" y="84"><tspan font-weight="700">1 Menu</tspan> "Session": "Invite someone" (opens</text>
+    <text x="414" y="101">sc-06-camera-starting); "Read a code", when a</text>
+    <text x="414" y="118">participant is disconnected (SC-28, I-09);</text>
+    <text x="414" y="135">"Leave", at once (SC-29; SC-30 when last).</text>
     <text x="414" y="155"><tspan font-weight="700">2 Select</tspan> "Language": each participant has</text>
     <text x="414" y="172">their own (SC-34, I-05).</text>
     <text x="414" y="192"><tspan font-weight="700">3 h1</tspan>, the app's name; page title</text>
@@ -90,7 +90,7 @@
     <text x="414" y="543">the focus moves to the h1.</text>
     <text x="414" y="573" font-size="15" font-weight="700">Announcements</text>
     <text x="414" y="593">The messages of 4 as they happen, without</text>
-    <text x="414" y="610">moving the focus.</text>
+    <text x="414" y="610">moving the focus; the newest replaces the last.</text>
     <text x="414" y="640" font-size="15" font-weight="700">Notes</text>
     <text x="414" y="660">Same layout for one participant (SC-01).</text>
   </g>

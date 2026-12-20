@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="780" height="720" viewBox="0 0 780 720" font-family="system-ui, sans-serif">
+  <title>Choose a display name</title>
+  <desc>Before joining or after creating a session, a person chooses the display name the others see; it is optional.</desc>
+  <!-- Traces: SC-04, SC-05 -->
+  <rect width="780" height="720" fill="#FFFFFF"/>
+  <text x="20" y="706" font-size="14" fill="#4D4D4D">SC-04 · Display name (Ben, a newcomer) · 360 × 640 CSS px</text>
+
+  <g transform="translate(20,40)">
+    <rect x="0" y="0" width="360" height="640" fill="#FFFFFF" stroke="#6B6B6B" stroke-width="1"/>
+    <line x1="0" y1="56" x2="360" y2="56" stroke="#6B6B6B"/>
+    <rect x="8" y="6" width="92" height="44" rx="6" fill="#FFFFFF" stroke="#6B6B6B" stroke-width="2"/>
+    <text x="54" y="34" font-size="15" font-weight="700" fill="#1A1A1A" text-anchor="middle">Cancel</text>
+    <rect x="168" y="6" width="180" height="44" rx="6" fill="#FFFFFF" stroke="#6B6B6B" stroke-width="2"/>
+    <text x="180" y="34" font-size="15" fill="#1A1A1A">Language: English ▾</text>
+    <text x="16" y="100" font-size="24" font-weight="700" fill="#1A1A1A">Choose a display name</text>
+    <text x="16" y="130" font-size="16" fill="#1A1A1A">The others see you under this name.</text>
+    <text x="16" y="184" font-size="16" font-weight="700" fill="#1A1A1A">Display name (optional)</text>
+    <rect x="16" y="194" width="328" height="48" rx="6" fill="#FFFFFF" stroke="#6B6B6B" stroke-width="2"/>
+    <text x="28" y="224" font-size="16" fill="#1A1A1A">Ben</text>
+    <text x="16" y="264" font-size="14" fill="#4D4D4D">Leave it empty to get a name such as</text>
+    <text x="16" y="283" font-size="14" fill="#4D4D4D">“Participant 2”.</text>
+    <rect x="16" y="578" width="328" height="52" rx="6" fill="#1A1A1A"/>
+    <text x="180.0" y="610.0" font-size="17" font-weight="700" text-anchor="middle" fill="#FFFFFF">Continue</text>
+  </g>
+
+  <g stroke="#6A1B9A" stroke-width="1.5">
+    <line x1="74" y1="35" x2="74" y2="46"/>
+    <line x1="278" y1="35" x2="278" y2="46"/>
+    <line x1="365" y1="132" x2="383" y2="132"/>
+    <line x1="365" y1="258" x2="383" y2="258"/>
+    <line x1="365" y1="644" x2="383" y2="644"/>
+  </g>
+  <g font-size="13" font-weight="700" fill="#FFFFFF" text-anchor="middle">
+    <circle cx="74" cy="24" r="11" fill="#6A1B9A"/><text x="74" y="29">1</text>
+    <circle cx="278" cy="24" r="11" fill="#6A1B9A"/><text x="278" y="29">2</text>
+    <circle cx="394" cy="132" r="11" fill="#6A1B9A"/><text x="394" y="137">3</text>
+    <circle cx="394" cy="258" r="11" fill="#6A1B9A"/><text x="394" y="263">4</text>
+    <circle cx="394" cy="644" r="11" fill="#6A1B9A"/><text x="394" y="649">5</text>
+  </g>
+
+  <g font-size="13" fill="#1A1A1A">
+    <text x="414" y="60" font-size="15" font-weight="700">Annotations</text>
+    <text x="414" y="84"><tspan font-weight="700">1 Button</tspan> "Cancel": back to the screen before.</text>
+    <text x="414" y="104"><tspan font-weight="700">2 Select</tspan> "Language", as on the home screen.</text>
+    <text x="414" y="124"><tspan font-weight="700">3 h1</tspan> "Choose a display name"; page title</text>
+    <text x="414" y="141">"Display name – Qrew".</text>
+    <text x="414" y="161"><tspan font-weight="700">4 TextField</tspan> label "Display name (optional)",</text>
+    <text x="414" y="178">the help text as its description, autocomplete</text>
+    <text x="414" y="195">"nickname". Spaces at both ends are removed;</text>
+    <text x="414" y="212">any other character is accepted (Postel).</text>
+    <text x="414" y="229">Empty gives "Participant" and a number no</text>
+    <text x="414" y="246">other participant has (SC-05, I-10).</text>
+    <text x="414" y="266"><tspan font-weight="700">5 Button</tspan> "Continue", the one primary action,</text>
+    <text x="414" y="283">also sent by the Enter key. Next: the answer</text>
+    <text x="414" y="300">(newcomer) or the session (creator, I-03).</text>
+    <text x="414" y="333" font-size="15" font-weight="700">Focus order</text>
+    <text x="414" y="353">1, 2, 4, 5. On arrival the focus moves to the</text>
+    <text x="414" y="370">h1.</text>
+    <text x="414" y="400" font-size="15" font-weight="700">Announcements</text>
+    <text x="414" y="420">None. A display name is never asked again in</text>
+    <text x="414" y="437">this session, not even after a reconnection</text>
+    <text x="414" y="454">(I-11, WCAG 3.3.7).</text>
+    <text x="414" y="484" font-size="15" font-weight="700">Notes</text>
+    <text x="414" y="504">The creator sees this screen after “Create a</text>
+    <text x="414" y="521">session” (I-03); the newcomer after the offer</text>
+    <text x="414" y="538">opens Qrew.</text>
+  </g>
+</svg>

@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="780" height="720" viewBox="0 0 780 720" font-family="system-ui, sans-serif">
+  <title>QR handshake: the camera starts before the offer is shown</title>
+  <desc>The device starts its camera before it shows the offer, as decision D-10 requires; the code appears once the camera runs.</desc>
+  <!-- Traces: SC-06, SC-11 -->
+  <defs>
+    <symbol id="busy" viewBox="0 0 20 20"><circle cx="10" cy="10" r="8" fill="none" stroke="#6B6B6B" stroke-width="2"/><path d="M10 2 A8 8 0 0 1 18 10" fill="none" stroke="#1A1A1A" stroke-width="3"/></symbol>
+  </defs>
+  <rect width="780" height="720" fill="#FFFFFF"/>
+  <text x="20" y="706" font-size="14" fill="#4D4D4D">SC-06 · Camera starting (Ana, a participant) · 360 × 640 CSS px</text>
+
+  <g transform="translate(20,40)">
+    <rect x="0" y="0" width="360" height="640" fill="#FFFFFF" stroke="#6B6B6B" stroke-width="1"/>
+    <line x1="0" y1="56" x2="360" y2="56" stroke="#6B6B6B"/>
+    <rect x="8" y="6" width="92" height="44" rx="6" fill="#FFFFFF" stroke="#6B6B6B" stroke-width="2"/>
+    <text x="54" y="34" font-size="15" font-weight="700" fill="#1A1A1A" text-anchor="middle">Cancel</text>
+    <rect x="168" y="6" width="180" height="44" rx="6" fill="#FFFFFF" stroke="#6B6B6B" stroke-width="2"/>
+    <text x="180" y="34" font-size="15" fill="#1A1A1A">Language: English ▾</text>
+    <text x="16" y="84" font-size="14" font-weight="700" fill="#1A1A1A">Step 1 of 2: show the code</text>
+    <rect x="16" y="94" width="160" height="6" rx="3" fill="#1A1A1A"/>
+    <rect x="184" y="94" width="160" height="6" rx="3" fill="#FFFFFF" stroke="#6B6B6B"/>
+    <text x="16" y="138" font-size="24" font-weight="700" fill="#1A1A1A">Starting the camera</text>
+    <text x="16" y="166" font-size="16" fill="#1A1A1A">The code appears as soon as the camera</text>
+    <text x="16" y="187" font-size="16" fill="#1A1A1A">runs, to read the answer next.</text>
+    <rect x="16" y="204" width="328" height="232" fill="#FFFFFF" stroke="#6B6B6B" stroke-dasharray="6 4"/>
+    <text x="180" y="320.0" font-size="15" text-anchor="middle" fill="#4D4D4D">The code appears here</text>
+    <rect x="16" y="452" width="328" height="40" rx="6" fill="#F2F2F2" stroke="#6B6B6B"/>
+    <use href="#busy" x="26" y="462" width="20" height="20"/>
+    <text x="56" y="477" font-size="15" fill="#1A1A1A">Starting the camera…</text>
+  </g>
+
+  <g stroke="#6A1B9A" stroke-width="1.5">
+    <line x1="74" y1="35" x2="74" y2="46"/>
+    <line x1="278" y1="35" x2="278" y2="46"/>
+    <line x1="365" y1="130" x2="383" y2="130"/>
+    <line x1="365" y1="172" x2="383" y2="172"/>
+    <line x1="365" y1="360" x2="383" y2="360"/>
+    <line x1="365" y1="512" x2="383" y2="512"/>
+  </g>
+  <g font-size="13" font-weight="700" fill="#FFFFFF" text-anchor="middle">
+    <circle cx="74" cy="24" r="11" fill="#6A1B9A"/><text x="74" y="29">1</text>
+    <circle cx="278" cy="24" r="11" fill="#6A1B9A"/><text x="278" y="29">2</text>
+    <circle cx="394" cy="130" r="11" fill="#6A1B9A"/><text x="394" y="135">3</text>
+    <circle cx="394" cy="172" r="11" fill="#6A1B9A"/><text x="394" y="177">4</text>
+    <circle cx="394" cy="360" r="11" fill="#6A1B9A"/><text x="394" y="365">5</text>
+    <circle cx="394" cy="512" r="11" fill="#6A1B9A"/><text x="394" y="517">6</text>
+  </g>
+
+  <g font-size="13" fill="#1A1A1A">
+    <text x="414" y="60" font-size="15" font-weight="700">Annotations</text>
+    <text x="414" y="84"><tspan font-weight="700">1 Button</tspan> "Cancel" ends the QR handshake.</text>
+    <text x="414" y="104"><tspan font-weight="700">2 Select</tspan> "Language".</text>
+    <text x="414" y="124"><tspan font-weight="700">3 ProgressList</tspan> "Step 1 of 2: show the code";</text>
+    <text x="414" y="141">after a role swap, "Roles swapped: step 1 of</text>
+    <text x="414" y="158">2".</text>
+    <text x="414" y="178"><tspan font-weight="700">4 h1</tspan> "Starting the camera"; page title</text>
+    <text x="414" y="195">"Starting the camera – Qrew".</text>
+    <text x="414" y="215"><tspan font-weight="700">5 div</tspan> empty until the camera runs: no offer is</text>
+    <text x="414" y="232">shown before (SC-06, D-10).</text>
+    <text x="414" y="252"><tspan font-weight="700">6 ProgressBar</tspan> (indeterminate) labelled</text>
+    <text x="414" y="269">"Starting the camera", with a busy icon. The</text>
+    <text x="414" y="286">browser may ask for camera access; a refusal</text>
+    <text x="414" y="303">leads to sc-14-handshake-failure.</text>
+    <text x="414" y="336" font-size="15" font-weight="700">Focus order</text>
+    <text x="414" y="356">1, 2. On arrival the focus moves to the h1.</text>
+    <text x="414" y="386" font-size="15" font-weight="700">Announcements</text>
+    <text x="414" y="406">On arrival the focus moves to the h1, which is</text>
+    <text x="414" y="423">read first, then the text of 6; no separate</text>
+    <text x="414" y="440">announcement. Then the screen becomes</text>
+    <text x="414" y="457">sc-06-offer-shown, or sc-11-fresh-offer-shown</text>
+    <text x="414" y="474">after a role swap (SC-11).</text>
+    <text x="414" y="504" font-size="15" font-weight="700">Notes</text>
+    <text x="414" y="524">Feedback starts at once (Doherty).</text>
+  </g>
+</svg>
