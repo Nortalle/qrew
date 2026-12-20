@@ -136,7 +136,7 @@ Strategy records go through the `test-strategy` skill, new ADRs through
 **Screen elements that come with later slices:** the three states reached
 here follow their mockups except for elements that no row of this slice needs
 (producer guide item 15 of the `implementation` skill): the "Language" select
-comes with SC-32 (slice 2); the "Join a session" button and the "Session"
+comes with SC-33 (slice 2); the "Join a session" button and the "Session"
 menu, whose first item is "Invite someone", with SC-07 (slice 3); the menu's
 "Leave" with SC-29 (slice 4). Likewise, `encodeConnectionData` takes no
 `qrPrefix` yet: the QR connection slice, which first encodes an offer URL,
@@ -164,20 +164,37 @@ identity saved.
 The build adds `@react-aria/optimize-locales-plugin`, so that only React
 Aria's English and French strings ship (DR-14, ADR-0012).
 
-| Test                                                                                        | Level       | Rows                      |
-| ------------------------------------------------------------------------------------------- | ----------- | ------------------------- |
-| `session-creation.feature`, `@SC-02`                                                        | E2E         | SC-02                     |
-| `tests/integration/session-creation.test.ts`, SC-02                                         | Integration | SC-02                     |
-| `packages/core/src/domain/session.test.ts`, `isPaused` below the minimum                    | Unit        | SC-02, DR-17 (unit part)  |
-| `languages.feature`, `@SC-32` and `@SC-33`                                                  | E2E         | SC-32, SC-33 (main level) |
-| `apps/shell/src/i18n/language.test.ts`, I-04                                                | Unit        | SC-32                     |
-| `apps/shell/src/i18n/localization.test.tsx`, React Aria's locale follows the catalogs       | Adapter     | DR-14                     |
-| `packages/core/src/session/storage.test.ts`, persistent storage asked when a session starts | Unit        | DR-10 (unit part)         |
-| `apps/shell/src/adapters/indexed-db-storage.test.ts`, the Storage contract                  | Adapter     | SC-25 (adapter part)      |
-| `packages/core/src/testing/contracts/storage.contract.ts`, against MemoryStorage            | Unit        | Strategy: contract suites |
-| `packages/core/src/session/identity.test.ts`, 128 random bits saved with the replica        | Unit        | DR-16 (identity part)     |
+| Test                                                                                                                                                     | Level       | Rows                      |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ------------------------- |
+| `session-creation.feature`, `@SC-02`                                                                                                                     | E2E         | SC-02                     |
+| `tests/integration/session-creation.test.ts`, SC-02                                                                                                      | Integration | SC-02                     |
+| `packages/core/src/domain/session.test.ts`, `Session.create` below the minimum leaves the app not started                                                | Unit        | SC-02                     |
+| `languages.feature`, `@SC-32` and `@SC-33`                                                                                                               | E2E         | SC-32, SC-33              |
+| `apps/shell/src/i18n/language.test.ts`, I-04                                                                                                             | Unit        | SC-32                     |
+| `apps/shell/src/i18n/localization.test.tsx`, React Aria's locale follows the catalogs                                                                    | Adapter     | DR-14                     |
+| `packages/core/src/session/session-logic.test.ts`, the chosen language saved, and given again by the Session API after a reload (the same MemoryStorage) | Unit        | SC-33 (unit part)         |
+| `packages/core/src/session/storage.test.ts`, persistent storage asked when a session starts                                                              | Unit        | DR-10 (unit part)         |
+| `apps/shell/src/adapters/indexed-db-storage.test.ts`, the Storage contract                                                                               | Adapter     | SC-25 (adapter part)      |
+| `packages/core/src/testing/contracts/storage.contract.ts`, against MemoryStorage                                                                         | Unit        | Strategy: contract suites |
+| `packages/core/src/session/identity.test.ts`, 128 random bits saved with the replica                                                                     | Unit        | DR-16 (identity part)     |
 
-**Rows marked written:** SC-02, SC-32, DR-14.
+**Rows marked written:** SC-02, SC-32, SC-33, DR-14.
+
+SC-02's unit test checks that a new session below its app's minimum has not
+started its app. `isPaused` holds only once the app has started (design
+classes, `Session`), and a started app can fall below its minimum only when a
+participant disconnects or leaves (`disconnect`, `remove`): its unit test comes with DR-17's other tests, in
+slice 5. SC-33 is written here: the language choice is this slice's, and the
+test that a language change keeps the links open belongs to ADR-0017's row,
+in slice 4.
+
+**Screen elements that come with later slices:** the "Language" select that
+slice 1 left out comes here, in the header of `sc-32-home`,
+`sc-04-display-name`, `sc-17-session-running` (and its desktop state) and
+`sc-02-waiting`. `sc-02-waiting` follows its mockup except for the "Session"
+menu, whose first item is "Invite someone", and the "Invite someone" button,
+which come with SC-07 (slice 3), and the menu's "Leave", with SC-29 (slice 4),
+as on `sc-17-session-running`.
 
 **CI jobs added:** none.
 
@@ -266,11 +283,11 @@ stays open, as the matrix says.
 | `packages/core/src/session/leadership.test.ts`, heartbeat timeout, `ELECTION_WAIT`                                                                      | Unit        | SC-19, DR-07                                     |
 | `leaving.feature`, `@SC-29`                                                                                                                             | E2E         | SC-29                                            |
 | `tests/integration/leaving.test.ts`, SC-29                                                                                                              | Integration | SC-29                                            |
-| `tests/e2e/rules/adr-0017-language-keeps-links.spec.ts`                                                                                                 | E2E         | SC-33, ADR-0017                                  |
+| `tests/e2e/rules/adr-0017-language-keeps-links.spec.ts`                                                                                                 | E2E         | ADR-0017                                         |
 | `packages/core/src/protocol/connection-data.test.ts`, every fixture recorded by M-14 encodes and decodes, version 10 at most                            | Unit        | DR-08, ADR-0016 (recorded descriptions)          |
 
 **Rows marked written:** SC-08, SC-09, SC-17, SC-18, SC-19, SC-20, SC-29,
-SC-33, K3, K4, DR-02, DR-03, DR-07, DR-08, ADR-0016, ADR-0017.
+K3, K4, DR-02, DR-03, DR-07, DR-08, ADR-0016, ADR-0017.
 
 **CI jobs added:** none.
 
@@ -291,27 +308,28 @@ candidate.
 handshake failures, disconnection and resumption, network splits, and their
 announcements; the app is told of every participant change.
 
-| Test                                                                                                                                     | Level        | Rows                                                 |
-| ---------------------------------------------------------------------------------------------------------------------------------------- | ------------ | ---------------------------------------------------- |
-| `joining.feature`, `@SC-12` and `@SC-13`                                                                                                 | E2E          | SC-12, SC-13, DR-09                                  |
-| `tests/integration/joining.test.ts`, SC-12                                                                                               | Integration  | SC-12                                                |
-| `packages/core/src/domain/session.test.ts`, `admit` refuses a newcomer when the session is full; a disconnected participant still counts | Unit         | SC-12, SC-26                                         |
-| `packages/core/src/protocol/connection-data.test.ts`, `isCompatible`, `whoMustUpdate`, `encodeRefusal`                                   | Unit         | SC-13, DR-09                                         |
-| `tests/e2e/shipped/update.spec.ts`, a new version activates at the next start                                                            | E2E, shipped | DR-09                                                |
-| `handshake-errors.feature`, `@SC-14`, `@SC-15`, `@SC-16`                                                                                 | E2E          | SC-14, SC-15, SC-16                                  |
-| `apps/shell/src/adapters/camera-scanner.test.ts`, camera refused or missing; in-app browsers by user agent                               | Adapter      | SC-14, SC-16, DR-11, R-07 (automated part)           |
-| `disconnection.feature`, `@SC-22` to `@SC-26`                                                                                            | E2E          | SC-22, SC-23, SC-24, SC-25, SC-26, K5, ADR-0010 (K5) |
-| `tests/integration/disconnection.test.ts`, SC-22, SC-24, SC-25, DR-10                                                                    | Integration  | SC-22, SC-24, SC-25, DR-10                           |
-| `tests/integration/leadership.test.ts`, SC-21                                                                                            | Integration  | SC-21                                                |
-| `packages/core/src/domain/leadership.test.ts`, `chooseLeader` after a reconnection; a leader per group                                   | Unit         | SC-21, SC-27                                         |
-| `tests/integration/network-split.test.ts`, SC-27, SC-28, DR-15, DR-17                                                                    | Integration  | SC-27, SC-28, DR-15, DR-17                           |
-| `network-split.feature`, `@SC-28`                                                                                                        | E2E          | SC-28, DR-15                                         |
-| `packages/core/src/domain/branches.test.ts`, one test per tie-break of D-15                                                              | Unit         | SC-28, DR-15                                         |
-| `tests/e2e/rules/dr-17-paused-group.spec.ts`, a group below the minimum shows `sc-02-waiting`                                            | E2E          | DR-17                                                |
-| `tests/integration/app-contract.test.ts`, SC-35                                                                                          | Integration  | SC-35                                                |
-| `packages/core/src/session/app-adapter.test.ts`, with a minimal app defined in the test                                                  | Unit         | SC-35                                                |
-| `leaving.feature`, `@SC-30`, its reload step failing first while leaving keeps the session in the record                                 | E2E          | SC-30                                                |
-| `accessibility.feature`, `@SC-37`                                                                                                        | E2E          | SC-37, I-14                                          |
+| Test                                                                                                                                                 | Level        | Rows                                                 |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ | ---------------------------------------------------- |
+| `joining.feature`, `@SC-12` and `@SC-13`                                                                                                             | E2E          | SC-12, SC-13, DR-09                                  |
+| `tests/integration/joining.test.ts`, SC-12                                                                                                           | Integration  | SC-12                                                |
+| `packages/core/src/domain/session.test.ts`, `admit` refuses a newcomer when the session is full; a disconnected participant still counts             | Unit         | SC-12, SC-26                                         |
+| `packages/core/src/protocol/connection-data.test.ts`, `isCompatible`, `whoMustUpdate`, `encodeRefusal`                                               | Unit         | SC-13, DR-09                                         |
+| `tests/e2e/shipped/update.spec.ts`, a new version activates at the next start                                                                        | E2E, shipped | DR-09                                                |
+| `handshake-errors.feature`, `@SC-14`, `@SC-15`, `@SC-16`                                                                                             | E2E          | SC-14, SC-15, SC-16                                  |
+| `apps/shell/src/adapters/camera-scanner.test.ts`, camera refused or missing; in-app browsers by user agent                                           | Adapter      | SC-14, SC-16, DR-11, R-07 (automated part)           |
+| `disconnection.feature`, `@SC-22` to `@SC-26`                                                                                                        | E2E          | SC-22, SC-23, SC-24, SC-25, SC-26, K5, ADR-0010 (K5) |
+| `tests/integration/disconnection.test.ts`, SC-22, SC-24, SC-25, DR-10                                                                                | Integration  | SC-22, SC-24, SC-25, DR-10                           |
+| `tests/integration/leadership.test.ts`, SC-21                                                                                                        | Integration  | SC-21                                                |
+| `packages/core/src/domain/leadership.test.ts`, `chooseLeader` after a reconnection; a leader per group                                               | Unit         | SC-21, SC-27                                         |
+| `tests/integration/network-split.test.ts`, SC-27, SC-28, DR-15, DR-17                                                                                | Integration  | SC-27, SC-28, DR-15, DR-17                           |
+| `packages/core/src/domain/session.test.ts`, `isPaused`: false before the app starts; true once a participant disconnects or leaves below the minimum | Unit         | DR-17 (unit part)                                    |
+| `network-split.feature`, `@SC-28`                                                                                                                    | E2E          | SC-28, DR-15                                         |
+| `packages/core/src/domain/branches.test.ts`, one test per tie-break of D-15                                                                          | Unit         | SC-28, DR-15                                         |
+| `tests/e2e/rules/dr-17-paused-group.spec.ts`, a group below the minimum shows `sc-02-waiting`                                                        | E2E          | DR-17                                                |
+| `tests/integration/app-contract.test.ts`, SC-35                                                                                                      | Integration  | SC-35                                                |
+| `packages/core/src/session/app-adapter.test.ts`, with a minimal app defined in the test                                                              | Unit         | SC-35                                                |
+| `leaving.feature`, `@SC-30`, its reload step failing first while leaving keeps the session in the record                                             | E2E          | SC-30                                                |
+| `accessibility.feature`, `@SC-37`                                                                                                                    | E2E          | SC-37, I-14                                          |
 
 SC-30 comes here rather than with leaving in slice 4: its step "reloading
 Ana's page does not resume the session" can fail only once SC-25 resumes a
