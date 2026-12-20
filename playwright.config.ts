@@ -6,6 +6,11 @@ import type { HarnessOptions } from './tests/e2e/steps/fixtures.ts';
 const tags = (ids: readonly string[]) => ids.map((id) => `@${id}`).join(' or ');
 
 const HARNESS = 'http://localhost:4174';
+const SHIPPED = 'http://localhost:4173/qrew/';
+const REAL_LINK = 'http://localhost:4175';
+// The K2 test runs against the deployed site when the deployment gives its
+// address (ADR-0020); that run starts no local server.
+const DEPLOYED = process.env['QREW_DEPLOYED_URL'];
 
 const scenarios = defineBddConfig({
   features: 'features/platform/*.feature',
@@ -19,14 +24,29 @@ export default defineConfig<HarnessOptions>({
   retries: 0,
   forbidOnly: Boolean(process.env['CI']),
   reporter: [['list'], ['html', { open: 'never' }]],
-  webServer: [
-    {
-      command:
-        'npx vite build -c tests/e2e/harness/vite.config.ts && npx vite preview -c tests/e2e/harness/vite.config.ts --port 4174 --strictPort',
-      url: HARNESS,
-      reuseExistingServer: !process.env['CI'],
-    },
-  ],
+  webServer:
+    DEPLOYED !== undefined
+      ? []
+      : [
+          {
+            command:
+              'npx vite build -c tests/e2e/harness/vite.config.ts && npx vite preview -c tests/e2e/harness/vite.config.ts --port 4174 --strictPort',
+            url: HARNESS,
+            reuseExistingServer: !process.env['CI'],
+          },
+          {
+            command:
+              'npm run build -w @qrew/shell && npm run preview -w @qrew/shell -- --port 4173 --strictPort',
+            url: SHIPPED,
+            reuseExistingServer: !process.env['CI'],
+          },
+          {
+            command:
+              'npx vite build -c tests/e2e/shipped/vite.config.ts && npx vite preview -c tests/e2e/shipped/vite.config.ts --port 4175 --strictPort',
+            url: `${REAL_LINK}/real-link.html`,
+            reuseExistingServer: !process.env['CI'],
+          },
+        ],
   projects: [
     ...(['chromium', 'firefox', 'webkit'] as const).map((engine) => ({
       name: `harness-${engine}`,
@@ -51,5 +71,29 @@ export default defineConfig<HarnessOptions>({
         viewport: { width: 1320, height: 840 },
       },
     },
+    {
+      // The only engine where Playwright records the service worker's requests (strategy, K2).
+      name: 'shipped',
+      testDir: 'tests/e2e/shipped',
+      testMatch: ['k2-own-origin.spec.ts', 'offline.spec.ts'],
+      use: { ...devices['Desktop Chrome'], baseURL: SHIPPED },
+    },
+    {
+      // Chromium only: Firefox and WebKit open no link on the test machines (strategy, Browser adapters).
+      name: 'real-link-chromium',
+      testDir: 'tests/e2e/shipped',
+      testMatch: 'real-link.spec.ts',
+      use: { ...devices['Desktop Chrome'], baseURL: REAL_LINK },
+    },
+    ...(DEPLOYED === undefined
+      ? []
+      : [
+          {
+            name: 'k2-deployed',
+            testDir: 'tests/e2e/shipped',
+            testMatch: 'k2-own-origin.spec.ts',
+            use: { ...devices['Desktop Chrome'], baseURL: DEPLOYED },
+          },
+        ]),
   ],
 });
