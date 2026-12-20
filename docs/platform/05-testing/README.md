@@ -82,16 +82,35 @@ ADR-0026 leaves these choices to the strategy:
   `getUserMedia` path runs only in Chromium, in the shipped build, with
   Chromium's fake camera.
 - **Transport.** The Transport contract runs against the WebRTC transport in
-  Chromium and Firefox. WebKit on Linux is tried in the walking skeleton and
-  kept only if its data channels open there; otherwise it is dropped from
-  this suite, with the reason written here. The walking skeleton also opens
-  the real link of ADR-0016 between two browser contexts in CI, on the test
-  page `tests/e2e/shipped/real-link.html`: each context builds its side of a
-  link, and the test carries the encoded connection data between them as
-  plain text. If `.local` names do not resolve on the CI runner, the test run
-  starts the browsers with local addresses shown (Chromium's `WebRtcHideLocalIpsWithMdns`
-  feature turned off, Firefox's `media.peerconnection.ice.obfuscate_host_addresses`
-  set to false); the shipped build does not change.
+  Chromium only; the transport's own adapter test (no ICE server, D-14) runs
+  in the three engines. The walking skeleton also opens the real link of
+  ADR-0016 between two browser contexts, on the test page
+  `tests/e2e/shipped/real-link.html`: each context builds its side of a link,
+  and the test carries the encoded connection data between them as plain
+  text. It runs in Chromium only (project `real-link-chromium`). The walking
+  skeleton found, in the devcontainer (Playwright 1.66.1):
+  - Chromium publishes `.local` names, and two contexts of one Chromium
+    resolve each other's: the link opens with `.local` candidates on both
+    sides, recorded in the test's attachment. No switch is needed. If the
+    names do not resolve on the CI runner, the test run starts Chromium with
+    its `WebRtcHideLocalIpsWithMdns` feature turned off; the shipped build
+    does not change.
+  - Firefox gathers no ICE candidate on the container's network, whatever its
+    ICE preferences (local addresses shown, loopback, one interface): its
+    offers carry no candidate, so no link can open. On the host's network it
+    gathered once, then failed from run to run.
+  - WebKit on Linux gathers `.local` names that neither it nor the other
+    context resolves; the connection never leaves the `new` state.
+
+  So a WebRTC link in Firefox and WebKit is checked by hand, on real devices
+  (M-12, M-14), and the Firefox descriptions recorded in Playwright carry no
+  candidate: the codec's round trip on a Firefox description with candidates
+  comes from a hand-shaped description until M-14 records real ones.
+
+- **Installation.** The CI jobs that need browsers install them with
+  `npx playwright install --with-deps`, at the version of the lockfile; the
+  devcontainer installs them when it is created. The image stays as it is, so
+  the Diagrams job does not download them.
 - **Gaps.** A refused local network permission (`localNetworkDenied`) cannot
   be produced on demand in Playwright, so the transport's mapping of it is
   checked by hand only (M-08); R-15 stays open until then.
@@ -215,7 +234,8 @@ Each criterion is checked the way the framing states; the
   and the app registry change.
 - **K8** The tic-tac-toe app's strategy.
 - **K9** Static: the catalog script, `tsc` on a missing message function
-  (ADR-0017), and Oxlint's `react/jsx-no-literals` rule on the shell, the UI
+  (ADR-0017; TypeScript 7.1.2 reports TS2339, checked in the walking
+  skeleton), and Oxlint's `react/jsx-no-literals` rule on the shell, the UI
   kit and the apps, so that no text is written outside the catalogs;
   end-to-end: SC-32 to SC-34.
 - **K10** axe-core, with the tags `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`
@@ -248,13 +268,13 @@ Each criterion is checked the way the framing states; the
 
 ## Browsers
 
-| Supported browser (C5) | Automated                                                                | Manual           |
-| ---------------------- | ------------------------------------------------------------------------ | ---------------- |
-| Chrome, desktop        | Playwright's Chromium: adapter, harness, shipped build.                  | M-12, M-14       |
-| Firefox, desktop       | Playwright's Firefox: adapter, harness; shipped build for the real link. | M-12, M-14       |
-| Safari, desktop        | Playwright's WebKit on Linux, an approximation: adapter, harness.        | M-11, M-12, M-14 |
-| Chrome on Android      | Chromium with phone-sized frames (harness).                              | M-01 to M-14     |
-| Safari on iOS          | WebKit with phone-sized frames (harness).                                | M-01 to M-14     |
+| Supported browser (C5) | Automated                                                                                 | Manual           |
+| ---------------------- | ----------------------------------------------------------------------------------------- | ---------------- |
+| Chrome, desktop        | Playwright's Chromium: adapter, harness, shipped build, real link.                        | M-12, M-14       |
+| Firefox, desktop       | Playwright's Firefox: adapter (no Transport contract), harness.                           | M-12, M-14       |
+| Safari, desktop        | Playwright's WebKit on Linux, an approximation: adapter (no Transport contract), harness. | M-11, M-12, M-14 |
+| Chrome on Android      | Chromium with phone-sized frames (harness).                                               | M-01 to M-14     |
+| Safari on iOS          | WebKit with phone-sized frames (harness).                                                 | M-01 to M-14     |
 
 Playwright cannot drive the real Safari, and `safaridriver` allows one session
 at a time (ADR-0026), so real Safari and every real phone are manual.
@@ -306,16 +326,16 @@ written in the commit of its last test. The walking skeleton brings the static
 checks, the harness with SC-01, the real link between two browser contexts
 (ADR-0016), and the K2 test against the deployed site.
 
-| CI job (from Step 6)         | Runs                                                                                                                                                         | When                         |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------- |
-| Format, Diagrams             | Prettier; the diagram check (already in CI).                                                                                                                 | Each CI run.                 |
-| Verify actions lockfile      | The lockfile of the actions (ADR-0009, already in CI).                                                                                                       | Each CI run.                 |
-| Type check                   | `tsc --noEmit` on every workspace.                                                                                                                           | Each CI run.                 |
-| Lint                         | `oxlint --type-aware`; `depcruise` on `packages/` and `apps/`; `scripts/check-dependency-rules.mjs`.                                                         | Each CI run.                 |
-| Unit and integration tests   | `vitest run`: the Node projects (unit, integration, with coverage) and the browser projects (adapter level) in Chromium, Firefox and WebKit (ADR-0025).      | Each CI run.                 |
-| Build                        | `vite build`, the catalog and precache scripts.                                                                                                              | Each CI run.                 |
-| End-to-end tests             | `bddgen`, then Playwright: the harness in the three engines and the `desktop` project in Chromium; the shipped build; then `scripts/check-traceability.mjs`. | Each CI run.                 |
-| Deployment, then K2 deployed | The deployment of ADR-0020, then the K2 test against the deployed site.                                                                                      | After CI succeeds on `main`. |
+| CI job (from Step 6)         | Runs                                                                                                                                                                                                                                             | When                         |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------- |
+| Format, Diagrams             | Prettier; the diagram check (already in CI).                                                                                                                                                                                                     | Each CI run.                 |
+| Verify actions lockfile      | The lockfile of the actions (ADR-0009, already in CI).                                                                                                                                                                                           | Each CI run.                 |
+| Type check                   | `tsc --noEmit` on every workspace.                                                                                                                                                                                                               | Each CI run.                 |
+| Lint                         | `oxlint --type-aware`; `depcruise` on `packages/`, `apps/` and `tests/`; `scripts/check-dependency-rules.mjs`.                                                                                                                                   | Each CI run.                 |
+| Unit and integration tests   | `vitest run`: the Node projects (unit, integration, with coverage) and the browser projects (adapter level) in Chromium, Firefox and WebKit (ADR-0025).                                                                                          | Each CI run.                 |
+| Build                        | `vite build`, the catalog and precache scripts.                                                                                                                                                                                                  | Each CI run.                 |
+| End-to-end tests             | `bddgen`, then Playwright: the harness in the three engines and the `desktop` project in Chromium; the shipped build and the real link in Chromium; then `scripts/check-traceability.mjs`.                                                       | Each CI run.                 |
+| Deployment, then K2 deployed | The deployment of ADR-0020, built with the base path that `actions/configure-pages` gives (`/qrew/` for a project site, empty with a custom domain), so that no domain is written in the repository; then the K2 test against the deployed site. | After CI succeeds on `main`. |
 
 Coverage target: every branch of the domain and the protocol, measured by
 Vitest's `v8` coverage in Node, enforced as a threshold. They are pure, and
@@ -386,3 +406,12 @@ axe-core
 Prettier ([ADR-0004](../../decisions/0004-use-prettier-for-formatting.md)) and
 the PlantUML check
 ([ADR-0007](../../decisions/0007-render-plantuml-in-devcontainer-image.md)).
+
+React's size against the offline cache (ADR-0011), measured on the walking
+skeleton's build (Vite 8.4.4, React 19.3.1, React Aria Components 1.23.0): the
+shell's script is 301.5 kB, 94.5 kB compressed with gzip; with its style sheet,
+the Workbox window script, the page, the manifest and the icons, the service
+worker precaches 8 files, 323.5 KiB (9 entries: the plugin lists the
+manifest twice, with the same revision). That is far below Workbox's limit of
+2 MiB for one precached file, and one download on the first visit; React
+stays. Later slices keep the build's report in view.

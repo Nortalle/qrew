@@ -56,8 +56,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and reviewer checklist).
 - Platform slice plan for Step 6 (`docs/platform/05-testing/slices.md`).
 - ADR-0029: ship the test app until the shared counter arrives.
+- Platform walking skeleton (Step 6, slice 1): on the home screen, choose the
+  test app, create a session under a display name or the default one, and
+  see the session run with its creator as leader; on a phone or a computer,
+  and again offline after one visit. The npm workspaces `packages/core`,
+  `packages/sdk`, `packages/ui-kit`, `apps/shell` and `apps/test-app`, with
+  English and French catalogs.
+- The compact connection data codec (ADR-0016), the Transport and Clock
+  ports, the WebRTC transport, the FakeNetwork, the FakeClock and the
+  Transport contract suite.
+- Checks: type check, Oxlint, dependency-cruiser rules and their samples,
+  Vitest unit, integration and adapter tests with branch coverage on the
+  domain and the protocol, the build with the catalog and precache scripts,
+  the end-to-end harness (SC-01 in Chromium, Firefox, WebKit and on a
+  computer, with axe-core), the shipped-build tests (K2, the offline reload,
+  a real WebRTC link between two browser contexts) and the traceability
+  script.
+- CI jobs for all of them, and the deployment to GitHub Pages from `main`
+  followed by the K2 test against the deployed site (ADR-0020).
+- ADR-0030: keep npm's hoisted install layout.
 
 ### Changed
+
+- The devcontainer installs Playwright's browsers when it is created, and apt
+  accepts the dated snapshot's expired index.
+- Platform test strategy: the walking skeleton's findings (the Transport
+  contract and the real link run in Chromium only, with the reasons; where
+  the browsers are installed; TypeScript 7 on a missing message; React's
+  size; the deployment's base path). The matrix marks slice 1's rows written,
+  and SC-01 reaches `sc-04-display-name` in the matrix and the mockups.
+- Design classes: `DisplayNames.defaultDisplayName` takes 0 to 8 members.
 
 - `project-conventions` skill: Step 6 slice branches, a rule for the suffixes
   of review reports, and a rule for commit scopes (`decisions` for ADRs).

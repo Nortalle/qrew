@@ -65,7 +65,7 @@ shell's `WebRtcTransport` and the connection data codec, and never deployed.
 | `tests/e2e/shipped/k2-own-origin.spec.ts`, every request of opening Qrew and creating a session goes to Qrew's origin, locally and deployed | E2E, shipped  | K2 (requests), ADR-0020                                      |
 | `apps/shell/src/adapters/web-rtc-transport.test.ts`, no ICE server in the configuration                                                     | Adapter       | D-14 (adapter part)                                          |
 | `packages/core/src/testing/contracts/transport.contract.ts`, against the FakeTransport and the WebRtcTransport                              | Unit, adapter | Strategy: contract suites                                    |
-| `tests/e2e/shipped/real-link.spec.ts`, on the test page: a link between two contexts from rebuilt connection data, Chromium then Firefox    | E2E, shipped  | ADR-0016 (real link)                                         |
+| `tests/e2e/shipped/real-link.spec.ts`, on the test page: a link between two contexts from rebuilt connection data, in Chromium (see below)  | E2E, shipped  | ADR-0016 (real link)                                         |
 | `apps/shell/src/adapters/crypto-random.test.ts`, the bytes asked come from `crypto.getRandomValues`                                         | Adapter       | Strategy: adapter tests                                      |
 | `tests/e2e/shipped/offline.spec.ts`, load, go offline, reload, create a session with the first registered app                               | E2E, shipped  | SC-31, K6, ADR-0019, ADR-0029                                |
 | `scripts/check-precache.mjs`                                                                                                                | Static        | SC-31, ADR-0019                                              |
@@ -110,10 +110,36 @@ the test app).
 Strategy records go through the `test-strategy` skill, new ADRs through
 `architecture-and-adr`.
 
+**Settled by the walking skeleton:**
+
+- `install-strategy=linked` refused:
+  [ADR-0030](../../decisions/0030-keep-npm-hoisted-install-layout.md) keeps
+  npm's hoisted layout, and dependency-cruiser's `no-non-package-json` rule
+  catches an undeclared import.
+- React stays: the shell precaches 8 files, 323.5 KiB, its script 94.5 kB
+  compressed ([Tools](README.md#tools)).
+- The browsers are installed by the CI jobs and when the devcontainer is
+  created; `.local` names resolve between two Chromium contexts; Firefox
+  gathers no ICE candidate in the container and WebKit on Linux does not
+  resolve its `.local` names, so the Transport contract and the real link run
+  in Chromium only, and a link in Firefox and WebKit is checked by hand
+  ([Browser adapters](README.md#browser-adapters)).
+- TypeScript 7.1.2 reports TS2339 on a missing message function
+  ([K9](README.md#success-criteria)).
+
+**Screen elements that come with later slices:** the three states reached
+here follow their mockups except for elements that no row of this slice needs
+(producer guide item 15 of the `implementation` skill): the "Language" select
+comes with SC-32 (slice 2); the "Join a session" button and the "Session"
+menu, whose first item is "Invite someone", with SC-07 (slice 3); the menu's
+"Leave" with SC-29 (slice 4). Likewise, `encodeConnectionData` takes no
+`qrPrefix` yet: the QR connection slice, which first encodes an offer URL,
+adds it.
+
 **Disagreement recorded:** SC-01 reaches `sc-04-display-name`, since the
 creator chooses a display name (I-03), but the matrix and the mockups'
 scenario coverage table list only SC-04 and SC-05 for that state. Slice 1
-adds SC-01 to both, through the `test-strategy` and `mockups` skills.
+adds SC-01 to both, through the `test-strategy` and `mockups` skills (done).
 
 **Before the push:** the maintainer enables GitHub Pages for the repository
 (ADR-0020).
@@ -121,7 +147,7 @@ adds SC-01 to both, through the `test-strategy` and `mockups` skills.
 **Manual items made possible:** M-12 for creating a session, on the next
 release candidate.
 
-**Status:** planned.
+**Status:** in progress.
 
 ## 2. Local session
 
