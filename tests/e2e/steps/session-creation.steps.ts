@@ -1,5 +1,6 @@
 import { expect } from '@playwright/test';
 import { Given, Then, When } from './fixtures.ts';
+import { checkChangedFrames } from './screen-checks.ts';
 
 Given('{word} has opened Qrew', async ({ harness }, name: string) => {
   await harness.open(name);
@@ -7,12 +8,15 @@ Given('{word} has opened Qrew', async ({ harness }, name: string) => {
 
 When(
   '{word} creates a session with an app that accepts from {int} to {int} participants',
-  async ({ harness }, name: string, min: number, max: number) => {
+  async ({ page, harness }, name: string, min: number, max: number) => {
     const device = harness.device(name);
     await device
       .getByRole('radio', { name: new RegExp(`Test app.*${min} to ${max} participants`) })
       .check();
     await device.getByRole('button', { name: 'Create a session' }).click();
+    // The creator's display name screen (I-03) is checked where the step reaches it.
+    await device.locator('[data-screen="sc-04-display-name"]').waitFor();
+    await checkChangedFrames(page, harness);
     await device.getByRole('textbox', { name: 'Display name (optional)' }).fill(name);
     await device.getByRole('button', { name: 'Continue' }).click();
   },

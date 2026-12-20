@@ -11,10 +11,10 @@ export class Harness {
 
   constructor(readonly page: Page) {}
 
-  async open(name: string, setup: DeviceSetup = DEFAULT_SETUP): Promise<FrameLocator> {
+  async open(name: string): Promise<FrameLocator> {
     await this.page.evaluate(([device, limits]) => window.qrewHarness.addDevice(device, limits), [
       name,
-      setup,
+      DEFAULT_SETUP,
     ] as const);
     this.names.push(name);
     const device = this.device(name);

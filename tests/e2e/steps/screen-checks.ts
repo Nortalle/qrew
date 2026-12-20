@@ -1,0 +1,69 @@
+import { AxeBuilder } from '@axe-core/playwright';
+import { expect, type Frame, type Page } from '@playwright/test';
+import { type Harness, test } from './fixtures.ts';
+
+/** K10: exactly these tags, no others (ADR-0028). */
+const K10_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
+
+interface Seen {
+  readonly screen: string | null;
+  readonly status: string;
+  readonly focus: string;
+}
+
+const seen = new WeakMap<Page, Map<string, Seen>>();
+
+function look(frame: Frame): Promise<Seen> {
+  return frame.evaluate(() => {
+    const active = document.activeElement;
+    return {
+      screen: document.querySelector('[data-screen]')?.getAttribute('data-screen') ?? null,
+      status: document.querySelector('[role="status"]')?.textContent ?? '',
+      focus: active === null ? '' : `${active.tagName}#${active.id}:${active.textContent ?? ''}`,
+    };
+  });
+}
+
+/**
+ * Checks every frame whose screen or status changed since the last check
+ * (strategy, End-to-end harness): the focus, then axe-core with K10's tags.
+ * The hook calls it after each step; a step that crosses a screen calls it
+ * when it reaches that screen.
+ */
+export async function checkChangedFrames(page: Page, harness: Harness): Promise<void> {
+  const before = seen.get(page) ?? new Map<string, Seen>();
+  seen.set(page, before);
+  for (const name of harness.names) {
+    const frame = page.frame({ name });
+    if (frame === null) continue;
+    let now = await look(frame);
+    const last = before.get(name);
+    if (last?.screen === now.screen && last.status === now.status) continue;
+
+    if (last?.screen !== now.screen) {
+      // A new screen puts the focus on its h1 (I-14, the mockups' rules).
+      await expect
+        .poll(async () => (await look(frame)).focus, {
+          message: `${name}: focus on the h1 of ${now.screen}`,
+        })
+        .toMatch(/^H1#/);
+      now = await look(frame);
+    } else {
+      // A new status message is announced without moving the focus (I-14).
+      expect(now.focus, `${name}: focus kept when the status changes`).toBe(last.focus);
+    }
+    before.set(name, now);
+
+    const results = await new AxeBuilder({ page })
+      .include([`iframe[name="${name}"]`, 'html'])
+      .withTags(K10_TAGS)
+      .analyze();
+    if (results.incomplete.length > 0) {
+      await test.info().attach(`axe incomplete: ${name} ${now.screen}`, {
+        body: JSON.stringify(results.incomplete, null, 2),
+        contentType: 'application/json',
+      });
+    }
+    expect(results.violations, `${name}: axe-core on ${now.screen}`).toEqual([]);
+  }
+}
