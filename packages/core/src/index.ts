@@ -9,7 +9,6 @@ export {
 } from './protocol/connection-data.ts';
 export type { Clock, TimerId } from './ports/clock.ts';
 export type { Language } from './domain/language.ts';
-export { LANGUAGES } from './domain/language.ts';
 export type { Random } from './ports/random.ts';
 export type { SavedRecord, Storage } from './ports/storage.ts';
 export type { LinkId, Opened, Transport, TransportListener } from './ports/transport.ts';

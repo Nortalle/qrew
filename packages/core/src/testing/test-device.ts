@@ -1,9 +1,9 @@
 import type { AppContract, Json } from '@qrew/sdk';
 import type { Storage } from '../ports/storage.ts';
-import { MemoryStorage } from '../testing/memory-storage.ts';
-import { SeededRandom } from '../testing/seeded-random.ts';
-import { SessionLogic } from './session-logic.ts';
-import type { ViewState } from './view-state.ts';
+import { SessionLogic } from '../session/session-logic.ts';
+import type { ViewState } from '../session/view-state.ts';
+import { MemoryStorage } from './memory-storage.ts';
+import { SeededRandom } from './seeded-random.ts';
 
 // A minimal app, defined here: no file under packages/ imports an app (ADR-0029).
 export const listApp: AppContract<Json> = {
@@ -15,7 +15,7 @@ export const listApp: AppContract<Json> = {
   initialState: (participants) => ({ names: participants.map((p) => p.displayName) }),
 };
 
-/** One device's session logic on fakes, with the last state it showed. */
+/** One device's session logic on fakes, with the last state it showed: for the session logic's unit tests only (not exported). */
 export function testDevice(
   storage: Storage = new MemoryStorage(),
   seed = 7,

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { encodeReplica } from '../protocol/replica-encoding.ts';
 import { MemoryStorage } from '../testing/memory-storage.ts';
 import { SeededRandom } from '../testing/seeded-random.ts';
-import { testDevice } from './test-device.ts';
+import { testDevice } from '../testing/test-device.ts';
 
 describe('The participant identifier', () => {
   it('DR-16: is 128 random bits drawn when the creator joins, saved with the replica', async () => {

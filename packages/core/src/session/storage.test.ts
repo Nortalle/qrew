@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SavedRecord, Storage } from '../ports/storage.ts';
 import { MemoryStorage } from '../testing/memory-storage.ts';
-import { testDevice } from './test-device.ts';
+import { testDevice } from '../testing/test-device.ts';
 
 describe('Persistent storage', () => {
   it('DR-10: is asked once, when a session starts', () => {

@@ -3,7 +3,7 @@ import type { Storage } from '../ports/storage.ts';
 import { MemoryStorage } from '../testing/memory-storage.ts';
 import { SeededRandom } from '../testing/seeded-random.ts';
 import { SessionLogic } from './session-logic.ts';
-import { listApp as app, testDevice as device } from './test-device.ts';
+import { listApp as app, testDevice as device } from '../testing/test-device.ts';
 
 describe('SessionLogic, creating a session', () => {
   it('shows the home screen first', () => {
@@ -97,7 +97,7 @@ describe('SessionLogic, the language', () => {
     expect(record?.session).toBeDefined();
   });
 
-  it('keeps a saved session in the record when the language changes after a reload', async () => {
+  it('SC-33: keeps a saved session in the record when the language changes after a reload', async () => {
     const storage = new MemoryStorage();
     await storage.save({ session: '{"saved":true}', feedback: false });
     const { logic } = device(storage);
@@ -110,7 +110,7 @@ describe('SessionLogic, the language', () => {
     });
   });
 
-  it('counts a record that cannot be loaded as no record', async () => {
+  it('DR-10: counts a record that cannot be loaded as no record', async () => {
     const unreadable: Storage = {
       load: () => Promise.reject(new Error('blocked')),
       save: () => Promise.resolve(),

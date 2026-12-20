@@ -35,7 +35,7 @@ describe('encodeReplica', () => {
     expect(encoded.session).toBe('AgICAgICAgICAgICAgICAg');
   });
 
-  it("gives the snapshot's fields as JSON, for the Storage port (message protocol, Snapshot)", () => {
+  it("DR-16: gives the snapshot's fields as JSON, for the Storage port (message protocol, Snapshot)", () => {
     expect(JSON.parse(encodeReplica(replica(1)))).toEqual({
       self: 'AQEBAQEBAQEBAQEBAQEBAQ',
       session: 'AgICAgICAgICAgICAgICAg',
@@ -47,7 +47,7 @@ describe('encodeReplica', () => {
     });
   });
 
-  it('leaves the app state out while the app has not started (SC-02)', () => {
+  it('SC-02: leaves the app state out while the app has not started', () => {
     const encoded = JSON.parse(encodeReplica(replica(2)));
     expect(encoded.started).toBe(false);
     expect(encoded).not.toHaveProperty('appState');
