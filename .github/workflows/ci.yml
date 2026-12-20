@@ -139,8 +139,8 @@ jobs:
       - id: deployment
         uses: actions/deploy-pages@v5.0.1
 
-  k2-deployed:
-    name: K2 on the deployed site
+  deployed-checks:
+    name: Checks on the deployed site (K2, C4)
     needs: [deploy]
     runs-on: ubuntu-24.04
     steps:
@@ -151,6 +151,6 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - run: npx playwright test --project k2-deployed
+      - run: npx playwright test --project deployed
         env:
           QREW_DEPLOYED_URL: ${{ needs.deploy.outputs.page_url }}

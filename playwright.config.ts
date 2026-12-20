@@ -8,8 +8,8 @@ const tags = (ids: readonly string[]) => ids.map((id) => `@${id}`).join(' or ');
 const HARNESS = 'http://localhost:4174';
 const SHIPPED = 'http://localhost:4173/qrew/';
 const REAL_LINK = 'http://localhost:4175';
-// The K2 test runs against the deployed site when the deployment gives its
-// address (ADR-0020); that run starts no local server.
+// The deployed site's checks (K2, C4) run against it when the deployment gives
+// its address (ADR-0020); that run starts no local server.
 const DEPLOYED = process.env['QREW_DEPLOYED_URL'];
 
 const scenarios = defineBddConfig({
@@ -95,9 +95,9 @@ export default defineConfig<HarnessOptions>({
       ? []
       : [
           {
-            name: 'k2-deployed',
+            name: 'deployed',
             testDir: 'tests/e2e/shipped',
-            testMatch: 'k2-own-origin.spec.ts',
+            testMatch: ['k2-own-origin.spec.ts', 'deployed-https.spec.ts'],
             use: { ...devices['Desktop Chrome'], baseURL: DEPLOYED },
           },
         ]),
