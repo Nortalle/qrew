@@ -86,7 +86,11 @@ to SC-16.
 
 ## Scenario coverage
 
-Every Step 1 scenario appears in at least one analysis diagram.
+Every Step 1 scenario appears in at least one analysis diagram, except SC-36
+and SC-37. Those two were added after this analysis was frozen, with the
+accessibility baseline (D-11, D-13): they describe announcements and focus,
+which are user interface behaviour, not domain states. They are traced by the
+Step 3 mockups.
 
 | Scenario | Diagrams                                                                    |
 | -------- | --------------------------------------------------------------------------- |
@@ -125,3 +129,5 @@ Every Step 1 scenario appears in at least one analysis diagram.
 | SC-33    | use cases, domain model                                                     |
 | SC-34    | use cases, domain model                                                     |
 | SC-35    | use cases, domain model, state-session                                      |
+| SC-36    | none: user interface behaviour, traced by the Step 3 mockups                |
+| SC-37    | none: user interface behaviour, traced by the Step 3 mockups                |

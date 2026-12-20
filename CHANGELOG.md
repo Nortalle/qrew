@@ -57,3 +57,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (accessibility, D-13), interpretations I-14 and I-15, coverage of IN-19 and
   K10.
 - Platform glossary: new term "Announcement".
+- `mockups` skill (producer guide and reviewer checklist).
+- Platform mockups (Step 3, first delivery): conventions, palette, screen
+  inventory, scenario coverage, and the home, offer shown and session
+  running mockups.
+- Platform analysis: SC-36 and SC-37 noted as traced by the mockups.

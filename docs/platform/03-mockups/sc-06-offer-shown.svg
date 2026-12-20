@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="780" height="720" viewBox="0 0 780 720" font-family="system-ui, sans-serif">
+  <title>QR handshake, step 1 of 2: a participant shows the offer</title>
+  <desc>Ana's device shows the offer as a QR code with Ana's camera already running, for a newcomer or for a participant coming back; the primary action moves on to reading the answer.</desc>
+  <!-- Traces: SC-06, SC-07, SC-08, SC-24, SC-25, SC-31 -->
+  <rect width="780" height="720" fill="#FFFFFF"/>
+  <text x="20" y="706" font-size="14" fill="#4D4D4D">SC-06 · Offer shown (Ana, a participant) · 360 × 640 CSS px</text>
+
+  <g transform="translate(20,40)">
+    <rect x="0" y="0" width="360" height="640" fill="#FFFFFF" stroke="#6B6B6B" stroke-width="1"/>
+
+    <!-- Header: Cancel takes the top-left slot during a flow -->
+    <line x1="0" y1="56" x2="360" y2="56" stroke="#6B6B6B"/>
+    <rect x="8" y="6" width="92" height="44" rx="6" fill="#FFFFFF" stroke="#6B6B6B" stroke-width="2"/>
+    <text x="54" y="34" font-size="15" font-weight="700" fill="#1A1A1A" text-anchor="middle">Cancel</text>
+    <rect x="168" y="6" width="180" height="44" rx="6" fill="#FFFFFF" stroke="#6B6B6B" stroke-width="2"/>
+    <text x="180" y="34" font-size="15" fill="#1A1A1A">Language: English ▾</text>
+
+    <!-- Progress -->
+    <text x="16" y="84" font-size="14" font-weight="700" fill="#1A1A1A">Step 1 of 2: show the code</text>
+    <rect x="16" y="94" width="160" height="6" rx="3" fill="#1A1A1A"/>
+    <rect x="184" y="94" width="160" height="6" rx="3" fill="#FFFFFF" stroke="#6B6B6B"/>
+
+    <!-- Title and instruction: the same for a newcomer and a reconnection -->
+    <text x="16" y="138" font-size="24" font-weight="700" fill="#1A1A1A">Show the code to join</text>
+    <text x="16" y="166" font-size="16" fill="#1A1A1A">Ask the person joining or coming back</text>
+    <text x="16" y="187" font-size="16" fill="#1A1A1A">to read it with their camera app or Qrew.</text>
+
+    <!-- QR code placeholder: 232 px, with its quiet zone -->
+    <rect x="64" y="204" width="232" height="232" fill="#FFFFFF" stroke="#6B6B6B" stroke-dasharray="4 4"/>
+    <g fill="#1A1A1A">
+      <rect x="80" y="220" width="56" height="56"/><rect x="88" y="228" width="40" height="40" fill="#FFFFFF"/><rect x="96" y="236" width="24" height="24"/>
+      <rect x="224" y="220" width="56" height="56"/><rect x="232" y="228" width="40" height="40" fill="#FFFFFF"/><rect x="240" y="236" width="24" height="24"/>
+      <rect x="80" y="364" width="56" height="56"/><rect x="88" y="372" width="40" height="40" fill="#FFFFFF"/><rect x="96" y="380" width="24" height="24"/>
+      <rect x="152" y="220" width="16" height="16"/><rect x="184" y="236" width="16" height="16"/><rect x="152" y="268" width="16" height="16"/>
+      <rect x="168" y="300" width="16" height="16"/><rect x="200" y="300" width="16" height="16"/><rect x="232" y="316" width="16" height="16"/>
+      <rect x="104" y="300" width="16" height="16"/><rect x="136" y="332" width="16" height="16"/><rect x="184" y="348" width="16" height="16"/>
+      <rect x="216" y="380" width="16" height="16"/><rect x="248" y="364" width="16" height="16"/><rect x="168" y="396" width="16" height="16"/>
+    </g>
+
+    <!-- Camera status: icon and text, not colour -->
+    <rect x="16" y="452" width="328" height="60" rx="6" fill="#F2F2F2"/>
+    <rect x="30" y="472" width="26" height="20" rx="3" fill="none" stroke="#1A1A1A" stroke-width="2"/>
+    <circle cx="43" cy="482" r="5" fill="none" stroke="#1A1A1A" stroke-width="2"/>
+    <text x="68" y="477" font-size="15" fill="#1A1A1A">Camera on.</text>
+    <text x="68" y="497" font-size="15" fill="#1A1A1A">Ready to read their answer.</text>
+
+    <!-- Primary action in the thumb zone -->
+    <rect x="16" y="578" width="328" height="52" rx="6" fill="#1A1A1A"/>
+    <text x="180" y="610" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="middle">Read their answer</text>
+  </g>
+
+  <g stroke="#6A1B9A" stroke-width="1.5">
+    <line x1="74" y1="35" x2="74" y2="46"/>
+    <line x1="278" y1="35" x2="278" y2="46"/>
+    <line x1="364" y1="137" x2="383" y2="137"/>
+    <line x1="356" y1="172" x2="383" y2="172"/>
+    <line x1="336" y1="360" x2="383" y2="360"/>
+    <line x1="364" y1="522" x2="383" y2="522"/>
+    <line x1="364" y1="644" x2="383" y2="644"/>
+  </g>
+  <g font-size="13" font-weight="700" fill="#FFFFFF" text-anchor="middle">
+    <circle cx="74" cy="24" r="11" fill="#6A1B9A"/><text x="74" y="29">1</text>
+    <circle cx="278" cy="24" r="11" fill="#6A1B9A"/><text x="278" y="29">2</text>
+    <circle cx="394" cy="137" r="11" fill="#6A1B9A"/><text x="394" y="142">3</text>
+    <circle cx="394" cy="172" r="11" fill="#6A1B9A"/><text x="394" y="177">4</text>
+    <circle cx="394" cy="360" r="11" fill="#6A1B9A"/><text x="394" y="365">5</text>
+    <circle cx="394" cy="522" r="11" fill="#6A1B9A"/><text x="394" y="527">6</text>
+    <circle cx="394" cy="644" r="11" fill="#6A1B9A"/><text x="394" y="649">7</text>
+  </g>
+
+  <g font-size="13" fill="#1A1A1A">
+    <text x="414" y="60" font-size="15" font-weight="700">Annotations</text>
+    <text x="414" y="84"><tspan font-weight="700">1 Button</tspan> "Cancel" ends the QR handshake.</text>
+    <text x="414" y="104"><tspan font-weight="700">2 Select</tspan> "Language", as on the home screen.</text>
+    <text x="414" y="124"><tspan font-weight="700">3 ProgressList</tspan> "Step 1 of 2: show the</text>
+    <text x="414" y="141">code" (Goal-Gradient, Zeigarnik).</text>
+    <text x="414" y="161"><tspan font-weight="700">4 h1</tspan> "Show the code to join" and the</text>
+    <text x="414" y="178">instruction, for a newcomer (SC-07) and for</text>
+    <text x="414" y="195">a participant coming back (SC-24, SC-25).</text>
+    <text x="414" y="212">Page title: "Show the code – Qrew".</text>
+    <text x="414" y="232"><tspan font-weight="700">5 img</tspan> (React Aria has no image</text>
+    <text x="414" y="249">component), alt "QR code to join the</text>
+    <text x="414" y="266">session". Shown only once the camera runs</text>
+    <text x="414" y="283">(SC-06, D-10); 232 px with a quiet zone.</text>
+    <text x="414" y="300">No time limit here; one set in Step 4 is</text>
+    <text x="414" y="317">adjustable (WCAG 2.2.1).</text>
+    <text x="414" y="337"><tspan font-weight="700">6 p role="status"</tspan> with a camera icon:</text>
+    <text x="414" y="354">"Camera on. Ready to read their answer."</text>
+    <text x="414" y="374"><tspan font-weight="700">7 Button</tspan> "Read their answer", the one</text>
+    <text x="414" y="391">primary action: opens the camera view</text>
+    <text x="414" y="408">with non-visual guidance (SC-36,</text>
+    <text x="414" y="425">sc-07-scanning).</text>
+    <text x="414" y="458" font-size="15" font-weight="700">Focus order</text>
+    <text x="414" y="478">1, 2, 7. On arrival the focus moves to the</text>
+    <text x="414" y="495">h1, as on every new screen.</text>
+    <text x="414" y="525" font-size="15" font-weight="700">Announcements</text>
+    <text x="414" y="545">The text of 6, without moving the focus.</text>
+    <text x="414" y="578" font-size="15" font-weight="700">Notes</text>
+    <text x="414" y="598">Opened from the Session menu, "Invite</text>
+    <text x="414" y="615">someone" (sc-17-session-running). Same</text>
+    <text x="414" y="632">screen offline (SC-31).</text>
+  </g>
+</svg>

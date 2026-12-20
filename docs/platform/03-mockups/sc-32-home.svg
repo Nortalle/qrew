@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="780" height="720" viewBox="0 0 780 720" font-family="system-ui, sans-serif">
+  <title>Home: start a session or join one</title>
+  <desc>Qrew's first screen: choose an app and create a session, or join one with the in-page scanner; the language switch is in the header.</desc>
+  <!-- Traces: SC-01, SC-02, SC-07, SC-30, SC-31, SC-32, SC-33 -->
+  <rect width="780" height="720" fill="#FFFFFF"/>
+  <text x="20" y="706" font-size="14" fill="#4D4D4D">SC-32 · Home · 360 × 640 CSS px</text>
+
+  <!-- Phone viewport -->
+  <g transform="translate(20,40)">
+    <rect x="0" y="0" width="360" height="640" fill="#FFFFFF" stroke="#6B6B6B" stroke-width="1"/>
+
+    <!-- Header: site name at the top left, language switch at the top right -->
+    <line x1="0" y1="56" x2="360" y2="56" stroke="#6B6B6B"/>
+    <text x="16" y="35" font-size="18" font-weight="700" fill="#1A1A1A">Qrew</text>
+    <rect x="168" y="6" width="180" height="44" rx="6" fill="#FFFFFF" stroke="#6B6B6B" stroke-width="2"/>
+    <text x="180" y="34" font-size="15" fill="#1A1A1A">Language: English ▾</text>
+
+    <!-- Title -->
+    <text x="16" y="100" font-size="24" font-weight="700" fill="#1A1A1A">Start a session</text>
+    <text x="16" y="130" font-size="24" font-weight="700" fill="#1A1A1A">or join one</text>
+
+    <!-- App choice; the focus indicator is drawn 2 px away from the control -->
+    <text x="16" y="182" font-size="18" font-weight="700" fill="#1A1A1A">Choose an app</text>
+    <rect x="12.5" y="194.5" width="335" height="71" rx="9" fill="none" stroke="#0050B3" stroke-width="3"/>
+    <rect x="16" y="198" width="328" height="64" rx="6" fill="#F2F2F2" stroke="#1A1A1A" stroke-width="2"/>
+    <circle cx="42" cy="230" r="10" fill="#FFFFFF" stroke="#1A1A1A" stroke-width="2"/>
+    <circle cx="42" cy="230" r="5" fill="#1A1A1A"/>
+    <text x="64" y="225" font-size="16" font-weight="700" fill="#1A1A1A">Tic-tac-toe</text>
+    <text x="64" y="247" font-size="14" fill="#4D4D4D">2 participants</text>
+
+    <rect x="16" y="278" width="328" height="64" rx="6" fill="#FFFFFF" stroke="#6B6B6B" stroke-width="2"/>
+    <circle cx="42" cy="310" r="10" fill="#FFFFFF" stroke="#6B6B6B" stroke-width="2"/>
+    <text x="64" y="305" font-size="16" font-weight="700" fill="#1A1A1A">Shared counter</text>
+    <text x="64" y="327" font-size="14" fill="#4D4D4D">1 to 8 participants</text>
+
+    <!-- Actions, in the thumb zone -->
+    <rect x="16" y="516" width="328" height="52" rx="6" fill="#1A1A1A"/>
+    <text x="180" y="548" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="middle">Create a session</text>
+    <rect x="16" y="578" width="328" height="52" rx="6" fill="#FFFFFF" stroke="#6B6B6B" stroke-width="2"/>
+    <text x="180" y="610" font-size="17" font-weight="700" fill="#1A1A1A" text-anchor="middle">Join a session</text>
+  </g>
+
+  <!-- Callouts: one marker per element, outside the screen, with a leader line -->
+  <g stroke="#6A1B9A" stroke-width="1.5">
+    <line x1="278" y1="35" x2="278" y2="46"/>
+    <line x1="270" y1="155" x2="383" y2="155"/>
+    <line x1="364" y1="270" x2="383" y2="270"/>
+    <line x1="364" y1="582" x2="383" y2="582"/>
+    <line x1="364" y1="644" x2="383" y2="644"/>
+  </g>
+  <g font-size="13" font-weight="700" fill="#FFFFFF" text-anchor="middle">
+    <circle cx="278" cy="24" r="11" fill="#6A1B9A"/><text x="278" y="29">1</text>
+    <circle cx="394" cy="155" r="11" fill="#6A1B9A"/><text x="394" y="160">2</text>
+    <circle cx="394" cy="270" r="11" fill="#6A1B9A"/><text x="394" y="275">3</text>
+    <circle cx="394" cy="582" r="11" fill="#6A1B9A"/><text x="394" y="587">4</text>
+    <circle cx="394" cy="644" r="11" fill="#6A1B9A"/><text x="394" y="649">5</text>
+  </g>
+
+  <!-- Annotations -->
+  <g font-size="13" fill="#1A1A1A">
+    <text x="414" y="60" font-size="15" font-weight="700">Annotations</text>
+    <text x="414" y="84"><tspan font-weight="700">1 Select</tspan>, visible label "Language". Follows</text>
+    <text x="414" y="101">the browser, English otherwise (SC-32, I-04);</text>
+    <text x="414" y="118">a choice applies at once (SC-33). Same place</text>
+    <text x="414" y="135">on every screen (WCAG 3.2.3).</text>
+    <text x="414" y="160"><tspan font-weight="700">2 h1</tspan> "Start a session or join one".</text>
+    <text x="414" y="177">Page title: "Start – Qrew".</text>
+    <text x="414" y="202"><tspan font-weight="700">3 RadioGroup</tspan>, labelled by the h2</text>
+    <text x="414" y="219">"Choose an app"; each Radio's name is the</text>
+    <text x="414" y="236">app and its number of participants. The</text>
+    <text x="414" y="253">first app is preselected; arrow keys move.</text>
+    <text x="414" y="270">The blue outline is the focus indicator:</text>
+    <text x="414" y="287">3 px, 2 px away from the control, 7.5:1 on</text>
+    <text x="414" y="304">white and 6.7:1 on grey.</text>
+    <text x="414" y="329"><tspan font-weight="700">4 Button</tspan> "Create a session": the one</text>
+    <text x="414" y="346">primary action (Von Restorff, Hick). Next:</text>
+    <text x="414" y="363">display name (I-03), then SC-01 or SC-02.</text>
+    <text x="414" y="388"><tspan font-weight="700">5 Button</tspan> "Join a session": opens Qrew's</text>
+    <text x="414" y="405">in-page scanner (SC-07, I-15). Most</text>
+    <text x="414" y="422">newcomers arrive by the camera app instead.</text>
+    <text x="414" y="439">Buttons 4 and 5: 52 px high, full width, in</text>
+    <text x="414" y="456">the thumb zone (Fitts).</text>
+    <text x="414" y="489" font-size="15" font-weight="700">Focus order</text>
+    <text x="414" y="509">1, 3, 4, 5. On arrival the focus is on the h1.</text>
+    <text x="414" y="539" font-size="15" font-weight="700">Announcements</text>
+    <text x="414" y="559">After a language change: "Language: French",</text>
+    <text x="414" y="576">without moving the focus (I-14).</text>
+    <text x="414" y="609" font-size="15" font-weight="700">Notes</text>
+    <text x="414" y="629">Same screen offline (SC-31) and after the</text>
+    <text x="414" y="646">last participant leaves (SC-30).</text>
+  </g>
+</svg>
