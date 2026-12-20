@@ -39,6 +39,7 @@ Status values: `proposed`, `accepted`, `rejected`, `deprecated`,
 | [0026](0026-use-playwright-to-drive-browsers-in-end-to-end-tests.md)     | Use Playwright to drive browsers in end-to-end tests                             | accepted |
 | [0027](0027-use-playwright-bdd-to-run-the-gherkin-features.md)           | Use playwright-bdd to run the Gherkin features                                   | accepted |
 | [0028](0028-use-axe-core-for-automated-accessibility-checks.md)          | Use axe-core for automated accessibility checks                                  | accepted |
+| [0029](0029-ship-the-test-app-until-the-shared-counter-arrives.md)       | Ship the test app until the shared counter arrives                               | accepted |
 
 ## Provisional choices
 

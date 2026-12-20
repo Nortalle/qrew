@@ -60,9 +60,10 @@ package "apps" {
   class TicTacToeView
   class SharedCounterLogic
   class SharedCounterView
-}
-package "packages/core/src/testing" {
-  class TestAppLogic <<fake>>
+  class TestAppLogic {
+    +TestAppLogic(minParticipants : number, maxParticipants : number, refused : A[*])
+  }
+  class TestAppView
 }
 package "packages/core/src/session" {
   class AppAdapter
@@ -82,6 +83,7 @@ AppView <|.. TicTacToeView
 AppContract <|.. SharedCounterLogic
 AppView <|.. SharedCounterView
 AppContract <|.. TestAppLogic
+AppView <|.. TestAppView
 AppStep <|.. AppAdapter
 AppAdapter ..> AppContract : adapts
 
@@ -95,12 +97,14 @@ note bottom of AppContract
   Logic and view are separate modules, so that the
   logic loads without React (DR-13).
 end note
-note right of TestAppLogic
-  For tests: minimum and maximum set by
-  each test; actions append to a list; a
-  rule refuses chosen actions (SC-18);
-  records the participant events (SC-35).
-  Its view lives in tests/e2e/harness.
+note bottom of TestAppLogic
+  Test app (ADR-0029): limits and refused
+  actions given when it is created; actions
+  append to a list; refuses the given actions
+  (SC-18); records the participant events
+  (SC-35). In the shell's registry (1 to 8,
+  none refused) until the shared counter
+  arrives.
 end note
 note bottom of AppAdapter
   Anticorruption layer: turns participant

@@ -54,6 +54,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   protocol and its results file.
 - `implementation` skill for Step 6 (vertical slices with TDD, producer guide
   and reviewer checklist).
+- ADR-0029: ship the test app until the shared counter arrives.
 
 ### Changed
 
@@ -62,6 +63,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `CLAUDE.md`: the planned skills include `use-case-diagrams` and
   `implementation`.
 - Platform manual results list the items M-01 to M-14.
+- Design: the test app is an app of its own, `apps/test-app`, held by the
+  shell's app registry until the shared counter arrives (ADR-0029); its
+  limits and refused actions are given when it is created; no file under
+  `packages/` imports an app.
 - Design: the test fakes add a FakeNetwork (silence and restore, links held in
   connectivity checks, reloads, delivery with the fake clock) and a test app,
   and serve end-to-end tests; the K3 row matches the framing (an end-to-end

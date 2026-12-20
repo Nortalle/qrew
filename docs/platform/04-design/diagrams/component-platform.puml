@@ -17,6 +17,7 @@ package "apps/shell" {
 }
 
 package "apps (one folder per app)" {
+  component "Test app" as TestApp
   component "Tic-tac-toe" as Ttt
   component "Shared counter" as Counter
 }
@@ -50,9 +51,13 @@ Screens ..> Registry
 Screens ..> UiKit
 Screens ..> AppView
 Screens ..> SessionApi
+Registry ..> TestApp
 Registry ..> Ttt
 Registry ..> Counter
 
+TestApp -- AppView
+TestApp -- AppContract
+TestApp ..> UiKit
 Ttt -- AppView
 Ttt -- AppContract
 Counter -- AppView
@@ -68,7 +73,6 @@ Logic ..> Domain
 Protocol ..> Domain
 Adapters -- Ports
 Ports -- Fakes
-Fakes -- AppContract
 
 note right of Ports
   Eight interfaces, detailed in
@@ -77,5 +81,10 @@ end note
 
 note bottom of Domain
   Depends on nothing.
+end note
+
+note top of TestApp
+  In the shell's registry until
+  the shared counter arrives (ADR-0029).
 end note
 @enduml
