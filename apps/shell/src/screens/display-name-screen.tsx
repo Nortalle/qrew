@@ -4,8 +4,8 @@ import { useId, useState } from 'react';
 import { m } from '../i18n/index.ts';
 import { usePageTitle } from './use-page-title.ts';
 
-// The field stops at 32 UTF-16 units, which never exceeds the domain's 32 code points.
-const MAX_INPUT_LENGTH = 32;
+// The domain's DisplayName.MAX_LENGTH: 32 code points, an emoji counting as one.
+const MAX_CODE_POINTS = 32;
 
 export interface DisplayNameScreenProps {
   readonly api: SessionApi;
@@ -46,9 +46,8 @@ export function DisplayNameScreen({ api }: DisplayNameScreenProps) {
           label={m.display_name_label()}
           description={m.display_name_help()}
           autoComplete="nickname"
-          maxLength={MAX_INPUT_LENGTH}
           value={name}
-          onChange={setName}
+          onChange={(value) => setName(Array.from(value).slice(0, MAX_CODE_POINTS).join(''))}
         />
       </form>
     </ScreenLayout>
