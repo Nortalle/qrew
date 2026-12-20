@@ -52,9 +52,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Playwright, playwright-bdd and axe-core.
 - Platform test strategy and traceability matrix (Step 5), with the manual
   protocol and its results file.
+- `implementation` skill for Step 6 (vertical slices with TDD, producer guide
+  and reviewer checklist).
 
 ### Changed
 
+- `project-conventions` skill: Step 6 slice branches, a rule for the suffixes
+  of review reports, and a rule for commit scopes (`decisions` for ADRs).
+- `CLAUDE.md`: the planned skills include `use-case-diagrams` and
+  `implementation`.
+- Platform manual results list the items M-01 to M-14.
 - Design: the test fakes add a FakeNetwork (silence and restore, links held in
   connectivity checks, reloads, delivery with the fake clock) and a test app,
   and serve end-to-end tests; the K3 row matches the framing (an end-to-end

@@ -41,8 +41,9 @@ the maintainer's explicit go. Ask before creating any remote resource or pushing
 - Diagram skills make their reviewer render the `.puml` files before reviewing,
   and check each diagram against the scenarios it traces to.
 - Planned skills: project-conventions, framing, feasibility-spike,
-  gherkin-scenarios, class-diagrams, sequence-diagrams, state-diagrams,
-  activity-diagrams, mockups, test-strategy, architecture-and-adr.
+  gherkin-scenarios, use-case-diagrams, class-diagrams, sequence-diagrams,
+  state-diagrams, activity-diagrams, mockups, test-strategy,
+  architecture-and-adr, implementation.
 
 ## Order of work (platform first, then each app)
 

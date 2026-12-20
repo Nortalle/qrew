@@ -74,11 +74,20 @@ propose them in an ADR first.
 - Feasibility spikes: code on a branch `spike/<scope>-<topic>` (for example
   `spike/platform-qr-handshake`), never merged into `main`; results in
   `docs/<scope>/00-framing/spike.md`.
+- Step 6 slices: code on a local branch `slice/<scope>-<slice>` (for example
+  `slice/platform-walking-skeleton`), merged into `main` with `--ff-only` once
+  the maintainer validates the slice; the plan in
+  `docs/<scope>/05-testing/slices.md` (`implementation` skill).
 - Reviewer reports: `docs/reviews/<scope>-<NN>-<skill>.md`, where `<scope>` is
   `platform`, `repo` or the app name and `<NN>` the step number (`00` for the
   `repo` scope), for example `platform-01-gherkin-scenarios.md`. One report per
   step and skill; a step reviewed by several skills has several reports.
-  Re-reviews append `-r2`, `-r3`.
+  When a step and skill have several reports, a kebab-case suffix names the
+  part reviewed (`platform-01-gherkin-scenarios-accessibility.md`,
+  `repo-00-project-conventions-step5-skills.md`); in Step 6 the suffix is the
+  slice name, or `plan` for the slice plan
+  (`platform-06-implementation-walking-skeleton.md`). Re-reviews append
+  `-r2`, `-r3`.
 
 ### 4. Diagrams
 
@@ -136,8 +145,12 @@ propose them in an ADR first.
   optional; use it when the change belongs to one area.
 - Types: `feat`, `fix`, `docs`, `test`, `refactor`, `build`, `ci`, `chore`,
   `perf`, `style`.
-- Scopes: `repo`, `devcontainer`, `platform`, `core`, `sdk`, `ui-kit`,
-  `shell`, `tictactoe`, `skills`, `adr`, `diagrams`, `reviews`.
+- Scopes name a package or an app (`core`, `sdk`, `ui-kit`, `shell`,
+  `tictactoe`), the documents of one step (`framing`, `requirements`,
+  `analysis`, `mockups`, `design`, `testing`), or an area of the repository
+  (`repo`, `devcontainer`, `tests`, `skills`, `decisions`, `diagrams`,
+  `reviews`). `platform` covers platform documents of several steps. ADRs
+  use `decisions`; `adr` remains in early history only.
 - One logical change per commit. A step is frozen by committing the
   deliverable together with its reviewer report.
 - Update `CHANGELOG.md` (Keep a Changelog, "Unreleased") for user-visible or
