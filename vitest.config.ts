@@ -40,7 +40,23 @@ export default defineConfig({
             enabled: true,
             headless: true,
             provider: playwright(),
-            instances: [{ browser: 'chromium' }, { browser: 'firefox' }, { browser: 'webkit' }],
+            instances: [
+              { browser: 'chromium' },
+              {
+                browser: 'firefox',
+                // Firefox asks the person before it grants persistent storage (DR-10), and a
+                // headless browser has nobody to answer: its test preferences answer yes.
+                provider: playwright({
+                  launchOptions: {
+                    firefoxUserPrefs: {
+                      'dom.storageManager.prompt.testing': true,
+                      'dom.storageManager.prompt.testing.allow': true,
+                    },
+                  },
+                }),
+              },
+              { browser: 'webkit' },
+            ],
           },
         },
       },
