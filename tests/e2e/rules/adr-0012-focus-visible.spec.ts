@@ -30,10 +30,13 @@ test('ADR-0012: every control focused by keyboard shows the 3 px focus indicator
   await page.keyboard.press('Enter');
 
   await page.locator('[data-screen="sc-04-display-name"]').waitFor();
-  // The text field, "Cancel" in the header, the text field again, then "Continue".
+  // The text field; back to the header's language switch (its box shows the
+  // indicator) and "Cancel"; forward to the switch, the text field and "Continue".
   reached.push(
     await press(page, 'Tab'),
     await press(page, 'Shift+Tab'),
+    await press(page, 'Shift+Tab'),
+    await press(page, 'Tab'),
     await press(page, 'Tab'),
     await press(page, 'Tab'),
   );
@@ -43,5 +46,5 @@ test('ADR-0012: every control focused by keyboard shows the 3 px focus indicator
   // The "Participants" disclosure.
   reached.push(await press(page, 'Tab'));
 
-  expect(reached).toEqual(Array.from({ length: 7 }, () => ({ style: 'solid', width: '3px' })));
+  expect(reached).toEqual(Array.from({ length: 9 }, () => ({ style: 'solid', width: '3px' })));
 });

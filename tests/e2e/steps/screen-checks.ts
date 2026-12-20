@@ -36,8 +36,8 @@ function look(frame: Frame): Promise<Seen> {
 export async function checkChangedFrames(
   page: Page,
   harness: Harness,
-  /** The step has checked where its own action left the focus, before the status changed with it. */
-  { focusChecked = false }: { readonly focusChecked?: boolean } = {},
+  /** The device whose step has checked where its own action left the focus, the status changing with it. */
+  { focusCheckedOn }: { readonly focusCheckedOn?: string } = {},
 ): Promise<void> {
   const before = seen.get(page) ?? new Map<string, Seen>();
   seen.set(page, before);
@@ -56,7 +56,7 @@ export async function checkChangedFrames(
         })
         .toMatch(/^H1#/);
       now = await look(frame);
-    } else if (!focusChecked) {
+    } else if (name !== focusCheckedOn) {
       // A new status message is announced without moving the focus (I-14).
       expect(now.focus, `${name}: focus kept when the status changes`).toBe(last.focus);
     }

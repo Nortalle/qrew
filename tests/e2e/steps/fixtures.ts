@@ -36,6 +36,8 @@ export class Harness {
    * frame stands for one device, so the browser language is set per frame.
    */
   async setBrowserLanguages(name: string, languages: readonly string[]): Promise<void> {
+    if (this.isOpen(name))
+      throw new Error(`${name}'s device is already open: set its languages first`);
     await this.page.addInitScript(
       ([device, preferred]) => {
         if (window.name !== device) return;

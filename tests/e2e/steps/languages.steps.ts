@@ -61,9 +61,9 @@ When('{word} chooses {word}', async ({ page, harness }, name: string, language: 
   await device.locator('html').evaluate(() => {
     Object.assign(window, { qrewNotReloaded: true });
   });
-  // The header's only button is the language switch; its name changes with the language.
-  const trigger = device.locator('header').getByRole('button');
-  await expect(trigger).toHaveAccessibleName(new RegExp(before.label));
+  // The header's language switch, named in either language: its name changes with the choice.
+  const trigger = device.locator('header').getByRole('button', { name: /Language|Langue/u });
+  await expect(trigger).toHaveAccessibleName(new RegExp(before.label, 'u'));
   await trigger.click();
   await device
     .getByRole('option', { name: before.options[language === 'French' ? 'French' : 'English'] })
@@ -74,7 +74,7 @@ When('{word} chooses {word}', async ({ page, harness }, name: string, language: 
     `${after.label} ${after.value}`,
   );
   await expect(trigger).toBeFocused();
-  await checkChangedFrames(page, harness, { focusChecked: true });
+  await checkChangedFrames(page, harness, { focusCheckedOn: name });
   expect(
     await device.locator('html').evaluate(() => 'qrewNotReloaded' in window),
     'the page did not reload',
