@@ -1,3 +1,5 @@
 # Unit tests
 
-Fast tests of domain and logic. Placeholder.
+Unit tests that span packages. A unit test of one module sits next to it as
+`<module>.test.ts`. Levels, doubles and naming: the
+[platform test strategy](../../docs/platform/05-testing/README.md).

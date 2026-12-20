@@ -50,9 +50,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `test-strategy` skill (producer guide and reviewer checklist).
 - ADRs 0022 to 0028: TypeScript 7, Oxlint, dependency-cruiser, Vitest,
   Playwright, playwright-bdd and axe-core.
+- Platform test strategy and traceability matrix (Step 5), with the manual
+  protocol and its results file.
 
 ### Changed
 
+- Design: the test fakes add a FakeNetwork (silence and restore, links held in
+  connectivity checks, reloads, delivery with the fake clock) and a test app,
+  and serve end-to-end tests; the K3 row matches the framing (an end-to-end
+  test with a fake transport); DR-13 names dependency-cruiser as its check.
+- Test folders' READMEs describe their content.
 - Ports: the Transport port returns the link handle with the description
   and reports when connectivity checks start; the Camera port takes its
   listener through `listen`, like the others; the Storage port loses
