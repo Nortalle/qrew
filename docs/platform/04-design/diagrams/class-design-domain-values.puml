@@ -72,8 +72,9 @@ package "domain (depends on nothing)" {
     + {static} defaultDisplayName(members : Participant[0..8]) : DisplayName
   }
   note bottom of DisplayNames
-    No members yet for the creator
-    (I-03): "Participant 1".
+    "Participant n", n the lowest number
+    that no member's name uses; no members
+    for the creator (I-03): "Participant 1".
   end note
 
   class EpochStart <<value object>>
