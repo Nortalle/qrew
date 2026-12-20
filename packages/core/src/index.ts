@@ -9,6 +9,7 @@ export {
 } from './protocol/connection-data.ts';
 export type { Clock, TimerId } from './ports/clock.ts';
 export type { Random } from './ports/random.ts';
+export type { SavedRecord, Storage } from './ports/storage.ts';
 export type { LinkId, Opened, Transport, TransportListener } from './ports/transport.ts';
 export type { Ports } from './session/ports.ts';
 export type { SessionApi, StateListener, Unsubscribe } from './session/session-api.ts';
