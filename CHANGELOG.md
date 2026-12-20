@@ -87,14 +87,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   session, with the participant's 128-bit identifier, are saved on the
   device, and persistent storage is asked when a session starts (DR-10,
   DR-16). The Storage port, MemoryStorage, the Storage contract suite and
-  the IndexedDB adapter; the UI kit's Select; React Aria's locales plugin
-  in the build.
+  the IndexedDB adapter, which bounds its open and checks the record it
+  loads; the UI kit's Select, the Disclosure's summary, and the first
+  adapter tests of UI kit components; React Aria's locales plugin in the
+  build, with a check that only English and French strings ship.
+- Reviewer reports of slice 2: implementation, test strategy, class
+  diagrams, architecture.
 
 ### Changed
 
-- Design: the app contract's view part gains `followLanguage`, through which
-  an app's own message runtime reads the shell's language (ADR-0017); DR-13
-  lets Localization import React for React Aria's `I18nProvider`.
+- Design: the app contract's view part gains `followLanguage` and the SDK's
+  own `CatalogLanguage`, through which an app's own message runtime reads the
+  shell's language (ADR-0017); the app registry requires Localization; DR-13
+  lets Localization and the composition roots import React; DR-10 counts a
+  record that cannot be saved or loaded, or an unexpected one, as vanished.
 - Platform test strategy: slice 2's plan corrected before its code; the
   harness gives each device frame its own browser languages; the Storage
   contract's Firefox preferences; the matrix marks SC-02, SC-32, SC-33 and

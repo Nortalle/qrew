@@ -164,21 +164,24 @@ identity saved.
 The build adds `@react-aria/optimize-locales-plugin`, so that only React
 Aria's English and French strings ship (DR-14, ADR-0012).
 
-| Test                                                                                                                                                     | Level       | Rows                      |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ------------------------- |
-| `session-creation.feature`, `@SC-02`                                                                                                                     | E2E         | SC-02                     |
-| `tests/integration/session-creation.test.ts`, SC-02                                                                                                      | Integration | SC-02                     |
-| `packages/core/src/domain/session.test.ts`, `Session.create` below the minimum leaves the app not started                                                | Unit        | SC-02                     |
-| `languages.feature`, `@SC-32` and `@SC-33`                                                                                                               | E2E         | SC-32, SC-33              |
-| `apps/shell/src/i18n/language.test.ts`, I-04                                                                                                             | Unit        | SC-32                     |
-| `apps/shell/src/i18n/localization.test.tsx`, React Aria's locale follows the catalogs                                                                    | Adapter     | DR-14                     |
-| `apps/shell/src/i18n/localization.test.tsx`, a registered app's view in the shell's language (ADR-0017)                                                  | Adapter     | SC-33 (adapter part)      |
-| `packages/core/src/session/session-logic.test.ts`, the chosen language saved, and given again by the Session API after a reload (the same MemoryStorage) | Unit        | SC-33 (unit part)         |
-| `packages/core/src/session/storage.test.ts`, persistent storage asked when a session starts                                                              | Unit        | DR-10 (unit part)         |
-| `apps/shell/src/adapters/indexed-db-storage.test.ts`, the Storage contract                                                                               | Adapter     | SC-25 (adapter part)      |
-| `packages/core/src/testing/contracts/storage.contract.ts`, against MemoryStorage                                                                         | Unit        | Strategy: contract suites |
-| `packages/core/src/session/identity.test.ts`, 128 random bits saved with the replica                                                                     | Unit        | DR-16 (identity part)     |
-| `packages/core/src/protocol/replica-encoding.test.ts`, the replica as the Storage port saves it, with base64url identifiers                              | Unit        | DR-16 (identity part)     |
+| Test                                                                                                                                                                            | Level       | Rows                      |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ------------------------- |
+| `session-creation.feature`, `@SC-02`                                                                                                                                            | E2E         | SC-02                     |
+| `tests/integration/session-creation.test.ts`, SC-02                                                                                                                             | Integration | SC-02                     |
+| `packages/core/src/domain/session.test.ts`, `Session.create` below the minimum leaves the app not started                                                                       | Unit        | SC-02                     |
+| `languages.feature`, `@SC-32` and `@SC-33`                                                                                                                                      | E2E         | SC-32, SC-33              |
+| `apps/shell/src/i18n/language.test.ts`, I-04                                                                                                                                    | Unit        | SC-32                     |
+| `apps/shell/src/i18n/localization.test.tsx`, React Aria's locale follows the catalogs                                                                                           | Adapter     | DR-14                     |
+| `apps/shell/src/i18n/localization.test.tsx`, a registered app's view in the shell's language (ADR-0017)                                                                         | Adapter     | SC-33 (adapter part)      |
+| `packages/core/src/session/session-logic.test.ts`, the chosen language saved, and given again by the Session API after a reload (the same MemoryStorage)                        | Unit        | SC-33 (unit part)         |
+| `packages/core/src/session/storage.test.ts`, persistent storage asked when a session starts; a record that cannot be saved                                                      | Unit        | DR-10 (unit part)         |
+| `apps/shell/src/adapters/indexed-db-storage.test.ts`, an unexpected value, a database that does not open in time                                                                | Adapter     | DR-10 (adapter part)      |
+| `apps/shell/src/adapters/indexed-db-storage.test.ts`, the Storage contract                                                                                                      | Adapter     | SC-25 (adapter part)      |
+| `packages/core/src/testing/contracts/storage.contract.ts`, against MemoryStorage                                                                                                | Unit        | Strategy: contract suites |
+| `packages/core/src/session/identity.test.ts`, 128 random bits saved with the replica                                                                                            | Unit        | DR-16 (identity part)     |
+| `packages/ui-kit/src/select.test.tsx`, `disclosure.test.tsx`, `status-message.test.tsx` and `screen-layout.test.tsx`, rendered alone: roles, names, keyboard, the label's press | Adapter     | Strategy: UI components   |
+| `scripts/check-react-aria-locales.mjs`, React Aria's strings for English and French only                                                                                        | Static      | DR-14                     |
+| `packages/core/src/protocol/replica-encoding.test.ts`, the replica as the Storage port saves it, with base64url identifiers                                                     | Unit        | DR-16 (encoding part)     |
 
 **Rows marked written:** SC-02, SC-32, SC-33, DR-14.
 
@@ -211,21 +214,38 @@ components) and ADR-0013 for the new components.
   (`overwriteGetLocale`, ADR-0017). The design classes had left it out; the
   app contract diagram adds it. Found when the test app's view stayed in
   English after a change to French.
-- Localization imports React for React Aria's `I18nProvider`: DR-13 and its
-  dependency-cruiser rule name it, and the shell's build configuration, which
-  imports React Aria's locales plugin.
+- Localization imports React for React Aria's `I18nProvider`: DR-13 names
+  it. The shell's build configuration imports React Aria's locales plugin, a
+  build step: DR-13 says so, and the dependency-cruiser rule exempts that
+  plugin only.
 - The Select's label is visible beside its trigger, inside the same box, so
   that the trigger's accessible name holds its visible text (WCAG 2.5.3,
-  axe-core's `label-content-name-mismatch`). The French catalogs put a narrow
-  no-break space (U+202F) before a colon.
-- The saved replica is JSON with base64url identifiers (`encodeReplica`); a
-  record that cannot be saved or loaded counts as one that vanished (DR-10).
+  axe-core's `label-content-name-mismatch`); a press on the label opens the
+  list. With 200 % text, the box wraps its label and value onto two rows.
+  The French catalogs put a narrow no-break space (U+202F) before a colon and
+  inside guillemets.
+- The saved replica is JSON with base64url identifiers (`encodeReplica`). A
+  record that cannot be saved or loaded, or that holds an unexpected value,
+  counts as one that vanished, and the first screen waits for it at most
+  2 seconds (DR-10, design).
+- The participants disclosure shows its summary "you" when the local
+  participant is alone (`sc-02-waiting`, `sc-17-session-running`); the
+  summary of statuses comes with disconnections (slice 5).
+- Until slice 5, the session screen works out from the app's limits how many
+  participants are still needed; slice 5 moves it to the session logic with
+  DR-17's status messages and `paused`, as the design's `ViewState` has them.
+- The UI kit's components get their adapter tests, rendered alone, when a
+  slice adds or changes them: here the Select, the Disclosure (its summary),
+  the status message (its icon) and the screen layout (its header's end
+  slot). Those that slice 1 added and this slice left as they were (button,
+  radio group, text field, heading) get theirs with the slice that next
+  changes them.
 
 **Manual items made possible:** M-11 and M-12 for the screens of this slice,
 on the next release candidate. In Firefox, M-12 meets the persistent storage
 prompt when it creates a session.
 
-**Status:** written; reviewed at the end of the slice.
+**Status:** in progress.
 
 ## 3. QR connection
 
