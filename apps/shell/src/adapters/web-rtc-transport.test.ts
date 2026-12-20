@@ -18,9 +18,9 @@ describe('WebRtcTransport', () => {
   });
 });
 
-// The links open in Chromium only on the test machines (strategy, Browser
-// adapters): in the devcontainer, Firefox gathers no ICE candidate, and
-// WebKit on Linux gathers `.local` names that nothing resolves.
+// The links open in Chromium only on both the devcontainer and the CI runner
+// (strategy, Browser adapters): Firefox gathers no ICE candidate, and WebKit
+// on Linux links within one page on the runner only.
 describe.runIf(server.browser === 'chromium')('in Chromium', () => {
   transportContract('WebRtcTransport', () => ({
     offerer: new WebRtcTransport(),
