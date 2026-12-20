@@ -40,5 +40,6 @@
   "language_label": "Language:",
   "language_en": "English",
   "language_fr": "French",
-  "language_changed": "Language: {language}"
+  "language_changed": "Language: {language}",
+  "participants_only_you": "you"
 }

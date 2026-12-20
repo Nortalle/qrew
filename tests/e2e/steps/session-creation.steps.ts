@@ -25,7 +25,8 @@ When(
 
 Then('{word} is the only participant of the session', async ({ harness }, name: string) => {
   const device = harness.device(name);
-  await device.getByRole('button', { name: 'Participants (1)' }).click();
+  // Alone: the summary says "you" (sc-02-waiting, sc-17-session-running).
+  await device.getByRole('button', { name: 'Participants (1) you', exact: true }).click();
   await expect(device.getByRole('listitem')).toHaveText([`${name} (you)connected`]);
 });
 

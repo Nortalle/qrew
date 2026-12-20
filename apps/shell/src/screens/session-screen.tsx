@@ -32,7 +32,15 @@ export function SessionScreen({ api, state, app }: SessionScreenProps) {
       <StatusMessage>
         {state.appState === undefined ? m.waiting_needed({ count: missing }) : undefined}
       </StatusMessage>
-      <Disclosure title={m.participants_summary({ count: state.participants.length })}>
+      <Disclosure
+        title={m.participants_summary({ count: state.participants.length })}
+        // Alone in the session: "you" (sc-02-waiting); the summary of statuses comes with disconnections (slice 5).
+        summary={
+          state.participants.length === 1 && state.participants[0]?.isLocal === true
+            ? m.participants_only_you()
+            : undefined
+        }
+      >
         <ul className="m-0 flex list-none flex-col gap-1 p-0">
           {state.participants.map((participant) => (
             <li key={participant.id} className="flex flex-wrap gap-x-2">

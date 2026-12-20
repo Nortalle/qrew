@@ -11,7 +11,7 @@
   "display_name_heading": "Choisir un nom affiché",
   "display_name_intro": "Les autres vous voient sous ce nom.",
   "display_name_label": "Nom affiché (facultatif)",
-  "display_name_help": "Laissez vide pour recevoir un nom comme « Participant 2 ».",
+  "display_name_help": "Laissez vide pour recevoir un nom comme « Participant 2 ».",
   "display_name_continue": "Continuer",
   "cancel": "Annuler",
   "participants_summary": "Participants ({count})",
@@ -40,5 +40,6 @@
   "language_label": "Langue :",
   "language_en": "anglais",
   "language_fr": "français",
-  "language_changed": "Langue : {language}"
+  "language_changed": "Langue : {language}",
+  "participants_only_you": "vous"
 }
