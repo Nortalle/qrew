@@ -3,5 +3,6 @@ export { Disclosure, type DisclosureProps } from './disclosure.tsx';
 export { Radio, RadioGroup, type RadioProps } from './radio-group.tsx';
 export { ScreenHeading, type ScreenHeadingProps } from './screen-heading.tsx';
 export { ScreenLayout, type ScreenLayoutProps } from './screen-layout.tsx';
+export { Select, SelectItem, type SelectProps } from './select.tsx';
 export { StatusMessage, type StatusMessageProps } from './status-message.tsx';
 export { TextField, type TextFieldProps } from './text-field.tsx';
