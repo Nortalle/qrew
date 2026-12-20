@@ -15,6 +15,8 @@ export interface DeviceState {
 /** The parent page's object, which the steps call through page.evaluate. */
 export interface HarnessApi {
   addDevice(name: string, setup: DeviceSetup): void;
+  /** Gives a device's registry another test app, then reloads its frame; resolves once the frame is back. */
+  setApp(name: string, setup: DeviceSetup): Promise<void>;
   state(name: string): DeviceState;
 }
 

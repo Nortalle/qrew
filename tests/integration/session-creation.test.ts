@@ -26,4 +26,23 @@ describe('Create a session', () => {
     expect(shown?.appId).toBe('test-app');
     expect(shown?.appState).toEqual(new TestAppLogic(1, 8).initialState());
   });
+
+  it('SC-02: An app waits for its minimum number of participants', () => {
+    // Given Ana has opened Qrew
+    const app = new TestAppLogic(2, 4);
+    const ana = new SessionLogic({ random: new SeededRandom(1) }, [app]);
+    let shown: ViewState | undefined;
+    ana.subscribe({ changed: (state) => (shown = state) });
+
+    // When Ana creates a session with an app that accepts from 2 to 4 participants
+    ana.createSession('test-app');
+    ana.setDisplayName('Ana');
+
+    // Then Ana's device shows that 1 more participant is needed
+    expect(shown?.screen).toBe('session');
+    const connected = shown?.participants.filter((participant) => participant.connected) ?? [];
+    expect(app.minParticipants - connected.length).toBe(1);
+    // And the app does not run yet
+    expect(shown?.appState).toBeUndefined();
+  });
 });

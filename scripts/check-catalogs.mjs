@@ -13,6 +13,24 @@ function messages(project, locale) {
   return catalog;
 }
 
+/**
+ * A message is a non-empty text, or a list of variants (plurals, inlang
+ * message format) whose every text is non-empty.
+ */
+function isTranslated(message) {
+  if (typeof message === 'string') return message.trim() !== '';
+  return (
+    Array.isArray(message) &&
+    message.length > 0 &&
+    message.every((variant) => {
+      const texts = Object.values(variant?.match ?? {});
+      return (
+        texts.length > 0 && texts.every((text) => typeof text === 'string' && text.trim() !== '')
+      );
+    })
+  );
+}
+
 const problems = [];
 for (const project of projects) {
   const settings = JSON.parse(
@@ -22,8 +40,7 @@ for (const project of projects) {
   for (const locale of settings.locales.filter((other) => other !== settings.baseLocale)) {
     const translated = messages(project, locale);
     for (const key of Object.keys(base)) {
-      const text = translated[key];
-      if (typeof text !== 'string' || text.trim() === '')
+      if (!isTranslated(translated[key]))
         problems.push(`${project}: "${key}" has no ${locale} translation`);
     }
     for (const key of Object.keys(translated)) {

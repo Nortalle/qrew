@@ -9,6 +9,7 @@ Given('{word} has opened Qrew', async ({ harness }, name: string) => {
 When(
   '{word} creates a session with an app that accepts from {int} to {int} participants',
   async ({ page, harness }, name: string, min: number, max: number) => {
+    await harness.useApp(name, { minParticipants: min, maxParticipants: max });
     const device = harness.device(name);
     await device
       .getByRole('radio', { name: new RegExp(`Test app.*${min} to ${max} participants`) })
@@ -41,4 +42,23 @@ Then("the app runs on {word}'s device", async ({ harness }, name: string) => {
     'sc-17-session-running',
   );
   await expect(device.getByRole('region', { name: 'Test app' })).toContainText('No action yet.');
+});
+
+Then(
+  "{word}'s device shows that {int} more participant(s) is/are needed",
+  async ({ harness }, name: string, missing: number) => {
+    const device = harness.device(name);
+    await expect(device.locator('[data-screen]')).toHaveAttribute('data-screen', 'sc-02-waiting');
+    const needed =
+      missing === 1 ? '1 more participant needed' : `${missing} more participants needed`;
+    await expect(device.getByRole('status')).toHaveText(needed);
+  },
+);
+
+Then('the app does not run yet', async ({ harness }) => {
+  for (const name of harness.names) {
+    const app = harness.device(name).getByRole('region', { name: 'Test app' });
+    await expect(app).toContainText(/The app starts when \d+ more participants? joins?/);
+    await expect(app).not.toContainText('No action yet.');
+  }
 });

@@ -206,7 +206,7 @@ components) and ADR-0013 for the new components.
 **Manual items made possible:** M-11 and M-12 for the screens of this slice,
 on the next release candidate.
 
-**Status:** planned.
+**Status:** in progress.
 
 ## 3. QR connection
 

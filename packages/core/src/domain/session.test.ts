@@ -49,3 +49,23 @@ describe('SC-01: Session.create', () => {
     expect(events).toEqual([]);
   });
 });
+
+describe('SC-02: Session.create below the minimum', () => {
+  const { session } = Session.create(
+    new SessionId(new Uint8Array(16).fill(9)),
+    'test-app',
+    new AppLimits(2, 4),
+    ana,
+    app,
+  );
+
+  it('leaves the app not started', () => {
+    expect(session.appState).toBeUndefined();
+    expect(session.started).toBe(false);
+  });
+
+  it('still makes its creator the only member and the leader', () => {
+    expect(session.members).toEqual([ana]);
+    expect(session.leader.compare(ana.id)).toBe(0);
+  });
+});

@@ -21,7 +21,10 @@ export class Session {
     return this.appState !== undefined;
   }
 
-  /** Creating a session counts as joining it: its creator is its first member and leader (SC-01, I-03). */
+  /**
+   * Creating a session counts as joining it: its creator is its first member and leader (SC-01, I-03).
+   * The app starts only once its minimum is reached: at once for a minimum of 1 (SC-01, SC-02).
+   */
   static create(
     id: SessionId,
     appId: string,
@@ -30,9 +33,7 @@ export class Session {
     app: AppStep,
   ): Applied {
     const members = [creator];
-    return {
-      session: new Session(id, appId, limits, creator.id, members, app.initialState(members)),
-      events: [],
-    };
+    const appState = members.length >= limits.min ? app.initialState(members) : undefined;
+    return { session: new Session(id, appId, limits, creator.id, members, appState), events: [] };
   }
 }

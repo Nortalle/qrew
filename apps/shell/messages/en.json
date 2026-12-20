@@ -16,5 +16,25 @@
   "cancel": "Cancel",
   "participants_summary": "Participants ({count})",
   "participant_you": "{name} (you)",
-  "participant_connected": "connected"
+  "participant_connected": "connected",
+  "waiting_needed": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} more participant needed",
+        "countPlural=other": "{count} more participants needed"
+      }
+    }
+  ],
+  "waiting_app_starts": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "The app starts when {count} more participant joins",
+        "countPlural=other": "The app starts when {count} more participants join"
+      }
+    }
+  ]
 }

@@ -16,5 +16,25 @@
   "cancel": "Annuler",
   "participants_summary": "Participants ({count})",
   "participant_you": "{name} (vous)",
-  "participant_connected": "connecté"
+  "participant_connected": "connecté",
+  "waiting_needed": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Il manque {count} participant",
+        "countPlural=other": "Il manque {count} participants"
+      }
+    }
+  ],
+  "waiting_app_starts": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "L’app démarre quand {count} participant de plus rejoint la session",
+        "countPlural=other": "L’app démarre quand {count} participants de plus rejoignent la session"
+      }
+    }
+  ]
 }

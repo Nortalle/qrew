@@ -22,6 +22,15 @@ export class Harness {
     return device;
   }
 
+  /** Gives the device's registry the test app with these limits (ADR-0029); the device must be on the home screen. */
+  async useApp(name: string, setup: DeviceSetup): Promise<void> {
+    await this.page.evaluate(([device, limits]) => window.qrewHarness.setApp(device, limits), [
+      name,
+      setup,
+    ] as const);
+    await this.device(name).locator('[data-screen="sc-32-home"]').waitFor();
+  }
+
   device(name: string): FrameLocator {
     return this.page.frameLocator(`iframe[name="${name}"]`);
   }
