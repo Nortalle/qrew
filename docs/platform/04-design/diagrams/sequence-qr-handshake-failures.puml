@@ -1,0 +1,77 @@
+@startuml
+title QR handshake failures: camera, scanner, versions and network
+' Traces: SC-13, SC-14, SC-16
+skinparam shadowing false
+skinparam defaultFontName sans-serif
+skinparam sequenceMessageAlign center
+hide footbox
+
+actor Ana
+box "Ana's device"
+  participant "anaScreens : Screens" as anaScreens
+  participant "anaLogic : Session logic" as anaLogic
+  participant "anaCamera : Camera" as anaCamera
+  participant "anaTransport : Transport" as anaTr
+end box
+box "Ben's device (newcomer)"
+  participant "benTransport : Transport" as benTr
+  participant "benCamera : Camera" as benCamera
+  participant "benLogic : Session logic" as benLogic
+  participant "benScreens : Screens" as benScreens
+end box
+actor Ben
+
+note over anaScreens, benScreens
+  Each operand is one failure of the QR handshake (sequence-qr-handshake). Port events reach the
+  session logic through callbacks that the port declares; the screens through the subscribe() listener.
+end note
+
+alt Ana's camera does not start (SC-16)
+  anaLogic -> anaCamera : start()
+  anaCamera --> anaLogic : failure {denied | missing | in-app browser}
+  note over anaLogic : No offer is shown (SC-06).
+  alt Ana is the only participant
+    anaLogic ->> anaScreens : state: nobody can join through a device without a usable camera;\ncreate the session again from a device with a usable camera
+  else other participants are there
+    anaLogic ->> anaScreens : state: nobody can join through a device without a usable camera;\nlet the newcomer join through another participant
+  end
+else Ben refuses camera access (SC-14)
+  benLogic -> benCamera : start()
+  benCamera --> benLogic : failure {denied}
+  benLogic ->> benScreens : state: the camera is needed to read the codes;\nallow the camera in the browser settings
+else Ben's device has no camera (SC-14)
+  benLogic -> benCamera : start()
+  benCamera --> benLogic : failure {missing}
+  benLogic ->> benScreens : state: a device without a usable camera cannot join;\njoin from a device with a usable camera
+else a camera sees a code but cannot read it (SC-14)
+  loop until a code is read or the person cancels (no time limit, DR-04)
+    benCamera ->> benLogic : code in view, not read
+    benLogic ->> benScreens : state: the code could not be read;\nhold the devices closer and try again
+  end
+  note over anaCamera, benCamera : The same happens on Ana's side for the answer.
+else the versions are incompatible (SC-13)
+  note over benLogic
+    After decodeConnectionData, Protocol's
+    isCompatible(own, offer's) is false.
+  end note
+  benLogic ->> benScreens : state: versions incompatible, which device must update,\nrefusal code shown (its two version bytes, kind refusal)
+  benScreens ->> anaCamera : refusal code, through Ana's camera
+  anaCamera ->> anaLogic : code read (text)
+  note over anaLogic
+    decodeConnectionData gives a refusal;
+    an incompatible answer is handled the same.
+  end note
+  anaLogic ->> anaScreens : state: versions incompatible, which device must update
+  note over anaScreens, benScreens
+    The device to update is the one whose version is below the
+    other's OLDEST_COMPATIBLE; it updates at its next start (DR-09).
+  end note
+else the browser denies local network access (SC-14)
+  benTr ->> benLogic : link failed {local network denied}
+  benLogic ->> benScreens : state: Qrew needs local network access;\nallow it in the browser settings
+else the link does not open within LINK_OPEN_TIMEOUT (SC-10)
+  ref over anaScreens, benScreens
+    Role swap (sequence-role-swap)
+  end ref
+end
+@enduml

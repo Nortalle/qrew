@@ -1,0 +1,68 @@
+@startuml
+title Leaving a session
+' Traces: SC-29, SC-30
+skinparam shadowing false
+skinparam defaultFontName sans-serif
+skinparam sequenceMessageAlign center
+hide footbox
+
+actor Ben
+box "Ben's device"
+  participant "benScreens : Screens" as benScreens
+  participant "benLogic : Session logic" as benLogic
+  participant "benStorage : Storage" as benStorage
+  participant "benTransport : Transport" as benTr
+end box
+box "Ana's device (leader)"
+  participant "anaTransport : Transport" as anaTr
+  participant "anaLogic : Session logic" as anaLogic
+  participant "anaDomain : Domain" as anaDomain
+  participant "anaStorage : Storage" as anaStorage
+  participant "anaScreens : Screens" as anaScreens
+end box
+box "Chloe's device"
+  participant "chloeTransport : Transport" as chloeTr
+  participant "chloeLogic : Session logic" as chloeLogic
+end box
+actor Ana
+
+note over benScreens, chloeLogic
+  Port events reach the session logic through callbacks that the port declares; the screens are told through
+  the subscribe() listener. A leader that leaves is replaced by a failover (sequence-failover).
+end note
+
+== A follower leaves (SC-29) ==
+
+Ben -> benScreens : Leave
+benScreens -> benLogic : leave()
+par
+  benTr ->> anaTr : Leave
+else
+  benTr ->> chloeTr : Leave
+end
+benLogic -> benStorage : save(record without the session)
+benStorage --> benLogic
+note over benLogic : Keeps the language and the sound and vibration choice,\nso that a reload does not resume the session it left.\nAfter LEAVE_GRACE (1 s), close(link) for each link.
+benLogic ->> benScreens : state: the shell
+anaTr ->> anaLogic : message Leave
+anaLogic -> anaDomain : nextSequenceNumber(replica)
+anaDomain --> anaLogic : n
+note over anaLogic : Applies Entry {n, kind: participant-left, subject: Ben}:\nBen is removed from the list; saves the replica.
+anaTr ->> chloeTr : Entry {participant-left: Ben}
+anaLogic ->> anaScreens : state: Ben left
+note over chloeLogic : Applies it the same way;\nChloe's device shows that Ben left.
+note over anaLogic, chloeLogic
+  Ana and Chloe go on with the app; if fewer connected participants
+  than the app's minimum remained, the app would pause (D-16).
+end note
+
+== The last participant leaves (SC-30) ==
+
+note over anaLogic : Ana is the only participant.
+Ana -> anaScreens : Leave
+anaScreens -> anaLogic : leave()
+anaLogic -> anaStorage : save(record without the session)
+anaStorage --> anaLogic
+anaLogic ->> anaScreens : state: the shell
+note over anaLogic : The session ends; the record keeps only the language\nand the sound and vibration choice.
+@enduml

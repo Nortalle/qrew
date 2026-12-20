@@ -38,12 +38,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Framing decision D-16: an app pauses in a group below its minimum.
 - Platform design, part 2: the message protocol (QR connection data, data
   channel messages, epochs, relays, merging groups, versioning, privacy).
+- Platform design, part 3: eleven sequence diagrams (QR handshake, its
+  failures and the role swap, admission, forwarded handshakes, actions,
+  failover, leaving, reconnection, network split, merging groups).
 - ADRs 0014 to 0021: zxing-wasm, lean-qr, the compact connection
   data, Paraglide JS, Vite, vite-plugin-pwa, GitHub Pages, and domain-driven
   design.
 
 ### Changed
 
+- Message protocol: a former leader that comes back leads a group of its own
+  and goes through the merge of groups, never through resync; a group's size
+  counts only the participants that follow its leader; a returning
+  participant always carries its group summary; after a merge, participants
+  follow the kept branch's epoch, and the kept leader catches up from its own
+  group only; leaving removes the session from the saved record and keeps the
+  preferences.
+- Design rule DR-07: an away leader that comes back follows the kept branch
+  after the merge.
+- Glossary: a group can be a participant alone or a former leader and those
+  still following it; a branch can come from any group apart.
 - Glossary: every participant sends heartbeats, not only the leader; new
   terms away, entry, group summary, paused, proposal counter and snapshot.
 - `CLAUDE.md`: QR scanning with zxing-wasm instead of qr-scanner (ADR-0014).

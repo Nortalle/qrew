@@ -1,0 +1,81 @@
+@startuml
+title Merging two groups: one branch is kept
+' Traces: SC-28
+skinparam shadowing false
+skinparam defaultFontName sans-serif
+skinparam sequenceMessageAlign center
+skinparam BoxPadding 40
+hide footbox
+
+box "Group of Ana and Ben (Ana leads, epoch 1)"
+  participant "benScreens : Screens" as benScreens
+  participant "benLogic : Session logic" as benLogic
+  participant "benTransport : Transport" as benTr
+  participant "anaTransport : Transport" as anaTr
+  participant "anaLogic : Session logic" as anaLogic
+  participant "anaDomain : Domain" as anaDomain
+end box
+box "Group of Chloe and Dan (Chloe leads, epoch 2)"
+  participant "chloeTransport : Transport" as chloeTr
+  participant "chloeLogic : Session logic" as chloeLogic
+  participant "chloeDomain : Domain" as chloeDomain
+  participant "danTransport : Transport" as danTr
+end box
+
+note over benScreens, danTr
+  Linking groups again in the message protocol. Starts when a JoinRequest carries a group summary (a reconnection,
+  sequence-network-split and sequence-reconnection) or when a Heartbeat shows another live leader (a former leader,
+  sequence-failover). Port events reach the session logic through callbacks that the port declares; the screens are
+  told through the subscribe() listener. One device per participant, named in each lifeline.
+  Here Ana and Chloe are linked again; each group numbered an action as entry 13.
+end note
+
+note over anaLogic
+  Answers nothing until D-15 decides:
+  no Welcome; refuses any other
+  JoinRequest with busy meanwhile.
+end note
+anaTr ->> benTr : GroupSummary {size: 2, epoch: 1, leader: Ana, history}
+anaTr ->> chloeTr : GroupSummary {size: 2, epoch: 1, leader: Ana, history}
+chloeTr ->> anaTr : GroupSummary {size: 2, epoch: 2, leader: Chloe, history}
+anaTr ->> benTr : GroupSummary (Chloe's, relayed by Ana)
+chloeTr ->> danTr : GroupSummary (Ana's and Chloe's)
+note over benTr, danTr
+  Sizes count the participants that follow each leader, before the link.
+  Every device now has both summaries and decides the same way.
+end note
+
+par
+  anaLogic -> anaDomain : chooseKeptBranch(Ana's group, Chloe's group)
+  anaDomain --> anaLogic : Chloe's group
+else
+  chloeLogic -> chloeDomain : chooseKeptBranch(Ana's group, Chloe's group)
+  chloeDomain --> chloeLogic : Chloe's group
+end
+note over anaDomain, chloeDomain
+  D-15: same size (2 and 2), then the higher epoch: 2.
+  Fork point: the last sequence number numbered in the
+  same epoch in both histories: 10.
+end note
+
+chloeTr ->> anaTr : EpochStarted {members: [Chloe, Dan, Ana, Ben]} (envelope e: 3)
+anaTr ->> benTr : EpochStarted (relayed by Ana)
+chloeTr ->> danTr : EpochStarted
+note over benLogic, anaLogic : Named in members, and the merge kept\nChloe's branch: Ana and Ben follow Chloe.\nTheir EpochAck only confirms it: Chloe\ncatches up from her own group only.
+anaTr ->> chloeTr : EpochAck (Ana's, and Ben's relayed)
+danTr ->> chloeTr : EpochAck
+chloeTr ->> danTr : Entry {participant-rejoined: Ana}, Entry {participant-rejoined: Ben}
+note over chloeLogic : Ana and Ben move to the end of the list,\nin their group's seniority order.
+chloeTr ->> anaTr : Snapshot (to: Ana)
+anaTr ->> anaLogic : message Snapshot
+note over anaLogic : Checks its own log after the fork point: entry 13\nholds Ben's action, none of Ana's, and Ana had no\nproposal waiting: Ana is not told; replaces its replica.
+chloeTr ->> anaTr : Snapshot (to: Ben)
+anaTr ->> benTr : Snapshot (relayed)
+benTr ->> benLogic : message Snapshot
+note over benLogic : Checks its own log after the fork point:\nentry 13 holds his action: discarded.\nDrops any proposal waiting; replaces its replica.
+benLogic ->> benScreens : state: app state of the kept branch;\nyour actions were discarded (mockup sc-28-actions-discarded)
+note over benScreens, danTr : Ana, Ben, Chloe and Dan show the app state of the kept branch (SC-28).
+ref over benTr, danTr
+  Forwarded handshakes for the missing links (sequence-forwarded-handshake)
+end ref
+@enduml

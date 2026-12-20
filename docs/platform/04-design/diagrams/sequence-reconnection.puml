@@ -1,0 +1,76 @@
+@startuml
+title Disconnection and reconnection of a participant
+' Traces: SC-22, SC-23, SC-24, SC-25, SC-26
+skinparam shadowing false
+skinparam defaultFontName sans-serif
+skinparam sequenceMessageAlign center
+hide footbox
+
+box "Ben's device"
+  participant "benScreens : Screens" as benScreens
+  participant "benLogic : Session logic" as benLogic
+  participant "benStorage : Storage" as benStorage
+  participant "benTransport : Transport" as benTr
+end box
+box "Chloe's device"
+  participant "chloeTransport : Transport" as chloeTr
+  participant "chloeLogic : Session logic" as chloeLogic
+end box
+box "Ana's device (leader, epoch 1)"
+  participant "anaTransport : Transport" as anaTr
+  participant "anaLogic : Session logic" as anaLogic
+  participant "anaDomain : Domain" as anaDomain
+end box
+
+note over benScreens, anaDomain
+  Port events reach the session logic through callbacks that the port declares;
+  the screens are told through the subscribe() listener.
+end note
+
+== Ben is disconnected ==
+
+note over benTr, anaTr : Nothing from Ben reaches anyone, by any route, for SILENCE_TIMEOUT (4 s).
+anaTr ->> chloeTr : Entry {participant-disconnected: Ben}
+note over anaLogic, chloeLogic : Status disconnected; Ben keeps his place (SC-26).\nAna's and Chloe's devices show it (SC-22).
+note over benLogic
+  Nothing from anyone for SILENCE_TIMEOUT: Ben leads
+  a group of one in epoch 2, below the app's minimum,
+  so the app is paused and he numbers no action (D-16).
+end note
+benLogic ->> benScreens : state: you are disconnected (SC-23)
+
+== A newcomer while Ben is disconnected, in a full session (SC-26) ==
+
+note over chloeLogic, anaLogic
+  The app accepts at most 3 participants; Ben is disconnected.
+  Dan's JoinRequest reaches Ana through his QR handshake participant.
+end note
+anaLogic -> anaDomain : canJoin(session, app)
+anaDomain --> anaLogic : false: Ben keeps his place
+note over anaLogic : JoinRefused {reason: full} to Dan, by the same route\n(sequence-admission, SC-12); Ben stays a participant.
+
+== Ben comes back ==
+
+opt Ben's page was reloaded (SC-25)
+  benScreens -> benLogic : resumeAfterReload()
+  benLogic -> benStorage : load()
+  benStorage --> benLogic : record: replica, participant identifier, display name
+  note over benLogic : Same participant identifier as before the reload.
+end
+
+ref over benScreens, chloeLogic
+  QR handshake between Ben and Chloe, up to the open link
+  (sequence-qr-handshake): with any participant (SC-24)
+end ref
+
+benTr ->> chloeTr : JoinRequest {participant, rejoin: {session, lastSequence, lastEntryEpoch}, group: {size: 1, epoch: 2, ...}}
+chloeTr ->> anaTr : JoinRequest (forwarded to the leader)
+note over anaLogic : A return is a merge of a group of one\n(Linking groups again in the protocol);\nBen keeps his place: no place check.
+ref over benScreens, anaDomain
+  Merging two groups (sequence-merge), with Ana's group (Ana, Chloe) and Ben's group of one in epoch 2:
+  D-15 keeps Ana's group by size; Ana starts epoch 3, numbers participant-rejoined for Ben, who moves to the end
+  of the list (SC-21) under the same display name, and sends him a Snapshot through Chloe; Ben was paused (D-16),
+  so none of his actions is discarded; his device shows the current app state (SC-24, SC-25), and the forwarded
+  handshakes link him with Ana
+end ref
+@enduml

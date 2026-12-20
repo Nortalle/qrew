@@ -1,0 +1,102 @@
+@startuml
+title Forwarded handshakes: a newcomer links with every participant, or through a relay
+' Traces: SC-08, SC-09
+skinparam shadowing false
+skinparam defaultFontName sans-serif
+skinparam sequenceMessageAlign center
+hide footbox
+
+box "Dan's device (newcomer)"
+  participant "danLogic : Session logic" as danLogic
+  participant "danTransport : Transport" as danTr
+end box
+box "Chloe's device (QR handshake participant)"
+  participant "chloeTransport : Transport" as chloeTr
+  participant "chloeLogic : Session logic" as chloeLogic
+end box
+box "Ana's device (leader)"
+  participant "anaTransport : Transport" as anaTr
+  participant "anaLogic : Session logic" as anaLogic
+  participant "anaDomain : Domain" as anaDomain
+end box
+box "Ben's device"
+  participant "benTransport : Transport" as benTr
+  participant "benLogic : Session logic" as benLogic
+end box
+
+ref over danLogic, chloeLogic
+  QR handshake between Dan and Chloe, up to the open link
+  (sequence-qr-handshake); Dan's only QR handshake (SC-08)
+end ref
+note over danLogic, benLogic
+  Port events reach the session logic through callbacks that the port declares.
+end note
+
+danTr ->> chloeTr : JoinRequest {participant, displayName, realAddress}
+chloeTr ->> chloeLogic : message JoinRequest
+note over chloeLogic : Chloe is not the leader:\nforwards it to the leader she follows.
+chloeLogic -> chloeTr : send(link to Ana, JoinRequest)
+chloeTr ->> anaTr : JoinRequest (from: Dan, unchanged)
+anaTr ->> anaLogic : message JoinRequest
+anaLogic -> anaDomain : canJoin(session, app)
+anaDomain --> anaLogic : true
+note over anaLogic
+  Admits Dan as in sequence-admission (numbers
+  participant-joined); a refusal returns
+  JoinRefused by the same route (SC-12).
+end note
+par
+  anaTr ->> benTr : Entry {participant-joined: Dan}
+else
+  anaTr ->> chloeTr : Entry {participant-joined: Dan}
+end
+anaTr ->> chloeTr : Welcome {snapshot} (to: Dan)
+chloeTr ->> danTr : Welcome {snapshot} (relayed, unchanged)
+danTr ->> danLogic : message Welcome
+note over danLogic : Replaces its replica and saves it;\nopens a link with every participant\nit has no link with: Ana and Ben.
+
+loop for each participant P without a link with Dan (Ana, then Ben)
+  note over danLogic, benLogic
+    The offerer is the device that publishes a real address, learnt
+    from its throwaway offer (publishesRealAddress()); if both do, the
+    smaller participant identifier offers; if neither does, the smaller
+    identifier offers once, and a relay carries the messages if the link
+    fails (DR-02). Here: Dan offers.
+  end note
+  danLogic -> danTr : createOffer()
+  danTr --> danLogic : description
+  note over danLogic : Protocol: encodeConnectionData(description)
+  danTr ->> chloeTr : ForwardedOffer {data} (to: P)
+  chloeTr ->> benTr : ForwardedOffer (relayed to P; Ben shown)
+  benTr ->> benLogic : message ForwardedOffer
+  note over benLogic : Protocol: decodeConnectionData, then\nisCompatible(own, Dan's): compatible.\nAn incompatible pair stays unlinked (SC-13).
+  benLogic -> benTr : acceptOffer(description)
+  benTr --> benLogic : answer description
+  benTr ->> chloeTr : ForwardedAnswer {data} (to: Dan)
+  chloeTr ->> danTr : ForwardedAnswer (relayed)
+  danTr ->> danLogic : message ForwardedAnswer
+  danLogic -> danTr : acceptAnswer(link, description)
+
+  ... connectivity checks, at most LINK_OPEN_TIMEOUT (15 s) from ICE state "checking" ...
+
+  alt the link opens
+    danTr ->> danLogic : link open
+    benTr ->> benLogic : link open
+    danTr ->> chloeTr : LinkState {links: [Chloe, Ana, Ben]} (to everyone it reaches)
+    benTr ->> anaTr : LinkState {links: [Ana, Chloe, Dan]} (to everyone it reaches)
+  else the network does not let the two devices reach each other (SC-09)
+    danTr ->> danLogic : link failed {timeout}
+    benTr ->> benLogic : link failed {timeout}
+    danTr ->> chloeTr : LinkState {links: [Chloe, Ana]} (to everyone it reaches)
+    benTr ->> anaTr : LinkState {links: [Ana, Chloe]} (to everyone it reaches)
+    note over danLogic, benLogic
+      No offer to swap roles: neither link list has the pair,
+      and every device computes the same route (Relays in the protocol):
+      the shortest path, then the relay with the highest seniority.
+    end note
+    benTr ->> anaTr : Heartbeat (to: Dan)
+    anaTr ->> danTr : Heartbeat (relayed by Ana, unchanged)
+    note over anaTr : Ana relays every message between Ben and Dan;\nthe message identifier drops copies; Dan is connected.
+  end
+end
+@enduml

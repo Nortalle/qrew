@@ -1,0 +1,61 @@
+@startuml
+title Role swap after a link that did not open
+' Traces: SC-10, SC-11, SC-15
+skinparam shadowing false
+skinparam defaultFontName sans-serif
+skinparam sequenceMessageAlign center
+hide footbox
+
+actor Ana
+box "Ana's device"
+  participant "anaScreens : Screens" as anaScreens
+  participant "anaLogic : Session logic" as anaLogic
+  participant "anaTransport : Transport" as anaTr
+end box
+box "Ben's device (newcomer)"
+  participant "benTransport : Transport" as benTr
+  participant "benCamera : Camera" as benCamera
+  participant "benLogic : Session logic" as benLogic
+  participant "benScreens : Screens" as benScreens
+end box
+actor Ben
+
+note over anaScreens, benScreens
+  Follows a QR handshake whose codes were read (sequence-qr-handshake). Port events reach the session logic
+  through callbacks that the port declares; the screens are told through the subscribe() listener.
+end note
+
+... no link open LINK_OPEN_TIMEOUT (15 s) after ICE state "checking" ...
+
+anaTr ->> anaLogic : link failed {timeout}
+benTr ->> benLogic : link failed {timeout}
+anaLogic ->> anaScreens : state: the link did not open; offer to swap roles
+benLogic ->> benScreens : state: the link did not open; offer to swap roles
+note over anaLogic, benLogic
+  No link exists: each person chooses the swap on their
+  own device, and the roles are reversed (D-10).
+end note
+par
+  Ana -> anaScreens : Swap roles
+  anaScreens -> anaLogic : swapRoles()
+  note over anaLogic : Will read Ben's offer with\nQrew's in-page scanner.
+else
+  Ben -> benScreens : Swap roles
+  benScreens -> benLogic : swapRoles()
+  benLogic -> benCamera : start()
+  benCamera --> benLogic : preview handle
+  benLogic -> benTr : createOffer()
+  benTr --> benLogic : fresh description
+  benLogic ->> benScreens : state: fresh offer shown, camera running (SC-11)
+end
+ref over anaScreens, benScreens
+  QR handshake, roles swapped (sequence-qr-handshake): Ana reads Ben's offer with
+  Qrew's in-page scanner and shows the answer; if the link opens, the admission follows
+end ref
+opt the link does not open again (SC-15)
+  anaTr ->> anaLogic : link failed {timeout}
+  benTr ->> benLogic : link failed {timeout}
+  anaLogic ->> anaScreens : state: this network may not let devices\nreach each other; join another Wi-Fi
+  benLogic ->> benScreens : state: this network may not let devices\nreach each other; join another Wi-Fi
+end
+@enduml

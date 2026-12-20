@@ -1,0 +1,62 @@
+@startuml
+title Network split: each group goes on, then the groups are linked again
+' Traces: SC-27, SC-28
+skinparam shadowing false
+skinparam defaultFontName sans-serif
+skinparam sequenceMessageAlign center
+skinparam BoxPadding 40
+hide footbox
+
+box "Group of Ana and Ben (Ana leads, epoch 1)"
+  participant "anaLogic : Session logic" as anaLogic
+  participant "anaTransport : Transport" as anaTr
+  participant "benTransport : Transport" as benTr
+end box
+box "Group of Chloe and Dan (after the split)"
+  participant "chloeTransport : Transport" as chloeTr
+  participant "chloeLogic : Session logic" as chloeLogic
+  participant "chloeDomain : Domain" as chloeDomain
+  participant "danTransport : Transport" as danTr
+end box
+
+note over anaLogic, danTr
+  One device per participant, named in each lifeline. Seniority: Ana, Ben, Chloe, Dan.
+  The app accepts 2 to 4 participants; the last common entry is 10.
+  Port events reach the session logic through callbacks that the port declares.
+end note
+
+== A network split separates Ana and Ben from Chloe and Dan (SC-27) ==
+
+note over anaLogic : Still hears Ben: stays leader of epoch 1.
+note over chloeLogic : Ana silent for SILENCE_TIMEOUT:\nelection among those heard (Chloe, Dan).
+chloeLogic -> chloeDomain : chooseLeader(presentParticipants)
+chloeDomain --> chloeLogic : Chloe
+chloeTr ->> danTr : EpochStarted {members: [Chloe, Dan]} (envelope e: 2)
+danTr ->> chloeTr : EpochAck
+note over chloeLogic : Chloe leads within 10 s (SC-27).
+
+par
+  anaTr ->> benTr : Entry {n: 11, participant-disconnected: Chloe}, Entry {n: 12, ...: Dan}
+else
+  chloeTr ->> danTr : Entry {n: 11, participant-disconnected: Ana}, Entry {n: 12, ...: Ben}
+end
+note over anaTr, danTr : Each group has its minimum, so each accepts actions (D-16).
+par
+  benTr ->> anaTr : ProposeAction
+  anaTr ->> benTr : Entry {n: 13, epoch: 1, kind: action, subject: Ben}
+else
+  danTr ->> chloeTr : ProposeAction
+  chloeTr ->> danTr : Entry {n: 13, epoch: 2, kind: action, subject: Dan}
+end
+
+== Chloe comes back through a reconnection with Ana (SC-28) ==
+
+ref over anaTr, chloeTr
+  QR handshake between Chloe and Ana, up to the open link (sequence-qr-handshake)
+end ref
+chloeTr ->> anaTr : JoinRequest {participant, rejoin, group: summary of Chloe's group}
+ref over anaLogic, danTr
+  Merging two groups (sequence-merge): D-15 keeps Chloe's branch by epoch;
+  Ben is told that his actions were discarded; all four show the kept app state
+end ref
+@enduml

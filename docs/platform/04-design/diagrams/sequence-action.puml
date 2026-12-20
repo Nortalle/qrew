@@ -1,0 +1,93 @@
+@startuml
+title Proposing an action: validation, numbering and application in the leader's order
+' Traces: SC-17, SC-18
+skinparam shadowing false
+skinparam defaultFontName sans-serif
+skinparam sequenceMessageAlign center
+hide footbox
+
+actor Ben
+box "Ben's device"
+  participant "benScreens : Screens" as benScreens
+  participant "benLogic : Session logic" as benLogic
+  participant "benApp : App contract" as benApp
+  participant "benTransport : Transport" as benTr
+end box
+box "Ana's device (leader)"
+  participant "anaTransport : Transport" as anaTr
+  participant "anaLogic : Session logic" as anaLogic
+  participant "anaDomain : Domain" as anaDomain
+  participant "anaApp : App contract" as anaApp
+end box
+box "Chloe's device"
+  participant "chloeTransport : Transport" as chloeTr
+  participant "chloeLogic : Session logic" as chloeLogic
+end box
+
+note over benApp, anaApp
+  App contract: the logic part of the session's app,
+  found through the app registry (any app).
+end note
+note over benScreens, chloeLogic
+  Port events reach the session logic through callbacks that the port declares; the screens are
+  told through the subscribe() listener. Messages are encoded with Protocol's encodeMessage.
+end note
+
+note over benScreens, chloeLogic : Ben and Chloe propose at the same time (SC-17).
+par
+  Ben -> benScreens : plays in the app's view
+  benScreens -> benLogic : proposeAction(action)
+  note over benLogic : One proposal in flight per participant;\ncounter + 1, saved in the record (DR-03).
+  benLogic -> benTr : send(link, ProposeAction)
+  benTr ->> anaTr : ProposeAction {counter, action}
+else
+  chloeLogic -> chloeTr : send(link, ProposeAction)
+  chloeTr ->> anaTr : ProposeAction {counter, action}
+end
+
+loop for each proposal, in the order it arrives; shown for Ben's, Chloe's goes the same way
+  anaTr ->> anaLogic : message ProposeAction
+  anaLogic -> anaDomain : isRepeat(replica, action)
+  anaDomain --> anaLogic : false
+  note right of anaDomain : A repeat (counter not above the proposer's\nlast numbered one) is dropped (DR-03).
+  anaLogic -> anaDomain : isPaused(connectedCount, app)
+  alt the app is paused (D-16)
+    anaDomain --> anaLogic : true
+    anaTr ->> benTr : ActionRefused {counter, reason: paused}
+    benTr ->> benLogic : message ActionRefused
+    benLogic ->> benScreens : state: more participants are needed (mockup sc-02-waiting)
+  else the app runs
+    anaDomain --> anaLogic : false
+    anaLogic -> anaApp : validate(state, action, proposer)
+    alt the app's rules refuse it (SC-18)
+      anaApp --> anaLogic : refused
+      anaTr ->> benTr : ActionRefused {counter, reason: rules}
+      benTr ->> benLogic : message ActionRefused
+      note over benLogic : Forgets the proposal; the app is told.\nNo participant applies it.
+    else the app's rules accept it
+      anaApp --> anaLogic : accepted
+      anaLogic -> anaDomain : nextSequenceNumber(replica)
+      anaDomain --> anaLogic : n
+      anaLogic -> anaApp : apply(state, action)
+      anaApp --> anaLogic : new state
+      note over anaLogic : Saves the replica (Storage port).
+      par
+        anaTr ->> benTr : Entry {n, epoch, kind: action, subject, counter, action}
+        benTr ->> benLogic : message Entry
+        note over benLogic : Next n: applies it (Ordering,\nduplicates and loss in the protocol).
+        benLogic -> benApp : apply(state, action)
+        benApp --> benLogic : new state
+        benLogic ->> benScreens : state: app state
+      else
+        anaTr ->> chloeTr : Entry {n, epoch, kind: action, ...}
+        chloeTr ->> chloeLogic : message Entry
+        note over chloeLogic : Applies it in the same way.
+      end
+    end
+  end
+end
+note over benLogic, chloeLogic
+  Every replica applies the entries in the order of n,
+  so Ana, Ben and Chloe show the same app state (SC-17).
+end note
+@enduml

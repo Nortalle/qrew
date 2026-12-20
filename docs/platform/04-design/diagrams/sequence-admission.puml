@@ -1,0 +1,67 @@
+@startuml
+title Admission: the leader admits or refuses a newcomer
+' Traces: SC-03, SC-04, SC-05, SC-12
+skinparam shadowing false
+skinparam defaultFontName sans-serif
+skinparam sequenceMessageAlign center
+hide footbox
+
+box "Ben's device (newcomer)"
+  participant "benScreens : Screens" as benScreens
+  participant "benLogic : Session logic" as benLogic
+  participant "benTransport : Transport" as benTr
+end box
+box "Ana's device (participant and leader here)"
+  participant "anaTransport : Transport" as anaTr
+  participant "anaLogic : Session logic" as anaLogic
+  participant "anaDomain : Domain" as anaDomain
+  participant "anaScreens : Screens" as anaScreens
+end box
+
+note over benScreens, anaScreens
+  Follows a QR handshake (sequence-qr-handshake) on an open link. Port events and listener calls as there;
+  each message is encoded with Protocol's encodeMessage before send(link, bytes). When the QR handshake
+  participant is not the leader, it forwards JoinRequest and the answers (sequence-forwarded-handshake).
+end note
+
+benLogic -> benTr : send(link, JoinRequest)
+benTr ->> anaTr : JoinRequest {participant, displayName: "Ben" or none, realAddress}
+note left of benTr
+  Sent again after JOIN_RETRY (5 s)
+  without Welcome or JoinRefused.
+end note
+anaTr ->> anaLogic : message JoinRequest
+anaLogic -> anaDomain : canJoin(session, app)
+
+alt no place left (SC-12)
+  anaDomain --> anaLogic : false
+  anaLogic -> anaTr : send(link, JoinRefused)
+  anaTr ->> benTr : JoinRefused {reason: full}
+  benTr ->> benLogic : message JoinRefused
+  benLogic -> benTr : close(link)
+  benLogic ->> benScreens : state: the session is full
+else a place is left
+  anaDomain --> anaLogic : true
+  opt Ben chose no display name (SC-05)
+    anaLogic -> anaDomain : defaultDisplayName(participants)
+    anaDomain --> anaLogic : "Participant" and a number no one has
+  end
+  anaLogic -> anaDomain : nextSequenceNumber(replica)
+  anaDomain --> anaLogic : n
+  note over anaLogic
+    Applies Entry {n, kind: participant-joined, subject: Ben,
+    displayName, realAddress}, saves the replica, and sends it
+    to the other participants (sequence-action shows how).
+    The app starts when its minimum is first reached (SC-03).
+  end note
+  anaLogic ->> anaScreens : state: Ben joined under his display name (SC-04, SC-05),\napp running once the minimum is reached
+  anaLogic -> anaTr : send(link, Welcome)
+  anaTr ->> benTr : Welcome {snapshot}
+  benTr ->> benLogic : message Welcome
+  note over benLogic
+    Replaces its replica with the snapshot and
+    saves it (Storage port); Ben is a participant.
+  end note
+  benLogic ->> benScreens : state: session screen, app running (SC-03)
+end
+@enduml

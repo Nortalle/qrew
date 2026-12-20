@@ -1,0 +1,86 @@
+@startuml
+title QR handshake: a newcomer and a participant open a link
+' Traces: SC-06, SC-07
+skinparam shadowing false
+skinparam defaultFontName sans-serif
+skinparam sequenceMessageAlign center
+hide footbox
+
+actor Ana
+box "Ana's device (participant)"
+  participant "anaScreens : Screens" as anaScreens
+  participant "anaLogic : Session logic" as anaLogic
+  participant "anaCamera : Camera" as anaCamera
+  participant "anaTransport : Transport" as anaTr
+end box
+box "Ben's device (newcomer)"
+  participant "benTransport : Transport" as benTr
+  participant "benCamera : Camera" as benCamera
+  participant "benLogic : Session logic" as benLogic
+  participant "benScreens : Screens" as benScreens
+end box
+actor Ben
+
+note over anaScreens, benScreens
+  Port events (code read, link open) reach the session logic through callbacks that the port declares;
+  the session logic reaches the screens only through the listener given to subscribe(), a type that the
+  Session API declares. Protocol operations appear as notes on the session logic.
+end note
+
+Ana -> anaScreens : Invite someone
+anaScreens -> anaLogic : inviteSomeone()
+anaLogic -> anaCamera : start()
+anaCamera --> anaLogic : preview handle
+note over anaLogic, anaCamera
+  The offer is shown only once the camera runs (SC-06, D-10).
+  A camera failure: sequence-qr-handshake-failures.
+end note
+anaLogic -> anaTr : createOffer()
+anaTr --> anaLogic : description, ICE gathering complete (D-14)
+note over anaLogic
+  Protocol: encodeConnectionData(description)
+  gives the offer URL <origin>/qrew/#o=...,
+  QR version 10 at most at level M.
+end note
+anaLogic ->> anaScreens : state: offer shown, camera preview
+
+alt Ben reads the offer with his phone's camera app
+  anaScreens ->> Ben : offer code, read through the camera app
+  Ben -> benScreens : opens the offer URL
+  benScreens -> benLogic : joinFromOffer(offerText)
+  note over benLogic : Clears the URL fragment\n(history.replaceState).
+else Ben reads the offer with Qrew's in-page scanner
+  Ben -> benScreens : Read a code
+  benScreens -> benLogic : readACode()
+  benLogic -> benCamera : start()
+  benCamera --> benLogic : preview handle
+  anaScreens ->> benCamera : offer code, through Ben's camera
+  benCamera ->> benLogic : code read (text)
+  benLogic -> benCamera : stop()
+end
+
+note over benLogic
+  Protocol: decodeConnectionData(text), then
+  isCompatible(own, offer's): if not, see
+  sequence-qr-handshake-failures (SC-13).
+end note
+benLogic -> benTr : acceptOffer(description)
+benTr --> benLogic : answer description
+benLogic ->> benScreens : state: answer shown
+benScreens ->> anaCamera : answer code, through Ana's camera
+anaCamera ->> anaLogic : code read (text)
+anaLogic -> anaCamera : stop()
+anaLogic -> anaTr : acceptAnswer(link, description)
+
+... connectivity checks; each device counts LINK_OPEN_TIMEOUT (15 s) from ICE state "checking" ...
+
+anaTr ->> anaLogic : link open
+benTr ->> benLogic : link open
+note over anaTr, benTr
+  A link that does not open within 15 s:
+  sequence-role-swap (SC-10).
+end note
+ref over anaScreens, benScreens
+  Admission of the newcomer (sequence-admission)
+end ref
+@enduml

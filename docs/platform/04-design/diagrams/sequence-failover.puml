@@ -1,0 +1,105 @@
+@startuml
+title Failover: the participant with the highest seniority replaces the leader
+' Traces: SC-19, SC-20, SC-21
+skinparam shadowing false
+skinparam defaultFontName sans-serif
+skinparam sequenceMessageAlign center
+hide footbox
+
+box "Ana's device (leader, epoch 1)"
+  participant "anaLogic : Session logic" as anaLogic
+  participant "anaTransport : Transport" as anaTr
+end box
+box "Ben's device"
+  participant "benTransport : Transport" as benTr
+  participant "benLogic : Session logic" as benLogic
+  participant "benDomain : Domain" as benDomain
+  participant "benClock : Clock" as benClock
+end box
+box "Chloe's device"
+  participant "chloeTransport : Transport" as chloeTr
+  participant "chloeLogic : Session logic" as chloeLogic
+end box
+
+note over anaLogic, chloeLogic
+  Port events (messages, timers) reach the session logic through callbacks that the port declares.
+end note
+
+loop every HEARTBEAT_INTERVAL (1 s)
+  anaTr ->> benTr : Heartbeat {leader: Ana, lastSequence, lastEntryEpoch}
+  anaTr ->> chloeTr : Heartbeat
+  note over benTr, chloeTr : Every participant sends one to every other.
+end
+
+alt Ana goes silent
+  benClock ->> benLogic : nothing from Ana for SILENCE_TIMEOUT (4 s)
+  note over chloeLogic : Chloe's clock tells her the same.
+else Ana hides Qrew (DR-07)
+  anaTr ->> benTr : Away
+  anaTr ->> chloeTr : Away
+else Ana leaves
+  anaTr ->> benTr : Leave
+  anaTr ->> chloeTr : Leave
+  note over anaLogic : Closes its links after LEAVE_GRACE (1 s).
+end
+
+benLogic -> benDomain : chooseLeader(presentParticipants)
+note right of benDomain
+  Ranks by seniority the members of the replica heard
+  within SILENCE_TIMEOUT and not away: [Ben, Chloe].
+end note
+benDomain --> benLogic : Ben
+note over chloeLogic
+  Ranks the same way; waits ELECTION_WAIT (2 s) for
+  Ben's EpochStarted; if none comes, removes him
+  and ranks again.
+end note
+note over benDomain, chloeLogic
+  If Ben came back through a reconnection earlier (SC-21), he is at the end
+  of the list: chooseLeader gives [Chloe, Ben], and Chloe plays Ben's part
+  below, within the same times.
+end note
+
+benTr ->> chloeTr : EpochStarted {members: [Ben, Chloe], lastSequence, lastEntryEpoch} (envelope e: 2)
+note over chloeLogic : Named in members, and Ana is silent, away or gone:\nfollows Ben in epoch 2.
+chloeTr ->> benTr : EpochAck {lastSequence, lastEntryEpoch}
+
+opt Chloe's log is longer than Ben's (Catching up)
+  benTr ->> chloeTr : EntriesRequest {from, to}
+  chloeTr ->> benTr : Entries {up to 16 entries}
+  benTr ->> chloeTr : Entry (resent in epoch 2, entry epoch kept)
+end
+
+alt Ana left
+  benTr ->> chloeTr : Entry {participant-left: Ana} (first entry of epoch 2)
+else Ana is silent, or away and her links closed
+  benTr ->> chloeTr : Entry {participant-disconnected: Ana}
+end
+opt Chloe had a proposal not yet numbered
+  chloeTr ->> benTr : ProposeAction {same counter} (DR-03)
+end
+note over benLogic, chloeLogic
+  Ben leads 4 to 6 s after Ana's last message (8 s if one candidate
+  is skipped), within the 10 s of SC-19; Ben and Chloe go on
+  with the app without any QR handshake.
+end note
+
+== Ana comes back from silence, as leader of epoch 1 (SC-20) ==
+
+anaTr ->> benTr : Entry {n, kind: action} (envelope e: 1)
+anaTr ->> chloeTr : Entry {n, kind: action} (envelope e: 1)
+note over benLogic, chloeLogic : Envelope e = 1 is older than epoch 2:\nneither Ben nor Chloe applies it (epoch filter).
+anaTr ->> benTr : Heartbeat {leader: Ana}
+note over benLogic
+  A live leader that is not Ben: the former leader leads
+  a group of its own, and the two groups meet (protocol,
+  Former leader). Ana's group counts only Ana, who has
+  no follower; Ben's counts Ben and Chloe.
+end note
+ref over anaLogic, chloeLogic
+  Merging two groups (sequence-merge), with Ana's group of one and Ben's group of two:
+  D-15 keeps Ben's branch by size; Ben starts epoch 3, numbers participant-rejoined for Ana
+  and sends her a Snapshot; her action after the fork point is discarded, and Ben and Chloe
+  show the same app state
+end ref
+@enduml
