@@ -10,6 +10,8 @@ export interface Opened {
 }
 
 export interface TransportListener {
+  /** Connectivity checks started (ICE state "checking"): LINK_OPEN_TIMEOUT counts from here. */
+  linkChecking(link: LinkId): void;
   linkOpen(link: LinkId): void;
   message(link: LinkId, bytes: Uint8Array): void;
   linkClosed(link: LinkId): void;

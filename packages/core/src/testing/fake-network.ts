@@ -12,12 +12,41 @@ interface Link {
   open: boolean;
 }
 
-const OFFER = 'fake-offer:';
-const ANSWER = 'fake-answer:';
+/**
+ * A data-channel description that the compact connection data can carry
+ * (ADR-0016): its ICE user fragment names the link, so that a description
+ * rebuilt from a code still finds it. Its address is in a documentation range.
+ */
+function fakeDescription(kind: 'offer' | 'answer', id: number): string {
+  return [
+    'v=0',
+    'o=- 1 2 IN IP4 127.0.0.1',
+    's=-',
+    't=0 0',
+    'a=group:BUNDLE 0',
+    'm=application 9 UDP/DTLS/SCTP webrtc-datachannel',
+    'c=IN IP4 0.0.0.0',
+    `a=ice-ufrag:${kind}${id}`,
+    'a=ice-pwd:fakepasswordfakepassword',
+    `a=fingerprint:sha-256 ${Array.from({ length: 32 }, () => 'AB').join(':')}`,
+    `a=setup:${kind === 'offer' ? 'actpass' : 'active'}`,
+    'a=mid:0',
+    'a=sctp-port:5000',
+    `a=candidate:1 1 udp 2122260223 192.0.2.${id % 250} ${String(9000 + id)} typ host`,
+    '',
+  ].join('\r\n');
+}
+
+/** The link that a description names, from its ICE user fragment. */
+function named(kind: 'offer' | 'answer', text: string): number | undefined {
+  const found = new RegExp(`^a=ice-ufrag:${kind}(\\d+)$`, 'mu').exec(text);
+  return found === null ? undefined : Number(found[1]);
+}
 
 /** Links the fake devices of one test in one process; messages arrive when the FakeClock moves. */
 export class FakeNetwork {
   private readonly links = new Map<number, Link>();
+  private readonly held = new Set<string>();
   private nextOffer = 1;
 
   constructor(private readonly clock: FakeClock) {}
@@ -26,30 +55,39 @@ export class FakeNetwork {
     return new FakeTransport(name, this);
   }
 
-  /** The offer's description names it, so that whoever reads it can answer it. */
+  /** The links of this device stay in their connectivity checks and never open (SC-10). */
+  holdInChecks(device: string): void {
+    this.held.add(device);
+  }
+
   offer(device: FakeTransport, link: LinkId): string {
     const id = this.nextOffer++;
     this.links.set(id, { offerer: { device, link }, open: false });
-    return `${OFFER}${id}`;
+    return fakeDescription('offer', id);
   }
 
   answer(device: FakeTransport, link: LinkId, offer: string): string {
-    const id = Number(offer.slice(OFFER.length));
-    const found = this.links.get(id);
-    if (!offer.startsWith(OFFER) || found === undefined || found.answerer !== undefined) {
+    const id = named('offer', offer);
+    const found = id === undefined ? undefined : this.links.get(id);
+    if (id === undefined || found === undefined || found.answerer !== undefined) {
       throw new Error(`Not an offer that can be answered: ${offer}`);
     }
     found.answerer = { device, link };
-    return `${ANSWER}${id}`;
+    // The answerer has the offer's candidates: its checks start at once.
+    this.clock.setTimer(0, () => device.listener?.linkChecking(link));
+    return fakeDescription('answer', id);
   }
 
   complete(answer: string): void {
-    const found = this.links.get(Number(answer.slice(ANSWER.length)));
+    const id = named('answer', answer);
+    const found = id === undefined ? undefined : this.links.get(id);
     const { offerer, answerer } = found ?? {};
     if (found === undefined || offerer === undefined || answerer === undefined) {
       throw new Error(`Not an answer: ${answer}`);
     }
     this.clock.setTimer(0, () => {
+      offerer.device.listener?.linkChecking(offerer.link);
+      if (this.held.has(offerer.device.name) || this.held.has(answerer.device.name)) return;
       found.open = true;
       offerer.device.listener?.linkOpen(offerer.link);
       answerer.device.listener?.linkOpen(answerer.link);

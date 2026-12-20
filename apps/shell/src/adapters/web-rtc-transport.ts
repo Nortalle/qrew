@@ -51,6 +51,9 @@ export class WebRtcTransport implements Transport {
     // Both ends create the same negotiated channel, so neither waits for the other's.
     const channel = connection.createDataChannel('qrew', { negotiated: true, id: 0 });
     channel.binaryType = 'arraybuffer';
+    connection.addEventListener('iceconnectionstatechange', () => {
+      if (connection.iceConnectionState === 'checking') this.listener?.linkChecking(link);
+    });
     channel.addEventListener('open', () => this.listener?.linkOpen(link));
     channel.addEventListener('message', ({ data }: MessageEvent<ArrayBuffer>) =>
       this.listener?.message(link, new Uint8Array(data)),

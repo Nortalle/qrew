@@ -1,4 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import {
+  decodeConnectionData,
+  encodeConnectionData,
+  toDescription,
+} from '../protocol/connection-data.ts';
+import { Invalid } from '../protocol/connection-data.ts';
 import { transportContract } from './contracts/transport.contract.ts';
 import { FakeClock } from './fake-clock.ts';
 import { FakeNetwork } from './fake-network.ts';
@@ -38,6 +44,7 @@ describe('FakeNetwork', () => {
     const ben = network.addDevice('Ben');
     const opened: string[] = [];
     ana.listen({
+      linkChecking: () => undefined,
       linkOpen: () => opened.push('Ana'),
       message: () => undefined,
       linkClosed: () => undefined,
@@ -48,6 +55,63 @@ describe('FakeNetwork', () => {
     expect(opened).toEqual([]);
     clock.advance(0);
     expect(opened).toEqual(['Ana']);
+  });
+});
+
+/** A description as a code carries it: encoded, decoded and rebuilt. */
+function carried(description: string, kind: 'offer' | 'answer'): string {
+  const encoded = encodeConnectionData(description, kind);
+  if (typeof encoded !== 'string') throw new Error(encoded.reason);
+  const data = decodeConnectionData(encoded);
+  if (data instanceof Invalid) throw new Error(data.reason);
+  return toDescription(data);
+}
+
+describe('FakeNetwork descriptions', () => {
+  it('survive the compact connection data, so that a code read on a screen can be answered', async () => {
+    const clock = new FakeClock();
+    const network = new FakeNetwork(clock);
+    const ana = network.addDevice('Ana');
+    const ben = network.addDevice('Ben');
+    const events: string[] = [];
+    for (const [name, device] of [
+      ['Ana', ana],
+      ['Ben', ben],
+    ] as const) {
+      device.listen({
+        linkChecking: () => events.push(`${name} checking`),
+        linkOpen: () => events.push(`${name} open`),
+        message: () => undefined,
+        linkClosed: () => undefined,
+      });
+    }
+    const offer = await ana.createOffer();
+    const answer = await ben.acceptOffer(carried(offer.description, 'offer'));
+    ana.acceptAnswer(offer.link, carried(answer.description, 'answer'));
+    clock.advance(0);
+    expect(events).toEqual(['Ben checking', 'Ana checking', 'Ana open', 'Ben open']);
+  });
+});
+
+describe('FakeNetwork.holdInChecks', () => {
+  it('keeps the links of a device in their connectivity checks, so that they never open (SC-10)', async () => {
+    const clock = new FakeClock();
+    const network = new FakeNetwork(clock);
+    const ana = network.addDevice('Ana');
+    const ben = network.addDevice('Ben');
+    const events: string[] = [];
+    ana.listen({
+      linkChecking: () => events.push('checking'),
+      linkOpen: () => events.push('open'),
+      message: () => undefined,
+      linkClosed: () => undefined,
+    });
+    network.holdInChecks('Ben');
+    const offer = await ana.createOffer();
+    const answer = await ben.acceptOffer(offer.description);
+    ana.acceptAnswer(offer.link, answer.description);
+    clock.advance(60_000);
+    expect(events).toEqual(['checking']);
   });
 });
 

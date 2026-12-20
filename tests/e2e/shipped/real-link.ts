@@ -19,6 +19,7 @@ let open = false;
 let families: string[] = [];
 
 transport.listen({
+  linkChecking: () => undefined,
   linkOpen: () => (open = true),
   message: (_, bytes) => received.push(new TextDecoder().decode(bytes)),
   linkClosed: () => (open = false),

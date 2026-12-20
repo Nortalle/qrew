@@ -11,6 +11,7 @@ export interface TransportPair {
 }
 
 type Event =
+  | { readonly kind: 'linkChecking'; readonly link: number }
   | { readonly kind: 'linkOpen'; readonly link: number }
   | { readonly kind: 'message'; readonly link: number; readonly text: string }
   | { readonly kind: 'linkClosed'; readonly link: number };
@@ -19,6 +20,10 @@ type Event =
 class Recorder implements TransportListener {
   readonly events: Event[] = [];
   private waiting: (() => void)[] = [];
+
+  linkChecking(link: LinkId): void {
+    this.record({ kind: 'linkChecking', link: link.value });
+  }
 
   linkOpen(link: LinkId): void {
     this.record({ kind: 'linkOpen', link: link.value });
@@ -80,10 +85,16 @@ export function transportContract(name: string, makePair: () => TransportPair): 
       return { pair, offer, answer, offererEvents, answererEvents };
     }
 
-    it('opens a link on both ends from an offer and its answer', async () => {
+    it('opens a link on both ends from an offer and its answer, after its connectivity checks', async () => {
       const { offer, answer, offererEvents, answererEvents } = await linked();
-      expect(offererEvents.events).toEqual([{ kind: 'linkOpen', link: offer.link.value }]);
-      expect(answererEvents.events).toEqual([{ kind: 'linkOpen', link: answer.link.value }]);
+      expect(offererEvents.events).toEqual([
+        { kind: 'linkChecking', link: offer.link.value },
+        { kind: 'linkOpen', link: offer.link.value },
+      ]);
+      expect(answererEvents.events).toEqual([
+        { kind: 'linkChecking', link: answer.link.value },
+        { kind: 'linkOpen', link: answer.link.value },
+      ]);
     });
 
     it('delivers the bytes sent, in order, both ways', async () => {
