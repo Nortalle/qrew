@@ -1,0 +1,26 @@
+/** A link of this device, as the transport names it. */
+export interface LinkId {
+  readonly value: number;
+}
+
+/** A link handle with this end's description, which the other end needs. */
+export interface Opened {
+  readonly link: LinkId;
+  readonly description: string;
+}
+
+export interface TransportListener {
+  linkOpen(link: LinkId): void;
+  message(link: LinkId, bytes: Uint8Array): void;
+  linkClosed(link: LinkId): void;
+}
+
+/** Port: the links between devices (WebRTC data channels in the browser). */
+export interface Transport {
+  createOffer(): Promise<Opened>;
+  acceptOffer(description: string): Promise<Opened>;
+  acceptAnswer(link: LinkId, description: string): void;
+  send(link: LinkId, bytes: Uint8Array): void;
+  close(link: LinkId): void;
+  listen(listener: TransportListener): void;
+}
