@@ -127,10 +127,11 @@ module.exports = {
     },
     {
       name: 'not-to-unresolvable',
-      comment: 'Every import resolves, except the virtual modules of the Vite plugins.',
+      comment:
+        "Every import resolves, except the virtual modules of the Vite plugins and Vite's ?url imports of a file's URL.",
       severity: 'error',
       from: {},
-      to: { couldNotResolve: true, pathNot: '^virtual:' },
+      to: { couldNotResolve: true, pathNot: ['^virtual:', '\\?url$'] },
     },
   ],
   options: {
