@@ -1,0 +1,334 @@
+# Slice plan — platform
+
+Step 6 builds the platform in five vertical slices, in this order: the walking
+skeleton, the local session (one device), the QR connection, the networked
+session and the error cases. The test app is the app of every slice: the
+shell's app registry holds it until the shared counter arrives
+([ADR-0029](../../decisions/0029-ship-the-test-app-until-the-shared-counter-arrives.md)).
+Each slice is built, reviewed, shown, validated and frozen with the
+`implementation` skill; it is done when CI is green on `main`.
+
+Every automated test that the [traceability matrix](traceability.md) plans is
+written in exactly one slice, listed below. A test file may grow over several
+slices; each listed test is the part that cites the row. A row is marked
+written in the slice that writes its last automated test, even when a manual
+item also checks it; manual results go to
+[manual-results.md](manual-results.md). Each mockup state's row is marked
+written in the slice that first reaches it end to end
+([Mockup states by slice](#mockup-states-by-slice)). The rows and ADR items
+that only another scope, a manual item or an earlier step checks are listed in
+[Rows and ADR items checked elsewhere or by hand only](#rows-and-adr-items-checked-elsewhere-or-by-hand-only).
+Test names follow the strategy: `<ID>: <scenario name>`, or
+`<ID>: <what the row checks>`.
+
+The strategy's coverage threshold on the domain and the protocol holds from
+slice 1. Beyond the listed tests, each slice brings unit tests for every branch
+of the domain and protocol code it adds: for example, the connection data
+codec's round trip on descriptions created in Playwright's Chromium and
+Firefox in slice 1, and the codec of the messages of a QR handshake in slice 3.
+
+## How phones and other devices reach a slice
+
+- The laptop runs the slice on `localhost`, a secure context (ADR-0018).
+- Phones and other computers use the site that GitHub Pages deploys from
+  `main` after CI succeeds (ADR-0020). That is the "preview deployment" of
+  ADR-0018: there is no deployment per branch, so a slice reaches phones once
+  it is frozen and pushed.
+- For M-11, the states that real devices cannot produce on demand are reached
+  in the end-to-end harness, served from the laptop on the local network and
+  opened on each device, as the strategy says.
+- The manual protocol runs on the release candidate, as the strategy says.
+  The first release candidate is `main` after the error cases slice. One risk
+  asks for an earlier run on the deployed site: R-01 and D-10 (M-01, M-14)
+  after the QR connection slice, whose fixtures the networked session slice
+  needs.
+
+## 1. Walking skeleton
+
+**Goal:** Ana opens the deployed Qrew, creates a session with the test app
+under a display name, and is its leader; a real WebRTC link opens between two
+browser contexts; every CI job of the strategy runs.
+
+It creates the workspaces `packages/core`, `packages/sdk`, `packages/ui-kit`,
+`apps/shell` and `apps/test-app`; the screens of its mockup states and the
+test app's view come with their English and French catalogs; the shell's app
+registry holds the test app, with 1 to 8 participants and no refused action. The real link runs on a test page,
+`tests/e2e/shipped/real-link.html`, built beside the shipped build from the
+shell's `WebRtcTransport` and the connection data codec, and never deployed.
+
+| Test                                                                                                                                        | Level         | Rows                                                         |
+| ------------------------------------------------------------------------------------------------------------------------------------------- | ------------- | ------------------------------------------------------------ |
+| `session-creation.feature`, `@SC-01`                                                                                                        | E2E           | SC-01                                                        |
+| `tests/integration/session-creation.test.ts`, SC-01                                                                                         | Integration   | SC-01                                                        |
+| `packages/core/src/domain/session.test.ts`, creating a session makes its creator the leader                                                 | Unit          | SC-01                                                        |
+| `packages/core/src/domain/display-name.test.ts`, trimming, at most 32 code points (the creator's name, I-03)                                | Unit          | SC-04 (unit part)                                            |
+| `tests/e2e/shipped/k2-own-origin.spec.ts`, every request of opening Qrew and creating a session goes to Qrew's origin, locally and deployed | E2E, shipped  | K2 (requests), ADR-0020                                      |
+| `apps/shell/src/adapters/web-rtc-transport.test.ts`, no ICE server in the configuration                                                     | Adapter       | D-14 (adapter part)                                          |
+| `packages/core/src/testing/contracts/transport.contract.ts`, against the FakeTransport and the WebRtcTransport                              | Unit, adapter | Strategy: contract suites                                    |
+| `tests/e2e/shipped/real-link.spec.ts`, on the test page: a link between two contexts from rebuilt connection data, Chromium then Firefox    | E2E, shipped  | ADR-0016 (real link)                                         |
+| `apps/shell/src/adapters/crypto-random.test.ts`, the bytes asked come from `crypto.getRandomValues`                                         | Adapter       | Strategy: adapter tests                                      |
+| `tests/e2e/shipped/offline.spec.ts`, load, go offline, reload, create a session with the first registered app                               | E2E, shipped  | SC-31, K6, ADR-0019, ADR-0029                                |
+| `scripts/check-precache.mjs`                                                                                                                | Static        | SC-31, ADR-0019                                              |
+| `scripts/check-catalogs.mjs`; Oxlint's `react/jsx-no-literals`; `tsc` on a missing message function                                         | Static        | K9 (static part), ADR-0017 (static part), ADR-0022           |
+| `depcruise` rules, `no-non-package-json` included; `scripts/check-dependency-rules.mjs`                                                     | Static        | DR-13, ADR-0003 (consequences), ADR-0021, ADR-0024, ADR-0029 |
+| `scripts/check-traceability.mjs`                                                                                                            | Static        | ADR-0027 (mechanism)                                         |
+| `tests/e2e/steps/accessibility.steps.ts`, the step hook: axe-core with K10's tags, status regions announced, focus on the `h1`              | E2E           | K10, I-14, ADR-0028 (hook; every state by slice 5)           |
+
+**Rows marked written:** SC-01, SC-31, K6, DR-13, ADR-0003 (consequences),
+ADR-0013, ADR-0018, ADR-0019, ADR-0020, ADR-0021, ADR-0022, ADR-0023, ADR-0024,
+ADR-0025, ADR-0026, ADR-0029. SC-31 and K6 keep their manual item, M-04.
+
+**CI jobs added:** every job of the strategy's CI table: Type check, Lint,
+Unit and integration tests, Build, End-to-end tests, and the deployment
+followed by the K2 test against the deployed site. Each new action is
+recorded in `actions.lock` (ADR-0009).
+
+**ADR items met:** ADR-0011 (React only in the UI layer, checked by
+dependency-cruiser), ADR-0012 (each new UI component checked against WCAG 2.2
+AA), ADR-0013 (Tailwind CSS v4 with its plugin, no runtime styling), ADR-0018
+(CI builds the shell; the skeleton is deployed from that build), ADR-0019 (the
+precache manifest and the offline reload), ADR-0020 (deployment from `main`
+after CI; K2 on the deployed site), ADR-0022 to ADR-0026 (their CI jobs),
+ADR-0027 (the mechanism: `bddgen`, the tag expression, the traceability
+script), ADR-0028 (the axe-core step), ADR-0029 (the shell's registry holds
+the test app).
+
+**Choices settled, and where each is recorded:**
+
+- npm's `install-strategy=linked` (ADR-0003): kept in `.npmrc`, or refused in a
+  new ADR.
+- React's size against the offline cache (ADR-0011): measured in the build and
+  recorded in the strategy's Tools section, with a new ADR if React must
+  change.
+- Where the browsers are installed, in the devcontainer image or by the CI job
+  (ADR-0026); whether `.local` names resolve on the CI runner, and the switch
+  if not; whether WebKit on Linux opens data channels for the Transport
+  contract: recorded in the strategy's Browser adapters section.
+- The missing message case of ADR-0017 under TypeScript 7 (ADR-0022): recorded
+  in the strategy's K9 line.
+
+Strategy records go through the `test-strategy` skill, new ADRs through
+`architecture-and-adr`.
+
+**Disagreement recorded:** SC-01 reaches `sc-04-display-name`, since the
+creator chooses a display name (I-03), but the matrix and the mockups'
+scenario coverage table list only SC-04 and SC-05 for that state. Slice 1
+adds SC-01 to both, through the `test-strategy` and `mockups` skills.
+
+**Before the push:** the maintainer enables GitHub Pages for the repository
+(ADR-0020).
+
+**Manual items made possible:** M-12 for creating a session, on the next
+release candidate.
+
+**Status:** planned.
+
+## 2. Local session
+
+**Goal:** on one device, a participant waits for the app's minimum number of
+participants, uses Qrew in English or French, and finds their language and
+identity saved.
+
+The build adds `@react-aria/optimize-locales-plugin`, so that only React
+Aria's English and French strings ship (DR-14, ADR-0012).
+
+| Test                                                                                        | Level       | Rows                      |
+| ------------------------------------------------------------------------------------------- | ----------- | ------------------------- |
+| `session-creation.feature`, `@SC-02`                                                        | E2E         | SC-02                     |
+| `tests/integration/session-creation.test.ts`, SC-02                                         | Integration | SC-02                     |
+| `packages/core/src/domain/session.test.ts`, `isPaused` below the minimum                    | Unit        | SC-02, DR-17 (unit part)  |
+| `languages.feature`, `@SC-32` and `@SC-33`                                                  | E2E         | SC-32, SC-33 (main level) |
+| `apps/shell/src/i18n/language.test.ts`, I-04                                                | Unit        | SC-32                     |
+| `apps/shell/src/i18n/localization.test.tsx`, React Aria's locale follows the catalogs       | Adapter     | DR-14                     |
+| `packages/core/src/session/storage.test.ts`, persistent storage asked when a session starts | Unit        | DR-10 (unit part)         |
+| `apps/shell/src/adapters/indexed-db-storage.test.ts`, the Storage contract                  | Adapter     | SC-25 (adapter part)      |
+| `packages/core/src/testing/contracts/storage.contract.ts`, against MemoryStorage            | Unit        | Strategy: contract suites |
+| `packages/core/src/session/identity.test.ts`, 128 random bits saved with the replica        | Unit        | DR-16 (identity part)     |
+
+**Rows marked written:** SC-02, SC-32, DR-14.
+
+**CI jobs added:** none.
+
+**ADR items met:** ADR-0012 (the locales plugin; WCAG 2.2 AA for the new
+components) and ADR-0013 for the new components.
+
+**Choices settled:** none planned.
+
+**Manual items made possible:** M-11 and M-12 for the screens of this slice,
+on the next release candidate.
+
+**Status:** planned.
+
+## 3. QR connection
+
+**Goal:** a newcomer joins a session through one QR handshake with a
+participant, by the in-page scanner or the phone's camera app, with a role
+swap when the link does not open, guided without sight.
+
+| Test                                                                                                                                                     | Level         | Rows                                                                         |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- | ---------------------------------------------------------------------------- |
+| `session-creation.feature`, `@SC-03`                                                                                                                     | E2E           | SC-03                                                                        |
+| `tests/integration/session-creation.test.ts`, SC-03                                                                                                      | Integration   | SC-03                                                                        |
+| `display-names.feature`, `@SC-04` and `@SC-05`                                                                                                           | E2E           | SC-04, SC-05                                                                 |
+| `packages/core/src/domain/default-names.test.ts`, each default number is unique, I-10                                                                    | Unit          | SC-05                                                                        |
+| `joining.feature`, `@SC-06`, `@SC-07`, `@SC-10`, `@SC-11`                                                                                                | E2E           | SC-06, SC-07, SC-10, SC-11, DR-01                                            |
+| `tests/integration/joining.test.ts`, SC-07                                                                                                               | Integration   | SC-07                                                                        |
+| `packages/core/src/session/qr-handshake.test.ts`, the offer after the camera starts, `LINK_OPEN_TIMEOUT`, the role swap, no scan time limit              | Unit          | SC-06, SC-10, SC-11, DR-01, DR-04                                            |
+| `languages.feature`, `@SC-34`                                                                                                                            | E2E           | SC-34, K9                                                                    |
+| `accessibility.feature`, `@SC-36`                                                                                                                        | E2E           | SC-36, R-18 (automated part)                                                 |
+| `packages/core/src/session/scan-guidance.test.ts`, DR-05                                                                                                 | Unit          | SC-36, DR-05                                                                 |
+| `apps/shell/src/adapters/camera-scanner.test.ts`, recorded frames: a sharp code read, a blurred code located, no code                                    | Adapter       | SC-36, DR-05, DR-12, ADR-0014                                                |
+| `packages/core/src/testing/contracts/camera.contract.ts`, against the FakeCamera and the CameraScanner                                                   | Unit, adapter | Strategy: contract suites                                                    |
+| `packages/ui-kit/src/qr-code.test.tsx`, a drawn offer decodes with zxing-wasm                                                                            | Adapter       | ADR-0015                                                                     |
+| `packages/core/src/session/wake-lock.test.ts`, DR-06                                                                                                     | Unit          | DR-06                                                                        |
+| `apps/shell/src/adapters/screen-wake-lock.test.ts`, `page-visibility.test.ts`, `sound-and-vibration.test.ts`, each over its browser API                  | Adapter       | Strategy: adapter tests                                                      |
+| `packages/core/src/testing/contracts/clock.contract.ts`, against the FakeClock and the SystemClock                                                       | Unit, adapter | Strategy: contract suites                                                    |
+| `packages/core/src/protocol/codec.test.ts`, validation, limits, identifiers                                                                              | Unit          | Protocol: Transport and encoding, Protocol: Constants, DR-16 (encoding part) |
+| `tests/e2e/shipped/k2-own-origin.spec.ts`, while the camera scans a recorded video of a code: every `RTCPeerConnection`, at least one, has no ICE server | E2E, shipped  | K2 (ICE servers), D-14, ADR-0014                                             |
+
+**Rows marked written:** SC-03, SC-04, SC-05, SC-06, SC-07, SC-10, SC-11,
+SC-34, SC-36, K2, K9, D-14, DR-01, DR-04, DR-05, DR-06, DR-12, DR-16, R-18,
+ADR-0014, ADR-0015, Protocol: Transport and encoding, Protocol: Constants.
+R-18 keeps its manual item, M-11.
+
+**CI jobs added:** none. The camera video of a code is committed in
+`tests/e2e/shipped/fixtures/`.
+
+**ADR items met:** ADR-0014 (K2 while the camera scans; the adapter measures
+how often a blurred code comes back located but not decoded), ADR-0015,
+ADR-0012 and ADR-0013 for the new components.
+
+**Choices settled:** none planned.
+
+**Manual items made possible:**
+
+- After the push, on the deployed site: M-01 and M-14 (R-01, R-09, D-10, and
+  the fixtures of DR-08). M-14 takes each local description from the
+  browser's own WebRTC tools: `chrome://webrtc-internals` on the laptop's
+  Chrome, remote debugging for Chrome on Android, `about:webrtc` in Firefox,
+  and Safari's Web Inspector from the borrowed Mac for the iPhone.
+- On the next release candidate: M-04, M-05, M-06, M-08, M-13.
+
+**Status:** planned.
+
+## 4. Networked session
+
+**Goal:** three to eight participants share one app state: forwarded
+handshakes, the leader's order, the rules of the app, failover and leaving.
+
+It starts once M-14 has recorded the fixtures of the devices at hand. If
+Safari's are not recorded yet, the fixture test runs on the others and DR-08
+stays open, as the matrix says.
+
+| Test                                                                                                                                                    | Level       | Rows                                             |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ------------------------------------------------ |
+| `tests/integration/joining.test.ts`, SC-08 and SC-09                                                                                                    | Integration | SC-08, SC-09, DR-02                              |
+| `packages/core/src/session/forwarded-handshake.test.ts`, which device offers                                                                            | Unit        | SC-08, DR-02                                     |
+| `tests/integration/leadership.test.ts`, SC-17 (3 and 8 devices), SC-18, SC-19, SC-20, DR-03, DR-07                                                      | Integration | SC-17, SC-18, SC-19, SC-20, K3, K4, DR-03, DR-07 |
+| `leadership.feature`, `@SC-17` and `@SC-19`                                                                                                             | E2E         | SC-17, SC-19, K4, ADR-0010 (K4)                  |
+| `tests/e2e/criteria/k3-eight-participants.spec.ts`                                                                                                      | E2E         | K3                                               |
+| `packages/core/src/domain/session.test.ts`, `number` and `applyEntry` keep the order, refuse an action the rules refuse, refuse an older epoch; repeats | Unit        | SC-17, SC-18, SC-20, DR-03                       |
+| `packages/core/src/session/leadership.test.ts`, heartbeat timeout, `ELECTION_WAIT`                                                                      | Unit        | SC-19, DR-07                                     |
+| `leaving.feature`, `@SC-29`                                                                                                                             | E2E         | SC-29                                            |
+| `tests/integration/leaving.test.ts`, SC-29                                                                                                              | Integration | SC-29                                            |
+| `tests/e2e/rules/adr-0017-language-keeps-links.spec.ts`                                                                                                 | E2E         | SC-33, ADR-0017                                  |
+| `packages/core/src/protocol/connection-data.test.ts`, every fixture recorded by M-14 encodes and decodes, version 10 at most                            | Unit        | DR-08, ADR-0016 (recorded descriptions)          |
+
+**Rows marked written:** SC-08, SC-09, SC-17, SC-18, SC-19, SC-20, SC-29,
+SC-33, K3, K4, DR-02, DR-03, DR-07, DR-08, ADR-0016, ADR-0017.
+
+**CI jobs added:** none.
+
+**ADR items met:** ADR-0016 (recorded descriptions), ADR-0017 (a language
+change during a session keeps the links), ADR-0012 and ADR-0013 for the new
+components.
+
+**Choices settled:** none planned.
+
+**Manual items made possible:** M-02, M-07, M-09 on the next release
+candidate.
+
+**Status:** planned.
+
+## 5. Error cases
+
+**Goal:** every expected failure is explained with a next action: refusals,
+handshake failures, disconnection and resumption, network splits, and their
+announcements; the app is told of every participant change.
+
+| Test                                                                                                                                     | Level        | Rows                                                 |
+| ---------------------------------------------------------------------------------------------------------------------------------------- | ------------ | ---------------------------------------------------- |
+| `joining.feature`, `@SC-12` and `@SC-13`                                                                                                 | E2E          | SC-12, SC-13, DR-09                                  |
+| `tests/integration/joining.test.ts`, SC-12                                                                                               | Integration  | SC-12                                                |
+| `packages/core/src/domain/session.test.ts`, `admit` refuses a newcomer when the session is full; a disconnected participant still counts | Unit         | SC-12, SC-26                                         |
+| `packages/core/src/protocol/connection-data.test.ts`, `isCompatible`, `whoMustUpdate`, `encodeRefusal`                                   | Unit         | SC-13, DR-09                                         |
+| `tests/e2e/shipped/update.spec.ts`, a new version activates at the next start                                                            | E2E, shipped | DR-09                                                |
+| `handshake-errors.feature`, `@SC-14`, `@SC-15`, `@SC-16`                                                                                 | E2E          | SC-14, SC-15, SC-16                                  |
+| `apps/shell/src/adapters/camera-scanner.test.ts`, camera refused or missing; in-app browsers by user agent                               | Adapter      | SC-14, SC-16, DR-11, R-07 (automated part)           |
+| `disconnection.feature`, `@SC-22` to `@SC-26`                                                                                            | E2E          | SC-22, SC-23, SC-24, SC-25, SC-26, K5, ADR-0010 (K5) |
+| `tests/integration/disconnection.test.ts`, SC-22, SC-24, SC-25, DR-10                                                                    | Integration  | SC-22, SC-24, SC-25, DR-10                           |
+| `tests/integration/leadership.test.ts`, SC-21                                                                                            | Integration  | SC-21                                                |
+| `packages/core/src/domain/leadership.test.ts`, `chooseLeader` after a reconnection; a leader per group                                   | Unit         | SC-21, SC-27                                         |
+| `tests/integration/network-split.test.ts`, SC-27, SC-28, DR-15, DR-17                                                                    | Integration  | SC-27, SC-28, DR-15, DR-17                           |
+| `network-split.feature`, `@SC-28`                                                                                                        | E2E          | SC-28, DR-15                                         |
+| `packages/core/src/domain/branches.test.ts`, one test per tie-break of D-15                                                              | Unit         | SC-28, DR-15                                         |
+| `tests/e2e/rules/dr-17-paused-group.spec.ts`, a group below the minimum shows `sc-02-waiting`                                            | E2E          | DR-17                                                |
+| `tests/integration/app-contract.test.ts`, SC-35                                                                                          | Integration  | SC-35                                                |
+| `packages/core/src/session/app-adapter.test.ts`, with a minimal app defined in the test                                                  | Unit         | SC-35                                                |
+| `leaving.feature`, `@SC-30`, its reload step failing first while leaving keeps the session in the record                                 | E2E          | SC-30                                                |
+| `accessibility.feature`, `@SC-37`                                                                                                        | E2E          | SC-37, I-14                                          |
+
+SC-30 comes here rather than with leaving in slice 4: its step "reloading
+Ana's page does not resume the session" can fail only once SC-25 resumes a
+saved session. SC-35 comes here because its example "Ben is disconnected"
+needs SC-22.
+
+**Rows marked written:** SC-12 to SC-16, SC-21 to SC-28, SC-30, SC-35, SC-37,
+K5, K10, DR-09, DR-10, DR-11, DR-15, DR-17, R-07, ADR-0010, ADR-0012,
+ADR-0027, ADR-0028, I-14. K10, ADR-0012, ADR-0027, ADR-0028 and I-14 are
+written once every end-to-end scenario runs and every mockup state is reached,
+which this slice completes. R-07 keeps its manual item, M-10.
+
+**CI jobs added:** none.
+
+**ADR items met:** ADR-0010 (K4 and K5 end to end with a fake transport),
+ADR-0012 and ADR-0013 for the new components, ADR-0027 (each end-to-end row
+has a generated test), ADR-0028 (every state).
+
+**Choices settled:** none planned.
+
+**Manual items made possible:** the whole protocol, M-01 to M-14, on the first
+release candidate. M-03 runs there, both halves (failover, then the device
+that comes back), with R-05 and R-06; if the timing values must change, the
+message protocol changes first through `architecture-and-adr`, then the code,
+before the release.
+
+**Status:** planned.
+
+## Mockup states by slice
+
+Each state gets its axe-core check, and its row in the matrix is marked
+written, in the slice that first reaches it end to end.
+
+| Slice             | Mockup states                                                                                                                                                                                                                                            |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Walking skeleton  | `sc-32-home`, `sc-04-display-name` (through SC-01, I-03), `sc-17-session-running`, `sc-17-session-running-desktop`                                                                                                                                       |
+| Local session     | `sc-02-waiting`                                                                                                                                                                                                                                          |
+| QR connection     | `sc-06-camera-starting`, `sc-06-offer-shown`, `sc-06-offer-shown-desktop`, `sc-07-scanning`, `sc-07-scanning-desktop`, `sc-07-answer-shown`, `sc-07-linking`, `sc-10-swap-offered-newcomer`, `sc-10-swap-offered-participant`, `sc-11-fresh-offer-shown` |
+| Networked session | none new                                                                                                                                                                                                                                                 |
+| Error cases       | `sc-12-refused-newcomer`, `sc-13-versions-participant`, `sc-14-handshake-failure`, `sc-15-network-failure`, `sc-23-disconnected`, `sc-28-actions-discarded`                                                                                              |
+
+## Rows and ADR items checked elsewhere or by hand only
+
+No slice marks these written.
+
+| Row or ADR item                                      | Checked by                                                           |
+| ---------------------------------------------------- | -------------------------------------------------------------------- |
+| K1                                                   | Manual, M-01                                                         |
+| K7                                                   | Review of the second tiny app's pull request                         |
+| K8                                                   | The tic-tac-toe app's strategy                                       |
+| D-10                                                 | Manual, M-14 and M-01, after slice 3                                 |
+| ADR-0002 to ADR-0007, ADR-0009                       | Already written: CI checks them today                                |
+| ADR-0004's Biome option (not a matrix row)           | Moot: Oxlint was chosen (ADR-0023)                                   |
+| ADR-0012's MCP server (not a matrix row)             | Installed at the start of Step 6, in the maintainer's local settings |
+| R-01, R-02, R-03, R-05, R-06, R-09, R-13, R-15, R-17 | Manual, as the matrix's risks table says                             |

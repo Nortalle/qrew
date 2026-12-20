@@ -54,6 +54,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   protocol and its results file.
 - `implementation` skill for Step 6 (vertical slices with TDD, producer guide
   and reviewer checklist).
+- Platform slice plan for Step 6 (`docs/platform/05-testing/slices.md`).
 - ADR-0029: ship the test app until the shared counter arrives.
 
 ### Changed
@@ -63,6 +64,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `CLAUDE.md`: the planned skills include `use-case-diagrams` and
   `implementation`.
 - Platform manual results list the items M-01 to M-14.
+- Platform test strategy: its TDD section points to the slice plan; the test
+  app moves to `apps/test-app`; the real link runs on a test page beside the
+  shipped build; the traceability script searches citing tests only for rows
+  that name a test file; each slice brings the unit tests of its domain and
+  protocol code. The matrix adds the ADR-0029 row.
 - Design: the test app is an app of its own, `apps/test-app`, held by the
   shell's app registry until the shared counter arrives (ADR-0029); its
   limits and refused actions are given when it is created; no file under
