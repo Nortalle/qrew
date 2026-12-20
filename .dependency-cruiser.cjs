@@ -99,12 +99,11 @@ module.exports = {
           // Localization gives React Aria its locale with the catalogs' language (DR-14).
           '^apps/shell/src/i18n/localization(\\.test)?\\.tsx$',
           '^apps/shell/src/main\\.tsx$',
-          // React Aria's locales plugin is a build step, not React at run time (DR-14).
-          '^apps/shell/vite\\.config\\.ts$',
           '^apps/[^/]+/src/view',
         ],
       },
-      { path: REACT },
+      // React Aria's locales plugin is a build step, not React at run time (DR-14).
+      { path: REACT, pathNot: '^node_modules/@react-aria/optimize-locales-plugin/' },
     ),
     never(
       'offline-cache-alone',

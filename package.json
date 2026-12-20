@@ -20,7 +20,7 @@
     "typecheck": "npm run typecheck --workspaces --if-present && tsc --noEmit -p .",
     "lint": "oxlint --type-aware && depcruise packages apps tests && node scripts/check-dependency-rules.mjs",
     "test": "vitest run --coverage --project unit --project integration && vitest run --project adapter",
-    "build": "npm run build -w @qrew/shell && node scripts/check-catalogs.mjs && node scripts/check-precache.mjs",
+    "build": "npm run build -w @qrew/shell && node scripts/check-catalogs.mjs && node scripts/check-react-aria-locales.mjs && node scripts/check-precache.mjs",
     "e2e": "bddgen && playwright test && node scripts/check-traceability.mjs",
     "docs:diagrams": "bash scripts/diagrams.sh render",
     "docs:diagrams:check": "bash scripts/diagrams.sh check",
