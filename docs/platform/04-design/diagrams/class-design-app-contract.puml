@@ -44,7 +44,7 @@ package "@qrew/sdk (logic, no React)" {
     by key (ADR-0017).
   end note
 }
-package "@qrew/sdk/view (React types only)" {
+package "@qrew/sdk/view (view part: its only React types)" {
   interface "AppViewProps<S, A>" as AppViewProps {
     + state : S
     + participants : AppParticipant[*]
@@ -53,14 +53,16 @@ package "@qrew/sdk/view (React types only)" {
   }
   interface "AppView<S, A>" as AppView {
     + View : ComponentType<AppViewProps<S, A>>
-    + followLanguage(language : function returning Language) : void
+    + followLanguage(language : () => CatalogLanguage) : void
   }
   note bottom of AppView
-    followLanguage: called once by the shell's
-    app registry; the app's own Paraglide runtime
-    then reads the shell's language
-    (overwriteGetLocale, ADR-0017; SC-33, SC-34).
-    Language: en or fr, a key of MessageCatalogs.
+    followLanguage: called once by the shell's app registry;
+    the view's own Paraglide runtime then reads the shell's
+    language each time it draws a text (overwriteGetLocale,
+    ADR-0017; SC-33, SC-34). The shell draws the view again
+    when the language changes. The shell draws the app's
+    name from messages; the view draws its own texts.
+    CatalogLanguage: en or fr, a key of MessageCatalogs.
   end note
 }
 package "apps" {
@@ -85,6 +87,7 @@ AppContract ..> ParticipantsChanged
 AppContract "1" *-- "1" MessageCatalogs : messages >
 ParticipantsChanged ..> ChangeKind
 AppView ..> AppViewProps
+AppView ..> MessageCatalogs
 AppViewProps ..> AppParticipant
 AppContract <|.. TicTacToeLogic
 AppView <|.. TicTacToeView

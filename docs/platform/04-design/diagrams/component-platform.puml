@@ -51,6 +51,7 @@ Screens ..> Registry
 Screens ..> UiKit
 Screens ..> AppView
 Screens ..> SessionApi
+Registry ..> L10n
 Registry ..> TestApp
 Registry ..> Ttt
 Registry ..> Counter
