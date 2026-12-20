@@ -38,6 +38,10 @@ documents (`architecture-and-adr` skill).
      component diagram, and quoted when the name has spaces or an
      apostrophe: `participant "Ana's device : Shell" as anaShell`; `actor`
      for a person;
+   - lifelines grouped in a `box` per device, or per group of participants
+     when the interaction sets groups against each other (a network split, a
+     merge), so that the gap between boxes falls where the groups part; each
+     lifeline name then says whose device it is;
    - `->` (solid line, filled head) for a call inside one device that waits
      for a result, and `-->` (dashed) for its reply; `->>` (solid line, open
      head) for a message that does not wait, which includes every message
