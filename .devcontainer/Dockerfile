@@ -11,9 +11,11 @@ ARG PLANTUML_SHA256=e9bc9e6b2eb715e8c0c929f3dcb5fc1923be13f37599b09c293c66d354e8
 # Debian packages come from a dated snapshot of the archive, so the versions
 # below stay installable and every rebuild gets the same Java, Graphviz and
 # fonts, which decide the diagram layout. Update the date and the versions
-# together.
+# together. A snapshot's index expires after a week: apt accepts it anyway,
+# here and when the browsers' libraries are installed in the container.
 ARG DEBIAN_SNAPSHOT=20261218T000000Z
-RUN printf '%s\n' \
+RUN echo 'Acquire::Check-Valid-Until "false";' > /etc/apt/apt.conf.d/99-snapshot \
+  && printf '%s\n' \
     "Types: deb" \
     "URIs: https://snapshot.debian.org/archive/debian/${DEBIAN_SNAPSHOT}" \
     "Suites: trixie trixie-updates" \
@@ -26,7 +28,7 @@ RUN printf '%s\n' \
     "Components: main" \
     "Signed-By: /usr/share/keyrings/debian-archive-keyring.pgp" \
     > /etc/apt/sources.list.d/debian.sources \
-  && apt-get -o Acquire::Check-Valid-Until=false update \
+  && apt-get update \
   && apt-get install -y --no-install-recommends \
     openjdk-21-jre-headless=21.0.13.1+2-1~deb13u1 \
     graphviz=2.42.4-3 fonts-dejavu-core=2.37-8 \
