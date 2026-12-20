@@ -1,0 +1,283 @@
+import { fromBase64Url, toBase64Url } from './base64url.ts';
+import { OLDEST_COMPATIBLE, PROTOCOL_VERSION } from './constants.ts';
+
+export type ConnectionKind = 'offer' | 'answer';
+export type DtlsSetup = 'actpass' | 'active' | 'passive';
+export type AddressFamily = 'ipv4' | 'ipv6' | 'mdns';
+
+export interface ProtocolVersions {
+  readonly version: number;
+  readonly oldestCompatible: number;
+}
+
+export interface Candidate {
+  readonly family: AddressFamily;
+  /** 4 bytes for IPv4, 16 for IPv6 or an mDNS name's UUID. */
+  readonly address: Uint8Array;
+  readonly port: number;
+}
+
+/** One end's connection data, in the compact form of ADR-0016. */
+export interface ConnectionData {
+  readonly versions: ProtocolVersions;
+  readonly kind: ConnectionKind;
+  readonly setup: DtlsSetup;
+  readonly ufrag: string;
+  readonly pwd: string;
+  /** The SHA-256 certificate fingerprint, 32 bytes. */
+  readonly fingerprint: Uint8Array;
+  readonly candidates: readonly Candidate[];
+}
+
+/** Text that is not connection data. */
+export class Invalid {
+  constructor(readonly reason: string) {}
+}
+
+/** A description that the compact form cannot carry: "connection impossible on this network" (IN-15). */
+export class Impossible {
+  constructor(readonly reason: string) {}
+}
+
+const KIND_BITS: Readonly<Record<ConnectionKind, number>> = { offer: 1, answer: 2 };
+const KINDS: readonly (ConnectionKind | undefined)[] = [undefined, 'offer', 'answer'];
+const SETUPS: readonly DtlsSetup[] = ['actpass', 'active', 'passive'];
+const FAMILIES: readonly AddressFamily[] = ['ipv4', 'ipv6', 'mdns'];
+const ADDRESS_BYTES: Readonly<Record<AddressFamily, number>> = { ipv4: 4, ipv6: 16, mdns: 16 };
+const UFRAG = { min: 4, max: 32 };
+const PWD = { min: 22, max: 32 };
+const FINGERPRINT_BYTES = 32;
+const MAX_CANDIDATES = 4;
+const ICE_CHARS = /^[A-Za-z0-9+/]*$/;
+const MDNS_NAME =
+  /^([0-9a-f]{8})-([0-9a-f]{4})-([0-9a-f]{4})-([0-9a-f]{4})-([0-9a-f]{12})\.local$/i;
+const HOST_PRIORITY = 2122260223;
+
+/**
+ * The compact form of a browser's description, as base64url text: the UDP host
+ * candidates of the first component, at most 4, in the browser's order.
+ */
+export function encodeConnectionData(
+  description: string,
+  kind: ConnectionKind,
+): string | Impossible {
+  const lines = description.split(/\r?\n/);
+  const values = (name: string) =>
+    lines
+      .filter((line) => line.startsWith(`a=${name}:`))
+      .map((line) => line.slice(name.length + 3));
+  const [mid, ...otherMids] = values('mid');
+  const [setupValue] = values('setup');
+  const setup = SETUPS.findIndex((role) => role === setupValue); // -1 for anything else
+  const [ufrag = ''] = values('ice-ufrag');
+  const [pwd = ''] = values('ice-pwd');
+  const fingerprint = parseFingerprint(values('fingerprint')[0]);
+  const candidates = values('candidate').flatMap(parseHostCandidate).slice(0, MAX_CANDIDATES);
+
+  if (mid !== '0' || otherMids.length > 0) return new Impossible('media identifier other than 0');
+  if (setup === -1) return new Impossible('setup role');
+  if (fingerprint === undefined) return new Impossible('fingerprint other than SHA-256');
+  if (!isIceText(ufrag, UFRAG) || !isIceText(pwd, PWD)) return new Impossible('ICE credentials');
+  if (candidates.length === 0) return new Impossible('no UDP host candidate');
+
+  return toBase64Url(
+    Uint8Array.from([
+      PROTOCOL_VERSION,
+      OLDEST_COMPATIBLE,
+      KIND_BITS[kind] | (setup << 2),
+      ...withLength(ufrag),
+      ...withLength(pwd),
+      ...fingerprint,
+      candidates.length,
+      ...candidates.flatMap(({ family, address, port }) => [
+        FAMILIES.indexOf(family),
+        ...address,
+        port >> 8,
+        port & 255,
+      ]),
+    ]),
+  );
+}
+
+/** The connection data of an answer code, or of an offer URL's fragment without "o=". */
+export function decodeConnectionData(text: string): ConnectionData | Invalid {
+  const bytes = fromBase64Url(text);
+  if (bytes === undefined) return new Invalid('not base64url');
+  const reader = new Reader(bytes);
+  const version = reader.byte();
+  const oldestCompatible = reader.byte();
+  const kindAndSetup = reader.byte();
+  if (version === undefined || oldestCompatible === undefined || kindAndSetup === undefined) {
+    return new Invalid('shorter than its header');
+  }
+  const kind = KINDS[kindAndSetup & 3];
+  const setup = SETUPS[(kindAndSetup >> 2) & 3];
+  if (kind === undefined || setup === undefined || kindAndSetup >> 4 !== 0) {
+    return new Invalid('kind or setup role');
+  }
+  const ufrag = reader.iceText(UFRAG);
+  const pwd = reader.iceText(PWD);
+  const fingerprint = reader.take(FINGERPRINT_BYTES);
+  const count = reader.byte() ?? 0;
+  if (ufrag === undefined || pwd === undefined || fingerprint === undefined) {
+    return new Invalid('ICE credentials or fingerprint');
+  }
+  if (count < 1 || count > MAX_CANDIDATES) return new Invalid('candidate count');
+  const candidates: Candidate[] = [];
+  for (let at = 0; at < count; at += 1) {
+    const family = FAMILIES[reader.byte() ?? FAMILIES.length];
+    const address = family === undefined ? undefined : reader.take(ADDRESS_BYTES[family]);
+    const port = reader.take(2);
+    if (family === undefined || address === undefined || port === undefined) {
+      return new Invalid('candidate');
+    }
+    candidates.push({ family, address, port: (Number(port[0]) << 8) | Number(port[1]) });
+  }
+  if (!reader.done) return new Invalid('bytes after the last candidate');
+  return {
+    versions: { version, oldestCompatible },
+    kind,
+    setup,
+    ufrag,
+    pwd,
+    fingerprint,
+    candidates,
+  };
+}
+
+/** The minimal data-channel description that the browser accepts, non-trickle (D-14). */
+export function toDescription(data: ConnectionData): string {
+  const fingerprint = Array.from(data.fingerprint, (byte) => hex(byte).toUpperCase()).join(':');
+  return [
+    'v=0',
+    'o=- 1 2 IN IP4 127.0.0.1',
+    's=-',
+    't=0 0',
+    'a=group:BUNDLE 0',
+    'm=application 9 UDP/DTLS/SCTP webrtc-datachannel',
+    'c=IN IP4 0.0.0.0',
+    `a=ice-ufrag:${data.ufrag}`,
+    `a=ice-pwd:${data.pwd}`,
+    `a=fingerprint:sha-256 ${fingerprint}`,
+    `a=setup:${data.setup}`,
+    'a=mid:0',
+    'a=sctp-port:5000',
+    'a=max-message-size:262144',
+    ...data.candidates.map(
+      (candidate, at) =>
+        `a=candidate:${at + 1} 1 udp ${HOST_PRIORITY - at} ${addressText(candidate)} ${candidate.port} typ host`,
+    ),
+    'a=end-of-candidates',
+    '',
+  ].join('\r\n');
+}
+
+class Reader {
+  private at = 0;
+
+  constructor(private readonly bytes: Uint8Array) {}
+
+  get done(): boolean {
+    return this.at === this.bytes.length;
+  }
+
+  byte(): number | undefined {
+    return this.take(1)?.[0];
+  }
+
+  take(count: number): Uint8Array | undefined {
+    if (this.at + count > this.bytes.length) return undefined;
+    this.at += count;
+    return this.bytes.slice(this.at - count, this.at);
+  }
+
+  iceText(length: { min: number; max: number }): string | undefined {
+    const bytes = this.take(this.byte() ?? this.bytes.length);
+    const text = bytes === undefined ? '' : String.fromCharCode(...bytes);
+    return isIceText(text, length) ? text : undefined;
+  }
+}
+
+function isIceText(text: string, { min, max }: { min: number; max: number }): boolean {
+  return text.length >= min && text.length <= max && ICE_CHARS.test(text);
+}
+
+function withLength(text: string): number[] {
+  return [text.length, ...Array.from(text, (character) => character.charCodeAt(0))];
+}
+
+function parseFingerprint(value: string | undefined): Uint8Array | undefined {
+  const [hash = '', digits = ''] = (value ?? '').split(' ');
+  const bytes = digits.split(':');
+  if (hash.toLowerCase() !== 'sha-256' || bytes.length !== FINGERPRINT_BYTES) return undefined;
+  if (!bytes.every((byte) => /^[0-9a-f]{2}$/i.test(byte))) return undefined;
+  return Uint8Array.from(bytes, (byte) => parseInt(byte, 16));
+}
+
+/** The candidate when it is a UDP host candidate of the first component with a usable address. */
+function parseHostCandidate(value: string): Candidate[] {
+  const [, component, transport = '', , address = '', portText = '', typ, type] = value.split(' ');
+  const port = Number(portText);
+  const isHost =
+    component === '1' && transport.toLowerCase() === 'udp' && typ === 'typ' && type === 'host';
+  const parsed = parseAddress(address);
+  return isHost && parsed !== undefined && Number.isInteger(port) && port >= 1 && port <= 65535
+    ? [{ ...parsed, port }]
+    : [];
+}
+
+function parseAddress(address: string): Omit<Candidate, 'port'> | undefined {
+  const octets = address.split('.');
+  if (
+    octets.length === 4 &&
+    octets.every((octet) => /^\d{1,3}$/.test(octet) && Number(octet) <= 255)
+  ) {
+    return { family: 'ipv4', address: Uint8Array.from(octets, Number) };
+  }
+  const mdns = MDNS_NAME.exec(address);
+  if (mdns !== null) {
+    return { family: 'mdns', address: hexBytes(mdns.slice(1).join('')) };
+  }
+  const ipv6 = parseIpv6(address);
+  return ipv6 === undefined ? undefined : { family: 'ipv6', address: ipv6 };
+}
+
+function parseIpv6(address: string): Uint8Array | undefined {
+  const halves = address.split('::');
+  if (halves.length > 2) return undefined;
+  const [head = '', tail] = halves;
+  const start = ipv6Groups(head);
+  const end = tail === undefined ? [] : ipv6Groups(tail);
+  const missing = 8 - start.length - end.length;
+  if (tail === undefined ? missing !== 0 : missing < 1) return undefined;
+  const all = [...start, ...Array<string>(tail === undefined ? 0 : missing).fill('0'), ...end];
+  if (!all.every((group) => /^[0-9a-f]{1,4}$/i.test(group))) return undefined;
+  return Uint8Array.from(
+    all.flatMap((group) => [parseInt(group, 16) >> 8, parseInt(group, 16) & 255]),
+  );
+}
+
+function ipv6Groups(part: string): string[] {
+  return part === '' ? [] : part.split(':');
+}
+
+function addressText({ family, address }: Candidate): string {
+  if (family === 'ipv4') return address.join('.');
+  const digits = Array.from(address, hex).join('');
+  if (family === 'mdns') {
+    return `${digits.slice(0, 8)}-${digits.slice(8, 12)}-${digits.slice(12, 16)}-${digits.slice(16, 20)}-${digits.slice(20)}.local`;
+  }
+  return Array.from({ length: 8 }, (_, group) =>
+    digits.slice(group * 4, group * 4 + 4).replace(/^0+(?=.)/, ''),
+  ).join(':');
+}
+
+function hexBytes(digits: string): Uint8Array {
+  return Uint8Array.from({ length: digits.length / 2 }, (_, at) =>
+    parseInt(digits.slice(at * 2, at * 2 + 2), 16),
+  );
+}
+
+function hex(byte: number): string {
+  return byte.toString(16).padStart(2, '0');
+}

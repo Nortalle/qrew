@@ -1,3 +1,12 @@
+export {
+  type ConnectionData,
+  type ConnectionKind,
+  decodeConnectionData,
+  encodeConnectionData,
+  Impossible,
+  Invalid,
+  toDescription,
+} from './protocol/connection-data.ts';
 export type { Random } from './ports/random.ts';
 export type { Ports } from './session/ports.ts';
 export type { SessionApi, StateListener, Unsubscribe } from './session/session-api.ts';

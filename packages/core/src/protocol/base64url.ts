@@ -18,7 +18,7 @@ export function fromBase64Url(text: string): Uint8Array | undefined {
   if (text.length % 4 === 1) return undefined;
   const bytes: number[] = [];
   for (let at = 0; at < text.length; at += 4) {
-    const digits = [...text.slice(at, at + 4)].map((character) => ALPHABET.indexOf(character));
+    const digits = Array.from(text.slice(at, at + 4), (character) => ALPHABET.indexOf(character));
     if (digits.includes(-1)) return undefined;
     const bits =
       digits.reduce((value, digit) => (value << 6) | digit, 0) << (6 * (4 - digits.length));

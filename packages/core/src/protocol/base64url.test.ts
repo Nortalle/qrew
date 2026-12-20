@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { fromBase64Url, toBase64Url } from './base64url.ts';
 
 const bytes = (...values: number[]) => Uint8Array.from(values);
+const ascii = (value: string) => toBase64Url(Uint8Array.from(value, (c) => c.charCodeAt(0)));
 
 describe('base64url', () => {
   it('writes the RFC 4648 test vectors without padding', () => {
-    const text = (value: string) => toBase64Url(Uint8Array.from(value, (c) => c.charCodeAt(0)));
-    expect(['', 'f', 'fo', 'foo', 'foob', 'fooba', 'foobar'].map(text)).toEqual([
+    expect(['', 'f', 'fo', 'foo', 'foob', 'fooba', 'foobar'].map(ascii)).toEqual([
       '',
       'Zg',
       'Zm8',
