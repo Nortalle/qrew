@@ -48,6 +48,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   data, Paraglide JS, Vite, vite-plugin-pwa, GitHub Pages, and domain-driven
   design.
 - `test-strategy` skill (producer guide and reviewer checklist).
+- ADRs 0022 to 0028: TypeScript 7, Oxlint, dependency-cruiser, Vitest,
+  Playwright, playwright-bdd and axe-core.
 
 ### Changed
 
