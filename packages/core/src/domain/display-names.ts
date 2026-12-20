@@ -7,6 +7,8 @@ export const DisplayNames = {
     const taken = new Set(members.map((member) => member.displayName.text));
     let number = 1;
     while (taken.has(`Participant ${number}`)) number += 1;
-    return DisplayName.of(`Participant ${number}`) as DisplayName; // "Participant n" is short and never empty
+    // "Participant n" is short and never empty, so it is always a display name.
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    return DisplayName.of(`Participant ${number}`) as DisplayName;
   },
 };
