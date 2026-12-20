@@ -1,12 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="780" height="720" viewBox="0 0 780 720" font-family="system-ui, sans-serif">
   <title>After a network split, this participant's actions were discarded</title>
-  <desc>The groups of a network split are linked again; Chloe's device shows the app state of the kept branch and tells her that her group's actions were discarded.</desc>
+  <desc>The groups of a network split are linked again; Ben's device shows the app state of the kept branch and tells him that his group's actions were discarded.</desc>
   <!-- Traces: SC-28 -->
   <defs>
     <symbol id="info" viewBox="0 0 20 20"><circle cx="10" cy="10" r="8.5" fill="none" stroke="#1A1A1A" stroke-width="2"/><line x1="10" y1="9" x2="10" y2="14.5" stroke="#1A1A1A" stroke-width="2"/><circle cx="10" cy="5.8" r="1.3" fill="#1A1A1A"/></symbol>
   </defs>
   <rect width="780" height="720" fill="#FFFFFF"/>
-  <text x="20" y="706" font-size="14" fill="#4D4D4D">SC-28 · Actions discarded (Chloe) · 360 × 640 CSS px</text>
+  <text x="20" y="706" font-size="14" fill="#4D4D4D">SC-28 · Actions discarded (Ben) · 360 × 640 CSS px</text>
 
   <g transform="translate(20,40)">
     <rect x="0" y="0" width="360" height="640" fill="#FFFFFF" stroke="#6B6B6B" stroke-width="1"/>
@@ -78,10 +78,9 @@
     <text x="414" y="511">Participants whose actions were kept are not</text>
     <text x="414" y="528">told anything.</text>
     <text x="414" y="558" font-size="15" font-weight="700">Notes</text>
-    <text x="414" y="578">Chloe reached this screen by "Read a code" in</text>
-    <text x="414" y="595">the Session menu of sc-17-session-running</text>
-    <text x="414" y="612">(I-09). A newer status message shows below</text>
-    <text x="414" y="629">this one. Which branch is kept is open</text>
-    <text x="414" y="646">question Q-09.</text>
+    <text x="414" y="578">Chloe linked the groups through "Read a code"</text>
+    <text x="414" y="595">(I-09). Both groups have 2 participants;</text>
+    <text x="414" y="612">Chloe's group replaced its leader, so its</text>
+    <text x="414" y="629">epoch is higher and D-15 keeps its branch.</text>
   </g>
 </svg>

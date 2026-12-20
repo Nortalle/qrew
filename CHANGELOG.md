@@ -67,3 +67,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Platform mockups: the wide screen rule and three desktop mockups, texts
   that never depend on the device, and a close button for persistent
   messages; the mockups skill covers wide screens.
+- Platform framing: decisions D-14 (no third-party STUN or TURN server)
+  and D-15 (the branch kept after a network split), which close the open
+  questions before Step 4, and the glossary terms Group and Participant
+  identifier.

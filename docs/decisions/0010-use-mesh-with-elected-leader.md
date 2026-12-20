@@ -61,7 +61,7 @@ two mechanisms where one is enough.
 - Good, because failover is automatic and needs no vote, so it also works with
   two devices.
 - Bad, because a network split creates two leaders; when the halves meet again,
-  one branch is kept and the other's actions are discarded (IN-10, R-11, Q-09).
+  one branch is kept and the other's actions are discarded (IN-10, R-11, D-15).
 - Bad, because a leader briefly in the background can trigger a needless
   failover (R-12).
 - Bad, because an action sent to a leader that disappears before numbering it
