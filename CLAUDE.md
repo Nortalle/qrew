@@ -96,14 +96,14 @@ The `project-conventions` skill details and checks all of these.
 
 ## Proposed stack (each item to confirm in an ADR)
 
-TypeScript, Vite, npm workspaces, Vitest, Playwright + playwright-bdd, ESLint,
-Prettier, GitHub Actions, GitHub Pages, devcontainer, `.node-version`, lockfile.
+TypeScript 7, Vite, npm workspaces, Vitest, Playwright + playwright-bdd, Oxlint,
+dependency-cruiser (ADRs 0022 to 0027), Prettier, GitHub Actions, GitHub Pages, devcontainer, `.node-version`, lockfile.
 QR generation lean-qr, QR scanning zxing-wasm, its `.wasm` file served by Qrew (ADR-0014).
 Native WebRTC behind a transport port, tested with a fake transport. i18n:
 Paraglide JS as main candidate. PlantUML jar + Graphviz, pinned, in the
 devcontainer and in CI. UI: React, React Aria Components and Tailwind CSS v4
 (ADRs 0011 to 0013). Accessibility testing: axe-core in end-to-end tests
-(success criterion K10), to record at Step 5.
+(success criterion K10, ADR-0028).
 
 Topics to evaluate with current sources before relying on them: SDP size versus
 QR capacity (sdp-minify, sdp-compact, data-channel-only offers, no-trickle ICE,
