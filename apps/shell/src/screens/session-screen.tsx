@@ -1,11 +1,13 @@
-import type { ViewState } from '@qrew/core';
+import type { SessionApi, ViewState } from '@qrew/core';
 import { Disclosure, ScreenHeading, ScreenLayout, StatusMessage } from '@qrew/ui-kit';
 import { useId } from 'react';
 import type { RegisteredApp } from '../apps.ts';
 import { appMessage, m } from '../i18n/index.ts';
+import { LanguageSelect } from './language-select.tsx';
 import { usePageTitle } from './use-page-title.ts';
 
 export interface SessionScreenProps {
+  readonly api: SessionApi;
   readonly state: ViewState;
   readonly app: RegisteredApp;
 }
@@ -14,7 +16,7 @@ export interface SessionScreenProps {
  * sc-17-session-running: the app fills the screen below the status and the participants.
  * sc-02-waiting: until the app has its minimum, the status says how many more are needed (SC-02).
  */
-export function SessionScreen({ state, app }: SessionScreenProps) {
+export function SessionScreen({ api, state, app }: SessionScreenProps) {
   const heading = useId();
   const { View } = app.view;
   const name = appMessage(app.contract.messages, app.contract.name);
@@ -22,7 +24,10 @@ export function SessionScreen({ state, app }: SessionScreenProps) {
   const missing = Math.max(app.contract.minParticipants - connected, 0);
   usePageTitle(name);
   return (
-    <ScreenLayout screen={state.appState === undefined ? 'sc-02-waiting' : 'sc-17-session-running'}>
+    <ScreenLayout
+      screen={state.appState === undefined ? 'sc-02-waiting' : 'sc-17-session-running'}
+      end={<LanguageSelect api={api} />}
+    >
       <ScreenHeading id={heading}>{name}</ScreenHeading>
       <StatusMessage>
         {state.appState === undefined ? m.waiting_needed({ count: missing }) : undefined}

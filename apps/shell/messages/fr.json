@@ -36,5 +36,9 @@
         "countPlural=other": "L’app démarre quand {count} participants de plus rejoignent la session"
       }
     }
-  ]
+  ],
+  "language_label": "Langue :",
+  "language_en": "anglais",
+  "language_fr": "français",
+  "language_changed": "Langue : {language}"
 }

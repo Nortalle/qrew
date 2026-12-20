@@ -35,7 +35,7 @@ export default defineConfig({
       {
         test: {
           name: 'adapter',
-          include: ['apps/shell/src/adapters/**/*.test.ts'],
+          include: ['apps/shell/src/adapters/**/*.test.ts', 'apps/shell/src/i18n/**/*.test.tsx'],
           browser: {
             enabled: true,
             headless: true,

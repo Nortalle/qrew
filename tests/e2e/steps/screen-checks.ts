@@ -18,7 +18,10 @@ function look(frame: Frame): Promise<Seen> {
     const active = document.activeElement;
     return {
       screen: document.querySelector('[data-screen]')?.getAttribute('data-screen') ?? null,
-      status: document.querySelector('[role="status"]')?.textContent ?? '',
+      // Every status of the screen: its message and the language switch's (I-14).
+      status: Array.from(document.querySelectorAll('[role="status"]'), (s) => s.textContent).join(
+        '\n',
+      ),
       focus: active === null ? '' : `${active.tagName}#${active.id}:${active.textContent ?? ''}`,
     };
   });
@@ -30,7 +33,12 @@ function look(frame: Frame): Promise<Seen> {
  * The hook calls it after each step; a step that crosses a screen calls it
  * when it reaches that screen.
  */
-export async function checkChangedFrames(page: Page, harness: Harness): Promise<void> {
+export async function checkChangedFrames(
+  page: Page,
+  harness: Harness,
+  /** The step has checked where its own action left the focus, before the status changed with it. */
+  { focusChecked = false }: { readonly focusChecked?: boolean } = {},
+): Promise<void> {
   const before = seen.get(page) ?? new Map<string, Seen>();
   seen.set(page, before);
   for (const name of harness.names) {
@@ -48,7 +56,7 @@ export async function checkChangedFrames(page: Page, harness: Harness): Promise<
         })
         .toMatch(/^H1#/);
       now = await look(frame);
-    } else {
+    } else if (!focusChecked) {
       // A new status message is announced without moving the focus (I-14).
       expect(now.focus, `${name}: focus kept when the status changes`).toBe(last.focus);
     }

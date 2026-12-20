@@ -3,6 +3,7 @@ import { Button, Radio, RadioGroup, ScreenHeading, ScreenLayout } from '@qrew/ui
 import { useId, useState } from 'react';
 import type { RegisteredApp } from '../apps.ts';
 import { appMessage, m } from '../i18n/index.ts';
+import { LanguageSelect } from './language-select.tsx';
 import { usePageTitle } from './use-page-title.ts';
 
 export interface HomeScreenProps {
@@ -19,6 +20,7 @@ export function HomeScreen({ api, apps }: HomeScreenProps) {
     <ScreenLayout
       screen="sc-32-home"
       start={<span className="px-2 text-lg font-bold">{m.site_name()}</span>}
+      end={<LanguageSelect api={api} />}
       actions={<Button onPress={() => api.createSession(chosen)}>{m.home_create_session()}</Button>}
     >
       <ScreenHeading>{m.home_heading()}</ScreenHeading>

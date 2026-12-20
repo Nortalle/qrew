@@ -51,7 +51,8 @@ Then(
     await expect(device.locator('[data-screen]')).toHaveAttribute('data-screen', 'sc-02-waiting');
     const needed =
       missing === 1 ? '1 more participant needed' : `${missing} more participants needed`;
-    await expect(device.getByRole('status')).toHaveText(needed);
+    // The language switch's own status stays empty until a language is chosen.
+    await expect(device.getByRole('status').filter({ hasText: /\S/u })).toHaveText(needed);
   },
 );
 

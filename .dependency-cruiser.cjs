@@ -89,14 +89,18 @@ module.exports = {
     ),
     never(
       'react-only-in-ui',
-      "React only in the UI components, the screens, the apps' views and the composition roots (DR-13).",
+      "React only in the UI components, the screens, Localization's I18nProvider, the apps' views and the composition roots (DR-13).",
       {
         path: '^(packages|apps)/',
         pathNot: [
           '^packages/ui-kit/',
           '^packages/sdk/src/view',
           '^apps/shell/src/screens/',
+          // Localization gives React Aria its locale with the catalogs' language (DR-14).
+          '^apps/shell/src/i18n/localization(\\.test)?\\.tsx$',
           '^apps/shell/src/main\\.tsx$',
+          // React Aria's locales plugin is a build step, not React at run time (DR-14).
+          '^apps/shell/vite\\.config\\.ts$',
           '^apps/[^/]+/src/view',
         ],
       },

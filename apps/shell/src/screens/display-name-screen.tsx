@@ -2,6 +2,7 @@ import type { SessionApi } from '@qrew/core';
 import { Button, ScreenHeading, ScreenLayout, TextField } from '@qrew/ui-kit';
 import { useId, useState } from 'react';
 import { m } from '../i18n/index.ts';
+import { LanguageSelect } from './language-select.tsx';
 import { usePageTitle } from './use-page-title.ts';
 
 // The domain's DisplayName.MAX_LENGTH: 32 code points, an emoji counting as one.
@@ -24,6 +25,7 @@ export function DisplayNameScreen({ api }: DisplayNameScreenProps) {
           {m.cancel()}
         </Button>
       }
+      end={<LanguageSelect api={api} />}
       actions={
         <Button type="submit" form={form}>
           {m.display_name_continue()}

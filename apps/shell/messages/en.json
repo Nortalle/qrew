@@ -36,5 +36,9 @@
         "countPlural=other": "The app starts when {count} more participants join"
       }
     }
-  ]
+  ],
+  "language_label": "Language:",
+  "language_en": "English",
+  "language_fr": "French",
+  "language_changed": "Language: {language}"
 }
