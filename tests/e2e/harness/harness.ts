@@ -1,4 +1,4 @@
-import { SeededRandom } from '@qrew/core/testing';
+import { MemoryStorage, SeededRandom } from '@qrew/core/testing';
 import type { DeviceLink } from './device-link.ts';
 import type { DeviceSetup, DeviceState, HarnessApi } from './harness-api.ts';
 
@@ -8,6 +8,8 @@ const size = new URLSearchParams(location.search).get('size') === 'desktop' ? 'd
 interface Device {
   setup: DeviceSetup;
   readonly random: SeededRandom;
+  /** In this page, so that a reload of the device's frame finds its record. */
+  readonly storage: MemoryStorage;
   readonly frame: HTMLIFrameElement;
   inspect?: () => DeviceState;
   /** Called when the device's frame registers, once after a reload. */
@@ -25,7 +27,7 @@ function device(name: string): Device {
 
 window.qrewDevices = {
   setup: (name) => device(name).setup,
-  ports: (name) => ({ random: device(name).random }),
+  ports: (name) => ({ random: device(name).random, storage: device(name).storage }),
   register: (name, inspect) => {
     const found = device(name);
     found.inspect = inspect;
@@ -43,7 +45,12 @@ window.qrewHarness = {
     frame.width = String(width);
     frame.height = String(height);
     frame.src = `device.html?name=${encodeURIComponent(name)}`;
-    devices.set(name, { setup, random: new SeededRandom(devices.size + 1), frame });
+    devices.set(name, {
+      setup,
+      random: new SeededRandom(devices.size + 1),
+      storage: new MemoryStorage(),
+      frame,
+    });
     document.body.append(frame);
   },
   setApp(name, setup) {

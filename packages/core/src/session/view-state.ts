@@ -1,4 +1,5 @@
 import type { AppJson } from '../domain/app-json.ts';
+import type { Language } from '../domain/language.ts';
 
 /** The screen to show, one per state of the mockups that the session logic reaches. */
 export type Screen = 'shell' | 'displayName' | 'session';
@@ -18,4 +19,6 @@ export interface ViewState {
   readonly appId?: string;
   readonly appState?: AppJson;
   readonly participants: readonly ParticipantView[];
+  /** The language chosen on this device; absent: the browser's (SC-32). */
+  readonly language?: Language;
 }

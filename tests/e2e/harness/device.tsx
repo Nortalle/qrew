@@ -34,6 +34,8 @@ devices.register(name, () => {
   };
 });
 
+// The saved record first, so that the first screen is already in the saved language.
+await logic.resumeAfterReload();
 const root = document.getElementById('root');
 if (root !== null) {
   createRoot(root).render(

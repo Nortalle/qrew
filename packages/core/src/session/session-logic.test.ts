@@ -1,25 +1,9 @@
-import type { AppContract, Json } from '@qrew/sdk';
 import { describe, expect, it } from 'vitest';
+import type { Storage } from '../ports/storage.ts';
+import { MemoryStorage } from '../testing/memory-storage.ts';
 import { SeededRandom } from '../testing/seeded-random.ts';
 import { SessionLogic } from './session-logic.ts';
-import type { ViewState } from './view-state.ts';
-
-// A minimal app, defined here: no file under packages/ imports an app (ADR-0029).
-const app: AppContract<Json> = {
-  id: 'list',
-  name: 'name',
-  minParticipants: 1,
-  maxParticipants: 8,
-  messages: { en: { name: 'List' }, fr: { name: 'Liste' } },
-  initialState: (participants) => ({ names: participants.map((p) => p.displayName) }),
-};
-
-function device(): { logic: SessionLogic; shown: () => ViewState | undefined } {
-  const logic = new SessionLogic({ random: new SeededRandom(7) }, [app]);
-  let shown: ViewState | undefined;
-  logic.subscribe({ changed: (state) => (shown = state) });
-  return { logic, shown: () => shown };
-}
+import { listApp as app, testDevice as device } from './test-device.ts';
 
 describe('SessionLogic, creating a session', () => {
   it('shows the home screen first', () => {
@@ -69,11 +53,71 @@ describe('SessionLogic, creating a session', () => {
   });
 
   it('stops telling a listener that unsubscribed', () => {
-    const logic = new SessionLogic({ random: new SeededRandom(7) }, [app]);
+    const logic = new SessionLogic({ random: new SeededRandom(7), storage: new MemoryStorage() }, [
+      app,
+    ]);
     const screens: string[] = [];
     const unsubscribe = logic.subscribe({ changed: (state) => screens.push(state.screen) });
     unsubscribe();
     logic.createSession('list');
     expect(screens).toEqual(['shell']);
+  });
+});
+
+describe('SessionLogic, the language', () => {
+  it('SC-32: gives no language until one is chosen, so that the browser is followed', async () => {
+    const { logic, shown } = device();
+    await logic.resumeAfterReload();
+    expect(shown()).toEqual({ screen: 'shell', participants: [] });
+  });
+
+  it('SC-33: the chosen language saved, and given again by the Session API after a reload', async () => {
+    const storage = new MemoryStorage();
+    const before = device(storage);
+    before.logic.setLanguage('fr');
+    expect(before.shown()).toEqual({ screen: 'shell', participants: [], language: 'fr' });
+    expect(await storage.load()).toEqual({ language: 'fr', feedback: true });
+
+    const after = device(storage);
+    await after.logic.resumeAfterReload();
+    expect(after.shown()?.language).toBe('fr');
+  });
+
+  it('SC-33: keeps the language on every screen, and the session in the record', async () => {
+    const storage = new MemoryStorage();
+    const { logic, shown } = device(storage);
+    logic.setLanguage('fr');
+    logic.createSession('list');
+    expect(shown()?.language).toBe('fr');
+    logic.setDisplayName('Ana');
+    expect(shown()).toMatchObject({ screen: 'session', language: 'fr' });
+    logic.setLanguage('en');
+    const record = await storage.load();
+    expect(record).toMatchObject({ language: 'en', feedback: true });
+    expect(record?.session).toBeDefined();
+  });
+
+  it('keeps a saved session in the record when the language changes after a reload', async () => {
+    const storage = new MemoryStorage();
+    await storage.save({ session: '{"saved":true}', feedback: false });
+    const { logic } = device(storage);
+    await logic.resumeAfterReload();
+    logic.setLanguage('fr');
+    expect(await storage.load()).toEqual({
+      session: '{"saved":true}',
+      language: 'fr',
+      feedback: false,
+    });
+  });
+
+  it('counts a record that cannot be loaded as no record', async () => {
+    const unreadable: Storage = {
+      load: () => Promise.reject(new Error('blocked')),
+      save: () => Promise.resolve(),
+      requestPersistence: () => Promise.resolve(false),
+    };
+    const { logic, shown } = device(unreadable);
+    await logic.resumeAfterReload();
+    expect(shown()).toEqual({ screen: 'shell', participants: [] });
   });
 });
