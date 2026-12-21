@@ -317,6 +317,20 @@ describe('DR-05, SC-36: SessionLogic, the scan guidance', () => {
     expect(ana.feedback.given).toEqual(['tone codeInView']);
   });
 
+  it('tells the newcomer that the offer was read, on the display name screen that follows', async () => {
+    const { world, ana, ben } = await twoDevices();
+    ana.logic.inviteSomeone();
+    await world.settle();
+    ben.logic.readACode();
+    await world.settle();
+    await read(world, ben, codeOf(ana));
+    expect(ben.shown()).toMatchObject({ screen: 'displayName', scanGuidance: 'codeRead' });
+    expect(ben.feedback.given).toEqual(['tone codeRead', 'vibrate codeRead']);
+    const opened = deviceIn(world, 'Chloe', 3);
+    opened.logic.joinFromOffer(fragmentOf(codeOf(ana)));
+    expect(opened.shown()?.scanGuidance).toBeUndefined();
+  });
+
   it('gives no tone once sound and vibration are switched off, and saves the choice', async () => {
     const { world, ana, ben } = await twoDevices();
     ana.logic.setFeedback(false);

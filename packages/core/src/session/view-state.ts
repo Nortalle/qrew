@@ -61,7 +61,7 @@ export interface ViewState {
   readonly code?: string;
   /** The camera's live image, while the camera view shows it. */
   readonly cameraPreview?: PreviewHandle;
-  /** The scan guidance shown and announced in the camera view (DR-05). */
+  /** The scan guidance shown and announced in the camera view (DR-05), and "code read" on the screen that follows the read offer. */
   readonly scanGuidance?: GuidanceMessage;
   /** At most one message, except those that stay until dismissed. */
   readonly messages: readonly StatusMessage[];

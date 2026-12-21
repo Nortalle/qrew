@@ -107,7 +107,10 @@ export class HandshakeRunner implements CameraListener {
       rolesSwapped,
       ...(showsCode && code !== undefined ? { code } : {}),
       ...(scans && preview !== undefined ? { cameraPreview: preview } : {}),
-      ...(scans && guidance !== undefined ? { scanGuidance: guidance } : {}),
+      // The newcomer's display name screen follows the read offer at once: it tells it (SC-36).
+      ...((scans || screen === 'displayName') && guidance !== undefined
+        ? { scanGuidance: guidance }
+        : {}),
     };
   }
 
@@ -257,10 +260,10 @@ export class HandshakeRunner implements CameraListener {
   private async showOffer(flow: Flow): Promise<void> {
     if (!(await this.startCamera(flow))) return;
     const { link, description } = await this.ports.transport.createOffer();
-    const code = encodeConnectionData(description, 'offer');
+    const code = encodeConnectionData(description, 'offer', this.offerPrefix);
     if (this.flow !== flow || code instanceof Impossible) {
       this.ports.transport.close(link);
-      // An offer too large for one QR code is explained with SC-15.
+      // Connection data that no QR code can carry is explained with SC-15 (slice 5).
       if (this.flow === flow) this.cancel();
       return;
     }
@@ -297,7 +300,8 @@ export class HandshakeRunner implements CameraListener {
 
   private async answer(flow: Flow, offer: ConnectionData): Promise<void> {
     const { link, description } = await this.ports.transport.acceptOffer(toDescription(offer));
-    const code = encodeConnectionData(description, 'answer');
+    // An answer code holds the connection data alone.
+    const code = encodeConnectionData(description, 'answer', '');
     if (this.flow !== flow || code instanceof Impossible) {
       this.ports.transport.close(link);
       if (this.flow === flow) this.cancel();
