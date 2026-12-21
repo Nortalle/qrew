@@ -57,8 +57,8 @@ package "session (application service)" {
     follows. Once a member, it sends Away when its page is hidden
     and Back when it is visible again, which it also passes to the
     leadership runner's visible (DR-07). The leadership runner
-    receives Away (awayOf), Back (backOf), Leave (leaveOf, leaving
-    step), Heartbeat, EpochStarted, EpochAck and EntriesRequest;
+    receives Away (awayOf), Back (backOf), Leave (leaveOf),
+    Heartbeat, EpochStarted, EpochAck and EntriesRequest;
     Entries and Snapshot from its source while it catches up; and
     an Entry from a leader of a newer epoch that this device does
     not follow yet (newerEntry). From the leader it follows, each
@@ -66,6 +66,13 @@ package "session (application service)" {
     also to leaderHeartbeat, and a Snapshot to resync, but to the
     leadership runner during a merge (Replica.adoptAfterMerge);
     on the leader, a ResyncRequest goes to resyncRequest (slice 5).
+    leave: Leave to everyone, then the leadership runner, the
+    action pipeline and the handshake runner forget what they kept
+    of the session (forget); LEAVE_GRACE later (Clock.setTimer),
+    the mesh runner closes every open link and forgets the
+    session's members (closeLinks), since Leave and the relays of
+    the grace still need them. So a session joined next, the same
+    one included, starts afresh (SC-29).
   end note
   class Creating {
     + app : AppAdapter {readOnly}
@@ -110,6 +117,7 @@ package "session (application service)" {
     + visible() : void
     + linkClosed(link : LinkId) : void
     + reconcile() : void
+    + forget() : void
     + offered(offerer : ParticipantId, arrival : LinkId, data : string) : Promise<void>
     + answered(answerer : ParticipantId, data : string) : void
   }
@@ -152,11 +160,20 @@ package "session (application service)" {
     handshake ends; visible: takes the screen lock
     again. The session logic gives feedbackOn from
     its saved choice (HandshakeHost).
+    forget, when this device leaves (SC-29): ends
+    every forwarded handshake, cancelling its timer,
+    closing its link unless the handshake is linked
+    (that link is the mesh runner's, which closeLinks
+    closes), and dropping its entry, so that no link
+    opens afterwards and a session joined next offers
+    to every member again; it also ends a QR flow
+    under way (cancel).
   end note
   class Forwarded {
     + handshake : ForwardedHandshake
     + /peer : ParticipantId {readOnly}
     + link : LinkId [0..1]
+    + timer : TimerId [0..1]
   }
   note bottom of Forwarded
     One forwarded handshake of this device, with the
@@ -175,10 +192,13 @@ package "session (application service)" {
     A returning device starts none until its merge
     decides: its Snapshot, or, if its branch is kept,
     the others' participant-rejoined entries (slice 5).
+    timer: LINK_OPEN_TIMEOUT, counted from its offer
+    or its answer (SC-09).
     reconcile also drops the entry of a participant
     that is no longer a member (SC-29), closing its
     link and cancelling its timer if its handshake was
-    under way.
+    under way. HandshakeRunner.forget drops them all
+    when this device leaves (SC-29).
     offered answers an offer by the link it came on;
     answered gives the answer to the transport. Connection
     data that no message can carry end the handshake
@@ -328,6 +348,7 @@ package "session (application service)" {
     + isHeard(member : ParticipantId) : boolean
     + isAway(member : ParticipantId) : boolean
     + tellLinks() : void
+    + closeLinks() : void
     + linkChecking(link : LinkId) : void
     + linkOpen(link : LinkId) : void
     + message(link : LinkId, bytes : Uint8Array) : void
@@ -359,6 +380,15 @@ package "session (application service)" {
     known, a forwarded handshake ended relayed).
     linkClosed: forgets the link; the session logic
     passes the transport's linkClosed to both runners.
+    closeLinks, LEAVE_GRACE after this device leaves:
+    closes each open link (Transport.close), each
+    coming back as linkClosed, which forgets it; then
+    forgets what it learnt of the session's members:
+    the links they told (an empty Mesh), lastHeard
+    and the silence timers, away and seen, so that a
+    session joined next, the same one included, holds
+    no member away or silent from before; nextId and
+    droppedMessages stay (SC-29).
     reaches: a route reaches the participant, through
     relays included (Mesh.routeTo), so it is connected
     (SC-22). isHeard: the member's lastHeard is
@@ -383,6 +413,7 @@ package "session (application service)" {
 
   class LeadershipRunner {
     - role : Role
+    - timer : TimerId [0..1]
     - acks : Map<ParticipantId, LogPoint>
     - skipped : ParticipantId[0..7]
     - gone : ParticipantId[0..7]
@@ -409,6 +440,7 @@ package "session (application service)" {
     + routeChanged(member : ParticipantId) : void
     + groupSummary(body : MessageBody) : void
     + joinRequest(link : LinkId, body : MessageBody) : void
+    + forget() : void
   }
   note bottom of LeadershipRunner
     Elections, epochs and catching up (message
@@ -478,9 +510,20 @@ package "session (application service)" {
     election; named: the members its EpochStarted
     named, whose EpochAck it waits for; givenUp:
     the sources given up in this catching up.
-    leaving and leaveOf come with the leaving step
-    (SC-29). Merges: groupSummary and joinRequest
-    (slice 5).
+    timer: ELECTION_WAIT, or ENTRIES_WAIT while it
+    fetches entries. leaveOf: the member is kept in
+    leaving, never ranked nor named; if it is the
+    leader it follows, its election starts at once;
+    on the leader, Session.remove at once, or for
+    every member of leaving once caught up, each
+    participant-left entry sent to everyone (SC-29).
+    forget, when this device leaves (SC-29): back to
+    follower, its timer cancelled, so that no
+    ELECTION_WAIT or ENTRIES_WAIT fires afterwards;
+    skipped, gone, leaving, named, acks, givenUp,
+    source, heldEpoch and heldEntries dropped, and
+    knownEpoch back to the first epoch. Merges:
+    groupSummary and joinRequest (slice 5).
   end note
   enum Role {
     leader
@@ -502,6 +545,7 @@ package "session (application service)" {
     + resyncRequest(sender : ParticipantId, body : MessageBody) : void
     + resync(body : MessageBody, e : Epoch) : void
     + leaderChanged() : void
+    + forget() : void
     + routeChanged(member : ParticipantId) : void
   }
   note bottom of ActionPipeline
@@ -591,6 +635,11 @@ package "session (application service)" {
     replaces hold an own action, and its kept
     proposals follow the snapshot (DR-03); then the
     entries kept aside that follow it are applied.
+    forget, when this device leaves (SC-29): drops
+    keptAside, lastRefusals and afterGap, so that a
+    session joined next keeps no proposal, refusal or
+    entry of the one left; the replica's own kept
+    proposals go with the record (SessionLogic.leave).
   end note
   class AppAdapter {
     + limits() : AppLimits

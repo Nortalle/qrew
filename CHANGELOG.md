@@ -234,6 +234,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Design, from the code of slice 4's leaving step (SC-29): a device that
+  leaves sends `Leave`, then its leadership runner, action pipeline and
+  handshake runner forget what they kept of the session (`forget`: the role,
+  election and catching up, the proposals and refusals kept, the forwarded
+  handshakes with their timers and links under way, and a QR flow under way);
+  `LEAVE_GRACE` later, the mesh runner closes every open link and forgets the
+  session's members (`closeLinks`: told links, last heard, silence timers,
+  away, copies), so that a session joined next, the same one included, starts
+  afresh. Every receiver of `Leave` keeps that the sender left, neither ranked
+  nor named; the leader numbers `participant-left` at once, or once caught up,
+  and a new leader, once caught up, numbers it for each member that sent
+  `Leave`, a leader that left included, before its kept proposals.
+  `Forwarded.timer`, `HandshakeRunner.forget`, `MeshRunner.closeLinks`,
+  `LeadershipRunner.forget` and `timer`, `ActionPipeline.forget` and the
+  session logic's use of the Clock for `LEAVE_GRACE` are in the design
+  classes; the unit tests of `forget` are planned under SC-29.
 - Design, message protocol and test plan of slice 4's failover step (SC-19,
   SC-20, K4, DR-07), after the producer's proposal and three reviews. Each
   participant counts `SILENCE_TIMEOUT` from its own last message from the

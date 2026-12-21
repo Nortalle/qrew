@@ -61,6 +61,7 @@ SessionLogic ..> Transport : listen,\npublishesRealAddress
 SessionLogic ..> Storage
 SessionLogic ..> Visibility
 SessionLogic ..> Random
+SessionLogic ..> Clock : setTimer\n(LEAVE_GRACE)
 SessionLogic ..> Codec : encodeReplica
 SessionLogic ..> Replica : welcome
 HandshakeRunner ..> Transport
