@@ -1,0 +1,260 @@
+import type { AppJson } from '../domain/app-json.ts';
+import { AppLimits } from '../domain/app-limits.ts';
+import { DisplayName } from '../domain/display-name.ts';
+import type { EpochStart } from '../domain/entry.ts';
+import { Epoch } from '../domain/epoch.ts';
+import { LogPoint } from '../domain/log-point.ts';
+import { Participant } from '../domain/participant.ts';
+import { ParticipantId } from '../domain/participant-id.ts';
+import type { SessionParts } from '../domain/session.ts';
+import { SessionId } from '../domain/session-id.ts';
+import { fromBase64Url, toBase64Url } from './base64url.ts';
+import { Invalid } from './connection-data.ts';
+import { MAX_ACTION_SIZE, MAX_APP_STATE_SIZE, MAX_MESSAGE_SIZE } from './constants.ts';
+import { decodeUtf8, encodeUtf8 } from './utf8.ts';
+
+/** A session as Welcome and Snapshot carry it; the receiver's own app gives the limits. */
+export type Snapshot = Omit<SessionParts, 'limits'>;
+
+export interface JoinRequestBody {
+  readonly participant: ParticipantId;
+  /** Absent when the newcomer chose none (SC-05). */
+  readonly displayName?: DisplayName;
+  /** Whether the newcomer publishes its real address (DR-02). */
+  readonly realAddress: boolean;
+}
+
+export interface ProposeActionBody {
+  readonly counter: number;
+  readonly action: AppJson;
+}
+
+interface Head {
+  readonly v: number;
+  readonly id: number;
+  readonly from: ParticipantId;
+  readonly to?: ParticipantId;
+  readonly e: Epoch;
+}
+
+/** A data channel message (message protocol, Envelope and Messages). */
+export type Envelope = Head &
+  (
+    | { readonly t: 'JoinRequest'; readonly body: JoinRequestBody }
+    | { readonly t: 'Welcome'; readonly body: Snapshot }
+    | { readonly t: 'ProposeAction'; readonly body: ProposeActionBody }
+  );
+
+const MAX_INTEGER = 2 ** 31 - 1;
+const MAX_VERSION = 255;
+const MAX_APP_ID = 64;
+const MAX_HISTORY = 16;
+const IDENTIFIER_BYTES = 16;
+
+export function encodeMessage(envelope: Envelope): Uint8Array {
+  const { v, id, from, to, e } = envelope;
+  return encodeUtf8(
+    JSON.stringify({
+      v,
+      t: envelope.t,
+      id,
+      from: toBase64Url(from.bytes),
+      ...(to === undefined ? {} : { to: toBase64Url(to.bytes) }),
+      e: e.number,
+      body: encodeBody(envelope),
+    }),
+  );
+}
+
+function encodeBody(envelope: Envelope): unknown {
+  if (envelope.t === 'Welcome') return encodeSnapshot(envelope.body);
+  if (envelope.t === 'ProposeAction') return envelope.body;
+  const { participant, displayName, realAddress } = envelope.body;
+  return {
+    participant: toBase64Url(participant.bytes),
+    ...(displayName === undefined ? {} : { displayName: displayName.text }),
+    realAddress,
+  };
+}
+
+function encodeSnapshot(snapshot: Snapshot): unknown {
+  return {
+    session: toBase64Url(snapshot.id.bytes),
+    app: snapshot.appId,
+    members: snapshot.members.map((member) => ({
+      id: toBase64Url(member.id.bytes),
+      displayName: member.displayName.text,
+      status: member.status,
+      counter: member.lastCounter,
+      realAddress: member.realAddress,
+    })),
+    epoch: snapshot.epoch.number,
+    leader: toBase64Url(snapshot.leader.bytes),
+    lastSequence: snapshot.last.n,
+    lastEntryEpoch: snapshot.last.epoch.number,
+    history: snapshot.history.map(({ epoch, from }) => ({ epoch: epoch.number, from })),
+    started: snapshot.appState !== undefined,
+    ...(snapshot.appState === undefined ? {} : { appState: snapshot.appState }),
+  };
+}
+
+/**
+ * The message, once every field and limit is checked, or Invalid, which the
+ * session logic drops (message protocol, Transport and encoding). Unknown
+ * fields are ignored (Versioning).
+ */
+export function decodeMessage(bytes: Uint8Array): Envelope | Invalid {
+  if (bytes.length > MAX_MESSAGE_SIZE) return new Invalid('above MAX_MESSAGE_SIZE');
+  const text = decodeUtf8(bytes);
+  if (text === undefined) return new Invalid('not UTF-8');
+  try {
+    return decodeEnvelope(JSON.parse(text));
+  } catch (error) {
+    // JSON.parse's SyntaxError, or a check's Refused below.
+    return new Invalid(String(error));
+  }
+}
+
+/** Thrown by the checks inside decodeMessage only, and turned into Invalid there. */
+class Refused extends Error {}
+
+function decodeEnvelope(json: unknown): Envelope {
+  const message = readRecord(json, 'the message');
+  const head: Head = {
+    v: readInteger(message.v, 'v', 1, MAX_VERSION),
+    id: readInteger(message.id, 'id', 1, MAX_INTEGER),
+    from: readParticipant(message.from, 'from'),
+    ...(message.to === undefined ? {} : { to: readParticipant(message.to, 'to') }),
+    e: readEpoch(message.e, 'e'),
+  };
+  const body = readRecord(message.body, 'body');
+  switch (message.t) {
+    case 'JoinRequest':
+      return { ...head, t: message.t, body: readJoinRequest(body) };
+    case 'Welcome':
+      return { ...head, t: message.t, body: readSnapshot(body) };
+    case 'ProposeAction':
+      return {
+        ...head,
+        t: message.t,
+        body: {
+          counter: readInteger(body.counter, 'counter', 1, MAX_INTEGER),
+          action: readAppJson(body.action, 'action', MAX_ACTION_SIZE),
+        },
+      };
+    default:
+      throw new Refused('an unknown type');
+  }
+}
+
+function readJoinRequest(body: Readonly<Record<string, unknown>>): JoinRequestBody {
+  return {
+    participant: readParticipant(body.participant, 'participant'),
+    ...(body.displayName === undefined
+      ? {}
+      : { displayName: readDisplayName(body.displayName, 'displayName') }),
+    realAddress: readBoolean(body.realAddress, 'realAddress'),
+  };
+}
+
+function readSnapshot(body: Readonly<Record<string, unknown>>): Snapshot {
+  const members = readList(body.members, 'members', 1, AppLimits.MAX_PARTICIPANTS).map((item) => {
+    const member = readRecord(item, 'a member');
+    const status = member.status;
+    if (status !== 'connected' && status !== 'disconnected') throw new Refused('a member status');
+    return new Participant(
+      readParticipant(member.id, 'a member id'),
+      readDisplayName(member.displayName, 'a member display name'),
+      status,
+      readInteger(member.counter, 'a member counter', 0, MAX_INTEGER),
+      readBoolean(member.realAddress, 'a member realAddress'),
+    );
+  });
+  const ids = new Set(members.map((member) => toBase64Url(member.id.bytes)));
+  if (ids.size !== members.length) throw new Refused('two members with one identifier');
+  const leader = readParticipant(body.leader, 'leader');
+  if (!ids.has(toBase64Url(leader.bytes))) throw new Refused('a leader that is not a member');
+  const started = readBoolean(body.started, 'started');
+  if (started !== (body.appState !== undefined)) throw new Refused('started and appState disagree');
+  const app = body.app;
+  if (typeof app !== 'string' || app.length === 0 || app.length > MAX_APP_ID) {
+    throw new Refused('app');
+  }
+  return {
+    id: new SessionId(readIdentifier(body.session, 'session')),
+    appId: app,
+    epoch: readEpoch(body.epoch, 'epoch'),
+    leader,
+    members,
+    last: new LogPoint(
+      readInteger(body.lastSequence, 'lastSequence', 0, MAX_INTEGER),
+      readEpoch(body.lastEntryEpoch, 'lastEntryEpoch'),
+    ),
+    history: readList(body.history, 'history', 0, MAX_HISTORY).map(readEpochStart),
+    appState: started ? readAppJson(body.appState, 'appState', MAX_APP_STATE_SIZE) : undefined,
+  };
+}
+
+function readEpochStart(item: unknown): EpochStart {
+  const start = readRecord(item, 'a history element');
+  return {
+    epoch: readEpoch(start.epoch, 'a history epoch'),
+    from: readInteger(start.from, 'a history sequence number', 1, MAX_INTEGER),
+  };
+}
+
+function readRecord(value: unknown, what: string): Readonly<Record<string, unknown>> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw new Refused(`${what} is not an object`);
+  }
+  return Object.fromEntries(Object.entries(value));
+}
+
+function readList(value: unknown, what: string, min: number, max: number): readonly unknown[] {
+  if (!Array.isArray(value) || value.length < min || value.length > max) {
+    throw new Refused(`${what}: not a list of ${min} to ${max}`);
+  }
+  return Array.from<unknown>(value);
+}
+
+function readInteger(value: unknown, what: string, min: number, max: number): number {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < min || value > max) {
+    throw new Refused(`${what}: not an integer from ${min} to ${max}`);
+  }
+  return value;
+}
+
+function readBoolean(value: unknown, what: string): boolean {
+  if (typeof value !== 'boolean') throw new Refused(`${what}: not a boolean`);
+  return value;
+}
+
+function readIdentifier(value: unknown, what: string): Uint8Array {
+  const bytes = typeof value === 'string' ? fromBase64Url(value) : undefined;
+  if (bytes?.length !== IDENTIFIER_BYTES) throw new Refused(`${what}: not an identifier`);
+  return bytes;
+}
+
+function readParticipant(value: unknown, what: string): ParticipantId {
+  return new ParticipantId(readIdentifier(value, what));
+}
+
+function readEpoch(value: unknown, what: string): Epoch {
+  const found = typeof value === 'number' ? Epoch.of(value) : undefined;
+  if (found === undefined) throw new Refused(`${what}: not an epoch`);
+  return found;
+}
+
+function readDisplayName(value: unknown, what: string): DisplayName {
+  const found = typeof value === 'string' ? DisplayName.of(value) : undefined;
+  if (found === undefined) throw new Refused(`${what}: not a display name`);
+  return found;
+}
+
+/** An app's JSON value, at most max bytes once encoded. JSON.parse gives only JSON values. */
+function readAppJson(value: unknown, what: string, max: number): AppJson {
+  if (value === undefined) throw new Refused(`${what}: missing`);
+  if (encodeUtf8(JSON.stringify(value)).length > max) throw new Refused(`${what}: above ${max}`);
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- JSON.parse produced it.
+  return value as AppJson;
+}

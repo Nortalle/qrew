@@ -1,0 +1,312 @@
+import { describe, expect, it } from 'vitest';
+import { AppLimits } from '../domain/app-limits.ts';
+import type { AppStep } from '../domain/app-step.ts';
+import { DisplayName } from '../domain/display-name.ts';
+import { Epoch } from '../domain/epoch.ts';
+import { Participant } from '../domain/participant.ts';
+import { ParticipantId } from '../domain/participant-id.ts';
+import { Session } from '../domain/session.ts';
+import { SessionId } from '../domain/session-id.ts';
+import { toBase64Url } from './base64url.ts';
+import { decodeMessage, type Envelope, encodeMessage } from './codec.ts';
+import { Invalid } from './connection-data.ts';
+import { MAX_ACTION_SIZE, MAX_APP_STATE_SIZE, MAX_MESSAGE_SIZE } from './constants.ts';
+import { decodeUtf8, encodeUtf8 } from './utf8.ts';
+
+const ANA = 'AQEBAQEBAQEBAQEBAQEBAQ';
+const BEN = 'AgICAgICAgICAgICAgICAg';
+const SESSION = 'CQkJCQkJCQkJCQkJCQkJCQ';
+const ana = new ParticipantId(new Uint8Array(16).fill(1));
+const ben = new ParticipantId(new Uint8Array(16).fill(2));
+
+function fail(what: string): never {
+  throw new Error(`expected ${what}`);
+}
+
+const app: AppStep = { initialState: () => ({ actions: [] }) };
+
+/** Ana's session with the test app (2 to 4 participants), once Ben is admitted. */
+function anaAndBen(): Session {
+  const created = Session.create(
+    new SessionId(new Uint8Array(16).fill(9)),
+    'test-app',
+    new AppLimits(2, 4),
+    new Participant(ana, DisplayName.of('Ana') ?? fail('a name'), 'connected'),
+    app,
+  ).session;
+  const admitted = created.admit(ben, DisplayName.of('Ben'), true, app);
+  return typeof admitted === 'string' ? fail('an admission') : admitted.session;
+}
+
+const ENVELOPE = { v: 1, id: 7, from: BEN, e: 1 };
+const JOIN_REQUEST = {
+  ...ENVELOPE,
+  t: 'JoinRequest',
+  body: { participant: BEN, displayName: 'Ben', realAddress: false },
+};
+const WELCOME = {
+  ...ENVELOPE,
+  from: ANA,
+  to: BEN,
+  t: 'Welcome',
+  body: {
+    session: SESSION,
+    app: 'test-app',
+    members: [
+      { id: ANA, displayName: 'Ana', status: 'connected', counter: 0, realAddress: false },
+      { id: BEN, displayName: 'Ben', status: 'connected', counter: 0, realAddress: true },
+    ],
+    epoch: 1,
+    leader: ANA,
+    lastSequence: 1,
+    lastEntryEpoch: 1,
+    history: [{ epoch: 1, from: 1 }],
+    started: true,
+    appState: { actions: [] },
+  },
+};
+const PROPOSE_ACTION = {
+  ...ENVELOPE,
+  t: 'ProposeAction',
+  body: { counter: 3, action: { cell: 4 } },
+};
+
+const bytes = (value: unknown) => encodeUtf8(JSON.stringify(value));
+const decoded = (value: unknown) => decodeMessage(bytes(value));
+const json = (encoded: Uint8Array): unknown => JSON.parse(decodeUtf8(encoded) ?? fail('UTF-8'));
+
+/** A copy of a JSON value with the field at path changed, or removed when value is undefined. */
+function changed(at: unknown, path: string, value: unknown): unknown {
+  const [key = '', ...rest] = path.split('.');
+  const inner = (field: unknown) =>
+    rest.length === 0 ? value : changed(field, rest.join('.'), value);
+  if (Array.isArray(at)) {
+    return Array.from<unknown>(at).map((item, index) =>
+      String(index) === key ? inner(item) : item,
+    );
+  }
+  if (typeof at !== 'object' || at === null) return fail(`an object at ${key}`);
+  const fields = Object.entries(at).map(([name, field]) => [
+    name,
+    name === key ? inner(field) : field,
+  ]);
+  if (!(key in at)) fields.push([key, inner(undefined)]);
+  return Object.fromEntries(fields.filter(([, field]) => field !== undefined));
+}
+
+/** The JSON that encoding a decoded message gives. */
+function reEncoded(value: unknown): unknown {
+  const message = decoded(value);
+  if (message instanceof Invalid) return fail(`a valid message, not ${message.reason}`);
+  return json(encodeMessage(message));
+}
+
+describe('encodeMessage and decodeMessage', () => {
+  it.each([
+    ['JoinRequest', JOIN_REQUEST],
+    ['Welcome', WELCOME],
+    ['ProposeAction', PROPOSE_ACTION],
+  ])('give back a %s as the message protocol writes it', (_, message) => {
+    expect(reEncoded(message)).toEqual(message);
+  });
+
+  it('DR-16: writes identifiers as 22 base64url characters', () => {
+    const envelope: Envelope = {
+      v: 1,
+      id: 1,
+      from: ben,
+      e: Epoch.FIRST,
+      t: 'JoinRequest',
+      body: { participant: ben, realAddress: false },
+    };
+    expect(json(encodeMessage(envelope))).toEqual({
+      v: 1,
+      t: 'JoinRequest',
+      id: 1,
+      from: BEN,
+      e: 1,
+      body: { participant: BEN, realAddress: false },
+    });
+  });
+
+  it("encodes a session as Welcome's snapshot (message protocol, Snapshot)", () => {
+    const envelope: Envelope = {
+      v: 1,
+      id: 7,
+      from: ana,
+      to: ben,
+      e: Epoch.FIRST,
+      t: 'Welcome',
+      body: anaAndBen(),
+    };
+    expect(json(encodeMessage(envelope))).toEqual(WELCOME);
+  });
+
+  it('leaves the app state out of a snapshot whose app has not started', () => {
+    const waiting = changed(changed(WELCOME, 'body.started', false), 'body.appState', undefined);
+    expect(reEncoded(waiting)).toEqual(waiting);
+  });
+
+  it('gives the snapshot as domain values: members, last point and history', () => {
+    const message = decoded(WELCOME);
+    if (message instanceof Invalid || message.t !== 'Welcome')
+      throw new Error('expected a Welcome');
+    expect(message.body.members.map((member) => member.displayName.text)).toEqual(['Ana', 'Ben']);
+    expect(message.body.members[1]?.realAddress).toBe(true);
+    expect(message.body.leader.compare(ana)).toBe(0);
+    expect(message.body.last.n).toBe(1);
+    expect(message.body.history[0]?.from).toBe(1);
+  });
+
+  it('ignores fields it does not know (message protocol, Versioning)', () => {
+    const later = changed(changed(JOIN_REQUEST, 'hops', 2), 'body.colour', 'red');
+    expect(reEncoded(later)).toEqual(JOIN_REQUEST);
+  });
+});
+
+describe('Protocol: Transport and encoding: decodeMessage drops what fails validation', () => {
+  it.each([
+    ['not UTF-8', Uint8Array.from([0x7b, 0xff, 0x7d])],
+    ['not JSON', encodeUtf8('{"v":1')],
+    ['JSON that is not an object', bytes([JOIN_REQUEST])],
+    ['JSON null', bytes(null)],
+  ])('%s', (_, message) => {
+    expect(decodeMessage(message)).toBeInstanceOf(Invalid);
+  });
+
+  it.each([
+    ['a version below 1', 'v', 0],
+    ['a version above 255', 'v', 256],
+    ['a version that is not an integer', 'v', 1.5],
+    ['no version', 'v', undefined],
+    ['an unknown type', 't', 'Gossip'],
+    ['no type', 't', undefined],
+    ['a message identifier of 0', 'id', 0],
+    ['a message identifier above 2^31 − 1', 'id', 2 ** 31],
+    ['a message identifier that is a string', 'id', '7'],
+    ['no sender', 'from', undefined],
+    ['a sender that is not base64url', 'from', '!'.repeat(22)],
+    ['a sender of 15 bytes', 'from', 'AgICAgICAgICAgICAgIC'],
+    ['a sender that is a number', 'from', 16],
+    ['a receiver that is not an identifier', 'to', 'Ben'],
+    ['an epoch of 0', 'e', 0],
+    ['no epoch', 'e', undefined],
+    ['no body', 'body', undefined],
+    ['a body that is a list', 'body', []],
+    ['a participant that is not an identifier', 'body.participant', 'Ben'],
+    ['an empty display name', 'body.displayName', '   '],
+    ['a display name that is not a string', 'body.displayName', 7],
+    ['no realAddress', 'body.realAddress', undefined],
+    ['a realAddress that is a string', 'body.realAddress', 'yes'],
+  ])('JoinRequest with %s', (_, path, value) => {
+    expect(decoded(changed(JOIN_REQUEST, path, value))).toBeInstanceOf(Invalid);
+  });
+
+  it('accepts a JoinRequest without a display name (SC-05)', () => {
+    const message = decoded(changed(JOIN_REQUEST, 'body.displayName', undefined));
+    expect(message).not.toBeInstanceOf(Invalid);
+    expect(message).not.toHaveProperty('body.displayName');
+  });
+
+  it.each([
+    ['no session', 'body.session', undefined],
+    ['an app id that is empty', 'body.app', ''],
+    ['an app id that is not a string', 'body.app', 3],
+    ['members that are not a list', 'body.members', {}],
+    ['no members', 'body.members', []],
+    ['a member that is not an object', 'body.members.0', 'Ana'],
+    ['a member without an identifier', 'body.members.0.id', undefined],
+    ['a member whose display name is empty', 'body.members.0.displayName', ''],
+    ['a member with an unknown status', 'body.members.0.status', 'away'],
+    ['a member with a negative counter', 'body.members.0.counter', -1],
+    ['a member without realAddress', 'body.members.0.realAddress', undefined],
+    ['two members with one identifier', 'body.members.1.id', ANA],
+    ['an epoch above 2^31 − 1', 'body.epoch', 2 ** 31],
+    ['a leader that is not a member', 'body.leader', SESSION],
+    ['a leader that is not an identifier', 'body.leader', 'Ana'],
+    ['a negative lastSequence', 'body.lastSequence', -1],
+    ['a lastEntryEpoch of 0', 'body.lastEntryEpoch', 0],
+    ['a history that is not a list', 'body.history', 'none'],
+    ['a history element that is not an object', 'body.history.0', 1],
+    ['a history element with an epoch of 0', 'body.history.0.epoch', 0],
+    ['a history element numbered from 0', 'body.history.0.from', 0],
+    ['a started that is not a boolean', 'body.started', 'yes'],
+    ['a started app without its state', 'body.appState', undefined],
+    ['an app state for an app not started', 'body.started', false],
+  ])('Welcome with %s', (_, path, value) => {
+    expect(decoded(changed(WELCOME, path, value))).toBeInstanceOf(Invalid);
+  });
+
+  it.each([
+    ['a counter of 0', 'body.counter', 0],
+    ['no action', 'body.action', undefined],
+  ])('ProposeAction with %s', (_, path, value) => {
+    expect(decoded(changed(PROPOSE_ACTION, path, value))).toBeInstanceOf(Invalid);
+  });
+});
+
+/** A JSON string whose encoded size is exactly size bytes, quotes included. */
+const sized = (size: number) => 'x'.repeat(size - 2);
+
+/** Ana, then count − 1 other members. */
+const members = (count: number) => [
+  WELCOME.body.members[0],
+  ...Array.from({ length: count - 1 }, (_, index) => ({
+    id: toBase64Url(new Uint8Array(16).fill(index + 10)),
+    displayName: `Participant ${index + 1}`,
+    status: 'connected',
+    counter: 0,
+    realAddress: false,
+  })),
+];
+
+const history = (count: number) =>
+  Array.from({ length: count }, (_, index) => ({ epoch: index + 1, from: index + 1 }));
+
+/** What is limited, its limit, and a message that holds the given amount of it. */
+const LIMITS: readonly [string, number, (amount: number) => unknown][] = [
+  [
+    `an action above MAX_ACTION_SIZE (${MAX_ACTION_SIZE} bytes)`,
+    MAX_ACTION_SIZE,
+    (size) => changed(PROPOSE_ACTION, 'body.action', sized(size)),
+  ],
+  [
+    `an app state above MAX_APP_STATE_SIZE (${MAX_APP_STATE_SIZE} bytes)`,
+    MAX_APP_STATE_SIZE,
+    (size) => changed(WELCOME, 'body.appState', sized(size)),
+  ],
+  [
+    `a display name above ${DisplayName.MAX_LENGTH} code points`,
+    DisplayName.MAX_LENGTH,
+    (length) => changed(JOIN_REQUEST, 'body.displayName', '😀'.repeat(length)),
+  ],
+  [
+    `a snapshot of more than ${AppLimits.MAX_PARTICIPANTS} members`,
+    AppLimits.MAX_PARTICIPANTS,
+    (count) => changed(WELCOME, 'body.members', members(count)),
+  ],
+  [
+    'a history of more than 16 epochs',
+    16,
+    (count) => changed(WELCOME, 'body.history', history(count)),
+  ],
+  [
+    'an app id above 64 characters',
+    64,
+    (length) => changed(WELCOME, 'body.app', 'a'.repeat(length)),
+  ],
+];
+
+describe('Protocol: Constants: decodeMessage refuses what is above its limit', () => {
+  it(`refuses a message above MAX_MESSAGE_SIZE (${MAX_MESSAGE_SIZE} bytes)`, () => {
+    const padded = new Uint8Array(MAX_MESSAGE_SIZE + 1).fill(0x20);
+    padded.set(bytes(PROPOSE_ACTION));
+    expect(decodeMessage(padded)).toBeInstanceOf(Invalid);
+    expect(decodeMessage(padded.subarray(0, MAX_MESSAGE_SIZE))).not.toBeInstanceOf(Invalid);
+  });
+
+  it.each(LIMITS)('refuses %s, and takes one at its limit', (_, limit, holding) => {
+    expect(decoded(holding(limit))).not.toBeInstanceOf(Invalid);
+    expect(decoded(holding(limit + 1))).toBeInstanceOf(Invalid);
+  });
+});

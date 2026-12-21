@@ -1,3 +1,8 @@
 /** This build's protocol version and the oldest one it can work with (message protocol, Versioning). */
 export const PROTOCOL_VERSION = 1;
 export const OLDEST_COMPATIBLE = 1;
+
+/** Encoded sizes, in bytes (message protocol, Constants). */
+export const MAX_MESSAGE_SIZE = 64 * 1024;
+export const MAX_ACTION_SIZE = 4 * 1024;
+export const MAX_APP_STATE_SIZE = 32 * 1024;
