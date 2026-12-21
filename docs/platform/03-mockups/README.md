@@ -139,6 +139,10 @@ up.
 - Components: Button "Cancel", Select "Language", TextField "Display name (optional)", Button "Continue".
 - Focus order: 1, 2, 4, 5. On arrival the focus moves to the h1.
 - Announcements: None. A display name is never asked again in this session, not even after a reconnection (I-11, WCAG 3.3.7).
+- A newcomer who read the offer with Qrew's in-page scanner arrives here at
+  once: the status "Code read." stands under the introduction, with a camera
+  icon, and is read after the h1 (SC-36). The creator, and a newcomer who
+  opened the offer's URL, see no status; the layout is otherwise the same.
 
 ### The app waits for its minimum number of participants
 
