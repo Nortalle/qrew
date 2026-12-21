@@ -374,6 +374,9 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Platform requirements: SC-23 says that the device is disconnected from
+  the others, not that the participant is, since a device cannot tell which
+  side lost the network.
 - Platform mockups: the French strings of a disconnection, a return and
   `sc-23-disconnected`, with invariable status words ("en ligne", "hors
   ligne"), since a display name tells no gender to agree with.

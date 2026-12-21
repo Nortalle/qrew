@@ -16,9 +16,9 @@ Feature: Disconnection and resume
     Then Ana's and Chloe's devices show that Ben is disconnected
 
   @SC-23
-  Scenario: A participant is told that they are disconnected
+  Scenario: A participant is told that their device is disconnected from the others
     When Ben is disconnected
-    Then Ben's device shows that Ben is disconnected
+    Then Ben's device shows that it is disconnected from Ana and Chloe
 
   @SC-24
   Scenario: A disconnected participant resumes through a QR handshake with any participant
