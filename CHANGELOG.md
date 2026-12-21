@@ -374,6 +374,12 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Platform design, mockups and slice plan, after the second review of step
+  5c's design: a disconnected device that admits a newcomer leaves
+  `sc-23` with the newcomer's "joined" status; the disconnections its group
+  of one numbers are not announced; a session resumed from the record hears
+  no member until one speaks; French says "Toutes les places sont gardées"
+  and "Chloe est injoignable".
 - Platform framing D-15, message protocol and design: between the size and
   the epoch, the branch with the later last action is kept (`lastAction` in
   the group summary), so that a reload's or a group of one's own epoch never

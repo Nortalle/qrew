@@ -481,7 +481,11 @@ package "session (application service)" {
     relays included (Mesh.routeTo), so it is connected
     (SC-22). isHeard: the member's lastHeard is
     within SILENCE_TIMEOUT of the Clock's now(), or
-    it became a member since; a member away is
+    it became a member since; the members of a
+    session resumed from the record are not heard
+    until a message arrives from them, so the
+    resumed leader numbers their disconnection at
+    once; a member away is
     silent only once no route reaches it; this
     device always hears itself. isAway: it sent
     Away, and not Back since. The election ranks
@@ -797,13 +801,19 @@ package "session (application service)" {
     replica, saved one included; the app's view gets
     the replica's app state and participants.
     proposeAction keeps no action meanwhile and tells
-    pausedUntilConnected. It ends when the device
-    follows again a leader that it hears: at once if
-    it started no epoch of its own, else at the
-    merge's outcome, its merge Snapshot or its own
-    EpochStarted when its branch is kept, which also
-    ends a returner's QR handshake screens; the
-    status connectedAgain is told then (SC-24).
+    pausedUntilConnected, each with a new message id.
+    The participantDisconnected events of its own
+    group of one's entries tell nothing: the list is
+    enough, and no text names the side that lost the
+    network. It ends when the device follows again a
+    leader that it hears: at once if it started no
+    epoch of its own, else at the merge's outcome, its
+    merge Snapshot or its own EpochStarted when its
+    branch is kept, which also ends a returner's QR
+    handshake screens, with the status connectedAgain
+    (SC-24); or when it leads a group in which it
+    hears another member, a newcomer admitted, whose
+    participantJoined status is told instead.
   end note
   class HandshakeView <<value object>> {
     + side : HandshakeSide
