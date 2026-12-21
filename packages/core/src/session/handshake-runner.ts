@@ -92,6 +92,10 @@ interface QrHandshakeFlow {
   timer?: TimerId;
 }
 
+/** Whether the participant is among these identifiers. */
+const among = (ids: readonly ParticipantId[], peer: ParticipantId) =>
+  ids.some((id) => id.compare(peer) === 0);
+
 /** Marks an offer in its URL, `<origin>/qrew/#o=` (message protocol, Offer as a URL). */
 const OFFER_MARK = '#o=';
 
@@ -115,6 +119,12 @@ export class HandshakeRunner implements CameraListener {
   private qr: QrHandshakeFlow | undefined;
   /** At most one per other member: MAX_PARTICIPANTS - 1. */
   private readonly forwarded: Forwarded[] = [];
+  /**
+   * The members at the last reconcile: a participant missing from them now
+   * is no longer a member, while a newcomer whose offer came before the
+   * entry that admits it is not one yet (SC-08, SC-29).
+   */
+  private members: readonly ParticipantId[] = [];
   private newcomer: Newcomer | undefined;
   /** Whether the newcomer publishes a real address, from its throwaway offer (DR-02). */
   private realAddress: Promise<boolean> | undefined;
@@ -266,18 +276,22 @@ export class HandshakeRunner implements CameraListener {
 
   /**
    * Drops the entry of a participant that is no longer a member, closing its
-   * link and cancelling its timer if its handshake was under way (SC-29).
-   * Starts the forwarded handshakes in which this member offers: one with
-   * each member it has no link and no entry with, and a route to (SC-08,
-   * DR-02); an entry that ended relayed stays, so the pair is offered once.
+   * link and cancelling its timer if its handshake was under way (SC-29);
+   * the entry of a newcomer whose offer came before the entry that admits
+   * it stays, since it is not a member yet (SC-08). Starts the forwarded
+   * handshakes in which this member offers: one with each member it has no
+   * link and no entry with, and a route to (SC-08, DR-02); an entry that
+   * ended relayed stays, so the pair is offered once.
    */
   reconcile(): void {
     const replica = this.host.replica();
     if (replica === undefined) return;
     const { members } = replica.session;
+    const now = members.map(({ id }) => id);
     const left = this.forwarded.filter(
-      ({ peer }) => !members.some(({ id }) => id.compare(peer) === 0),
+      ({ peer }) => among(this.members, peer) && !among(now, peer),
     );
+    this.members = now;
     for (const forwarded of left) this.drop(forwarded);
     const self = members.find((member) => member.id.compare(replica.self) === 0);
     if (self === undefined) return;
@@ -300,6 +314,7 @@ export class HandshakeRunner implements CameraListener {
    */
   forget(): void {
     for (const forwarded of this.forwarded.splice(0)) this.stop(forwarded);
+    this.members = [];
     this.cancel();
   }
 

@@ -1,7 +1,9 @@
 import { describe, expect, it, type MockInstance, vi } from 'vitest';
-import type { Opened } from '../ports/transport.ts';
+import type { LinkId, Opened } from '../ports/transport.ts';
+import { Epoch } from '../domain/epoch.ts';
 import { toBase64Url } from '../protocol/base64url.ts';
-import { LEAVE_GRACE, LINK_OPEN_TIMEOUT } from '../protocol/constants.ts';
+import { encodeMessage } from '../protocol/codec.ts';
+import { LEAVE_GRACE, LINK_OPEN_TIMEOUT, PROTOCOL_VERSION } from '../protocol/constants.ts';
 import { decodeUtf8 } from '../protocol/utf8.ts';
 import type { FakeTransport } from '../testing/fake-network.ts';
 import { FakeWorld } from '../testing/fake-world.ts';
@@ -152,6 +154,74 @@ async function bensLinkWithChloeHeld(
 }
 
 const ANA_ONLY = { links: [expect.any(String)] };
+
+/** Whether the bytes carry a message of this type. */
+const carries = (type: string) => (bytes: Uint8Array) => {
+  const { t }: { t?: unknown } = JSON.parse(decodeUtf8(bytes) ?? '');
+  return t === type;
+};
+
+/** Holds the messages that arrive at the device and match, until released; receive passes one on. */
+function hold(device: TestDevice, matches: (bytes: Uint8Array) => boolean) {
+  const held: [LinkId, Uint8Array][] = [];
+  const receive = device.logic.message.bind(device.logic);
+  const spy = vi.spyOn(device.logic, 'message').mockImplementation((link, bytes) => {
+    if (matches(bytes)) held.push([link, bytes]);
+    else receive(link, bytes);
+  });
+  const release = () => {
+    spy.mockRestore();
+    for (const [link, bytes] of held.splice(0)) receive(link, bytes);
+  };
+  return { held, receive, release };
+}
+
+describe('SessionLogic, a forwarded offer that comes before the entry that admits its offerer', () => {
+  it('SC-08, SC-29: the answerer keeps the handshake of a newcomer that is not yet a member, and drops that of a member that left', async () => {
+    const world = new FakeWorld();
+    const ana = await sessionOf(deviceWith(world, 'Ana', 1), 'Ana');
+    const ben = deviceWith(world, 'Ben', 2);
+    // Chloe and Dan publish a real address: each offers to Ben (DR-02).
+    const [chloe, dan] = [deviceWith(world, 'Chloe', 3, true), deviceWith(world, 'Dan', 4, true)];
+    await joinThrough(ana, ben, 'Ben');
+    const closes = vi.spyOn(ben.transport, 'close');
+    // Ana's entry that admits Chloe reaches Ben late, and so does Ben's answer at Chloe.
+    const entry = hold(ben, carries('Entry'));
+    const answer = hold(chloe, carries('ForwardedAnswer'));
+    await joinThrough(ana, chloe, 'Chloe');
+    expect([entry.held.length, answer.held.length]).toEqual([1, 1]);
+    // Meanwhile Ana tells her links: Ben reconciles his forwarded handshakes.
+    const [link] = entry.held[0] ?? [];
+    const [from, self, newcomer] = [ana, ben, chloe].map((device) => device.logic.replica?.self);
+    if (link === undefined || from === undefined || self === undefined || newcomer === undefined) {
+      throw new Error('expected a held entry and three participants');
+    }
+    const links = { t: 'LinkState', body: { links: [self, newcomer] } } as const;
+    entry.receive(
+      link,
+      encodeMessage({ v: PROTOCOL_VERSION, id: 1_000_000, from, e: Epoch.FIRST, ...links }),
+    );
+    await world.settle();
+    expect(closes).not.toHaveBeenCalled();
+
+    entry.release();
+    answer.release();
+    await world.settle();
+    expect(ben.logic.replica?.session.members).toHaveLength(3);
+    expect(world.network.openLinks('Ben')).toHaveLength(2);
+    expect(world.network.openLinks('Chloe')).toHaveLength(2);
+    expect(closes).not.toHaveBeenCalled();
+
+    // Dan joins, and leaves while Ben's answer to his offer is on its way.
+    const late = hold(dan, carries('ForwardedAnswer'));
+    await joinThrough(ana, dan, 'Dan');
+    expect(late.held.length).toBeGreaterThan(0);
+    dan.logic.leave();
+    await world.settle();
+    expect(ben.logic.replica?.session.members).toHaveLength(3);
+    expect(closes).toHaveBeenCalledTimes(1);
+  });
+});
 
 describe('SessionLogic, a forwarded handshake whose link does not open', () => {
   it('SC-09: the offerer counts LINK_OPEN_TIMEOUT from sending its offer; past it, the handshake ends relayed, its link closed, and it tells its links', async () => {
