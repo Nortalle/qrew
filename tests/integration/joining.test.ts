@@ -1,10 +1,10 @@
-import { LINK_OPEN_TIMEOUT, type Screen } from '@qrew/core';
+import { JOIN_RETRY, LINK_OPEN_TIMEOUT, type Screen } from '@qrew/core';
 import { FakeWorld } from '@qrew/core/testing';
 import { describe, expect, it, vi } from 'vitest';
 import { code, type Device, device, fragment, join, read, typesReceived } from './devices.ts';
 
-async function anasSession(world: FakeWorld, min = 1) {
-  const ana = device(world, 'Ana', 1, min);
+async function anasSession(world: FakeWorld, min = 1, max = 8) {
+  const ana = device(world, 'Ana', 1, min, max);
   ana.logic.createSession('test-app');
   ana.logic.setDisplayName('Ana');
   await world.settle();
@@ -223,6 +223,48 @@ describe('Join a session', () => {
       oneIf(isSmaller(chloe, dan)),
     ]);
   });
+  it.each([
+    ['Ana, the leader', 2, 'Ana'],
+    ['Ben, who forwards the request to the leader', 2, 'Ben'],
+    ['Ana, the leader', 8, 'Ana'],
+  ])(
+    'SC-12: A newcomer is refused when the session is full, joining through %s, at most %i participants',
+    async (_, limit, through) => {
+      const world = new FakeWorld();
+      // Given the session's app accepts at most <limit> participants
+      const ana = await anasSession(world, 1, limit);
+      // And the session has <limit> participants
+      const members = [ana];
+      for (let seed = 2; members.length < limit; seed += 1) {
+        const member = device(world, `Member ${seed}`, seed, 1, limit);
+        await join(world, ana, member, `Member ${seed}`);
+        members.push(member);
+      }
+      const participant = through === 'Ana' ? ana : members[1];
+      if (participant === undefined) throw new Error('expected a second member');
+      // When Eva tries to join the session through a QR handshake with that participant
+      const eva = device(world, 'Eva', 20, 1, limit);
+      const sent = vi.spyOn(eva.transport, 'send');
+      await join(world, participant, eva, 'Eva');
+
+      // Then Eva's device tells her that the session is full
+      expect(eva.shown().screen).toBe('explained');
+      expect(eva.shown().handshake).toMatchObject({
+        side: 'newcomer',
+        failure: 'sessionFull',
+        max: limit,
+      });
+      // And Eva is not a participant of the session: her link is closed, and she asks no more
+      expect(world.network.openLinks('Eva')).toHaveLength(0);
+      for (const member of members) expect(member.shown().participants).toHaveLength(limit);
+      const requests = sent.mock.calls.length;
+      await world.pass(JOIN_RETRY);
+      expect(sent.mock.calls.length).toBe(requests);
+      // Back to the home screen
+      eva.logic.cancelHandshake();
+      expect(eva.shown().screen).toBe('shell');
+    },
+  );
 });
 
 const oneIf = (condition: boolean) => (condition ? 1 : 0);

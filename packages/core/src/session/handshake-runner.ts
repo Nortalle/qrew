@@ -1,5 +1,6 @@
 import type { DisplayName } from '../domain/display-name.ts';
 import { ForwardedHandshake, type ForwardedHandshakeState } from '../domain/forwarded-handshake.ts';
+import type { HandshakeFailure } from '../domain/handshake-failure.ts';
 import type { ParticipantId } from '../domain/participant-id.ts';
 import type { Replica } from '../domain/replica.ts';
 import type { CameraListener, Frame, PreviewHandle } from '../ports/camera.ts';
@@ -37,6 +38,7 @@ export type HandshakeScreen = Extract<
   | 'answerSwapOffered'
   | 'linking'
   | 'swapOffered'
+  | 'explained'
 >;
 
 /** The newcomer, until the leader's Welcome. */
@@ -54,6 +56,8 @@ export interface HandshakeState {
   readonly code?: string;
   readonly cameraPreview?: PreviewHandle;
   readonly scanGuidance?: GuidanceMessage;
+  readonly failure?: HandshakeFailure;
+  readonly max?: number;
 }
 
 /** What the handshake asks of the session logic. */
@@ -98,6 +102,10 @@ interface QrHandshakeFlow {
   checking: boolean;
   /** LINK_OPEN_TIMEOUT, from the answer shown or the checks started, then JOIN_RETRY. */
   timer?: TimerId;
+  /** What the explained screen tells (SC-12 to SC-16). */
+  failure?: HandshakeFailure;
+  /** With sessionFull: the app's maximum (SC-12). */
+  max?: number;
 }
 
 /** Whether the participant is among these identifiers. */
@@ -158,7 +166,8 @@ export class HandshakeRunner implements CameraListener {
   get state(): HandshakeState | undefined {
     const flow = this.qr;
     if (flow === undefined) return undefined;
-    const { screen, side, rolesSwapped, code, preview, guidance, offerJustRead } = flow;
+    const { screen, side, rolesSwapped, code, preview, guidance, offerJustRead, failure, max } =
+      flow;
     const scans = screen === 'scanning';
     // The screen that follows the offer read at once tells it (SC-36).
     const tellsRead =
@@ -168,6 +177,8 @@ export class HandshakeRunner implements CameraListener {
       side,
       rolesSwapped,
       ...(showsCode(screen) && code !== undefined ? { code } : {}),
+      ...(failure === undefined ? {} : { failure }),
+      ...(max === undefined ? {} : { max }),
       ...(scans && preview !== undefined ? { cameraPreview: preview } : {}),
       ...(tellsRead && guidance !== undefined ? { scanGuidance: guidance } : {}),
     };
@@ -395,6 +406,25 @@ export class HandshakeRunner implements CameraListener {
     this.newcomer = undefined;
     this.realAddress = undefined;
     return newcomer;
+  }
+
+  /**
+   * The leader refused the newcomer on this link, the session full: the
+   * JOIN_RETRY timer stops, the link closes, and the explained screen gives
+   * the app's maximum (SC-12).
+   */
+  refused(link: LinkId, max: number): void {
+    const flow = this.flowOf(link);
+    if (flow?.side !== 'newcomer') return;
+    this.cancelTimer(flow);
+    flow.link = undefined;
+    this.ports.transport.close(link);
+    this.newcomer = undefined;
+    this.realAddress = undefined;
+    flow.screen = 'explained';
+    flow.failure = 'sessionFull';
+    flow.max = max;
+    this.changed();
   }
 
   /** The participant's newcomer on this link was admitted: the handshake ends. */

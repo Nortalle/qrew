@@ -267,6 +267,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     the answerer replies with its refusal code and opens no link, the
     offerer closes its link, both tell their links and neither offers
     again; the pair is relayed (SC-13).
+  - A full session refuses a newcomer: the leader answers `JoinRefused`
+    with the app's maximum, through the newcomer's QR handshake
+    participant; the newcomer stops asking, closes its link and goes to
+    the explained screen with `sessionFull` (SC-12).
 
 ### Changed
 

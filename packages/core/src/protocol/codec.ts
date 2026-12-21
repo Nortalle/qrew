@@ -45,6 +45,13 @@ export interface ActionRefusedBody {
   readonly reason: 'rules' | 'paused';
 }
 
+/**
+ * The leader refuses a newcomer: the session is full, with the app's
+ * maximum (SC-12), or the leader is busy with another merge (SC-28).
+ */
+export type JoinRefusedBody =
+  { readonly reason: 'full'; readonly max: number } | { readonly reason: 'busy' };
+
 /** What a participant's Heartbeat tells (message protocol, Messages). */
 export interface HeartbeatBody {
   /** The leader it follows. */
@@ -90,6 +97,7 @@ export interface Head {
 export type Message =
   | { readonly t: 'JoinRequest'; readonly body: JoinRequestBody }
   | { readonly t: 'Welcome'; readonly body: Snapshot }
+  | { readonly t: 'JoinRefused'; readonly body: JoinRefusedBody }
   | { readonly t: 'ProposeAction'; readonly body: ProposeActionBody }
   | { readonly t: 'ActionRefused'; readonly body: ActionRefusedBody }
   | { readonly t: 'Entry'; readonly body: Entry }
@@ -140,6 +148,7 @@ function encodeBody(message: Message): unknown {
     case 'Welcome':
     case 'Snapshot':
       return encodeSnapshot(message.body);
+    case 'JoinRefused':
     case 'ProposeAction':
     case 'ActionRefused':
     case 'ForwardedOffer':
@@ -270,6 +279,8 @@ function decodeEnvelope(json: unknown): Envelope {
       return { ...head, t: message.t, body: readJoinRequest(body) };
     case 'Welcome':
       return { ...head, t: message.t, body: readSnapshot(body) };
+    case 'JoinRefused':
+      return { ...head, t: message.t, body: readJoinRefused(body) };
     case 'ProposeAction':
       return {
         ...head,
@@ -427,6 +438,15 @@ function readEpochStart(item: unknown): EpochStart {
     epoch: readEpoch(start.epoch, 'a history epoch'),
     from: readInteger(start.from, 'a history sequence number', 1, MAX_INTEGER),
   };
+}
+
+function readJoinRefused(body: Readonly<Record<string, unknown>>): JoinRefusedBody {
+  if (body.reason === 'busy') {
+    if (body.max !== undefined) throw new Refused('a max with busy');
+    return { reason: 'busy' };
+  }
+  if (body.reason !== 'full') throw new Refused('a join refusal reason');
+  return { reason: 'full', max: readInteger(body.max, 'max', 1, AppLimits.MAX_PARTICIPANTS) };
 }
 
 /** Connection data of one of these kinds, base64url, at most MAX_FORWARDED_DATA characters. */

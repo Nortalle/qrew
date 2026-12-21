@@ -1,4 +1,5 @@
 import type { AppJson } from '../domain/app-json.ts';
+import type { HandshakeFailure } from '../domain/handshake-failure.ts';
 import type { Language } from '../domain/language.ts';
 import type { PreviewHandle } from '../ports/camera.ts';
 import type { GuidanceMessage } from './scan-guidance.ts';
@@ -14,6 +15,7 @@ export type Screen =
   | 'answerSwapOffered'
   | 'linking'
   | 'swapOffered'
+  | 'explained'
   | 'session';
 
 /** This device's side of a QR handshake: it shows the first code, or it joins. */
@@ -24,6 +26,10 @@ export interface HandshakeView {
   readonly side: HandshakeSide;
   /** After a role swap, the newcomer shows the offer (SC-11). */
   readonly rolesSwapped: boolean;
+  /** On the explained screen, what it explains (SC-12, SC-13). */
+  readonly failure?: HandshakeFailure;
+  /** With sessionFull only: the app's maximum that JoinRefused carries (SC-12). */
+  readonly max?: number;
 }
 
 /** One status message of the mockups; the shell's catalogs give its text (SC-34). */
@@ -58,7 +64,7 @@ export interface ViewState {
   readonly feedback: boolean;
   /** Present during a QR handshake. */
   readonly handshake?: HandshakeView;
-  /** The text drawn as a QR code: the offer URL or the answer (SC-06, SC-07). */
+  /** The text drawn as a QR code: the offer URL, the answer or a refusal code (SC-06, SC-07, SC-13). */
   readonly code?: string;
   /** The camera's live image, while the camera view shows it. */
   readonly cameraPreview?: PreviewHandle;

@@ -143,7 +143,12 @@ export class ActionPipeline {
     let welcomed = replica;
     if (!replica.session.members.some(({ id }) => id.compare(participant) === 0)) {
       const applied = replica.session.admit(participant, displayName, realAddress, app);
-      // A full session refuses with SC-12.
+      if (applied === 'full') {
+        // The newcomer knows neither the app nor its limits before Welcome (SC-12).
+        const max = replica.session.limits.max;
+        this.mesh.send(link, { t: 'JoinRefused', body: { reason: 'full', max } }, participant);
+        return;
+      }
       if (typeof applied === 'string' || applied.entry === undefined) return;
       welcomed = replica.record(applied);
       this.host.keep(welcomed, applied.events);

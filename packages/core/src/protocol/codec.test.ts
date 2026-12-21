@@ -117,6 +117,14 @@ const ACTION_REFUSED = {
   body: { counter: 3, reason: 'rules' },
 };
 
+const JOIN_REFUSED = {
+  ...ENVELOPE,
+  from: ANA,
+  to: BEN,
+  t: 'JoinRefused',
+  body: { reason: 'full', max: 8 },
+};
+
 const LINK_STATE = { ...ENVELOPE, t: 'LinkState', body: { links: [ANA, SESSION] } };
 
 const HEARTBEAT = {
@@ -215,6 +223,8 @@ describe('encodeMessage and decodeMessage', () => {
   it.each([
     ['JoinRequest', JOIN_REQUEST],
     ['Welcome', WELCOME],
+    ['JoinRefused, the session full (SC-12)', JOIN_REFUSED],
+    ['JoinRefused, the leader busy', { ...JOIN_REFUSED, body: { reason: 'busy' } }],
     ['ProposeAction', PROPOSE_ACTION],
     ['ActionRefused', ACTION_REFUSED],
     ['ActionRefused while the app does not run', changed(ACTION_REFUSED, 'body.reason', 'paused')],
@@ -477,6 +487,21 @@ describe('Protocol: Transport and encoding: decodeMessage drops what fails valid
     ['no reason', 'body.reason', undefined],
   ])('ActionRefused with %s', (_, path, value) => {
     expect(decoded(changed(ACTION_REFUSED, path, value))).toBeInstanceOf(Invalid);
+  });
+
+  it.each([
+    ['an unknown reason', 'body.reason', 'rules'],
+    ['no reason', 'body.reason', undefined],
+    ['full without max', 'body.max', undefined],
+    ['a max of 0', 'body.max', 0],
+    ['a max above MAX_PARTICIPANTS', 'body.max', 9],
+    ['a max that is not an integer', 'body.max', 2.5],
+  ])('JoinRefused with %s', (_, path, value) => {
+    expect(decoded(changed(JOIN_REFUSED, path, value))).toBeInstanceOf(Invalid);
+  });
+
+  it('JoinRefused busy with a max', () => {
+    expect(decoded(changed(JOIN_REFUSED, 'body.reason', 'busy'))).toBeInstanceOf(Invalid);
   });
 
   it.each([

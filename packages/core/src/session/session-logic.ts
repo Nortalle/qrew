@@ -276,6 +276,9 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
       this.joinRequest(link, envelope);
     } else if (envelope.t === 'Welcome') {
       this.welcomed(link, envelope.body);
+    } else if (envelope.t === 'JoinRefused') {
+      // busy: the newcomer asks again after JOIN_RETRY, showing nothing (SC-28, slice 5e).
+      if (envelope.body.reason === 'full') this.handshake.refused(link, envelope.body.max);
     } else if (envelope.t === 'ProposeAction') {
       this.pipeline.proposal(envelope.from, envelope.body);
     } else if (envelope.t === 'Entry') {
@@ -428,8 +431,12 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
       ...(replica === undefined ? {} : sessionFields(replica)),
     };
     if (flow !== undefined) {
-      const { side, rolesSwapped, ...shown } = flow;
-      this.state = { ...base, ...shown, handshake: { side, rolesSwapped } };
+      const { side, rolesSwapped, failure, max, ...shown } = flow;
+      const explains = {
+        ...(failure === undefined ? {} : { failure }),
+        ...(max === undefined ? {} : { max }),
+      };
+      this.state = { ...base, ...shown, handshake: { side, rolesSwapped, ...explains } };
     } else if (this.creating !== undefined) {
       this.state = { ...base, screen: 'displayName' };
     } else {
