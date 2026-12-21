@@ -9,7 +9,7 @@ import {
 import { FakeWorld } from '@qrew/core/testing';
 import type { Json } from '@qrew/sdk';
 import { describe, expect, it, vi } from 'vitest';
-import { type Device, device, join, typesReceived } from './devices.ts';
+import { comeBack, type Device, device, disconnect, join, typesReceived } from './devices.ts';
 
 const NAMES = ['Ana', 'Ben', 'Chloe', 'Dan', 'Eve', 'Fay', 'Gus', 'Hugo'];
 
@@ -344,6 +344,31 @@ describe('Failover', () => {
       ['session', false, undefined],
       ['session', false, undefined],
     ]);
+  });
+
+  it('SC-21: A reconnection counts as joining again for seniority', async () => {
+    const world = new FakeWorld();
+    const devices = await joinedInThatOrder(world, 3);
+    const [ana, ben, chloe] = devices;
+    if (ana === undefined || ben === undefined || chloe === undefined)
+      throw new Error('expected three devices');
+    // Given Ben was disconnected and then came back through a reconnection
+    await disconnect(world, ben, 'Ben');
+    await comeBack(world, ben, chloe);
+    expect(leads(ana, devices)).toBe(true);
+    expect(ben.shown().participants.map(({ displayName }) => displayName)).toEqual([
+      'Ana',
+      'Chloe',
+      'Ben',
+    ]);
+    const before = epochOf(chloe) ?? 0;
+    // When Ana goes silent
+    world.network.silence('Ana');
+    // Then within 10 seconds Chloe is the leader of a new epoch
+    await world.pass(10_000);
+    expect(leads(chloe, [ben, chloe])).toBe(true);
+    expect(epochOf(chloe)).toBeGreaterThan(before);
+    expect(epochOf(ben)).toBe(epochOf(chloe));
   });
 
   it('SC-19: The participant with the highest seniority replaces a leader who leaves', async () => {

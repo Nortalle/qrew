@@ -1,7 +1,7 @@
-import { HEARTBEAT_INTERVAL, JOIN_RETRY, LINK_OPEN_TIMEOUT, SILENCE_TIMEOUT } from '@qrew/core';
+import { HEARTBEAT_INTERVAL, JOIN_RETRY, LINK_OPEN_TIMEOUT } from '@qrew/core';
 import { FakeWorld } from '@qrew/core/testing';
 import { describe, expect, it } from 'vitest';
-import { code, type Device, device, join, read } from './devices.ts';
+import { comeBack, type Device, device, disconnect, join } from './devices.ts';
 
 const NAMES = ['Ana', 'Ben', 'Chloe', 'Dan'];
 
@@ -23,29 +23,6 @@ async function sessionOf(world: FakeWorld, count: number, min = 1, max = 8): Pro
   // The forwarded handshakes link every pair.
   await world.pass(HEARTBEAT_INTERVAL);
   return devices;
-}
-
-/** Every link of the device closes: nothing passes between it and the others any more. */
-async function disconnect(world: FakeWorld, member: Device, name: string): Promise<void> {
-  for (const link of world.network.openLinks(name)) member.transport.close(link);
-  await world.pass(SILENCE_TIMEOUT + 2 * HEARTBEAT_INTERVAL);
-}
-
-/**
- * The returner comes back through a QR handshake with the participant: the
- * participant shows its code through "Invite someone", the returner reads it
- * with "Read a code", and the participant reads the returner's answer.
- */
-async function comeBack(world: FakeWorld, returner: Device, participant: Device): Promise<void> {
-  participant.logic.inviteSomeone();
-  await world.settle();
-  returner.logic.readACode();
-  await world.settle();
-  await read(world, returner, code(participant));
-  participant.logic.readACode();
-  await read(world, participant, code(returner));
-  // The forwarded handshakes that the return opens.
-  await world.pass(HEARTBEAT_INTERVAL);
 }
 
 /** The display names as the device lists them, each with whether it shows it connected. */

@@ -1,4 +1,4 @@
-import { SessionLogic, type ViewState } from '@qrew/core';
+import { HEARTBEAT_INTERVAL, SILENCE_TIMEOUT, SessionLogic, type ViewState } from '@qrew/core';
 import {
   type FakeDevice,
   type FakeWorld,
@@ -95,4 +95,31 @@ export function typesReceived(receiver: Device, sender: Device): () => readonly 
     const self = sender.shown().participants.find(({ isLocal }) => isLocal)?.id;
     return received.flatMap(({ t, from }) => (from === self ? [t] : []));
   };
+}
+
+/** Every link of the device closes: nothing passes between it and the others any more. */
+export async function disconnect(world: FakeWorld, member: Device, name: string): Promise<void> {
+  for (const link of world.network.openLinks(name)) member.transport.close(link);
+  await world.pass(SILENCE_TIMEOUT + 2 * HEARTBEAT_INTERVAL);
+}
+
+/**
+ * The returner comes back through a QR handshake with the participant: the
+ * participant shows its code through "Invite someone", the returner reads it
+ * with "Read a code", and the participant reads the returner's answer.
+ */
+export async function comeBack(
+  world: FakeWorld,
+  returner: Device,
+  participant: Device,
+): Promise<void> {
+  participant.logic.inviteSomeone();
+  await world.settle();
+  returner.logic.readACode();
+  await world.settle();
+  await read(world, returner, code(participant));
+  participant.logic.readACode();
+  await read(world, participant, code(returner));
+  // The forwarded handshakes that the return opens.
+  await world.pass(HEARTBEAT_INTERVAL);
 }
