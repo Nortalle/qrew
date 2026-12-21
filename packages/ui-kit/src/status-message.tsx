@@ -82,7 +82,7 @@ export function StatusMessage({ children, icon = 'info' }: StatusMessageProps) {
       // The mockups name a p with role status (mockups, Status messages).
       // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
       role="status"
-      className="m-0 flex items-start gap-2 rounded-md border border-line bg-surface px-3 py-2 text-[0.9375rem] text-ink empty:sr-only"
+      className="m-0 flex items-start gap-2 rounded-md border border-line bg-surface px-3 py-1.5 text-[0.9375rem] text-ink empty:sr-only"
     >
       {children === undefined ? null : (
         <>

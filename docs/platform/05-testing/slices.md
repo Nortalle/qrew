@@ -373,7 +373,8 @@ waits for `LINK_OPEN_TIMEOUT`.
   360 × 640, three French screens are taller than the window
   (`sc-06-offer-shown`, `sc-07-scanning` with its longest guidance, and
   `sc-10-swap-offered-answer-shown`): the page scrolls vertically and the code and the camera view stay whole in
-  the first view (mockups, Short windows). M-11 checks it by hand.
+  the first view (mockups, Short windows). M-11 checks it by hand; SC-10's
+  end-to-end steps check that both devices' screens fit in English.
 - Exceptions to the working loop in this slice, recorded at the review: the
   design, mockup and strategy corrections that the code needed (`ed4786c`,
   `1a668c1`, `320c210`, `1c68883`, `79b494f`) were committed ahead of it and

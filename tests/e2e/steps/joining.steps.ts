@@ -145,6 +145,11 @@ Then(
       await expect(screenOf(device)).toHaveAttribute('data-screen', screen);
       await expect(device.getByRole('status').filter({ hasText: /\S/u })).toHaveText(status);
       await expect(device.getByRole('button', { name: CONTROLS.swap })).toBeVisible();
+      // At 360 × 640 every screen fits with its English texts (mockups, Short windows).
+      const overflow = await device
+        .locator('html')
+        .evaluate((html) => html.scrollHeight - html.clientHeight);
+      expect(overflow).toBe(0);
     }
     await expect(
       harness.device(newcomer).getByRole('img', { name: 'QR code with your answer' }),
