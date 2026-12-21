@@ -667,7 +667,7 @@ describe("SessionLogic, a source's `Snapshot`", () => {
     await world.pass(SILENCE_TIMEOUT + ELECTION_WAIT + HEARTBEAT_INTERVAL);
     expect(follows(chloe, ben)).toBe(true);
     expect(snapshots().filter(({ t }) => t === 'Snapshot')).toHaveLength(1);
-    expect(ben.shown()?.messages.some(({ code }) => code === 'actionsDiscarded')).toBe(true);
+    expect(ben.shown()?.messages.some(({ code }) => code === 'actionsLost')).toBe(true);
     // The snapshot's 'one' and 'two', then Ana disconnected and Ben's kept proposal.
     expect(ben.logic.replica?.session.last.n).toBe(before + 4);
     expect(entriesAfter(ben, before + 2)).toEqual(['participantDisconnected', 'kept']);

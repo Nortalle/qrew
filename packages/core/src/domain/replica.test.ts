@@ -193,7 +193,7 @@ describe('Replica, with failover', () => {
     expect(after.pending?.counter).toBe(2);
   });
 
-  it("SC-22, DR-03: `adoptAfterResync` gives `actionsDiscarded` only when the log holds an action of this device's own after the fork point, and keeps the proposals as `record` does", () => {
+  it("SC-22, DR-03: `adoptAfterResync` gives `actionsLost` only when the log holds an action of this device's own after the fork point, and keeps the proposals as `record` does", () => {
     const { leader, replica } = bensReplica();
     const apply = (to: Replica, entry: Applied['entry']) => {
       const applied = to.session.applyEntry(entry ?? fail('an entry'), leader.epoch, app);
@@ -207,7 +207,7 @@ describe('Replica, with failover', () => {
     const snapshot = numbered(leader, ben, 2).session;
     const resynced = bens.adoptAfterResync(snapshot, snapshot.epoch, 1);
     if (typeof resynced === 'string') return fail(`a snapshot adopted, not ${resynced}`);
-    expect(resynced.events).toEqual([{ kind: 'actionsDiscarded', participant: ben }]);
+    expect(resynced.events).toEqual([{ kind: 'actionsLost', participant: ben }]);
     expect(resynced.session).toBe(snapshot);
     // Its kept proposals follow the snapshot: 2, numbered there, is dropped.
     expect(kept(bens.record(resynced))).toEqual([3]);

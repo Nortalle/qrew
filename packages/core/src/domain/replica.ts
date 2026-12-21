@@ -53,9 +53,10 @@ export class Replica {
   /**
    * A Snapshot that answers a ResyncRequest or an EntriesRequest replaces
    * the session, unless its sender's epoch is older than the session's
-   * (SC-20). It tells actionsDiscarded only when the entries it replaces,
+   * (SC-20). It tells actionsLost only when the entries it replaces,
    * after the fork point, hold an action of this device's own; recorded,
-   * its kept proposals follow it as after any command (DR-03, SC-28).
+   * its kept proposals follow it as after any command, record dropping none for that
+   * event (DR-03).
    */
   adoptAfterResync(snapshot: Session, sender: Epoch, forkPoint: number): Applied | EntryRefusal {
     if (sender.isOlderThan(this.session.epoch)) return 'olderEpoch';
@@ -64,7 +65,7 @@ export class Replica {
     );
     return {
       session: snapshot,
-      events: own ? [{ kind: 'actionsDiscarded', participant: this.self }] : [],
+      events: own ? [{ kind: 'actionsLost', participant: this.self }] : [],
     };
   }
 

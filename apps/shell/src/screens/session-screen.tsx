@@ -38,6 +38,7 @@ const messageTexts: Record<MessageCode, (values: Message['values']) => string> =
   newcomerRefusedFull: ({ max = '0' }) => m.message_newcomer_refused_full({ max: Number(max) }),
   newcomerLinkClosed: () => m.message_newcomer_link_closed(),
   actionsDiscarded: () => m.message_actions_discarded(),
+  actionsLost: () => m.message_actions_lost(),
 };
 
 const textOf = ({ code, values }: Message) => messageTexts[code](values);
@@ -51,6 +52,7 @@ const messageIcons: Record<MessageCode, StatusIcon> = {
   newcomerRefusedFull: 'warning',
   newcomerLinkClosed: 'warning',
   actionsDiscarded: 'info',
+  actionsLost: 'warning',
 };
 
 /** The session screen's status line for a status message, with its icon (sc-17-session-running). */

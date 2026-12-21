@@ -726,7 +726,7 @@ describe('Failover', () => {
     expect(dan.logic.replica?.proposals).toEqual([]);
   });
 
-  it("DR-03: after a failover whose new leader got no answer to its `EntriesRequest`, the source of the longer log, heard again, resyncs from the leader's `Snapshot` once the leader numbers its next action: its own action in the entries replaced shows `actionsDiscarded`, its kept proposals that the `Snapshot` shows numbered are dropped, and the next one is numbered once", async () => {
+  it("DR-03: after a failover whose new leader got no answer to its `EntriesRequest`, the source of the longer log, heard again, resyncs from the leader's `Snapshot` once the leader numbers its next action: its own action in the entries replaced shows `actionsLost`, its kept proposals that the `Snapshot` shows numbered are dropped, and the next one is numbered once", async () => {
     const world = new FakeWorld();
     const devices = await joinedInThatOrder(world, 4);
     const [ana, ben, chloe, dan] = devices;
@@ -754,11 +754,11 @@ describe('Failover', () => {
     expect(leads(ben, [ben, chloe, dan])).toBe(true);
     dan.logic.proposeAction({ by: 'Dan' });
     await world.pass(1_000);
-    expect(chloe.shown().messages.some(({ code }) => code === 'actionsDiscarded')).toBe(true);
+    expect(chloe.shown().messages.some(({ code }) => code === 'actionsLost')).toBe(true);
     for (const member of [ben, chloe, dan]) {
       expect(appliedActions(member)).toEqual([{ by: 'Chloe', k: 2 }, { by: 'Dan' }]);
     }
     expect(chloe.logic.replica?.proposals).toEqual([]);
-    expect(dan.shown().messages.some(({ code }) => code === 'actionsDiscarded')).toBe(false);
+    expect(dan.shown().messages.some(({ code }) => code === 'actionsLost')).toBe(false);
   });
 });

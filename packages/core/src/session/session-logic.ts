@@ -376,8 +376,8 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
    * its domain events, a newcomer's joining is told on the screen and ends
    * the QR handshake that brought it, on the leader as on any other
    * participant (SC-04, SC-08); a member disconnected (SC-22) or that left
-   * (SC-29) is told, and so are this device's discarded actions, until
-   * dismissed (SC-28, DR-03); an action numbered shows only as the new app state, and
+   * (SC-29) is told, and so are this device's actions discarded by a merge or
+   * lost in a resync, until dismissed (SC-28, DR-03); an action numbered shows only as the new app state, and
    * a refused action is not shown (SC-18). Then the state is shown.
    */
   private keep(replica: Replica, events: readonly DomainEvent[]): void {
@@ -385,7 +385,7 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
     this.current = replica;
     this.save({ ...this.record, session: encodeReplica(replica) });
     for (const { kind, participant } of events) {
-      if (kind === 'actionsDiscarded') this.tell('actionsDiscarded', {}, true);
+      if (kind === 'actionsDiscarded' || kind === 'actionsLost') this.tell(kind, {}, true);
       if (kind === 'participantDisconnected') {
         const member = replica.session.members.find(({ id }) => id.compare(participant) === 0);
         if (member !== undefined) {

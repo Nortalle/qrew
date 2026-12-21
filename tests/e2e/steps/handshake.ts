@@ -164,5 +164,5 @@ export async function listedNames(device: FrameLocator): Promise<string[]> {
   const summary = device.getByRole('button', { name: /^Participants \(\d+\)/u });
   if ((await summary.getAttribute('aria-expanded')) !== 'true') await summary.click();
   const items = await device.getByRole('listitem').allTextContents();
-  return items.map((item) => item.replace(/(connected|connecté)$/u, ''));
+  return items.map((item) => item.replace(/(connected|joignable)$/u, ''));
 }

@@ -174,7 +174,7 @@ describe('SessionLogic, a follower whose log is repaired', () => {
     const before = lastOf(ben).n;
     entryFromAna(world, ben, ana, bensAction(ben, before + 1, ana));
     await world.pass(HEARTBEAT_INTERVAL);
-    expect(ben.shown()?.messages.at(-1)).toMatchObject({ code: 'actionsDiscarded' });
+    expect(ben.shown()?.messages.at(-1)).toMatchObject({ code: 'actionsLost' });
     // Chloe's log went further with another participant's action only: nothing to tell.
     const anas = {
       ...bensAction(ben, before + 1, ana),
@@ -187,7 +187,7 @@ describe('SessionLogic, a follower whose log is repaired', () => {
     chloe.logic.message(link, encodeMessage({ ...envelope, t: 'Entry', body: anas }));
     await world.pass(HEARTBEAT_INTERVAL);
     expect(lastOf(chloe)).toEqual(lastOf(ana));
-    expect(chloe.shown()?.messages.some(({ code }) => code === 'actionsDiscarded')).toBe(false);
+    expect(chloe.shown()?.messages.some(({ code }) => code === 'actionsLost')).toBe(false);
   });
 
   it('SC-22: an entry after one refused as diverged is kept aside until the resync, not applied on the diverged log', async () => {

@@ -144,6 +144,7 @@
   ],
   "message_newcomer_link_closed": "The newcomer could not join: the link closed.",
   "message_actions_discarded": "The groups are linked again. Your actions during the network split were discarded.",
+  "message_actions_lost": "Your last actions were lost in a connection problem. Do them again if needed.",
   "failure_what_to_do": "What to do",
   "try_again": "Try again",
   "back": "Back",

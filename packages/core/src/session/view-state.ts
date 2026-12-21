@@ -45,8 +45,10 @@ export type MessageCode =
   | 'newcomerRefusedFull'
   /** The newcomer could not join: the QR link closed before its admission (step 5a). */
   | 'newcomerLinkClosed'
-  /** This device's actions were discarded: it stays until dismissed (SC-28, DR-03). */
-  | 'actionsDiscarded';
+  /** A merge discarded this device's actions: it stays until dismissed (SC-28, DR-03). */
+  | 'actionsDiscarded'
+  /** This device's last actions were lost in a resync: it stays until dismissed (DR-03). */
+  | 'actionsLost';
 
 export interface StatusMessage {
   readonly id: number;

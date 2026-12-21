@@ -371,6 +371,12 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
     the device's own says that its actions were discarded; its kept
     proposals follow the snapshot, the pending one sent again (DR-03,
     SC-22, SC-28).
+  - A Snapshot that replaces an action of the device's own after a
+    resync says that its last actions were lost in a connection problem
+    (actionsLost), in a message of its own rather than SC-28's; the
+    French catalog says "joignable" and "injoignable" for a participant's
+    status and "{name} est injoignable" for a disconnection (DR-03,
+    SC-22).
 
 ### Changed
 

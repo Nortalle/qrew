@@ -16,8 +16,8 @@
   "cancel": "Annuler",
   "participants_summary": "Participants ({count})",
   "participant_you": "{name} (vous)",
-  "participant_connected": "connecté",
-  "participant_disconnected": "déconnecté",
+  "participant_connected": "joignable",
+  "participant_disconnected": "injoignable",
   "waiting_needed": [
     {
       "declarations": ["input count", "local countPlural = count: plural"],
@@ -48,8 +48,8 @@
       "declarations": ["input count", "local countPlural = count: plural"],
       "selectors": ["countPlural"],
       "match": {
-        "countPlural=one": "{count} déconnecté",
-        "countPlural=other": "{count} déconnectés"
+        "countPlural=one": "{count} injoignable",
+        "countPlural=other": "{count} injoignables"
       }
     }
   ],
@@ -105,7 +105,7 @@
   "swap_roles": "Échanger les rôles",
   "message_you_joined": "Vous avez rejoint la session",
   "message_participant_joined": "{name} a rejoint la session",
-  "message_participant_disconnected": "{name} a perdu la connexion",
+  "message_participant_disconnected": "{name} est injoignable",
   "message_participant_left": "{name} a quitté la session",
   "refused_title": "Impossible de rejoindre",
   "refused_heading": "Vous ne pouvez pas rejoindre cette session",
@@ -119,7 +119,7 @@
       }
     }
   ],
-  "session_full_why": "Les participants déconnectés gardent leur place, pour pouvoir revenir.",
+  "session_full_why": "Les participants injoignables gardent leur place, pour pouvoir revenir.",
   "back_to_home": "Retour à l’écran d’accueil",
   "versions_newcomer_own": "Vos versions de Qrew sont incompatibles : mettez à jour Qrew sur cet appareil. Tournez votre écran vers la caméra de l’appareil qui a montré le code, pour qu’il l’explique aussi.",
   "versions_newcomer_other": "Vos versions de Qrew sont incompatibles : mettez à jour Qrew sur l’autre appareil. Tournez votre écran vers la caméra de l’appareil qui a montré le code, pour qu’il l’explique aussi.",
@@ -144,6 +144,7 @@
   ],
   "message_newcomer_link_closed": "Le nouveau venu n’a pas pu rejoindre : la liaison s’est fermée.",
   "message_actions_discarded": "Les groupes sont de nouveau reliés. Vos actions pendant la coupure du réseau ont été écartées.",
+  "message_actions_lost": "Vos dernières actions ont été perdues lors d’un problème de connexion. Refaites-les si besoin.",
   "failure_what_to_do": "Que faire",
   "try_again": "Réessayer",
   "back": "Retour",
