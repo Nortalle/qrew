@@ -1,4 +1,4 @@
-import type { HandshakeView, Screen, SessionApi, ViewState } from '@qrew/core';
+import type { GuidanceMessage, HandshakeView, Screen, SessionApi, ViewState } from '@qrew/core';
 import {
   Button,
   CameraView,
@@ -127,11 +127,15 @@ function CodeShownStatus({ screen, codeRead }: { screen: Screen; codeRead: boole
   }
 }
 
-const guidanceTexts = {
+const guidanceTexts: Record<GuidanceMessage, () => string> = {
   noCodeInView: () => m.guidance_no_code(),
   codeInViewHoldStill: () => m.guidance_hold_still(),
+  codeInViewMoveCloser: () => m.guidance_move_closer(),
   codeRead: () => m.guidance_code_read(),
-} as const;
+};
+
+/** The camera view's guidance in the active language (DR-05, SC-14). */
+export const guidanceText = (message: GuidanceMessage) => guidanceTexts[message]();
 
 /** sc-07-scanning: the camera view reads a code, with non-visual guidance (SC-36, DR-05). */
 export function ScanningScreen({ api, state, handshake }: HandshakeScreenProps) {
@@ -159,7 +163,7 @@ export function ScanningScreen({ api, state, handshake }: HandshakeScreenProps) 
       <ScreenHeading>{heading}</ScreenHeading>
       <CameraView source={state.cameraPreview?.source} />
       <StatusMessage icon="camera">
-        {state.scanGuidance === undefined ? undefined : guidanceTexts[state.scanGuidance]()}
+        {state.scanGuidance === undefined ? undefined : guidanceText(state.scanGuidance)}
       </StatusMessage>
       <Switch
         label={m.feedback_label()}

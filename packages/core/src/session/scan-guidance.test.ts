@@ -12,6 +12,7 @@ const READ: Frame = { kind: 'codeRead', text: 'AgIB' };
 // DR-05's values, written out so that a change of the code's constants fails here.
 const TWO_SECONDS = 2000;
 const HALF_A_SECOND = 500;
+const SIX_SECONDS = 6000;
 
 function guidance(vibrates = true) {
   const clock = new FakeClock();
@@ -85,6 +86,66 @@ describe('SC-36, DR-05: ScanGuidance', () => {
   });
 });
 
+/** Frames with a code in view but not read, one every half second, for this long. */
+function inViewFor(scan: ScanGuidance, clock: FakeClock, duration: number) {
+  const messages = [];
+  for (let at = 0; at < duration; at += HALF_A_SECOND) {
+    messages.push(scan.frame(IN_VIEW, true));
+    clock.advance(HALF_A_SECOND);
+  }
+  messages.push(scan.frame(IN_VIEW, true));
+  return messages.filter((message) => message !== undefined);
+}
+
+describe('SC-14, SC-36, DR-04, DR-05: ScanGuidance, a code in view but not read', () => {
+  it('advises moving closer once, CODE_NOT_READ_HINT after the first frame with a code in view, and no sooner', () => {
+    const { clock, guidance: scan } = guidance();
+    expect(inViewFor(scan, clock, SIX_SECONDS - HALF_A_SECOND)).toEqual(['codeInViewHoldStill']);
+    clock.advance(HALF_A_SECOND);
+    expect(scan.frame(IN_VIEW, true)).toBe('codeInViewMoveCloser');
+    clock.advance(10 * TWO_SECONDS);
+    expect(scan.frame(IN_VIEW, true)).toBeUndefined();
+  });
+
+  it('still advises it when the detection flickers, each gap with no code under 2 seconds', () => {
+    const { clock, guidance: scan } = guidance();
+    const messages = [];
+    for (let at = 0; at <= SIX_SECONDS; at += HALF_A_SECOND) {
+      // Every other second, no code in view for 1.5 s.
+      messages.push(scan.frame(at % 2000 === 0 ? IN_VIEW : NO_CODE, true));
+      clock.advance(HALF_A_SECOND);
+    }
+    messages.push(scan.frame(IN_VIEW, true));
+    expect(messages.filter((message) => message !== undefined)).toContain('codeInViewMoveCloser');
+  });
+
+  it.each([
+    ['a code read', (scan: ScanGuidance) => scan.frame(READ, true)],
+    ['a scan restart', (scan: ScanGuidance) => scan.restart()],
+  ])('counts again from the next code in view after %s', (_, reset) => {
+    const { clock, guidance: scan } = guidance();
+    inViewFor(scan, clock, SIX_SECONDS - HALF_A_SECOND);
+    reset(scan);
+    clock.advance(TWO_SECONDS);
+    expect(inViewFor(scan, clock, SIX_SECONDS - HALF_A_SECOND)).not.toContain(
+      'codeInViewMoveCloser',
+    );
+  });
+
+  it('counts again after no code in view for 2 seconds', () => {
+    const { clock, guidance: scan } = guidance();
+    inViewFor(scan, clock, SIX_SECONDS - HALF_A_SECOND);
+    scan.frame(NO_CODE, true);
+    clock.advance(TWO_SECONDS);
+    scan.frame(NO_CODE, true);
+    expect(inViewFor(scan, clock, SIX_SECONDS - HALF_A_SECOND)).not.toContain(
+      'codeInViewMoveCloser',
+    );
+    clock.advance(HALF_A_SECOND);
+    expect(scan.frame(IN_VIEW, true)).toBe('codeInViewMoveCloser');
+  });
+});
+
 /** Ben's camera view reads codes, Ana's offer shown. */
 async function scanning() {
   const world = new FakeWorld();
@@ -140,5 +201,17 @@ describe('SC-36, DR-05: SessionLogic, the guidance for a code that the handshake
     await read(offer);
     expect(ben.shown()).toMatchObject({ screen: 'displayName', scanGuidance: 'codeRead' });
     expect(ben.feedback.given.slice(given)).toEqual(['tone codeRead', 'vibrate codeRead']);
+  });
+});
+
+describe('SC-14: SessionLogic, a code in view but not read', () => {
+  it('keeps the camera view, with no failure screen, and advises moving closer after 6 seconds', async () => {
+    const { world, ben } = await scanning();
+    for (let at = 0; at <= SIX_SECONDS; at += HALF_A_SECOND) {
+      ben.camera.play([{ kind: 'codeInViewNotRead' }]);
+      await world.pass(HALF_A_SECOND);
+    }
+    expect(ben.shown()).toMatchObject({ screen: 'scanning', scanGuidance: 'codeInViewMoveCloser' });
+    expect(ben.camera.isRunning).toBe(true);
   });
 });

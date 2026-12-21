@@ -298,6 +298,11 @@ newcomer`) and the participant's (`sc-13-versions-participant`);
   - A code that the QR handshake ignores, such as a foreign code or an
     answer where an offer is awaited, no longer gives "Code read.", a
     tone or a vibration, and counts as no code in view (SC-36, DR-05).
+  - The camera view advises "Code in view but not read: move the devices
+    closer and hold still." once a code has been in view but not read
+    for 6 s (`CODE_NOT_READ_HINT`), even when the detection flickers;
+    scanning keeps no time limit and shows no failure screen (SC-14,
+    DR-05).
 
 ### Changed
 

@@ -4,6 +4,7 @@ import { ProgressBar, useLocale } from 'react-aria-components';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { apps } from '../apps.ts';
 import { getLocale } from '../paraglide/runtime.js';
+import { guidanceText } from '../screens/handshake-screens.tsx';
 import { SessionStatus } from '../screens/session-screen.tsx';
 import { m } from './index.ts';
 import { Localization } from './localization.tsx';
@@ -112,4 +113,16 @@ describe('Localization', () => {
       expect(into.textContent).toBe(closed);
     },
   );
+
+  it("SC-14: gives the camera view's advice after 6 seconds in English and French", () => {
+    const into = container();
+    show('en', into, <p>{guidanceText('codeInViewMoveCloser')}</p>);
+    expect(into.textContent).toBe(
+      'Code in view but not read: move the devices closer and hold still.',
+    );
+    show('fr', into, <p>{guidanceText('codeInViewMoveCloser')}</p>);
+    expect(into.textContent).toBe(
+      'Code en vue mais pas lu\u202f: rapprochez les appareils et ne bougez plus.',
+    );
+  });
 });

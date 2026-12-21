@@ -76,6 +76,7 @@
   "scan_their_code": "Lire son code",
   "guidance_no_code": "Aucun code en vue pour l’instant. Déplacez lentement le code ou la caméra.",
   "guidance_hold_still": "Code en vue, ne bougez plus.",
+  "guidance_move_closer": "Code en vue mais pas lu : rapprochez les appareils et ne bougez plus.",
   "guidance_code_read": "Code lu.",
   "feedback_label": "Son et vibration",
   "feedback_on": "Activé",

@@ -76,6 +76,7 @@
   "scan_their_code": "Read their code",
   "guidance_no_code": "No code in view yet. Move the code or the camera slowly.",
   "guidance_hold_still": "Code in view, hold still.",
+  "guidance_move_closer": "Code in view but not read: move the devices closer and hold still.",
   "guidance_code_read": "Code read.",
   "feedback_label": "Sound and vibration",
   "feedback_on": "On",
