@@ -116,6 +116,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Platform test strategy, from slice 3's third review: slice 3's known
+  issue covers an answer read where an offer is awaited; slice 5 takes the
+  newcomer's new start after a role swap; a third French screen scrolls at
+  360 × 640; the matrix no longer traces SC-06, SC-07, SC-10 and SC-11 to
+  `class-design-mesh`.
 - Platform mockups, from slice 3's third review: the answer kept after a
   role swap says what to do if the other device says that the devices
   cannot reach each other; `sc-15-network-failure` and `sc-07-linking`

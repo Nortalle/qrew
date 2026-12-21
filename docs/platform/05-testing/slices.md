@@ -302,8 +302,10 @@ the screens that explain them (SC-14 to SC-16); a full session (SC-12) and
 incompatible versions (SC-13) come with slice 5 too. Until slice 5 also, a
 link that does not open after a role swap offers to swap roles again, with
 no limit, instead of `sc-15-network-failure` or, on the device showing its
-answer, `sc-15-network-failure-answer-shown` (SC-15), and the handshake
-runner does not yet hear a link that failed (`linkFailed`, SC-14, SC-15): it
+answer, `sc-15-network-failure-answer-shown` (SC-15); a newcomer whose
+camera reads an offer where it awaits the answer after a role swap ignores
+it, instead of answering it as the participant's new start (DR-04); and the
+handshake runner does not yet hear a link that failed (`linkFailed`, SC-14, SC-15): it
 waits for `LINK_OPEN_TIMEOUT`.
 
 **Choices settled:**
@@ -338,8 +340,10 @@ waits for `LINK_OPEN_TIMEOUT`.
   `tests/e2e/shipped/fixtures/code.mjpeg`: K2 reads a real code through the
   Web Worker and the `.wasm` file served by Qrew.
 - Known issue, for SC-16 in slice 5: the guidance says "Code read.", with
-  its tone and vibration, for any code read, even one that is not an offer
-  or an answer, which the handshake then ignores.
+  its tone and vibration, for any code read, even one that the handshake
+  then ignores: a code that is not an offer or an answer, or an answer read
+  where an offer is awaited, such as the other device's answer still shown
+  after this device swapped roles (DR-04, DR-05).
 - A device showing its answer cannot tell whether the other device has read
   it: none of its checks start until then, and on a network that carries
   nothing between them (R-03) none ever do. So the answerer also counts
@@ -366,9 +370,9 @@ waits for `LINK_OPEN_TIMEOUT`.
 - The camera view takes at most 40 % of the height of a window taller than
   wide, so that "Show my code again" stays in view at 360 × 640 with the
   screens' 16 px spacing, and is 4:3 otherwise (mockups, sc-07-scanning). At
-  360 × 640, two French screens are taller than the window
-  (`sc-06-offer-shown`, and `sc-07-scanning` with its longest guidance): the
-  page scrolls vertically and the code and the camera view stay whole in
+  360 × 640, three French screens are taller than the window
+  (`sc-06-offer-shown`, `sc-07-scanning` with its longest guidance, and
+  `sc-10-swap-offered-answer-shown`): the page scrolls vertically and the code and the camera view stay whole in
   the first view (mockups, Short windows). M-11 checks it by hand.
 - Exceptions to the working loop in this slice, recorded at the review: the
   design, mockup and strategy corrections that the code needed (`ed4786c`,
