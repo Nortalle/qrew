@@ -19,3 +19,6 @@ export interface Applied {
 
 /** Why the session refuses a command (SC-12). */
 export type Refusal = 'full';
+
+/** Why a replica refuses an entry: its number is already applied, or comes after a gap. */
+export type EntryRefusal = 'duplicate' | 'gap';

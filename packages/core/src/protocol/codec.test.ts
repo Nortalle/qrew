@@ -71,6 +71,20 @@ const PROPOSE_ACTION = {
   body: { counter: 3, action: { cell: 4 } },
 };
 
+const ENTRY = {
+  ...ENVELOPE,
+  from: ANA,
+  t: 'Entry',
+  body: {
+    n: 2,
+    epoch: 1,
+    kind: 'participant-joined',
+    subject: BEN,
+    displayName: 'Ben',
+    realAddress: true,
+  },
+};
+
 const bytes = (value: unknown) => encodeUtf8(JSON.stringify(value));
 const decoded = (value: unknown) => decodeMessage(bytes(value));
 const json = (encoded: Uint8Array): unknown => JSON.parse(decodeUtf8(encoded) ?? fail('UTF-8'));
@@ -106,6 +120,7 @@ describe('encodeMessage and decodeMessage', () => {
     ['JoinRequest', JOIN_REQUEST],
     ['Welcome', WELCOME],
     ['ProposeAction', PROPOSE_ACTION],
+    ['Entry', ENTRY],
   ])('give back a %s as the message protocol writes it', (_, message) => {
     expect(reEncoded(message)).toEqual(message);
   });
@@ -156,6 +171,22 @@ describe('encodeMessage and decodeMessage', () => {
     expect(message.body.leader.compare(ana)).toBe(0);
     expect(message.body.last.n).toBe(1);
     expect(message.body.history[0]?.from).toBe(1);
+  });
+
+  it("encodes the leader's participant-joined entry (message protocol, Entries)", () => {
+    const admitted = anaAndBen();
+    const [entry] = admitted.log;
+    if (entry === undefined) throw new Error('expected an entry');
+    const envelope: Envelope = { v: 1, id: 7, from: ana, e: Epoch.FIRST, t: 'Entry', body: entry };
+    expect(json(encodeMessage(envelope))).toEqual(changed(ENTRY, 'body.n', 1));
+  });
+
+  it('gives the entry as a domain value', () => {
+    const message = decoded(ENTRY);
+    if (message instanceof Invalid || message.t !== 'Entry') throw new Error('expected an Entry');
+    expect(message.body.kind).toBe('participantJoined');
+    expect(message.body.subject.compare(ben)).toBe(0);
+    expect(message.body.displayName.text).toBe('Ben');
   });
 
   it('ignores fields it does not know (message protocol, Versioning)', () => {
@@ -242,6 +273,18 @@ describe('Protocol: Transport and encoding: decodeMessage drops what fails valid
     ['no action', 'body.action', undefined],
   ])('ProposeAction with %s', (_, path, value) => {
     expect(decoded(changed(PROPOSE_ACTION, path, value))).toBeInstanceOf(Invalid);
+  });
+
+  it.each([
+    ['a sequence number of 0', 'body.n', 0],
+    ['an epoch of 0', 'body.epoch', 0],
+    ['an unknown kind', 'body.kind', 'participant-renamed'],
+    ['no kind', 'body.kind', undefined],
+    ['a subject that is not an identifier', 'body.subject', 'Ben'],
+    ['no display name', 'body.displayName', undefined],
+    ['no realAddress', 'body.realAddress', undefined],
+  ])('Entry with %s', (_, path, value) => {
+    expect(decoded(changed(ENTRY, path, value))).toBeInstanceOf(Invalid);
   });
 });
 

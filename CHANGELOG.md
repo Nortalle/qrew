@@ -118,7 +118,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (DR-02), in the WebRTC transport and in the FakeNetwork, which sets it for
   each device; the Transport contract checks that it opens no link. The
   creator learns it when it creates the session, a newcomer when it joins,
-  and the session keeps it for each member.
+  and the session keeps it for each member. The leader sends each
+  participant-joined entry to the other members, which apply it, so that
+  every participant sees a newcomer, not only the leader.
 
 ### Changed
 

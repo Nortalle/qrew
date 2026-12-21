@@ -1,6 +1,8 @@
 import type { AppContract, Json } from '@qrew/sdk';
 import { DisplayName } from '../domain/display-name.ts';
 import { DisplayNames } from '../domain/display-names.ts';
+import type { Entry } from '../domain/entry.ts';
+import { Epoch } from '../domain/epoch.ts';
 import type { Language } from '../domain/language.ts';
 import { Participant } from '../domain/participant.ts';
 import { ParticipantId } from '../domain/participant-id.ts';
@@ -54,7 +56,11 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
     private readonly apps: readonly AppContract<Json>[],
     offerPrefix: string,
   ) {
-    this.mesh = new MeshRunner(ports.transport, (link, envelope) => this.received(link, envelope));
+    this.mesh = new MeshRunner(ports.transport, {
+      self: () => this.current?.self ?? this.handshake.newcomerSelf,
+      epoch: () => this.current?.session.epoch ?? Epoch.FIRST,
+      received: (link, envelope) => this.received(link, envelope),
+    });
     this.handshake = new HandshakeRunner(ports, offerPrefix, this.mesh, {
       changed: () => this.show(),
       feedbackOn: () => this.record.feedback,
@@ -151,6 +157,7 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
   }
 
   linkOpen(link: LinkId): void {
+    this.mesh.linkOpen(link);
     this.handshake.linkOpen(link);
   }
 
@@ -171,8 +178,15 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
   }
 
   private received(link: LinkId, envelope: Envelope): void {
-    if (envelope.t === 'JoinRequest') this.admit(link, envelope.body);
-    else if (envelope.t === 'Welcome') this.welcomed(link, envelope.body);
+    if (envelope.t === 'JoinRequest') {
+      // The newcomer's first message names the participant at the other end of its QR handshake's link.
+      if (this.mesh.peerOf(link) === undefined) this.mesh.identify(link, envelope.from);
+      this.admit(link, envelope.body);
+    } else if (envelope.t === 'Welcome') {
+      this.welcomed(link, envelope.body);
+    } else if (envelope.t === 'Entry') {
+      this.follow(envelope.from, envelope.body);
+    }
   }
 
   /**
@@ -193,14 +207,30 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
         app,
       );
       // A full session refuses with SC-12.
-      if (typeof applied === 'string') return;
+      if (typeof applied === 'string' || applied.entry === undefined) return;
       this.current = replica.record(applied);
       this.save({ ...this.record, session: encodeReplica(this.current) });
-      this.tell('participantJoined', { name: applied.entry?.displayName.text ?? '' });
+      this.tell('participantJoined', { name: applied.entry.displayName.text });
+      // The newcomer learns it from Welcome's snapshot; every other member, from the entry.
+      this.mesh.broadcast({ t: 'Entry', body: applied.entry }, body.participant);
     }
-    const { self, session } = this.current ?? replica;
-    this.mesh.send(link, self, session.epoch, { t: 'Welcome', body: session });
+    const { session } = this.current ?? replica;
+    this.mesh.send(link, { t: 'Welcome', body: session }, body.participant);
     this.handshake.admitted(link);
+    this.show();
+  }
+
+  /** A follower applies the entry that its leader numbered (SC-04, SC-08). */
+  private follow(sender: ParticipantId, entry: Entry): void {
+    const replica = this.current;
+    const app = this.app;
+    if (replica === undefined || app === undefined) return;
+    if (sender.compare(replica.session.leader) !== 0) return;
+    const applied = replica.session.applyEntry(entry, app);
+    if (typeof applied === 'string') return;
+    this.current = replica.record(applied);
+    this.save({ ...this.record, session: encodeReplica(this.current) });
+    this.tell('participantJoined', { name: entry.displayName.text });
     this.show();
   }
 

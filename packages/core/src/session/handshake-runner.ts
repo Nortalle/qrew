@@ -1,5 +1,4 @@
 import type { DisplayName } from '../domain/display-name.ts';
-import { Epoch } from '../domain/epoch.ts';
 import type { ParticipantId } from '../domain/participant-id.ts';
 import type { CameraListener, Frame, PreviewHandle } from '../ports/camera.ts';
 import type { TimerId } from '../ports/clock.ts';
@@ -119,6 +118,11 @@ export class HandshakeRunner implements CameraListener {
       ...(scans && preview !== undefined ? { cameraPreview: preview } : {}),
       ...(tellsRead && guidance !== undefined ? { scanGuidance: guidance } : {}),
     };
+  }
+
+  /** The newcomer's participant identifier, from its display name until Welcome. */
+  get newcomerSelf(): ParticipantId | undefined {
+    return this.newcomer?.self;
   }
 
   /** The newcomer has read an offer and chooses its display name. */
@@ -371,7 +375,7 @@ export class HandshakeRunner implements CameraListener {
     const realAddress = await this.realAddress;
     if (this.qr !== flow) return;
     const { self, displayName } = newcomer;
-    this.mesh.send(link, self, Epoch.FIRST, {
+    this.mesh.send(link, {
       t: 'JoinRequest',
       body: {
         participant: self,

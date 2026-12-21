@@ -1,7 +1,7 @@
 import type { AppJson } from './app-json.ts';
 import type { AppLimits } from './app-limits.ts';
 import type { AppStep } from './app-step.ts';
-import type { Applied, Refusal } from './applied.ts';
+import type { Applied, EntryRefusal, Refusal } from './applied.ts';
 import type { DisplayName } from './display-name.ts';
 import { DisplayNames } from './display-names.ts';
 import type { Entry, EpochStart } from './entry.ts';
@@ -117,18 +117,38 @@ export class Session {
     realAddress: boolean,
     app: AppStep,
   ): Applied | Refusal {
-    const { members, limits, epoch, history } = this.parts;
+    const { members, limits, epoch } = this.parts;
     if (members.length >= limits.max) return 'full';
     const displayName = name ?? DisplayNames.defaultDisplayName(members);
-    const entry: Entry = {
-      n: this.last.n + 1,
-      epoch,
-      kind: 'participantJoined',
-      subject: id,
-      displayName,
-      realAddress,
-    };
-    const joined = [...members, new Participant(id, displayName, 'connected', 0, realAddress)];
+    return this.withEntry(
+      {
+        n: this.last.n + 1,
+        epoch,
+        kind: 'participantJoined',
+        subject: id,
+        displayName,
+        realAddress,
+      },
+      app,
+    );
+  }
+
+  /**
+   * A follower applies the leader's next entry (SC-04, SC-08): one whose
+   * number is already applied is a duplicate, one beyond the next comes
+   * after a gap, and both are refused.
+   */
+  applyEntry(entry: Entry, app: AppStep): Applied | EntryRefusal {
+    if (entry.n <= this.last.n) return 'duplicate';
+    if (entry.n > this.last.n + 1) return 'gap';
+    return this.withEntry(entry, app);
+  }
+
+  /** The session once a participant-joined entry is applied: the app starts when its minimum is first reached (SC-03). */
+  private withEntry(entry: Entry, app: AppStep): Applied {
+    const { members, limits, history } = this.parts;
+    const { subject, displayName, realAddress, epoch } = entry;
+    const joined = [...members, new Participant(subject, displayName, 'connected', 0, realAddress)];
     const starts = !this.started && joined.length >= limits.min;
     const session = new Session(
       {
@@ -142,6 +162,6 @@ export class Session {
       },
       [...this.log, entry],
     );
-    return { session, entry, events: [{ kind: 'participantJoined', participant: id }] };
+    return { session, entry, events: [{ kind: 'participantJoined', participant: subject }] };
   }
 }

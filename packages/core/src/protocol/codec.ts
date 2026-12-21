@@ -1,7 +1,7 @@
 import type { AppJson } from '../domain/app-json.ts';
 import { AppLimits } from '../domain/app-limits.ts';
 import { DisplayName } from '../domain/display-name.ts';
-import type { EpochStart } from '../domain/entry.ts';
+import type { Entry, EpochStart } from '../domain/entry.ts';
 import { Epoch } from '../domain/epoch.ts';
 import { LogPoint } from '../domain/log-point.ts';
 import { Participant } from '../domain/participant.ts';
@@ -42,7 +42,8 @@ export interface Head {
 export type Message =
   | { readonly t: 'JoinRequest'; readonly body: JoinRequestBody }
   | { readonly t: 'Welcome'; readonly body: Snapshot }
-  | { readonly t: 'ProposeAction'; readonly body: ProposeActionBody };
+  | { readonly t: 'ProposeAction'; readonly body: ProposeActionBody }
+  | { readonly t: 'Entry'; readonly body: Entry };
 
 /** A data channel message (message protocol, Envelope). */
 export type Envelope = Head & Message;
@@ -68,13 +69,35 @@ export function encodeMessage(envelope: Envelope): Uint8Array {
   );
 }
 
-function encodeBody(envelope: Envelope): unknown {
-  if (envelope.t === 'Welcome') return encodeSnapshot(envelope.body);
-  if (envelope.t === 'ProposeAction') return envelope.body;
-  const { participant, displayName, realAddress } = envelope.body;
+function encodeBody(message: Message): unknown {
+  switch (message.t) {
+    case 'Welcome':
+      return encodeSnapshot(message.body);
+    case 'ProposeAction':
+      return message.body;
+    case 'Entry':
+      return encodeEntry(message.body);
+    default: {
+      // JoinRequest, the only type left.
+      const { participant, displayName, realAddress } = message.body;
+      return {
+        participant: toBase64Url(participant.bytes),
+        ...(displayName === undefined ? {} : { displayName: displayName.text }),
+        realAddress,
+      };
+    }
+  }
+}
+
+/** The message protocol's entry; its only kind so far is participant-joined. */
+function encodeEntry(entry: Entry): unknown {
+  const { n, epoch, subject, displayName, realAddress } = entry;
   return {
-    participant: toBase64Url(participant.bytes),
-    ...(displayName === undefined ? {} : { displayName: displayName.text }),
+    n,
+    epoch: epoch.number,
+    kind: 'participant-joined',
+    subject: toBase64Url(subject.bytes),
+    displayName: displayName.text,
     realAddress,
   };
 }
@@ -144,6 +167,8 @@ function decodeEnvelope(json: unknown): Envelope {
           action: readAppJson(body.action, 'action', MAX_ACTION_SIZE),
         },
       };
+    case 'Entry':
+      return { ...head, t: message.t, body: readEntry(body) };
     default:
       throw new Refused('an unknown type');
   }
@@ -156,6 +181,18 @@ function readJoinRequest(body: Readonly<Record<string, unknown>>): JoinRequestBo
       ? {}
       : { displayName: readDisplayName(body.displayName, 'displayName') }),
     realAddress: readBoolean(body.realAddress, 'realAddress'),
+  };
+}
+
+function readEntry(body: Readonly<Record<string, unknown>>): Entry {
+  if (body.kind !== 'participant-joined') throw new Refused('an entry kind');
+  return {
+    n: readInteger(body.n, 'n', 1, MAX_INTEGER),
+    epoch: readEpoch(body.epoch, 'an entry epoch'),
+    kind: 'participantJoined',
+    subject: readParticipant(body.subject, 'subject'),
+    displayName: readDisplayName(body.displayName, 'an entry display name'),
+    realAddress: readBoolean(body.realAddress, 'an entry realAddress'),
   };
 }
 

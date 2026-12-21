@@ -177,3 +177,57 @@ describe('Session.restore', () => {
     expect(restored.history).toEqual(source.history);
   });
 });
+
+/** A follower's copy of the session, as the leader's Welcome gives it before any entry. */
+function followerOf(leader: Session): Session {
+  const { id, appId, limits, epoch, members, last, history, appState } = leader;
+  return Session.restore({
+    id,
+    appId,
+    limits,
+    epoch,
+    leader: leader.leader,
+    members,
+    last,
+    history,
+    appState,
+  });
+}
+
+describe('Session.applyEntry', () => {
+  const chloe = new ParticipantId(new Uint8Array(16).fill(3));
+
+  it("SC-04: appends the member that the leader's participant-joined entry names, as the leader did", () => {
+    const leader = admitted(created(1, 8), ben, name('Ben')).session;
+    const follower = followerOf(leader);
+    const { entry, session: expected } = admitted(leader, chloe, name('Chloe'));
+    if (entry === undefined) throw new Error('expected an entry');
+    const applied = follower.applyEntry({ ...entry, realAddress: true }, app);
+    if (typeof applied === 'string') throw new Error(`refused: ${applied}`);
+    expect(applied.session.members.map((member) => member.displayName.text)).toEqual(
+      expected.members.map((member) => member.displayName.text),
+    );
+    expect(applied.session.members[2]?.realAddress).toBe(true);
+    expect(applied.session.last).toEqual(expected.last);
+    expect(applied.session.log).toEqual([{ ...entry, realAddress: true }]);
+    expect(applied.events.map(({ kind }) => kind)).toEqual(['participantJoined']);
+  });
+
+  it('SC-03: starts the app once the entry reaches its minimum', () => {
+    const waiting = created(2, 4);
+    const { entry } = admitted(waiting, ben, name('Ben'));
+    if (entry === undefined) throw new Error('expected an entry');
+    const applied = followerOf(waiting).applyEntry(entry, app);
+    if (typeof applied === 'string') throw new Error(`refused: ${applied}`);
+    expect(applied.session.appState).toEqual({ members: ['Ana', 'Ben'] });
+  });
+
+  it('refuses an entry already applied, and one that comes after a gap', () => {
+    const first = admitted(created(1, 8), ben, name('Ben'));
+    const second = admitted(first.session, chloe, name('Chloe'));
+    if (first.entry === undefined || second.entry === undefined)
+      throw new Error('expected entries');
+    expect(followerOf(first.session).applyEntry(first.entry, app)).toBe('duplicate');
+    expect(followerOf(created(1, 8)).applyEntry(second.entry, app)).toBe('gap');
+  });
+});

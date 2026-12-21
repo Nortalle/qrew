@@ -46,3 +46,35 @@ export function deviceIn(
 export function testDevice(storage: Storage = new MemoryStorage(), seed = 7): TestDevice {
   return deviceIn(new FakeWorld(), 'Ana', seed, [listApp], storage);
 }
+
+/** The code that a device shows. */
+export function codeOf(device: TestDevice): string {
+  const code = device.shown()?.code;
+  if (code === undefined) throw new Error(`expected a code, on ${String(device.shown()?.screen)}`);
+  return code;
+}
+
+/** The creator's session of the list app, under this display name. */
+export async function sessionOf(creator: TestDevice, name: string): Promise<TestDevice> {
+  creator.logic.createSession(listApp.id);
+  creator.logic.setDisplayName(name);
+  await creator.settle();
+  return creator;
+}
+
+/** The newcomer joins through one QR handshake with the participant, with the phone's camera app. */
+export async function joinThrough(
+  participant: TestDevice,
+  newcomer: TestDevice,
+  name: string,
+): Promise<void> {
+  participant.logic.inviteSomeone();
+  await participant.settle();
+  const offer = codeOf(participant);
+  newcomer.logic.joinFromOffer(offer.slice(offer.indexOf('#') + 1));
+  newcomer.logic.setDisplayName(name);
+  await newcomer.settle();
+  participant.logic.readACode();
+  participant.camera.play([{ kind: 'codeRead', text: codeOf(newcomer) }]);
+  await participant.settle();
+}
