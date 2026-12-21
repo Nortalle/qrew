@@ -80,8 +80,22 @@ export class CameraScanner implements Camera {
   }
 }
 
-/** Why getUserMedia refused: the person or the browser denied it, or there is no camera. */
+/**
+ * The user agent tokens of the in-app browsers that DR-11 recognises (design
+ * README, DR-11's list, after inapp-spy), each at a word boundary, case
+ * ignored: Facebook and Messenger, Instagram, Threads, TikTok and other
+ * ByteDance apps, LINE, WeChat, Snapchat, LinkedIn, X, WhatsApp, Reddit.
+ */
+const IN_APP_BROWSER =
+  /\b(?:FBAN\/|FBAV\/|FB_IAB|FB4A|FBIOS|Instagram|Barcelona|musical_ly|Bytedance|Line\/|MicroMessenger\/|Snapchat|LinkedInApp|Twitter|WAiOS\/|WA4A\/|Reddit\/)/iu;
+
+/**
+ * Why getUserMedia refused: a known in-app browser blocks it (DR-11, checked
+ * only after a failure, so that a match never blocks a camera that works),
+ * the person or the browser denied it, or there is no camera.
+ */
 function failure(error: unknown): CameraFailure {
+  if (IN_APP_BROWSER.test(navigator.userAgent)) return 'inAppBrowser';
   const denied = ['NotAllowedError', 'SecurityError'];
   return error instanceof DOMException && denied.includes(error.name) ? 'denied' : 'missing';
 }

@@ -319,6 +319,10 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
     network that may not let devices reach each other
     (`linkFailedAfterSwap`); a device still showing its answer keeps it
     beside what to do (`answerExplained`) (SC-15).
+  - A camera that fails to start in a known in-app browser (Facebook,
+    Instagram, Threads, TikTok, LINE, WeChat, Snapchat, LinkedIn, X,
+    WhatsApp, Reddit) is reported as blocked by that browser, recognised
+    by user agent tokens at a word boundary (DR-11, R-07).
 
 ### Changed
 
