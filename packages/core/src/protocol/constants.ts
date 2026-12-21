@@ -15,3 +15,5 @@ export const ELECTION_WAIT = 2000;
 export const ENTRIES_WAIT = 1000;
 export const LINK_OPEN_TIMEOUT = 15_000;
 export const JOIN_RETRY = 5000;
+/** How long a leaving device keeps its links open after sending Leave (SC-29). */
+export const LEAVE_GRACE = 1000;

@@ -74,7 +74,7 @@ export interface EntriesBody {
   readonly entries: readonly Entry[];
 }
 
-/** Away and Back carry nothing but their type. */
+/** Away, Back and Leave carry nothing but their type. */
 export type NoBody = Readonly<Record<string, never>>;
 
 /** The envelope's fields around the message's type and body. */
@@ -99,6 +99,7 @@ export type Message =
   | { readonly t: 'Heartbeat'; readonly body: HeartbeatBody }
   | { readonly t: 'Away'; readonly body: NoBody }
   | { readonly t: 'Back'; readonly body: NoBody }
+  | { readonly t: 'Leave'; readonly body: NoBody }
   | { readonly t: 'EpochStarted'; readonly body: EpochStartedBody }
   | { readonly t: 'EpochAck'; readonly body: LastEntryBody }
   | { readonly t: 'EntriesRequest'; readonly body: LastEntryBody }
@@ -145,6 +146,7 @@ function encodeBody(message: Message): unknown {
     case 'ForwardedAnswer':
     case 'Away':
     case 'Back':
+    case 'Leave':
       return message.body;
     case 'Entry':
       return encodeEntry(message.body);
@@ -305,6 +307,7 @@ function decodeEnvelope(json: unknown): Envelope {
       };
     case 'Away':
     case 'Back':
+    case 'Leave':
       return { ...head, t: message.t, body: {} };
     case 'EpochStarted': {
       const members = readList(body.members, 'members', 1, AppLimits.MAX_PARTICIPANTS);

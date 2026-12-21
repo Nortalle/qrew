@@ -218,7 +218,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   kept aside; each follower resends its pending proposal to the new leader
   (DR-03).
   The leader numbers that a member left in a `participant-left` entry,
-  which removes it from the list on every replica (SC-29).
+  which removes it from the list on every replica (SC-29). The protocol
+  encodes and checks `Leave`, which has no body, and gives `LEAVE_GRACE`
+  (1 s).
 
 ### Changed
 

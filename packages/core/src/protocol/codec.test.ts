@@ -121,6 +121,7 @@ const HEARTBEAT = {
 };
 const AWAY = { ...ENVELOPE, t: 'Away', body: {} };
 const BACK = { ...ENVELOPE, t: 'Back', body: {} };
+const LEAVE = { ...ENVELOPE, t: 'Leave', body: {} };
 const EPOCH_STARTED = {
   ...ENVELOPE,
   e: 2,
@@ -221,6 +222,7 @@ describe('encodeMessage and decodeMessage', () => {
     ['Heartbeat', HEARTBEAT],
     ['Away', AWAY],
     ['Back', BACK],
+    ['Leave', LEAVE],
     ['EpochStarted', EPOCH_STARTED],
     ['EpochAck', EPOCH_ACK],
     ['EntriesRequest', ENTRIES_REQUEST],
