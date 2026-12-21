@@ -47,6 +47,12 @@ describe('ForwardedHandshake', () => {
     expect(linking.on('linkOpen').state).toBe('linked');
   });
 
+  it('SC-09: ends relayed when its link fails, with its offer sent or while linking', () => {
+    const handshake = ForwardedHandshake.between(member(1, false), member(2, false));
+    expect(handshake.on('linkFailed').state).toBe('relayed');
+    expect(handshake.on('answerRead').on('linkFailed').state).toBe('relayed');
+  });
+
   it('waits for its link once the answerer has answered the offer', () => {
     const [offerer, answerer] = [member(1, true).id, member(2, false).id];
     const handshake = ForwardedHandshake.answered(offerer, answerer);

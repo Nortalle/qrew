@@ -2,17 +2,23 @@ import type { Participant } from './participant.ts';
 import type { ParticipantId } from './participant-id.ts';
 
 /**
- * Where a forwarded handshake stands (SC-08). Its refusal comes with SC-13,
- * and the relay that carries the messages of a pair without a link with SC-09.
+ * Where a forwarded handshake stands (SC-08): relayed when its link did not
+ * open, so that a relay carries the pair's messages (SC-09). Its refusal
+ * comes with SC-13.
  */
-export type ForwardedHandshakeState = 'offerSent' | 'linking' | 'linked';
+export type ForwardedHandshakeState = 'offerSent' | 'linking' | 'linked' | 'relayed';
 
-/** What happens to a forwarded handshake, on either device of the pair. */
-export type HandshakeEvent = 'answerRead' | 'linkOpen';
+/**
+ * What happens to a forwarded handshake, on either device of the pair;
+ * linkFailed: its link did not open within LINK_OPEN_TIMEOUT, or its
+ * connection data are such that no message can carry them (SC-09).
+ */
+export type HandshakeEvent = 'answerRead' | 'linkOpen' | 'linkFailed';
 
 const NEXT: Readonly<Record<HandshakeEvent, ForwardedHandshakeState>> = {
   answerRead: 'linking',
   linkOpen: 'linked',
+  linkFailed: 'relayed',
 };
 
 /** The handshake that links a newcomer with a participant through the newcomer's QR handshake participant. */

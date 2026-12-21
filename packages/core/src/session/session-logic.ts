@@ -178,6 +178,7 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
 
   linkClosed(link: LinkId): void {
     this.mesh.linkClosed(link);
+    this.handshake.linkClosed(link);
   }
 
   hidden(): void {

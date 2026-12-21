@@ -57,11 +57,17 @@ export interface HandshakeHost {
   replica(): Replica | undefined;
 }
 
-/** One forwarded handshake of this device, with the participant at the other end. */
+/**
+ * One forwarded handshake of this device, with the participant at the other
+ * end. It ends when its link closes; one that ended relayed forgets its link
+ * and stays, so that this device does not offer to that participant again
+ * (DR-02). Slice 5 ends those at a comeback or a merge, SC-29 when the
+ * participant leaves.
+ */
 interface Forwarded {
   handshake: ForwardedHandshake;
   readonly peer: ParticipantId;
-  /** The link it opens, once the transport gives it. */
+  /** The link it opens, once the transport gives it, until it ends relayed. */
   link?: LinkId;
 }
 
@@ -91,8 +97,9 @@ const OFFER_MARK = '#o=';
  * Runs one device's part of its forwarded handshakes (SC-08, DR-02): the
  * device that DR-02 chooses offers to each member it has no link with,
  * through the relays of its route, and the other answers by the way the
- * offer came. Without a link to the other end, the pair stays as it is
- * until a relay carries its messages (SC-09).
+ * offer came. Each end counts LINK_OPEN_TIMEOUT from sending its offer or
+ * its answer: past it, or with connection data that no message can carry,
+ * the handshake ends relayed, and a relay carries the pair's messages (SC-09).
  *
  * Runs one device's part of a QR handshake (SC-06, SC-07, SC-10, SC-11):
  * the camera before the offer (DR-01), no time limit on reading a code
@@ -236,7 +243,7 @@ export class HandshakeRunner implements CameraListener {
   }
 
   linkOpen(link: LinkId): void {
-    const forwarded = this.forwarded.find((each) => each.link?.value === link.value);
+    const forwarded = this.forwardedOn(link);
     if (forwarded !== undefined) {
       forwarded.handshake = forwarded.handshake.on('linkOpen');
       // Naming the link's peer sends this device's LinkState.
@@ -249,10 +256,16 @@ export class HandshakeRunner implements CameraListener {
     if (flow.side === 'newcomer') void this.requestToJoin(flow, link);
   }
 
+  /** A forwarded handshake's link closed: its entry ends, and a later one may link the pair (SC-09). */
+  linkClosed(link: LinkId): void {
+    const forwarded = this.forwardedOn(link);
+    if (forwarded !== undefined) this.forwarded.splice(this.forwarded.indexOf(forwarded), 1);
+  }
+
   /**
    * Starts the forwarded handshakes in which this member offers: one with
-   * each member it has no link with, no handshake with yet, and a route to
-   * (SC-08, DR-02).
+   * each member it has no link and no entry with, and a route to (SC-08,
+   * DR-02); an entry that ended relayed stays, so the pair is offered once.
    */
   reconcile(): void {
     const replica = this.host.replica();
@@ -285,9 +298,12 @@ export class HandshakeRunner implements CameraListener {
     forwarded.link = link;
     // Forwarded, the connection data are whole: only a QR code drops candidates (message protocol).
     const answer = encodeConnectionData(description, 'answer');
-    // An answer that no message can carry leaves the pair without a link (SC-09).
-    if (answer instanceof Impossible) return;
+    if (answer instanceof Impossible) {
+      this.endRelayed(forwarded);
+      return;
+    }
     this.mesh.send(arrival, { t: 'ForwardedAnswer', body: { data: answer } }, offerer);
+    this.awaitLink(forwarded);
   }
 
   /** The other end's answer to this device's offer. */
@@ -321,7 +337,11 @@ export class HandshakeRunner implements CameraListener {
     if (this.screenKeptOn) void this.ports.wakeLock.keepScreenOn();
   }
 
-  /** Whether this device has a link, or a forwarded handshake under way, with the participant. */
+  /**
+   * Whether this device has a link or an entry with the participant: a
+   * forwarded handshake under way, or one that ended relayed, whose offer
+   * slice 5 lets the other end replace.
+   */
   private busyWith(peer: ParticipantId): boolean {
     return (
       this.mesh.linkedWith(peer) ||
@@ -335,9 +355,41 @@ export class HandshakeRunner implements CameraListener {
     forwarded.link = link;
     // Forwarded, the connection data are whole: only a QR code drops candidates (message protocol).
     const offer = encodeConnectionData(description, 'offer');
-    // An offer that no message can carry leaves the pair without a link (SC-09).
-    if (offer instanceof Impossible) return;
+    if (offer instanceof Impossible) {
+      this.endRelayed(forwarded);
+      return;
+    }
     this.mesh.sendTo(forwarded.peer, { t: 'ForwardedOffer', body: { data: offer } });
+    this.awaitLink(forwarded);
+  }
+
+  /** The link has LINK_OPEN_TIMEOUT from this device's offer or answer sent: past it, the pair is relayed (SC-09). */
+  private awaitLink(forwarded: Forwarded): void {
+    this.ports.clock.setTimer(LINK_OPEN_TIMEOUT, () => {
+      if (forwarded.handshake.state !== 'linked' && this.forwarded.includes(forwarded)) {
+        this.endRelayed(forwarded);
+      }
+    });
+  }
+
+  /**
+   * The link did not open, or no message can carry the connection data: the
+   * handshake ends relayed. Its entry forgets the link before the runner
+   * closes it, so that a linkClosed that the transport may report ends
+   * nothing, and stays, so that this device offers once only (DR-02); this
+   * device tells its links, which hold none with the other end (SC-09,
+   * message protocol, LinkState).
+   */
+  private endRelayed(forwarded: Forwarded): void {
+    const { link } = forwarded;
+    forwarded.handshake = forwarded.handshake.on('linkFailed');
+    forwarded.link = undefined;
+    if (link !== undefined) this.ports.transport.close(link);
+    this.mesh.tellLinks();
+  }
+
+  private forwardedOn(link: LinkId): Forwarded | undefined {
+    return this.forwarded.find((each) => each.link?.value === link.value);
   }
 
   /** Ends the flow under way, if any, and starts this one. */

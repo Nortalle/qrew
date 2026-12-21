@@ -138,7 +138,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   connection data are carried whole, never trimmed to a QR code's capacity:
   the device that publishes a local address offers, else the smaller
   participant identifier (DR-02). A device forgets a link that closes and, if
-  it knew who was at its other end, tells the others its links again.
+  it knew who was at its other end, tells the others its links again. Each
+  end of a forwarded handshake counts `LINK_OPEN_TIMEOUT` from sending its
+  offer or its answer: past it, or with connection data that no message can
+  carry, the handshake ends relayed, its link closed, and the device tells
+  its links, so that a relay carries the pair's messages (SC-09); its entry
+  stays, so that the pair is offered once (DR-02). A forwarded link that
+  opened and then closes ends its entry, and the pair is offered again.
 
 ### Changed
 

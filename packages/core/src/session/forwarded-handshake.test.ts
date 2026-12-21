@@ -1,6 +1,7 @@
 import { describe, expect, it, type MockInstance, vi } from 'vitest';
 import type { Opened } from '../ports/transport.ts';
 import { toBase64Url } from '../protocol/base64url.ts';
+import { LINK_OPEN_TIMEOUT } from '../protocol/constants.ts';
 import { decodeUtf8 } from '../protocol/utf8.ts';
 import type { FakeTransport } from '../testing/fake-network.ts';
 import { FakeWorld } from '../testing/fake-world.ts';
@@ -95,12 +96,183 @@ describe('SessionLogic, joining through any participant', () => {
   });
 });
 
-/** The JoinRequest envelopes that a transport sent, as JSON. */
-function joinRequests(sent: MockInstance<FakeTransport['send']>): Record<string, unknown>[] {
-  return sent.mock.calls
-    .map(([, bytes]): Record<string, unknown> => JSON.parse(decodeUtf8(bytes) ?? ''))
-    .filter(({ t }) => t === 'JoinRequest');
+/** The envelopes that a transport sent, as JSON. */
+function envelopes(sent: MockInstance<FakeTransport['send']>): Record<string, unknown>[] {
+  return sent.mock.calls.map(([, bytes]): Record<string, unknown> =>
+    JSON.parse(decodeUtf8(bytes) ?? ''),
+  );
 }
+
+/** The JoinRequest envelopes that a transport sent, as JSON. */
+const joinRequests = (sent: MockInstance<FakeTransport['send']>) =>
+  envelopes(sent).filter(({ t }) => t === 'JoinRequest');
+
+/** The types of the messages that a transport sent. */
+const typesSent = (sent: MockInstance<FakeTransport['send']>) => envelopes(sent).map(({ t }) => t);
+
+const SECOND = 1000;
+
+/** What the transport gives, a second of the world's time later: an ICE gathering that takes time. */
+function aSecondLater<T>(world: FakeWorld, run: () => Promise<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    world.clock.setTimer(SECOND, () => void run().then(resolve, reject));
+  });
+}
+
+/** The same description with no candidate: no message can carry its connection data. */
+const withoutCandidates = (opened: Opened): Opened => ({
+  ...opened,
+  description: opened.description.replace(/^a=candidate:.*\r\n/gmu, ''),
+});
+
+/**
+ * Ana's session with Ben in it, where Ben's links that complete from now on
+ * stay in their checks; then Chloe joins through Ana, and the forwarded
+ * handshake between Ben and Chloe never opens its link (SC-09). Who offers
+ * follows from who publishes a real address (DR-02).
+ */
+async function bensLinkWithChloeHeld(
+  benOffers: boolean,
+  before?: (ben: TestDevice, world: FakeWorld) => void,
+) {
+  const world = new FakeWorld();
+  const ana = await sessionOf(deviceWith(world, 'Ana', 1), 'Ana');
+  const ben = deviceWith(world, 'Ben', 2, benOffers);
+  const chloe = deviceWith(world, 'Chloe', 3, !benOffers);
+  await joinThrough(ana, ben, 'Ben');
+  world.network.holdInChecks('Ben');
+  before?.(ben, world);
+  const spies = {
+    closes: vi.spyOn(ben.transport, 'close'),
+    sent: vi.spyOn(ben.transport, 'send'),
+    chloeCloses: vi.spyOn(chloe.transport, 'close'),
+  };
+  await joinThrough(ana, chloe, 'Chloe');
+  return { world, ana, ben, chloe, ...spies };
+}
+
+const ANA_ONLY = { links: [expect.any(String)] };
+
+describe('SessionLogic, a forwarded handshake whose link does not open', () => {
+  it('SC-09: the offerer counts LINK_OPEN_TIMEOUT from sending its offer; past it, the handshake ends relayed, its link closed, and it tells its links', async () => {
+    let offered: Promise<Opened> | undefined;
+    const { world, closes, sent } = await bensLinkWithChloeHeld(true, (ben, its) => {
+      const offer = ben.transport.createOffer.bind(ben.transport);
+      vi.spyOn(ben.transport, 'createOffer').mockImplementation(() => {
+        offered = aSecondLater(its, offer);
+        return offered;
+      });
+    });
+    await world.pass(SECOND);
+    expect(typesSent(sent)).toEqual(['ForwardedOffer']);
+    await world.pass(LINK_OPEN_TIMEOUT - 1);
+    expect(closes).not.toHaveBeenCalled();
+
+    await world.pass(1);
+    const opened = await offered;
+    expect(closes.mock.calls).toEqual([[opened?.link]]);
+    expect(typesSent(sent)).toEqual(['ForwardedOffer', 'LinkState']);
+    expect(envelopes(sent)[1]?.['body']).toEqual(ANA_ONLY);
+    expect(world.network.openLinks('Ben')).toHaveLength(1);
+  });
+
+  it('SC-09: the answerer counts LINK_OPEN_TIMEOUT from sending its answer; past it, the handshake ends relayed, its link closed, and it tells its links', async () => {
+    let accepted: Promise<Opened> | undefined;
+    const { world, closes, sent, chloeCloses } = await bensLinkWithChloeHeld(false, (ben, its) => {
+      const accept = ben.transport.acceptOffer.bind(ben.transport);
+      vi.spyOn(ben.transport, 'acceptOffer').mockImplementation((description) => {
+        accepted = aSecondLater(its, () => accept(description));
+        return accepted;
+      });
+    });
+    await world.pass(SECOND);
+    expect(typesSent(sent)).toEqual(['ForwardedAnswer']);
+    // Chloe, the offerer, counts from her offer, a second before Ben's answer.
+    await world.pass(LINK_OPEN_TIMEOUT - SECOND);
+    expect(chloeCloses).toHaveBeenCalledTimes(1);
+    await world.pass(SECOND - 1);
+    expect(closes).not.toHaveBeenCalled();
+
+    await world.pass(1);
+    const opened = await accepted;
+    expect(closes.mock.calls).toEqual([[opened?.link]]);
+    expect(typesSent(sent)).toEqual(['ForwardedAnswer', 'LinkState']);
+    expect(envelopes(sent)[1]?.['body']).toEqual(ANA_ONLY);
+  });
+
+  it('SC-09: an offer that no message can carry ends the handshake relayed at once: the offerer closes its link, sends no offer and tells its links', async () => {
+    let offered: Promise<Opened> | undefined;
+    const { closes, sent } = await bensLinkWithChloeHeld(true, (ben) => {
+      const offer = ben.transport.createOffer.bind(ben.transport);
+      vi.spyOn(ben.transport, 'createOffer').mockImplementationOnce(() => {
+        offered = offer().then(withoutCandidates);
+        return offered;
+      });
+    });
+    const opened = await offered;
+    expect(closes.mock.calls).toEqual([[opened?.link]]);
+    expect(typesSent(sent)).toEqual(['LinkState']);
+    expect(envelopes(sent)[0]?.['body']).toEqual(ANA_ONLY);
+  });
+
+  it('SC-09: an answer that no message can carry ends the handshake relayed at once: the answerer closes its link, sends no answer and tells its links', async () => {
+    let accepted: Promise<Opened> | undefined;
+    const { world, closes, sent, chloeCloses } = await bensLinkWithChloeHeld(false, (ben) => {
+      const accept = ben.transport.acceptOffer.bind(ben.transport);
+      vi.spyOn(ben.transport, 'acceptOffer').mockImplementation((description) => {
+        accepted = accept(description).then(withoutCandidates);
+        return accepted;
+      });
+    });
+    const opened = await accepted;
+    expect(closes.mock.calls).toEqual([[opened?.link]]);
+    expect(typesSent(sent)).toEqual(['LinkState']);
+    // Chloe gets no answer: her handshake ends relayed past LINK_OPEN_TIMEOUT.
+    await world.pass(LINK_OPEN_TIMEOUT);
+    expect(chloeCloses).toHaveBeenCalledTimes(1);
+  });
+
+  it('DR-02: offers once only to a member whose forwarded handshake ended relayed, its link closed leaving the entry', async () => {
+    let offers: MockInstance<FakeTransport['createOffer']> | undefined;
+    const { world, ana, ben, chloe, closes, sent } = await bensLinkWithChloeHeld(true, (device) => {
+      offers = vi.spyOn(device.transport, 'createOffer');
+    });
+    await world.pass(LINK_OPEN_TIMEOUT);
+    const opened = await offers?.mock.results[0]?.value;
+    expect(closes.mock.calls).toEqual([[opened?.link]]);
+    // A browser reports the closed link; Chloe's LinkState came through Ana.
+    ben.transport.listener?.linkClosed(opened.link);
+    await world.pass(LINK_OPEN_TIMEOUT);
+
+    // Dan's entry makes Ben reconcile: he offers to Dan, not to Chloe again.
+    const dan = deviceWith(world, 'Dan', 4);
+    await joinThrough(ana, dan, 'Dan');
+    const offeredTo = envelopes(sent).flatMap(({ t, to }) => (t === 'ForwardedOffer' ? [to] : []));
+    expect(offeredTo).toEqual([selfOf(chloe), selfOf(dan)].map(({ bytes }) => toBase64Url(bytes)));
+  });
+});
+
+describe('SessionLogic, a forwarded handshake whose link closes', () => {
+  it('DR-02: a forwarded link that opened and then closes ends its entry, and the offerer offers again while a route reaches the member', async () => {
+    const world = new FakeWorld();
+    const ana = await sessionOf(deviceWith(world, 'Ana', 1), 'Ana');
+    const ben = deviceWith(world, 'Ben', 2, true);
+    const chloe = deviceWith(world, 'Chloe', 3);
+    await joinThrough(ana, ben, 'Ben');
+    const offers = vi.spyOn(ben.transport, 'createOffer');
+    await joinThrough(ana, chloe, 'Chloe');
+    const opened = await offers.mock.results[0]?.value;
+    expect(world.network.openLinks('Ben')).toHaveLength(2);
+
+    // The link closes: both ends tell their links, through Ana, and Ben offers again.
+    ben.transport.close(opened.link);
+    await world.settle();
+    expect(offers).toHaveBeenCalledTimes(2);
+    for (const name of ['Ana', 'Ben', 'Chloe']) {
+      expect(world.network.openLinks(name)).toHaveLength(2);
+    }
+  });
+});
 
 const LONG_PASSWORD = 'p'.repeat(32);
 
@@ -156,6 +328,13 @@ describe('SessionLogic, the connection data of a forwarded handshake', () => {
     expect(world.network.openLinks('Chloe')).toHaveLength(2);
   });
 });
+
+/** A member's participant identifier. */
+function selfOf(device: TestDevice) {
+  const self = device.logic.replica?.self;
+  if (self === undefined) throw new Error('expected a member');
+  return self;
+}
 
 /** Whether the first device's participant identifier is the smaller one. */
 function isSmaller(first: TestDevice, other: TestDevice): boolean {
