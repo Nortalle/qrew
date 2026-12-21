@@ -31,6 +31,15 @@ note left of benTr
   without Welcome or JoinRefused.
 end note
 anaTr ->> anaLogic : message JoinRequest
+note over anaLogic
+  The request names the participant at the
+  link's other end, Ben: Ana's device tells its
+  links (message protocol, JoinRequest and LinkState).
+end note
+anaTr ->> benTr : LinkState {links: [..., Ben]} (to everyone it reaches; Ben shown)
+benTr ->> benLogic : message LinkState
+note over benLogic : The LinkState names Ben:\nthe link's other end is Ana.
+benTr ->> anaTr : LinkState {links: [Ana]}
 anaLogic -> anaDomain : admit(Ben, displayName, realAddress, app)
 
 alt no place left (SC-12)
@@ -51,7 +60,7 @@ else a place is left
     to the other participants (sequence-action shows how).
     The app starts when its minimum is first reached (SC-03).
   end note
-  anaLogic ->> anaScreens : state: Ben joined under his display name (SC-04, SC-05),\napp running once the minimum is reached
+  anaLogic ->> anaScreens : state: Ben joined under the display name chosen (SC-04, SC-05),\napp running once the minimum is reached
   anaLogic -> anaTr : send(link, Welcome)
   anaTr ->> benTr : Welcome {snapshot}
   benTr ->> benLogic : message Welcome

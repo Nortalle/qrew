@@ -189,6 +189,19 @@ note right of FakeNetwork
   stopHolding ends both for the links that
   complete after it.
 end note
+note right of WebRtcTransport
+  publishesRealAddress (DR-02): from a throwaway
+  offer that opens no link, never from an answer,
+  read once ICE gathering completes, or after 2 s
+  with the candidates gathered by then
+  (THROWAWAY_GATHERING_LIMIT: with no network,
+  Chromium never completes it). True when its
+  connection data, as the protocol encodes them
+  for a forwarded handshake, hold a candidate that
+  is not a .local name. FakeNetwork's addDevice
+  sets what each fake device's publishesRealAddress
+  gives, false by default.
+end note
 note bottom of Opened
   createOffer and acceptOffer return the link
   handle with the description; acceptAnswer,

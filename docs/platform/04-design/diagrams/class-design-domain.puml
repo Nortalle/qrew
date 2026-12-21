@@ -51,7 +51,8 @@ package "domain (depends on nothing)" {
     history: taken from the snapshot, then one EpochStart for each
     epoch that numbers an entry. /started: appState is present.
     create starts the app when limits.min is 1 (SC-01, SC-02);
-    admit starts it when the minimum is first reached (SC-03).
+    admit, and applyEntry of a participantJoined entry on a
+    follower, start it when the minimum is first reached (SC-03).
     isPaused: started, and fewer connected members than limits.min (D-16).
     follow accepts a higher epoch, or the same epoch from a leader
     with a higher seniority; the session logic decides when to call it.

@@ -35,16 +35,25 @@ package "domain (depends on nothing)" {
     + offerer : ParticipantId {readOnly}
     + answerer : ParticipantId {readOnly}
     + state : ForwardedHandshakeState {readOnly}
+    + {static} between(a : Participant, b : Participant) : ForwardedHandshake
+    + {static} answered(offerer : ParticipantId, answerer : ParticipantId) : ForwardedHandshake
     + {static} chooseOfferer(a : Participant, b : Participant) : ParticipantId
     + on(event : HandshakeEvent) : ForwardedHandshake
   }
   note right of ForwardedHandshake
     chooseOfferer applies DR-02: the device that
-    publishes a real address, else the smaller
-    participant identifier. offerSent -answerRead->
-    linking -linkOpen-> linked; -refusalRead or
-    versionsIncompatible-> refused (SC-13);
-    linking -linkFailed-> relayed (SC-09).
+    publishes a local address, else the smaller
+    participant identifier. between: the pair's
+    handshake as its offerer starts it, in offerSent;
+    answered: as its answerer sees it once it has
+    answered the offer, in linking.
+    offerSent -answerRead-> linking -linkOpen-> linked;
+    -refusalRead or versionsIncompatible-> refused
+    (SC-13); offerSent or linking -linkFailed->
+    relayed: past LINK_OPEN_TIMEOUT, or connection
+    data that no message can carry (SC-09).
+    The session logic's handshake runner keeps each
+    with its link (class-design-session).
   end note
   enum ForwardedHandshakeState {
     offerSent
@@ -54,33 +63,24 @@ package "domain (depends on nothing)" {
     relayed
   }
 
-  class Link <<entity>> {
-    + peer : ParticipantId {readOnly}
-    + status : LinkStatus {readOnly}
-  }
-  note bottom of Link
-    Created once its peer is known: at the newcomer's
-    JoinRequest for a QR handshake's link, at once
-    for a forwarded handshake's link.
-  end note
-  enum LinkStatus {
-    open
-    closed
-  }
-
   class Mesh <<value object>> {
+    + {static} EMPTY : Mesh {readOnly}
     + withLinks(owner : ParticipantId, peers : ParticipantId[0..7]) : Mesh
-    + routeTo(from : ParticipantId, to : ParticipantId, seniority : ParticipantId[1..8]) : ParticipantId[0..2]
-    + reaches(from : ParticipantId, to : ParticipantId) : boolean
+    + routeTo(from : ParticipantId, to : ParticipantId, seniority : ParticipantId[0..8]) : ParticipantId[0..2] [0..1]
   }
   note bottom of Mesh
-    Built from the links of this device and the
-    LinkState messages of the others. routeTo gives
-    the relays: none for a direct link, else the shortest
-    path, then the relay with the highest seniority
-    (IN-04, SC-09). reaches: whether a member is
-    reached, through relays included, and so is
-    connected (SC-22).
+    The links that the participants told (LinkState), a
+    newcomer's included, to which the mesh runner adds its
+    device's own. withLinks: the
+    owner's links replace those it told before. routeTo
+    gives the relays: none for a direct link, else the
+    shortest path, then the relay with the highest seniority
+    (IN-04, SC-09); a participant not in seniority, the
+    members' order, ranks after the members, the smaller
+    identifier first.
+    No route when no known link reaches the participant:
+    the mesh runner's reaches, and so whether a member
+    reached through relays is connected (SC-22), rest on it.
   end note
   class LinkList <<value object>> {
     + owner : ParticipantId
@@ -88,8 +88,7 @@ package "domain (depends on nothing)" {
   }
 }
 
-ForwardedHandshake "0..1" -- "0..1" Link : opens >
 Mesh "1" *-- "0..8" LinkList : lists >
 HandshakeEvent -[hidden]right- HandshakeFailure
-ForwardedHandshakeState -[hidden]right- LinkStatus
+ForwardedHandshake -[hidden]down- ForwardedHandshakeState
 @enduml

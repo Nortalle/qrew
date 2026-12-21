@@ -73,6 +73,7 @@ Logic ..> Protocol
 Logic ..> Domain
 Protocol ..> Domain
 Adapters -- Ports
+Adapters ..> Protocol
 Ports -- Fakes
 
 note right of Ports

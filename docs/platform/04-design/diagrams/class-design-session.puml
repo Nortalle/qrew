@@ -42,7 +42,24 @@ package "session (application service)" {
     catching up, one merge at a time, retries). It receives the Transport and
     Visibility events and dispatches them to the runners. offerPrefix:
     <origin>/qrew/#o=, from the composition root. The screens see only
-    SessionApi and ViewState.
+    SessionApi and ViewState. It gives each runner its host.
+    A newcomer's JoinRequest tells the mesh runner who is at the
+    other end of its link (identify); the leader admits the
+    newcomer, any other participant forwards the request to the
+    leader it follows, the envelope's to naming that leader (SC-08).
+  end note
+  class Creating {
+    + app : AppAdapter {readOnly}
+    + realAddress : Promise<boolean> {readOnly}
+    + named : boolean
+  }
+  note bottom of Creating
+    A session being created: the app chosen, and
+    whether the creator publishes a local address,
+    from the throwaway offer that createSession
+    starts (DR-02). named: the creator chose a
+    display name. The session is created once it
+    is named and that offer has given its result.
   end note
   class Ports <<parameter object>> {
     + transport : Transport
@@ -56,8 +73,9 @@ package "session (application service)" {
   }
 
   class HandshakeRunner {
-    - forwarded : ForwardedHandshake[0..7]
     - newcomer : Newcomer [0..1] {until Welcome}
+    - realAddress : Promise<boolean> [0..1] {until Welcome}
+    + /newcomerSelf : ParticipantId [0..1]
     + invite() : void
     + joinFromOffer(fragment : string) : void
     + readACode() : void
@@ -71,8 +89,9 @@ package "session (application service)" {
     + welcomed(link : LinkId) : Newcomer [0..1]
     + admitted(link : LinkId) : void
     + visible() : void
-    + joinRequest(link : LinkId, body : MessageBody) : void
-    + forwarded(body : MessageBody) : void
+    + reconcile() : void
+    + offered(offerer : ParticipantId, arrival : LinkId, data : string) : Promise<void>
+    + answered(answerer : ParticipantId, data : string) : void
   }
   note bottom of HandshakeRunner
     Holds the screen on while a code is shown or read
@@ -90,20 +109,70 @@ package "session (application service)" {
     such an offer as a new start; an answer read
     where an offer is awaited is ignored.
     A forwarded answerer counts from sending
-    ForwardedAnswer; a forwarded handshake never
-    offers a swap: past it, the relay (SC-09).
+    ForwardedAnswer, the forwarded offerer from
+    sending ForwardedOffer; a forwarded handshake
+    never offers a swap: past it, the relay (SC-09),
+    and the runner closes the link it opened.
     linkFailed: a denied local network is explained on
     either device (SC-14); otherwise as past
     LINK_OPEN_TIMEOUT, except that a device showing
     its answer keeps waiting.
-    Sends JoinRequest again after JOIN_RETRY until
-    Welcome, JoinRefused or GroupSummary.
+    Sends JoinRequest, with realAddress once the
+    throwaway offer that answerAs starts has given
+    its result (DR-02), again after JOIN_RETRY until Welcome,
+    JoinRefused or GroupSummary.
     answerAs: once it has read the offer. welcomed:
     the handshake ends and gives who joined; admitted:
     the participant's newcomer was admitted, the
     handshake ends; visible: takes the screen lock
     again. The session logic gives feedbackOn from
-    its saved choice.
+    its saved choice (HandshakeHost).
+  end note
+  class Forwarded {
+    + handshake : ForwardedHandshake
+    + /peer : ParticipantId {readOnly}
+    + link : LinkId [0..1]
+  }
+  note bottom of Forwarded
+    One forwarded handshake of this device, with the
+    participant at its other end and, once the transport
+    gives it, the link it opens (SC-08). peer: the end
+    of handshake that is not this device, kept for
+    lookups. reconcile, which the session logic calls
+    after each JoinRequest, Welcome, Entry or
+    LinkState, starts one with each
+    member that this device has no link and no handshake
+    with, that a route reaches, and to which DR-02 makes
+    it the offerer: createOffer, then ForwardedOffer
+    through the relays of its route (MeshRunner.sendTo).
+    offered answers an offer by the link it came on;
+    answered gives the answer to the transport. Connection
+    data that no message can carry end the handshake
+    relayed (linkFailed, SC-09). At link open, it names
+    the link's peer to the mesh runner (identify). An
+    entry ends when its link closes or its handshake
+    ends relayed.
+  end note
+  interface HandshakeHost {
+    + changed() : void
+    + feedbackOn() : boolean
+    + replica() : Replica [0..1]
+  }
+  interface MeshHost {
+    + self() : ParticipantId [0..1]
+    + epoch() : Epoch
+    + seniority() : ParticipantId[0..8]
+    + received(link : LinkId, envelope : Envelope) : void
+  }
+  note bottom of MeshHost
+    HandshakeHost and MeshHost: what each runner
+    asks of the session logic, which gives it.
+    changed: the state to show changed; replica:
+    this device's, once it is a member. self: the
+    replica's identifier, or the newcomer's until
+    Welcome; epoch: the replica's, else the first;
+    seniority: the members' order, which ranks the
+    relays; received: a message for this device.
   end note
   class QrHandshakeFlow {
     + screen : Screen
@@ -157,7 +226,16 @@ package "session (application service)" {
     - away : ParticipantId[0..7]
     - seen : Map<ParticipantId, number[0..256]>
     - nextId : number
-    + send(to : ParticipantId [0..1], type : MessageType, body : MessageBody [0..1]) : void
+    + droppedMessages : number {readOnly}
+    + send(link : LinkId, message : Message, to : ParticipantId [0..1]) : void
+    + sendTo(to : ParticipantId, message : Message) : void
+    + broadcast(message : Message, except : ParticipantId [0..1]) : void
+    + forward(to : ParticipantId, envelope : Envelope) : void
+    + identify(link : LinkId, peer : ParticipantId) : void
+    + peerOf(link : LinkId) : ParticipantId [0..1]
+    + linkTo(peer : ParticipantId) : LinkId [0..1]
+    + linkedWith(peer : ParticipantId) : boolean
+    + reaches(to : ParticipantId) : boolean
     + linkChecking(link : LinkId) : void
     + linkOpen(link : LinkId) : void
     + message(link : LinkId, bytes : Uint8Array) : void
@@ -169,13 +247,33 @@ package "session (application service)" {
     SILENCE_TIMEOUT, for a member marked away only once
     its links have closed (DR-07); LinkState, routes and
     relays; message identifiers against copies.
+    Message: a MessageType with its MessageBody
+    (class-design-protocol). send: on one link; sendTo:
+    through the relays of the route to the participant;
+    broadcast: to each participant it has a link with;
+    forward: along the route to the participant, the
+    envelope unchanged but for to, which names it: a
+    message that names another participant, or a
+    JoinRequest for the leader. droppedMessages: the
+    messages that failed validation, for the tests.
+    identify: the participant at the other end
+    of an open link is known, from the newcomer's
+    JoinRequest, from the first LinkState that names this
+    device on its QR handshake's link, or at a forwarded
+    handshake's link open: it sends its LinkState.
+    reaches: a route reaches the participant, through
+    relays included (Mesh.routeTo), so it is connected
+    (SC-22).
   end note
-  class Connection <<value object>> {
-    + link : LinkId
+  class Link {
+    + link : LinkId {readOnly}
+    + peer : ParticipantId [0..1]
   }
-  note bottom of Connection
-    A link of this device; its domain
-    Link exists once its peer is known.
+  note bottom of Link
+    An open link of this device, kept
+    by the mesh runner; peer: the
+    participant at its other end,
+    once known (identify).
   end note
 
   class LeadershipRunner {
@@ -284,12 +382,12 @@ package "session (application service)" {
 
 package "domain" {
   class Replica <<entity>>
-  class Link <<entity>>
 }
 
 SessionApi <|.. SessionLogic
 SessionLogic ..> StateListener : notifies
 SessionLogic --> "1" Ports
+SessionLogic "1" *-- "0..1" Creating : creating >
 SessionLogic --> "0..1" Replica : replica
 SessionLogic "1" *-- "1" HandshakeRunner
 HandshakeRunner "1" *-- "0..1" QrHandshakeFlow : qr
@@ -298,13 +396,15 @@ SessionLogic "1" *-- "1" LeadershipRunner
 SessionLogic "1" *-- "1" ActionPipeline
 SessionLogic "1" *-- "1" AppAdapter
 HandshakeRunner "1" *-- "1" ScanGuidance
-MeshRunner "1" *-- "0..7" Connection : connections >
-Connection "1" *-- "0..1" Link
+MeshRunner "1" *-- "0..7" Link : links >
+HandshakeRunner "1" *-- "0..7" Forwarded : forwarded >
+HandshakeRunner --> "1" HandshakeHost : host
+MeshRunner --> "1" MeshHost : host
 StateListener ..> ViewState
 ViewState "1" *-- "0..8" ParticipantView : participants >
 ViewState "1" *-- "0..1" HandshakeView : handshake >
 ViewState "1" *-- "*" StatusMessage : messages >
 
-ScanGuidance -[hidden]right- Connection
+ScanGuidance -[hidden]right- Link
 HandshakeView -[hidden]down- HandshakeSide
 @enduml

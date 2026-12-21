@@ -34,11 +34,30 @@ note over danLogic, benLogic
   Port events reach the session logic through callbacks that the port declares.
 end note
 
+note over danLogic
+  realAddress: from publishesRealAddress(),
+  started when Dan's device answered Chloe's
+  offer under the display name chosen; the
+  request waits for it (DR-02).
+end note
 danTr ->> chloeTr : JoinRequest {participant, displayName, realAddress}
 chloeTr ->> chloeLogic : message JoinRequest
-note over chloeLogic : Chloe is not the leader:\nforwards it to the leader she follows.
+note over chloeLogic
+  The request names the participant at
+  the link's other end, Dan: Chloe's device
+  tells its links. Chloe is not the leader:
+  the request goes on to the leader that
+  Chloe follows, the envelope's to naming
+  that leader (message protocol,
+  JoinRequest and LinkState).
+end note
+chloeTr ->> danTr : LinkState {links: [Ana, Ben, Dan]} (to everyone it reaches; Dan shown)
+note over anaTr, benTr : Ana and Ben receive it too: their route to Dan goes through Chloe.
 chloeLogic -> chloeTr : send(link to Ana, JoinRequest)
-chloeTr ->> anaTr : JoinRequest (from: Dan, unchanged)
+chloeTr ->> anaTr : JoinRequest (from: Dan, to: Ana)
+danTr ->> danLogic : message LinkState
+note over danLogic : The LinkState names Dan:\nthe link's other end is Chloe.
+danTr ->> chloeTr : LinkState {links: [Chloe]}
 anaTr ->> anaLogic : message JoinRequest
 anaLogic -> anaDomain : admit(Dan, displayName, realAddress, app)
 anaDomain --> anaLogic : Applied: Entry {participant-joined: Dan}
@@ -55,21 +74,27 @@ end
 anaTr ->> chloeTr : Welcome {snapshot} (to: Dan)
 chloeTr ->> danTr : Welcome {snapshot} (relayed, unchanged)
 danTr ->> danLogic : message Welcome
-note over danLogic : Replaces its replica and saves it;\nopens a link with every participant\nit has no link with: Ana and Ben.
+note over danLogic : Replaces its replica and saves it.
 
-loop for each participant P without a link with Dan (Ana, then Ben)
-  note over danLogic, benLogic
-    The offerer is the device that publishes a real address, learnt
-    from its throwaway offer (publishesRealAddress()); if both do, the
-    smaller participant identifier offers; if neither does, the smaller
-    identifier offers once, and a relay carries the messages if the link
-    fails (DR-02). Here: Dan offers.
-  end note
+note over danLogic, benLogic
+  Domain: ForwardedHandshake.between chooses the offerer (DR-02): the device that publishes
+  a local address, learnt from its throwaway offer (publishesRealAddress()); if both do, the
+  smaller participant identifier offers; if neither does, the smaller identifier offers once,
+  and a relay carries the messages if the link fails. The offerer starts once it has a route
+  to the other end: Dan on Welcome, Ana once it admits Dan, Ben on the Entry (message protocol,
+  ForwardedOffer). Here Dan offers to both: its offers start together on Welcome, each on the
+  route known then, through Chloe.
+end note
+par with Ana
+  ref over danLogic, anaLogic
+    Forwarded handshake between Dan and Ana, as with Ben below
+  end ref
+else with Ben
   danLogic -> danTr : createOffer()
   danTr --> danLogic : description
   note over danLogic : Protocol: encodeConnectionData(description, offer)
-  danTr ->> chloeTr : ForwardedOffer {data} (to: P)
-  chloeTr ->> benTr : ForwardedOffer (relayed to P; Ben shown)
+  danTr ->> chloeTr : ForwardedOffer {data} (to: Ben)
+  chloeTr ->> benTr : ForwardedOffer (relayed, unchanged)
   benTr ->> benLogic : message ForwardedOffer
   note over benLogic : Protocol: decodeConnectionData, then\nisCompatible(own, Dan's): compatible.\nAn incompatible pair stays unlinked (SC-13).
   benLogic -> benTr : acceptOffer(description)
@@ -80,15 +105,15 @@ loop for each participant P without a link with Dan (Ana, then Ben)
   danLogic -> danTr : acceptAnswer(link, description)
   danTr ->> danLogic : link checking
 
-  ... connectivity checks; Dan counts LINK_OPEN_TIMEOUT (15 s) from its link checking, Ben from sending ForwardedAnswer (DR-04) ...
+  ... connectivity checks; Dan counts LINK_OPEN_TIMEOUT (15 s) from sending ForwardedOffer, Ben from sending ForwardedAnswer (DR-04) ...
 
   alt the link opens
     danTr ->> danLogic : link open
     benTr ->> benLogic : link open
-    danTr ->> chloeTr : LinkState {links: [Chloe, Ana, Ben]} (to everyone it reaches)
+    danTr ->> chloeTr : LinkState {links: [Chloe, Ana, Ben]} (to everyone it reaches; Ana's link opened first here)
     benTr ->> anaTr : LinkState {links: [Ana, Chloe, Dan]} (to everyone it reaches)
   else the network does not let the two devices reach each other (SC-09)
-    danClock ->> danLogic : LINK_OPEN_TIMEOUT since link checking
+    danClock ->> danLogic : LINK_OPEN_TIMEOUT since ForwardedOffer
     benClock ->> benLogic : LINK_OPEN_TIMEOUT since ForwardedAnswer
     danTr ->> chloeTr : LinkState {links: [Chloe, Ana]} (to everyone it reaches)
     benTr ->> anaTr : LinkState {links: [Ana, Chloe]} (to everyone it reaches)

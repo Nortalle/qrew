@@ -21,6 +21,8 @@ package "domain" {
   class Leadership <<domain service>>
   class Branches <<domain service>>
   class DisplayNames <<domain service>>
+  class ForwardedHandshake <<entity>>
+  class Mesh <<value object>>
   interface AppStep
 }
 package "protocol" {
@@ -50,6 +52,7 @@ AppAdapter ..|> AppStep
 
 SessionLogic ..> Session : create
 SessionLogic ..> DisplayNames
+SessionLogic ..> Transport : listen,\npublishesRealAddress
 SessionLogic ..> Storage
 SessionLogic ..> Visibility
 SessionLogic ..> Random
@@ -59,19 +62,21 @@ HandshakeRunner ..> Camera
 HandshakeRunner ..> WakeLock
 HandshakeRunner ..> Clock
 HandshakeRunner ..> Codec
-HandshakeRunner ..> MeshRunner : send
+HandshakeRunner ..> MeshRunner : send, sendTo, identify,\nlinkedWith, reaches
+HandshakeRunner ..> ForwardedHandshake : between,\nanswered, on
 ScanGuidance ..> Feedback
 ScanGuidance ..> Clock
 MeshRunner ..> Transport
 MeshRunner ..> Codec
 MeshRunner ..> Clock
+MeshRunner ..> Mesh : withLinks, routeTo
 LeadershipRunner ..> Session : startEpoch, follow,\nreadmit, remove
 LeadershipRunner ..> Leadership
 LeadershipRunner ..> Branches
 LeadershipRunner ..> Clock
-LeadershipRunner ..> MeshRunner : send
+LeadershipRunner ..> MeshRunner : broadcast, sendTo
 ActionPipeline ..> Session : admit, number,\napplyEntry, adopt
-ActionPipeline ..> MeshRunner : send
+ActionPipeline ..> MeshRunner : broadcast,\nsendTo, send
 ActionPipeline ..> AppAdapter : passes as AppStep
 AppAdapter ..> AppContract : adapts
 
