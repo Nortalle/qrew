@@ -233,19 +233,22 @@ export class HandshakeRunner implements CameraListener {
   }
 
   /** Ends the flow under way, if any, and starts this one. */
+  /** Starts a flow; offerRead: it starts on an offer read, which its next screen tells (SC-36). */
   private begin(
     screen: HandshakeScreen,
     side: HandshakeSide,
     rolesSwapped: boolean,
+    offerRead = false,
   ): QrHandshakeFlow {
     this.end(true);
     const flow: QrHandshakeFlow = {
       screen,
       side,
       rolesSwapped,
-      offerJustRead: false,
+      offerJustRead: offerRead,
       checking: false,
     };
+    if (offerRead) flow.guidance = 'codeRead';
     this.qr = flow;
     this.guidance.restart();
     this.changed();
@@ -327,11 +330,7 @@ export class HandshakeRunner implements CameraListener {
    * answer was awaited, stands for the swap (DR-04, SC-11).
    */
   private takeTheirSwap(offer: ConnectionData): void {
-    const swapped = this.begin('scanning', 'participant', true);
-    // The answer screen that follows tells that the fresh offer was read (SC-36).
-    swapped.offerJustRead = true;
-    swapped.guidance = 'codeRead';
-    void this.answer(swapped, offer);
+    void this.answer(this.begin('scanning', 'participant', true, true), offer);
   }
 
   private async answer(flow: QrHandshakeFlow, offer: ConnectionData): Promise<void> {

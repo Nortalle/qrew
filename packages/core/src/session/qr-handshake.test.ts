@@ -244,7 +244,15 @@ describe('SessionLogic, the QR handshake', () => {
     ben.logic.swapRoles();
     await world.settle();
     const close = vi.spyOn(ana.transport, 'close');
-    await read(world, ana, codeOf(ben));
+    ana.camera.play([{ kind: 'codeRead', text: codeOf(ben) }]);
+    world.clock.advance(0);
+    // While the answer is made, the camera view tells that the code was read.
+    expect(ana.shown()).toMatchObject({
+      screen: 'scanning',
+      scanGuidance: 'codeRead',
+      handshake: { side: 'participant', rolesSwapped: true },
+    });
+    await world.settle();
     expect(close).toHaveBeenCalledOnce();
     expect(ana.camera.isRunning).toBe(false);
     expect(ana.shown()).toMatchObject({
