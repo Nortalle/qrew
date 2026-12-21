@@ -1,4 +1,6 @@
 import type { LinkId, Opened, Transport, TransportListener } from '../ports/transport.ts';
+import type { Message } from '../protocol/codec.ts';
+import { decodeUtf8 } from '../protocol/utf8.ts';
 import type { FakeClock } from './fake-clock.ts';
 
 interface End {
@@ -37,6 +39,23 @@ function fakeDescription(kind: 'offer' | 'answer', id: number): string {
   ].join('\r\n');
 }
 
+/** The messages of these types, every type when there are none, that one device sends another. */
+interface Dropped {
+  readonly from: string;
+  readonly to: string;
+  readonly types: ReadonlySet<string>;
+}
+
+/** The type of an encoded message, if the bytes are one. */
+function typeOf(bytes: Uint8Array): unknown {
+  try {
+    const parsed: unknown = JSON.parse(decodeUtf8(bytes) ?? '');
+    return typeof parsed === 'object' && parsed !== null && 't' in parsed ? parsed.t : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** The link that a description names, from its ICE user fragment. */
 function named(kind: 'offer' | 'answer', text: string): number | undefined {
   const found = new RegExp(`^a=ice-ufrag:${kind}(\\d+)$`, 'mu').exec(text);
@@ -49,6 +68,7 @@ export class FakeNetwork {
   private readonly held = new Set<string>();
   private readonly cut = new Set<string>();
   private readonly silenced = new Set<string>();
+  private dropped: readonly Dropped[] = [];
   private nextOffer = 1;
 
   constructor(private readonly clock: FakeClock) {}
@@ -98,9 +118,19 @@ export class FakeNetwork {
     this.silenced.add(device);
   }
 
-  /** The device's messages pass again ("back from silence", SC-20). */
+  /**
+   * From now on, the messages of these types, every type when none is given,
+   * that one device sends the other on their link are lost, the link staying
+   * open, until either device is restored (SC-19, K4, DR-03).
+   */
+  drop(from: string, to: string, types: readonly Message['t'][] = []): void {
+    this.dropped = [...this.dropped, { from, to, types: new Set(types) }];
+  }
+
+  /** The device's messages pass again ("back from silence", SC-20), those it dropped included. */
   restore(device: string): void {
     this.silenced.delete(device);
+    this.dropped = this.dropped.filter(({ from, to }) => from !== device && to !== device);
   }
 
   offer(device: FakeTransport, link: LinkId): string {
@@ -148,7 +178,14 @@ export class FakeNetwork {
     this.clock.setTimer(0, () => {
       const found = this.find(from, link);
       const silent = [from, other?.device].some((end) => this.silenced.has(end?.name ?? ''));
-      if (found?.open === true && !silent) other?.device.listener?.message(other.link, copy);
+      const lost = this.dropped.some(
+        ({ from: sender, to, types }) =>
+          sender === from.name &&
+          to === other?.device.name &&
+          (types.size === 0 || types.has(String(typeOf(copy)))),
+      );
+      if (found?.open === true && !silent && !lost)
+        other?.device.listener?.message(other.link, copy);
     });
   }
 

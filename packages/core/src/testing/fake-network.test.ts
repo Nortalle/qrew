@@ -5,6 +5,7 @@ import {
   toDescription,
 } from '../protocol/connection-data.ts';
 import { Invalid } from '../protocol/connection-data.ts';
+import { encodeUtf8 } from '../protocol/utf8.ts';
 import { transportContract } from './contracts/transport.contract.ts';
 import { FakeClock } from './fake-clock.ts';
 import { FakeNetwork } from './fake-network.ts';
@@ -211,6 +212,54 @@ describe('FakeNetwork.silence and restore', () => {
     ben.send(answer.link, Uint8Array.of(4));
     clock.advance(0);
     expect(received).toEqual(['Ben got 3', 'Ana got 4']);
+  });
+});
+
+/** A message of this type, as bytes, for the FakeNetwork's drop. */
+const sent = (t: string) => encodeUtf8(JSON.stringify({ t }));
+
+describe('FakeNetwork.drop', () => {
+  it('loses the chosen messages that one device sends another on their link, every type when none is chosen, while it stays open, until restore (SC-19, K4, DR-03)', async () => {
+    const clock = new FakeClock();
+    const network = new FakeNetwork(clock);
+    const ana = network.addDevice('Ana');
+    const ben = network.addDevice('Ben');
+    const received: string[] = [];
+    for (const [name, device] of [
+      ['Ana', ana],
+      ['Ben', ben],
+    ] as const) {
+      device.listen({
+        linkChecking: () => undefined,
+        linkOpen: () => undefined,
+        message: (_, bytes) =>
+          received.push(`${name} got ${String(JSON.parse(String.fromCharCode(...bytes)).t)}`),
+        linkClosed: () => received.push(`${name} closed`),
+      });
+    }
+    const offer = await ana.createOffer();
+    const answer = await ben.acceptOffer(offer.description);
+    ana.acceptAnswer(offer.link, answer.description);
+    clock.advance(0);
+
+    network.drop('Ana', 'Ben', ['Entry']);
+    ana.send(offer.link, sent('Entry'));
+    ana.send(offer.link, sent('Heartbeat'));
+    ben.send(answer.link, sent('Entry'));
+    clock.advance(0);
+    expect(received).toEqual(['Ben got Heartbeat', 'Ana got Entry']);
+
+    network.drop('Ana', 'Ben');
+    ana.send(offer.link, sent('Heartbeat'));
+    ana.send(offer.link, Uint8Array.of(1));
+    clock.advance(0);
+    expect(received).toHaveLength(2);
+    expect(network.openLinks('Ana')).toEqual([offer.link]);
+
+    network.restore('Ben');
+    ana.send(offer.link, sent('Entry'));
+    clock.advance(0);
+    expect(received).toEqual(['Ben got Heartbeat', 'Ana got Entry', 'Ben got Entry']);
   });
 });
 
