@@ -395,7 +395,7 @@ waits for `LINK_OPEN_TIMEOUT`.
   and Safari's Web Inspector from the borrowed Mac for the iPhone.
 - On the next release candidate: M-04, M-05, M-06, M-08, M-13.
 
-**Status:** in progress: the review's corrections, then the freeze.
+**Status:** done.
 
 ## 4. Networked session
 
