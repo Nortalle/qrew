@@ -65,10 +65,14 @@ describe('Localization', () => {
     const testApp = apps[0];
     if (testApp === undefined) throw new Error('expected the test app in the registry');
     const { View } = testApp.view;
+    const ana = { id: 'AQEBAQEBAQEBAQEBAQEBAQ', displayName: 'Ana', connected: true };
+    const view = (
+      <View state={{ actions: [] }} participants={[ana]} local={ana} propose={() => undefined} />
+    );
     const into = container();
-    show('fr', into, <View state={{ actions: [] }} />);
-    expect(into.textContent).toBe('Aucune action pour l’instant.');
-    show('en', into, <View state={{ actions: [] }} />);
-    expect(into.textContent).toBe('No action yet.');
+    show('fr', into, view);
+    expect(into.textContent).toBe('Ajouter une actionAucune action pour l’instant.');
+    show('en', into, view);
+    expect(into.textContent).toBe('Add an actionNo action yet.');
   });
 });

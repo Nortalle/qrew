@@ -32,9 +32,10 @@ Then('{word} is the only participant of the session', async ({ harness }, name: 
 });
 
 Then('{word} is the leader', async ({ harness }, name: string) => {
-  const state = await harness.state(name);
-  expect(state.participants.map((participant) => participant.displayName)).toEqual([name]);
-  expect(state.leader).toBe(state.self);
+  // The leader is what no screen shows: every device's session state names it.
+  const { self } = await harness.state(name);
+  expect(self).toBeDefined();
+  for (const each of harness.names) expect((await harness.state(each)).leader).toBe(self);
 });
 
 Then("the app runs on {word}'s device", async ({ harness }, name: string) => {

@@ -1,4 +1,11 @@
-import type { MessageCode, SessionApi, StatusMessage as Message, ViewState } from '@qrew/core';
+import type {
+  MessageCode,
+  ParticipantView,
+  SessionApi,
+  StatusMessage as Message,
+  ViewState,
+} from '@qrew/core';
+import type { AppParticipant } from '@qrew/sdk';
 import {
   Button,
   Disclosure,
@@ -28,6 +35,13 @@ const messageTexts: Record<MessageCode, (values: Message['values']) => string> =
 
 const textOf = ({ code, values }: Message) => messageTexts[code](values);
 
+/** A participant as the app contract gives it to the app's view: its opaque id, name and status. */
+const toAppParticipant = ({ id, displayName, connected }: ParticipantView): AppParticipant => ({
+  id,
+  displayName,
+  connected,
+});
+
 /**
  * sc-17-session-running: the app fills the screen below the status and the participants.
  * sc-02-waiting: until the app has its minimum, the status says how many more are needed (SC-02).
@@ -39,6 +53,9 @@ export function SessionScreen({ api, state, app }: SessionScreenProps) {
   const connected = state.participants.filter((participant) => participant.connected).length;
   const missing = Math.max(app.contract.minParticipants - connected, 0);
   const waiting = state.appState === undefined;
+  const participants = state.participants.map(toAppParticipant);
+  const own = state.participants.find(({ isLocal }) => isLocal);
+  const local = own === undefined ? undefined : toAppParticipant(own);
   const latest = state.messages.at(-1);
   usePageTitle(name);
   return (
@@ -94,8 +111,13 @@ export function SessionScreen({ api, state, app }: SessionScreenProps) {
           <p className="m-0 flex min-h-60 items-center justify-center rounded-md border-2 border-dashed border-line p-4 text-center text-muted">
             {m.waiting_app_starts({ count: missing })}
           </p>
-        ) : (
-          <View state={state.appState} />
+        ) : local === undefined ? null : (
+          <View
+            state={state.appState}
+            participants={participants}
+            local={local}
+            propose={(action) => api.proposeAction(action)}
+          />
         )}
       </section>
     </ScreenLayout>

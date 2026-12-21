@@ -174,7 +174,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   link that closed, or one that found no route, is numbered once; the
   leader answers a resend of the last action it refused to that proposer
   with the same `ActionRefused`, without asking the app's rules again
-  (DR-03).
+  (DR-03). An app's view is given the participants, the local participant
+  and `propose(action)`; the test app's view proposes an action that names
+  its participant ("Add an action") and lists the applied actions with
+  their proposers, in English and French. End to end, SC-17 runs in the
+  harness, and K3's criterion test, eight devices proposing at once, in
+  Playwright projects of its own on the three engines.
 
 ### Changed
 

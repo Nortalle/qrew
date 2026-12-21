@@ -88,6 +88,19 @@ export default defineConfig<HarnessOptions>({
         viewport: { width: 1320, height: 840 },
       },
     },
+    // A criterion's own end-to-end tests on the harness, with phone frames, beside its scenario's (K3).
+    ...(['chromium', 'firefox', 'webkit'] as const).map((engine) => ({
+      name: `criteria-${engine}`,
+      testDir: 'tests/e2e/criteria',
+      use: {
+        ...devices[
+          { chromium: 'Desktop Chrome', firefox: 'Desktop Firefox', webkit: 'Desktop Safari' }[
+            engine
+          ]
+        ],
+        baseURL: HARNESS,
+      },
+    })),
     {
       // The only engine where Playwright records the service worker's requests (strategy, K2).
       name: 'shipped',
@@ -99,6 +112,8 @@ export default defineConfig<HarnessOptions>({
       // The rules checked on the shipped screens; their computed styles come from the shared CSS.
       name: 'rules-chromium',
       testDir: 'tests/e2e/rules',
+      // The rule tests that need linked devices run on the harness (slice 4's plan).
+      testIgnore: 'harness/**',
       use: { ...devices['Desktop Chrome'], ...CAMERA_FILMING_A_CODE, baseURL: SHIPPED },
     },
     {
