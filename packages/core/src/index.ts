@@ -30,7 +30,7 @@ export type { SessionApi, StateListener, Unsubscribe } from './session/session-a
 export { SessionLogic } from './session/session-logic.ts';
 export type { GuidanceMessage } from './session/scan-guidance.ts';
 export type {
-  HandshakeRole,
+  HandshakeSide,
   HandshakeView,
   MessageCode,
   ParticipantView,

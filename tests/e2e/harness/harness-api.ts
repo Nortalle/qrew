@@ -32,6 +32,8 @@ export interface HarnessApi {
   feedback(name: string): readonly string[];
   /** The device's links stay in their checks and never open (SC-10). */
   holdInChecks(name: string): void;
+  /** Nothing passes between the device and the others: no check reaches it as an answerer (R-03, DR-04). */
+  cutOff(name: string): void;
   openLinks(name: string): number;
   /** Moves the shared FakeClock ("15 seconds pass"). */
   pass(delay: number): void;

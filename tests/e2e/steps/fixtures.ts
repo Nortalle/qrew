@@ -93,6 +93,10 @@ export class Harness {
     return this.page.evaluate((d) => window.qrewHarness.holdInChecks(d), name);
   }
 
+  cutOff(name: string): Promise<void> {
+    return this.page.evaluate((d) => window.qrewHarness.cutOff(d), name);
+  }
+
   openLinks(name: string): Promise<number> {
     return this.page.evaluate((d) => window.qrewHarness.openLinks(d), name);
   }

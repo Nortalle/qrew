@@ -1,4 +1,4 @@
-import type { HandshakeView, SessionApi, ViewState } from '@qrew/core';
+import type { HandshakeView, Screen, SessionApi, ViewState } from '@qrew/core';
 import {
   Button,
   CameraView,
@@ -42,7 +42,7 @@ export function CameraStartingScreen({ api, state, handshake }: HandshakeScreenP
       <Steps state={state} handshake={handshake} />
       <Intro heading={m.camera_starting_heading()} text={m.camera_starting_intro()} />
       {/* Empty until the camera runs: no offer is shown before (D-10). */}
-      <div className="mx-auto flex size-58 items-center justify-center rounded-md border-2 border-dashed border-line p-4 text-center text-muted">
+      <div className="flex h-58 w-full items-center justify-center rounded-md border-2 border-dashed border-line p-4 text-center text-muted">
         {m.camera_starting_placeholder()}
       </div>
       <ProgressBar label={m.camera_starting_heading()}>{m.camera_starting_progress()}</ProgressBar>
@@ -52,10 +52,14 @@ export function CameraStartingScreen({ api, state, handshake }: HandshakeScreenP
 
 /**
  * sc-06-offer-shown and sc-11-fresh-offer-shown: the device shows the offer
- * with its camera running; sc-07-answer-shown: it shows its answer and waits.
+ * with its camera running; sc-07-answer-shown: it shows its answer and waits,
+ * and offers to swap roles once no check has reached it in time
+ * (sc-10-swap-offered-answer-shown, DR-04): the same screen, its status
+ * announced without moving the focus.
  */
 export function CodeShownScreen({ api, state, handshake }: HandshakeScreenProps) {
-  const answer = state.screen === 'answerShown';
+  const swap = state.screen === 'answerSwapOffered';
+  const answer = swap || state.screen === 'answerShown';
   const fresh = handshake.rolesSwapped && !answer;
   const texts = answer
     ? {
@@ -88,7 +92,9 @@ export function CodeShownScreen({ api, state, handshake }: HandshakeScreenProps)
       api={api}
       screen={screen}
       actions={
-        answer ? undefined : (
+        swap ? (
+          <Button onPress={() => api.swapRoles()}>{m.swap_roles()}</Button>
+        ) : answer ? undefined : (
           <Button onPress={() => api.readACode()}>{m.read_their_answer()}</Button>
         )
       }
@@ -100,13 +106,25 @@ export function CodeShownScreen({ api, state, handshake }: HandshakeScreenProps)
           <QrCode text={state.code} label={texts.alt} />
         </div>
       )}
-      {answer ? (
-        <StatusMessage icon="busy">{m.answer_waiting()}</StatusMessage>
-      ) : (
-        <StatusMessage icon="camera">{m.camera_on()}</StatusMessage>
-      )}
+      <CodeShownStatus screen={state.screen} codeRead={state.scanGuidance === 'codeRead'} />
     </HandshakeLayout>
   );
+}
+
+function CodeShownStatus({ screen, codeRead }: { screen: Screen; codeRead: boolean }) {
+  switch (screen) {
+    case 'answerSwapOffered':
+      return <StatusMessage icon="warning">{m.answer_not_linked()}</StatusMessage>;
+    case 'answerShown':
+      // Reached straight from the camera view, it tells that the code was read (SC-36).
+      return (
+        <StatusMessage icon="busy">
+          {codeRead ? m.answer_waiting_code_read() : m.answer_waiting()}
+        </StatusMessage>
+      );
+    default:
+      return <StatusMessage icon="camera">{m.camera_on()}</StatusMessage>;
+  }
 }
 
 const guidanceTexts = {
@@ -166,7 +184,7 @@ export function LinkingScreen({ api }: Pick<HandshakeScreenProps, 'api'>) {
 
 /** sc-10-swap-offered-*: the link did not open; each person taps Swap roles on their own device (SC-10, SC-11). */
 export function SwapOfferedScreen({ api, handshake }: Omit<HandshakeScreenProps, 'state'>) {
-  const newcomer = handshake.role === 'newcomer';
+  const newcomer = handshake.side === 'newcomer';
   usePageTitle(m.swap_title());
   return (
     <HandshakeLayout

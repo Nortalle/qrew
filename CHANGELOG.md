@@ -102,7 +102,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   without sight, with announcements, tones and vibration that can be
   switched off (SC-36, DR-05); no code has a time limit (DR-04) and the
   screen stays on while a code is shown or read (DR-06); the texts follow
-  the device's language (SC-34). The Camera, WakeLock, Visibility and
+  the device's language (SC-34); a device showing its answer that no check
+  reaches keeps it beside the offer to swap roles (DR-04). The Camera,
+  WakeLock, Visibility and
   Feedback ports with their fakes, contracts and browser adapters, the
   camera scanner reading in a Web Worker, the SystemClock, the message
   codec, the QR code image, and the UI kit's progress list, progress bar,

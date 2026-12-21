@@ -71,6 +71,7 @@ window.qrewHarness = {
   cameraRunning: (name) => device(name).fakes.camera.isRunning,
   feedback: (name) => [...device(name).fakes.feedback.given],
   holdInChecks: (name) => world.network.holdInChecks(name),
+  cutOff: (name) => world.network.cutOff(name),
   openLinks: (name) => world.network.openLinks(name).length,
   pass: (delay) => world.clock.advance(delay),
 } satisfies HarnessApi;

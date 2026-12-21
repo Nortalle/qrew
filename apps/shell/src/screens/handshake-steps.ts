@@ -8,13 +8,16 @@ export interface HandshakeStep {
 }
 
 /** Whether this device reads the offer, rather than the answer, in the camera view. */
-export function readsOffer({ role, rolesSwapped }: HandshakeView): boolean {
-  return (role === 'newcomer') !== rolesSwapped;
+export function readsOffer({ side, rolesSwapped }: HandshakeView): boolean {
+  return (side === 'newcomer') !== rolesSwapped;
 }
 
 /** The step of a handshake's screen; step 1 shows or reads the offer, step 2 the answer. */
 export function stepOf(screen: Screen, handshake: HandshakeView): HandshakeStep {
-  const first = screen === 'scanning' ? readsOffer(handshake) : screen !== 'answerShown';
+  const first =
+    screen === 'scanning'
+      ? readsOffer(handshake)
+      : screen !== 'answerShown' && screen !== 'answerSwapOffered';
   if (handshake.rolesSwapped) {
     return first ? { label: m.step_swapped_1(), step: 1 } : { label: m.step_swapped_2(), step: 2 };
   }

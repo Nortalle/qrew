@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { LINK_OPEN_TIMEOUT } from '../protocol/constants.ts';
 import { FakeWorld } from '../testing/fake-world.ts';
 import { deviceIn, type TestDevice } from '../testing/test-device.ts';
 
@@ -39,6 +40,18 @@ describe('DR-06: SessionLogic, the screen kept on', () => {
     expect(ana.wakeLock.held).toBe(true);
     await read(world, ana, codeOf(ben));
     expect([ana.wakeLock.held, ben.wakeLock.held]).toEqual([false, false]);
+  });
+
+  it('keeps the screen on while the answer stays beside the offer to swap roles (DR-04)', async () => {
+    const { world, ana, ben } = await twoDevices();
+    ana.logic.inviteSomeone();
+    await world.settle();
+    ben.logic.joinFromOffer(fragmentOf(codeOf(ana)));
+    ben.logic.setDisplayName('Ben');
+    await world.settle();
+    await world.pass(LINK_OPEN_TIMEOUT);
+    expect(ben.shown()?.screen).toBe('answerSwapOffered');
+    expect(ben.wakeLock.held).toBe(true);
   });
 
   it('takes the screen again when the page becomes visible, while a code is shown', async () => {

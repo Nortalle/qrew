@@ -16,7 +16,7 @@ import { JOIN_RETRY, LINK_OPEN_TIMEOUT } from '../protocol/constants.ts';
 import type { MeshRunner } from './mesh-runner.ts';
 import type { Ports } from './ports.ts';
 import { type GuidanceMessage, ScanGuidance } from './scan-guidance.ts';
-import type { HandshakeRole, Screen } from './view-state.ts';
+import type { HandshakeSide, Screen } from './view-state.ts';
 
 export type HandshakeScreen = Extract<
   Screen,
@@ -25,6 +25,7 @@ export type HandshakeScreen = Extract<
   | 'offerShown'
   | 'scanning'
   | 'answerShown'
+  | 'answerSwapOffered'
   | 'linking'
   | 'swapOffered'
 >;
@@ -39,7 +40,7 @@ export interface Newcomer {
 /** What the screens show of the QR handshake under way. */
 export interface HandshakeState {
   readonly screen: HandshakeScreen;
-  readonly role: HandshakeRole;
+  readonly side: HandshakeSide;
   readonly rolesSwapped: boolean;
   readonly code?: string;
   readonly cameraPreview?: PreviewHandle;
@@ -55,8 +56,10 @@ export interface HandshakeHost {
 
 interface Flow {
   screen: HandshakeScreen;
-  readonly role: HandshakeRole;
+  readonly side: HandshakeSide;
   readonly rolesSwapped: boolean;
+  /** The camera view closed at once on the offer read: the next screen says "code read" (SC-36). */
+  offerJustRead: boolean;
   /** The link this handshake opens. */
   link?: LinkId;
   /** This device's code: the offer URL or the answer. */
@@ -66,7 +69,7 @@ interface Flow {
   /** The newcomer's offer read, until it chooses its display name. */
   offer?: ConnectionData;
   checking: boolean;
-  /** LINK_OPEN_TIMEOUT, then JOIN_RETRY. */
+  /** LINK_OPEN_TIMEOUT, from the answer shown or the checks started, then JOIN_RETRY. */
   timer?: TimerId;
 }
 
@@ -77,7 +80,10 @@ const OFFER_MARK = '#o=';
  * Runs one device's part of a QR handshake (SC-06, SC-07, SC-10, SC-11):
  * the camera before the offer (DR-01), no time limit on reading a code
  * (DR-04), the screen kept on while a code is shown or read (DR-06), and the
- * newcomer's JoinRequest, sent again after JOIN_RETRY until Welcome.
+ * newcomer's JoinRequest, sent again after JOIN_RETRY until Welcome. It counts
+ * LINK_OPEN_TIMEOUT from the checks with the other end; a device showing its
+ * answer that no check reaches keeps it on screen and, LINK_OPEN_TIMEOUT after
+ * showing it, adds the offer to swap roles (DR-04).
  */
 export class HandshakeRunner implements CameraListener {
   private flow: Flow | undefined;
@@ -98,19 +104,18 @@ export class HandshakeRunner implements CameraListener {
   get state(): HandshakeState | undefined {
     const flow = this.flow;
     if (flow === undefined) return undefined;
-    const { screen, role, rolesSwapped, code, preview, guidance } = flow;
-    const showsCode = screen === 'offerShown' || screen === 'answerShown';
+    const { screen, side, rolesSwapped, code, preview, guidance, offerJustRead } = flow;
     const scans = screen === 'scanning';
+    // The screen that follows the offer read at once tells it (SC-36).
+    const tellsRead =
+      scans || (offerJustRead && (screen === 'displayName' || screen === 'answerShown'));
     return {
       screen,
-      role,
+      side,
       rolesSwapped,
-      ...(showsCode && code !== undefined ? { code } : {}),
+      ...(showsCode(screen) && code !== undefined ? { code } : {}),
       ...(scans && preview !== undefined ? { cameraPreview: preview } : {}),
-      // The newcomer's display name screen follows the read offer at once: it tells it (SC-36).
-      ...((scans || screen === 'displayName') && guidance !== undefined
-        ? { scanGuidance: guidance }
-        : {}),
+      ...(tellsRead && guidance !== undefined ? { scanGuidance: guidance } : {}),
     };
   }
 
@@ -158,14 +163,15 @@ export class HandshakeRunner implements CameraListener {
     const flow = this.flow;
     if (flow?.screen !== 'displayName' || flow.offer === undefined) return;
     this.newcomer = newcomer;
+    flow.offerJustRead = false;
     void this.answer(flow, flow.offer);
   }
 
   /** After a link that did not open: the newcomer shows a fresh offer, the participant reads it (SC-11). */
   swapRoles(): void {
     const flow = this.flow;
-    if (flow?.screen !== 'swapOffered') return;
-    if (flow.role === 'newcomer') {
+    if (flow?.screen !== 'swapOffered' && flow?.screen !== 'answerSwapOffered') return;
+    if (flow.side === 'newcomer') {
       void this.showOffer(this.begin('startingCamera', 'newcomer', true));
     } else {
       void this.startCamera(this.begin('scanning', 'participant', true));
@@ -193,6 +199,7 @@ export class HandshakeRunner implements CameraListener {
   linkChecking(link: LinkId): void {
     const flow = this.flowOf(link);
     if (flow === undefined || flow.checking) return;
+    this.cancelTimer(flow);
     flow.checking = true;
     flow.screen = 'linking';
     flow.timer = this.ports.clock.setTimer(LINK_OPEN_TIMEOUT, () => this.linkDidNotOpen(flow));
@@ -203,13 +210,13 @@ export class HandshakeRunner implements CameraListener {
     const flow = this.flowOf(link);
     if (flow === undefined) return;
     this.cancelTimer(flow);
-    if (flow.role === 'newcomer') this.requestToJoin(flow, link);
+    if (flow.side === 'newcomer') this.requestToJoin(flow, link);
   }
 
   /** The newcomer is welcomed on this link: the handshake ends, and gives who joined. */
   welcomed(link: LinkId): Newcomer | undefined {
     const newcomer = this.newcomer;
-    if (this.flowOf(link)?.role !== 'newcomer' || newcomer === undefined) return undefined;
+    if (this.flowOf(link)?.side !== 'newcomer' || newcomer === undefined) return undefined;
     this.end(false);
     this.newcomer = undefined;
     return newcomer;
@@ -217,7 +224,7 @@ export class HandshakeRunner implements CameraListener {
 
   /** The participant's newcomer on this link was admitted: the handshake ends. */
   admitted(link: LinkId): void {
-    if (this.flowOf(link)?.role === 'participant') this.end(false);
+    if (this.flowOf(link)?.side === 'participant') this.end(false);
   }
 
   /** The page is visible again: the browser released the screen lock when it was hidden (DR-06). */
@@ -226,9 +233,9 @@ export class HandshakeRunner implements CameraListener {
   }
 
   /** Ends the flow under way, if any, and starts this one. */
-  private begin(screen: HandshakeScreen, role: HandshakeRole, rolesSwapped: boolean): Flow {
+  private begin(screen: HandshakeScreen, side: HandshakeSide, rolesSwapped: boolean): Flow {
     this.end(true);
-    const flow: Flow = { screen, role, rolesSwapped, checking: false };
+    const flow: Flow = { screen, side, rolesSwapped, offerJustRead: false, checking: false };
     this.flow = flow;
     this.guidance.restart();
     this.changed();
@@ -274,13 +281,14 @@ export class HandshakeRunner implements CameraListener {
   }
 
   private codeRead(flow: Flow, text: string): void {
-    const readsOffer = (flow.role === 'newcomer') !== flow.rolesSwapped;
+    const readsOffer = (flow.side === 'newcomer') !== flow.rolesSwapped;
     if (readsOffer) {
       const offer = readOffer(text);
       if (offer === undefined) return;
       this.ports.camera.stop();
       flow.preview = undefined;
-      if (flow.role === 'participant') {
+      flow.offerJustRead = true;
+      if (flow.side === 'participant') {
         void this.answer(flow, offer);
         return;
       }
@@ -310,6 +318,15 @@ export class HandshakeRunner implements CameraListener {
     flow.link = link;
     flow.code = code;
     flow.screen = 'answerShown';
+    // Its checks start once the other end reads the answer; none may ever reach it (DR-04).
+    flow.timer = this.ports.clock.setTimer(LINK_OPEN_TIMEOUT, () => this.noCheckReached(flow));
+    this.changed();
+  }
+
+  /** No check from the other end reached this device: its answer stays, beside the offer to swap roles (DR-04, SC-10). */
+  private noCheckReached(flow: Flow): void {
+    flow.timer = undefined;
+    flow.screen = 'answerSwapOffered';
     this.changed();
   }
 
@@ -359,12 +376,17 @@ export class HandshakeRunner implements CameraListener {
   /** DR-06: the screen stays on while a code is shown or read, and no longer. */
   private keepScreenOn(): void {
     const screen = this.flow?.screen;
-    const wanted = screen === 'offerShown' || screen === 'answerShown' || screen === 'scanning';
+    const wanted = screen !== undefined && (showsCode(screen) || screen === 'scanning');
     if (wanted === this.screenKeptOn) return;
     this.screenKeptOn = wanted;
     if (wanted) void this.ports.wakeLock.keepScreenOn();
     else this.ports.wakeLock.release();
   }
+}
+
+/** The screens that show this device's code. */
+function showsCode(screen: HandshakeScreen): boolean {
+  return screen === 'offerShown' || screen === 'answerShown' || screen === 'answerSwapOffered';
 }
 
 /** The offer in a code: an offer's URL, its fragment, or the base64url text alone. */

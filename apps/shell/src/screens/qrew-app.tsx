@@ -42,6 +42,7 @@ function screenOf(state: ViewState | undefined, api: SessionApi, apps: readonly 
     case 'startingCamera':
     case 'offerShown':
     case 'answerShown':
+    case 'answerSwapOffered':
     case 'scanning':
     case 'swapOffered':
       return state.handshake === undefined ? null : handshakeScreen(api, state, state.handshake);

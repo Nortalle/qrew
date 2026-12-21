@@ -11,16 +11,17 @@ export type Screen =
   | 'offerShown'
   | 'scanning'
   | 'answerShown'
+  | 'answerSwapOffered'
   | 'linking'
   | 'swapOffered'
   | 'session';
 
-/** This device's part in a QR handshake: it shows the first code, or it joins. */
-export type HandshakeRole = 'participant' | 'newcomer';
+/** This device's side of a QR handshake: it shows the first code, or it joins. */
+export type HandshakeSide = 'participant' | 'newcomer';
 
-/** The QR handshake under way, for the texts of its screens. */
+/** The QR handshake under way, for the texts of its screens (SC-10, SC-11). */
 export interface HandshakeView {
-  readonly role: HandshakeRole;
+  readonly side: HandshakeSide;
   /** After a role swap, the newcomer shows the offer (SC-11). */
   readonly rolesSwapped: boolean;
 }
@@ -61,7 +62,7 @@ export interface ViewState {
   readonly code?: string;
   /** The camera's live image, while the camera view shows it. */
   readonly cameraPreview?: PreviewHandle;
-  /** The scan guidance shown and announced in the camera view (DR-05), and "code read" on the screen that follows the read offer. */
+  /** The scan guidance shown and announced in the camera view (DR-05), and "code read" on the screen that follows a code read at once. */
   readonly scanGuidance?: GuidanceMessage;
   /** At most one message, except those that stay until dismissed. */
   readonly messages: readonly StatusMessage[];

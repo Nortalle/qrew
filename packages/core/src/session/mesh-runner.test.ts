@@ -20,7 +20,7 @@ describe('MeshRunner', () => {
     expect(ids).toEqual([1, 2]);
   });
 
-  it('drops and counts a message that fails validation, and gives the others', () => {
+  it('Protocol, Transport and encoding: drops and counts a message that fails validation, and gives the others', () => {
     const received: string[] = [];
     const mesh = new MeshRunner(new FakeWorld().device('Ana', 1).transport, (_, envelope) =>
       received.push(envelope.t),

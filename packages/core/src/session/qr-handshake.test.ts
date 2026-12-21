@@ -70,7 +70,7 @@ describe('SessionLogic, the QR handshake', () => {
     ana.logic.inviteSomeone();
     expect(ana.shown()).toMatchObject({
       screen: 'startingCamera',
-      handshake: { role: 'participant' },
+      handshake: { side: 'participant' },
     });
     expect(ana.shown()?.code).toBeUndefined();
     await world.settle();
@@ -94,7 +94,7 @@ describe('SessionLogic, the QR handshake', () => {
     ana.logic.inviteSomeone();
     await world.settle();
     ben.logic.joinFromOffer(fragmentOf(codeOf(ana)));
-    expect(ben.shown()).toMatchObject({ screen: 'displayName', handshake: { role: 'newcomer' } });
+    expect(ben.shown()).toMatchObject({ screen: 'displayName', handshake: { side: 'newcomer' } });
     ben.logic.setDisplayName('Ben');
     await world.settle();
     expect(ben.shown()?.screen).toBe('answerShown');
@@ -127,7 +127,7 @@ describe('SessionLogic, the QR handshake', () => {
     await world.settle();
     expect(ben.shown()).toMatchObject({
       screen: 'scanning',
-      handshake: { role: 'newcomer', rolesSwapped: false },
+      handshake: { side: 'newcomer', rolesSwapped: false },
     });
     expect(ben.shown()?.cameraPreview).toBeDefined();
     await read(world, ben, codeOf(ana));
@@ -168,11 +168,50 @@ describe('SessionLogic, the QR handshake', () => {
   it('DR-04: waits without a time limit while a code is shown or read', async () => {
     const { world, ana, ben } = await twoDevices();
     await answerShown(world, ana, ben);
+    const answer = codeOf(ben);
     await world.pass(30 * MINUTE);
-    expect(screens(ana, ben)).toEqual(['offerShown', 'answerShown']);
+    // Past LINK_OPEN_TIMEOUT with no check, the answer stays, beside the offer to swap roles.
+    expect(screens(ana, ben)).toEqual(['offerShown', 'answerSwapOffered']);
     ana.logic.readACode();
     await world.pass(30 * MINUTE);
-    expect(screens(ana, ben)).toEqual(['scanning', 'answerShown']);
+    expect(screens(ana, ben)).toEqual(['scanning', 'answerSwapOffered']);
+    expect(codeOf(ben)).toBe(answer);
+    await read(world, ana, answer);
+    expect(screens(ana, ben)).toEqual(['session', 'session']);
+  });
+
+  it('SC-10, DR-04: keeps the answer of a device that no check reaches, and offers to swap roles beside it', async () => {
+    const { world, ana, ben } = await twoDevices();
+    world.network.cutOff('Ben');
+    await answerShown(world, ana, ben);
+    const answer = codeOf(ben);
+    await world.pass(LINK_OPEN_TIMEOUT / 3);
+    await anaReadsTheAnswer(world, ana, ben);
+    expect(screens(ana, ben)).toEqual(['linking', 'answerShown']);
+    await world.pass(LINK_OPEN_TIMEOUT - LINK_OPEN_TIMEOUT / 3 - 1);
+    expect(screens(ana, ben)).toEqual(['linking', 'answerShown']);
+    await world.pass(1);
+    expect(ben.shown()).toMatchObject({
+      screen: 'answerSwapOffered',
+      code: answer,
+      handshake: { side: 'newcomer' },
+    });
+    await world.pass(LINK_OPEN_TIMEOUT);
+    expect(screens(ana, ben)).toEqual(['swapOffered', 'answerSwapOffered']);
+    world.network.stopHolding('Ben');
+    ben.logic.swapRoles();
+    await world.settle();
+    expect(ben.shown()).toMatchObject({ screen: 'offerShown', handshake: { rolesSwapped: true } });
+  });
+
+  it('DR-04: goes on to link when a check reaches the answer after the offer to swap roles', async () => {
+    const { world, ana, ben } = await twoDevices();
+    await answerShown(world, ana, ben);
+    await world.pass(LINK_OPEN_TIMEOUT);
+    expect(screens(ana, ben)).toEqual(['offerShown', 'answerSwapOffered']);
+    await anaReadsTheAnswer(world, ana, ben);
+    await world.settle();
+    expect(screens(ana, ben)).toEqual(['session', 'session']);
   });
 
   it('SC-10: offers to swap roles on both devices when the link does not open within LINK_OPEN_TIMEOUT', async () => {
@@ -185,9 +224,9 @@ describe('SessionLogic, the QR handshake', () => {
     await world.pass(1);
     expect(ana.shown()).toMatchObject({
       screen: 'swapOffered',
-      handshake: { role: 'participant' },
+      handshake: { side: 'participant' },
     });
-    expect(ben.shown()).toMatchObject({ screen: 'swapOffered', handshake: { role: 'newcomer' } });
+    expect(ben.shown()).toMatchObject({ screen: 'swapOffered', handshake: { side: 'newcomer' } });
   });
 
   it('SC-11: swapping roles makes the newcomer show a fresh offer once its camera runs, and they link', async () => {
@@ -214,7 +253,7 @@ describe('SessionLogic, the QR handshake', () => {
     expect(cameraRan).toEqual([true]);
     expect(ben.shown()).toMatchObject({
       screen: 'offerShown',
-      handshake: { role: 'newcomer', rolesSwapped: true },
+      handshake: { side: 'newcomer', rolesSwapped: true },
     });
     expect(codeOf(ben)).not.toBe(firstOffer);
 
@@ -222,7 +261,7 @@ describe('SessionLogic, the QR handshake', () => {
     await world.settle();
     expect(ana.shown()).toMatchObject({
       screen: 'scanning',
-      handshake: { role: 'participant', rolesSwapped: true },
+      handshake: { side: 'participant', rolesSwapped: true },
     });
     await read(world, ana, codeOf(ben));
     expect(ana.shown()?.screen).toBe('answerShown');
@@ -250,7 +289,7 @@ describe('SessionLogic, the QR handshake', () => {
     expect(names(ana)).toEqual(['Ana', 'Ben']);
   });
 
-  it('saves the newcomer in its record once welcomed (DR-16)', async () => {
+  it('DR-16: saves the newcomer in its record once welcomed', async () => {
     const { world, ana, ben } = await twoDevices();
     await answerShown(world, ana, ben);
     await anaReadsTheAnswer(world, ana, ben);
@@ -329,6 +368,23 @@ describe('DR-05, SC-36: SessionLogic, the scan guidance', () => {
     const opened = deviceIn(world, 'Chloe', 3);
     opened.logic.joinFromOffer(fragmentOf(codeOf(ana)));
     expect(opened.shown()?.scanGuidance).toBeUndefined();
+    ben.logic.setDisplayName('Ben');
+    await world.settle();
+    expect(ben.shown()).toMatchObject({ screen: 'answerShown' });
+    expect(ben.shown()?.scanGuidance).toBeUndefined();
+  });
+
+  it('tells the participant that the fresh offer was read, on the answer screen that follows', async () => {
+    const { world, ana, ben } = await twoDevices();
+    world.network.holdInChecks('Ben');
+    await answerShown(world, ana, ben);
+    await anaReadsTheAnswer(world, ana, ben);
+    await world.pass(LINK_OPEN_TIMEOUT);
+    ben.logic.swapRoles();
+    ana.logic.swapRoles();
+    await world.settle();
+    await read(world, ana, codeOf(ben));
+    expect(ana.shown()).toMatchObject({ screen: 'answerShown', scanGuidance: 'codeRead' });
   });
 
   it('gives no tone once sound and vibration are switched off, and saves the choice', async () => {

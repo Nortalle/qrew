@@ -118,30 +118,52 @@ describe('FakeNetwork.openLinks', () => {
   });
 });
 
-describe('FakeNetwork.holdInChecks', () => {
+/** Ana offers, Ben answers on a network set by `before`; the events that both devices see. */
+async function linkEvents(before: (network: FakeNetwork) => void): Promise<string[]> {
+  const clock = new FakeClock();
+  const network = new FakeNetwork(clock);
+  const ana = network.addDevice('Ana');
+  const ben = network.addDevice('Ben');
+  const events: string[] = [];
+  for (const [name, device] of [
+    ['Ana', ana],
+    ['Ben', ben],
+  ] as const) {
+    device.listen({
+      linkChecking: () => events.push(`${name} checking`),
+      linkOpen: () => events.push(`${name} open`),
+      message: () => undefined,
+      linkClosed: () => undefined,
+    });
+  }
+  before(network);
+  const offer = await ana.createOffer();
+  const answer = await ben.acceptOffer(offer.description);
+  ana.acceptAnswer(offer.link, answer.description);
+  clock.advance(60_000);
+  return events;
+}
+
+describe('FakeNetwork.holdInChecks and cutOff', () => {
   it('keeps the links of a device in their connectivity checks, so that they never open (SC-10)', async () => {
-    const clock = new FakeClock();
-    const network = new FakeNetwork(clock);
-    const ana = network.addDevice('Ana');
-    const ben = network.addDevice('Ben');
-    const events: string[] = [];
-    for (const [name, device] of [
-      ['Ana', ana],
-      ['Ben', ben],
-    ] as const) {
-      device.listen({
-        linkChecking: () => events.push(`${name} checking`),
-        linkOpen: () => events.push(`${name} open`),
-        message: () => undefined,
-        linkClosed: () => undefined,
-      });
-    }
-    network.holdInChecks('Ben');
-    const offer = await ana.createOffer();
-    const answer = await ben.acceptOffer(offer.description);
-    ana.acceptAnswer(offer.link, answer.description);
-    clock.advance(60_000);
-    expect(events).toEqual(['Ana checking', 'Ben checking']);
+    expect(await linkEvents((network) => network.holdInChecks('Ben'))).toEqual([
+      'Ana checking',
+      'Ben checking',
+    ]);
+  });
+
+  it('lets no check reach the answerer of a device cut off, while the offerer checks (R-03, DR-04)', async () => {
+    expect(await linkEvents((network) => network.cutOff('Ben'))).toEqual(['Ana checking']);
+  });
+
+  it('opens the links that complete once it stops holding or cutting off the device', async () => {
+    expect(
+      await linkEvents((network) => {
+        network.cutOff('Ben');
+        network.holdInChecks('Ben');
+        network.stopHolding('Ben');
+      }),
+    ).toEqual(['Ana checking', 'Ben checking', 'Ana open', 'Ben open']);
   });
 });
 

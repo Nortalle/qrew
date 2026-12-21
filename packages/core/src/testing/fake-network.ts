@@ -47,6 +47,7 @@ function named(kind: 'offer' | 'answer', text: string): number | undefined {
 export class FakeNetwork {
   private readonly links = new Map<number, Link>();
   private readonly held = new Set<string>();
+  private readonly cut = new Set<string>();
   private nextOffer = 1;
 
   constructor(private readonly clock: FakeClock) {}
@@ -67,9 +68,19 @@ export class FakeNetwork {
     );
   }
 
-  /** The links of this device that complete from now on open again (SC-11). */
+  /**
+   * Nothing passes between this device and the others (R-03): its links
+   * never open, and no check reaches their answerer, while their offerer's
+   * checks start once it has the answer (DR-04).
+   */
+  cutOff(device: string): void {
+    this.cut.add(device);
+  }
+
+  /** The links of this device that complete from now on open again, held or cut off before (SC-11). */
   stopHolding(device: string): void {
     this.held.delete(device);
+    this.cut.delete(device);
   }
 
   offer(device: FakeTransport, link: LinkId): string {
@@ -97,10 +108,14 @@ export class FakeNetwork {
     }
     // Checks start on both ends once each knows the other: the answerer's
     // device keeps showing its answer until then (DR-04).
+    const ends = [offerer.device.name, answerer.device.name];
+    const cutOff = ends.some((name) => this.cut.has(name));
+    const held = ends.some((name) => this.held.has(name));
     this.clock.setTimer(0, () => {
       offerer.device.listener?.linkChecking(offerer.link);
+      if (cutOff) return;
       answerer.device.listener?.linkChecking(answerer.link);
-      if (this.held.has(offerer.device.name) || this.held.has(answerer.device.name)) return;
+      if (held) return;
       found.open = true;
       offerer.device.listener?.linkOpen(offerer.link);
       answerer.device.listener?.linkOpen(answerer.link);

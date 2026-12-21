@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test';
 import { LINK_OPEN_TIMEOUT } from '@qrew/core';
 import { Given, Then, When } from './fixtures.ts';
+import { checkChangedFrames } from './screen-checks.ts';
 import {
   CONTROLS,
   codeOf,
@@ -104,11 +105,16 @@ Given(
 Given(
   "{word}'s camera has read the answer shown by {word}'s device",
   async ({ page, harness }, participant: string, newcomer: string) => {
-    // The link stays in its checks: the next step tells whether it opens (SC-10).
-    await harness.holdInChecks(newcomer);
+    // Nothing passes between the devices (R-03): the participant's checks
+    // start, and none reaches the newcomer, which keeps showing its answer.
+    // SC-11's steps hold the link in its checks instead.
+    await harness.cutOff(newcomer);
     await readAnswer(page, harness, participant, newcomer);
     await reach(page, harness, participant, 'sc-07-linking');
-    await reach(page, harness, newcomer, 'sc-07-linking');
+    await expect(screenOf(harness.device(newcomer))).toHaveAttribute(
+      'data-screen',
+      'sc-07-answer-shown',
+    );
   },
 );
 
@@ -116,25 +122,33 @@ When(
   'the link between {word} and {word} does not open',
   async ({ page, harness }, one: string, other: string) => {
     await harness.pass(LINK_OPEN_TIMEOUT);
-    await reach(page, harness, one, /^sc-10-/u);
-    await reach(page, harness, other, /^sc-10-/u);
+    for (const name of [one, other]) {
+      await expect(harness.device(name).getByRole('button', { name: CONTROLS.swap })).toBeVisible();
+    }
+    await checkChangedFrames(page, harness);
   },
 );
 
 Then(
   "{word}'s and {word}'s devices offer to swap roles",
   async ({ harness }, participant: string, newcomer: string) => {
-    for (const [name, screen] of [
-      [participant, 'sc-10-swap-offered-participant'],
-      [newcomer, 'sc-10-swap-offered-newcomer'],
+    // The newcomer's device, which no check reached, keeps its answer beside the offer (DR-04).
+    for (const [name, screen, status] of [
+      [participant, 'sc-10-swap-offered-participant', 'The link did not open.'],
+      [
+        newcomer,
+        'sc-07-answer-shown',
+        'Not linked yet. When the other device offers it, swap roles.',
+      ],
     ] as const) {
       const device = harness.device(name);
       await expect(screenOf(device)).toHaveAttribute('data-screen', screen);
-      await expect(device.getByRole('status').filter({ hasText: /\S/u })).toHaveText(
-        'The link did not open.',
-      );
+      await expect(device.getByRole('status').filter({ hasText: /\S/u })).toHaveText(status);
       await expect(device.getByRole('button', { name: CONTROLS.swap })).toBeVisible();
     }
+    await expect(
+      harness.device(newcomer).getByRole('img', { name: 'QR code with your answer' }),
+    ).toBeVisible();
   },
 );
 

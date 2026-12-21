@@ -252,8 +252,8 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
       ...(replica === undefined ? {} : sessionFields(replica)),
     };
     if (flow !== undefined) {
-      const { role, rolesSwapped, ...shown } = flow;
-      this.state = { ...base, ...shown, handshake: { role, rolesSwapped } };
+      const { side, rolesSwapped, ...shown } = flow;
+      this.state = { ...base, ...shown, handshake: { side, rolesSwapped } };
     } else if (this.creating !== undefined) {
       this.state = { ...base, screen: 'displayName' };
     } else {
