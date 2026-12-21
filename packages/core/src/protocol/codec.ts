@@ -109,9 +109,15 @@ function encodeBody(message: Message): unknown {
   }
 }
 
-/** The message protocol's entry; its only kind so far is participant-joined. */
+/** The message protocol's entry: an action's subject and counter are its proposer's (Entries). */
 function encodeEntry(entry: Entry): unknown {
-  const { n, epoch, subject, displayName, realAddress } = entry;
+  const { n, epoch } = entry;
+  if (entry.kind === 'action') {
+    const { proposer, counter, payload } = entry.action;
+    const subject = toBase64Url(proposer.bytes);
+    return { n, epoch: epoch.number, kind: 'action', subject, counter, action: payload };
+  }
+  const { subject, displayName, realAddress } = entry;
   return {
     n,
     epoch: epoch.number,
@@ -217,12 +223,20 @@ function readJoinRequest(body: Readonly<Record<string, unknown>>): JoinRequestBo
 }
 
 function readEntry(body: Readonly<Record<string, unknown>>): Entry {
+  const n = readInteger(body.n, 'n', 1, MAX_INTEGER);
+  const epoch = readEpoch(body.epoch, 'an entry epoch');
+  const subject = readParticipant(body.subject, 'subject');
+  if (body.kind === 'action') {
+    const counter = readInteger(body.counter, 'an entry counter', 1, MAX_INTEGER);
+    const payload = readAppJson(body.action, 'an entry action', MAX_ACTION_SIZE);
+    return { n, epoch, kind: 'action', action: { proposer: subject, counter, payload } };
+  }
   if (body.kind !== 'participant-joined') throw new Refused('an entry kind');
   return {
-    n: readInteger(body.n, 'n', 1, MAX_INTEGER),
-    epoch: readEpoch(body.epoch, 'an entry epoch'),
+    n,
+    epoch,
     kind: 'participantJoined',
-    subject: readParticipant(body.subject, 'subject'),
+    subject,
     displayName: readDisplayName(body.displayName, 'an entry display name'),
     realAddress: readBoolean(body.realAddress, 'an entry realAddress'),
   };

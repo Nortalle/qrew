@@ -1,3 +1,4 @@
+import type { Action } from './action.ts';
 import type { DisplayName } from './display-name.ts';
 import type { Epoch } from './epoch.ts';
 import type { ParticipantId } from './participant-id.ts';
@@ -8,15 +9,26 @@ export interface EpochStart {
   readonly from: number;
 }
 
-export type EntryKind = 'participantJoined';
+export type EntryKind = Entry['kind'];
 
-/** A numbered element of the leader's log (message protocol, Entries). */
-export interface Entry {
+/** An app action that the leader numbered (SC-17). */
+export interface ActionEntry {
   readonly n: number;
   readonly epoch: Epoch;
-  readonly kind: EntryKind;
+  readonly kind: 'action';
+  readonly action: Action;
+}
+
+/** A newcomer that the leader admitted (SC-04, SC-08). */
+export interface ParticipantJoinedEntry {
+  readonly n: number;
+  readonly epoch: Epoch;
+  readonly kind: 'participantJoined';
   readonly subject: ParticipantId;
   readonly displayName: DisplayName;
   /** Whether the member publishes its real address (DR-02). */
   readonly realAddress: boolean;
 }
+
+/** A numbered element of the leader's log (message protocol, Entries). */
+export type Entry = ActionEntry | ParticipantJoinedEntry;

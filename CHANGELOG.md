@@ -147,7 +147,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   opened and then closes ends its entry, and the pair is offered again.
   An app's contract gives its rules, `validate(state, action, proposer)` and
   `apply(state, action)`; the test app appends each action it applies to its
-  list and refuses the actions it was given (SC-18).
+  list and refuses the actions it was given (SC-18). The session numbers an
+  action after its last entry, once the app's rules accept it, and applies
+  it; it refuses an action whose counter its proposer already had numbered
+  (DR-03), and any action while the app does not run. Every replica applies
+  the leader's action entries in the order of their numbers, and the
+  protocol's `Entry` carries them, their subject and counter the proposer's.
 
 ### Changed
 

@@ -238,7 +238,7 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
         app,
       );
       // A full session refuses with SC-12.
-      if (typeof applied === 'string' || applied.entry === undefined) return;
+      if (typeof applied === 'string' || applied.entry?.kind !== 'participantJoined') return;
       this.current = replica.record(applied);
       this.save({ ...this.record, session: encodeReplica(this.current) });
       this.tell('participantJoined', { name: applied.entry.displayName.text });
@@ -267,8 +267,10 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
     if (typeof applied === 'string') return;
     this.current = replica.record(applied);
     this.save({ ...this.record, session: encodeReplica(this.current) });
-    this.tell('participantJoined', { name: entry.displayName.text });
-    this.admitted(entry.subject);
+    if (entry.kind === 'participantJoined') {
+      this.tell('participantJoined', { name: entry.displayName.text });
+      this.admitted(entry.subject);
+    }
     this.show();
   }
 

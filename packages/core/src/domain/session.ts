@@ -1,10 +1,11 @@
+import type { Action } from './action.ts';
 import type { AppJson } from './app-json.ts';
 import type { AppLimits } from './app-limits.ts';
 import type { AppStep } from './app-step.ts';
-import type { Applied, EntryRefusal, Refusal } from './applied.ts';
+import type { Applied, DomainEvent, EntryRefusal, Refusal } from './applied.ts';
 import type { DisplayName } from './display-name.ts';
 import { DisplayNames } from './display-names.ts';
-import type { Entry, EpochStart } from './entry.ts';
+import type { Entry, EpochStart, ParticipantJoinedEntry } from './entry.ts';
 import { Epoch } from './epoch.ts';
 import { LogPoint } from './log-point.ts';
 import { Participant } from './participant.ts';
@@ -134,9 +135,28 @@ export class Session {
   }
 
   /**
-   * A follower applies the leader's next entry (SC-04, SC-08): one whose
-   * number is already applied is a duplicate, one beyond the next comes
-   * after a gap, and both are refused.
+   * The leader numbers an action (SC-17): refused as a repeat when its
+   * proposer's counter is not above the last one numbered for it (DR-03);
+   * refused with paused while the app does not run, since the leader numbers
+   * no action until the group has enough participants (message protocol,
+   * Principles); refused when the app's rules refuse it (SC-18). Otherwise
+   * numbered after the last entry, in the current epoch, and applied.
+   */
+  number(action: Action, app: AppStep): Applied | Refusal {
+    const { members, epoch, appState } = this.parts;
+    const repeat = members.some(
+      ({ id, lastCounter }) => id.compare(action.proposer) === 0 && action.counter <= lastCounter,
+    );
+    if (repeat) return 'repeat';
+    if (appState === undefined) return 'paused';
+    if (!app.validate(appState, action, members)) return 'rules';
+    return this.withEntry({ n: this.last.n + 1, epoch, kind: 'action', action }, app);
+  }
+
+  /**
+   * A follower applies the leader's next entry (SC-04, SC-08, SC-17): one
+   * whose number is already applied is a duplicate, one beyond the next
+   * comes after a gap, and both are refused.
    */
   applyEntry(entry: Entry, app: AppStep): Applied | EntryRefusal {
     if (entry.n <= this.last.n) return 'duplicate';
@@ -144,24 +164,68 @@ export class Session {
     return this.withEntry(entry, app);
   }
 
-  /** The session once a participant-joined entry is applied: the app starts when its minimum is first reached (SC-03). */
+  /** The session once the entry is applied, the last one of its log. */
   private withEntry(entry: Entry, app: AppStep): Applied {
-    const { members, limits, history } = this.parts;
-    const { subject, displayName, realAddress, epoch } = entry;
-    const joined = [...members, new Participant(subject, displayName, 'connected', 0, realAddress)];
-    const starts = !this.started && joined.length >= limits.min;
+    const { history } = this.parts;
+    const { epoch } = entry;
+    const applied =
+      entry.kind === 'action' ? this.withAction(entry.action, app) : this.withMember(entry, app);
     const session = new Session(
       {
         ...this.parts,
-        members: joined,
+        ...applied.parts,
         last: new LogPoint(entry.n, epoch),
         history: history.some((start) => start.epoch.number === epoch.number)
           ? history
           : [...history, { epoch, from: entry.n }],
-        appState: starts ? app.initialState(joined) : this.parts.appState,
       },
       [...this.log, entry],
     );
-    return { session, entry, events: [{ kind: 'participantJoined', participant: subject }] };
+    return { session, entry, events: [applied.event] };
   }
+
+  /** A participant-joined entry appends the member; the app starts when its minimum is first reached (SC-03). */
+  private withMember(entry: ParticipantJoinedEntry, app: AppStep): Change {
+    const { members, limits } = this.parts;
+    const { subject, displayName, realAddress } = entry;
+    const joined = [...members, new Participant(subject, displayName, 'connected', 0, realAddress)];
+    const starts = !this.started && joined.length >= limits.min;
+    return {
+      parts: { members: joined, appState: starts ? app.initialState(joined) : this.parts.appState },
+      event: { kind: 'participantJoined', participant: subject },
+    };
+  }
+
+  /**
+   * An action entry: the app applies it, and its proposer's counter becomes
+   * the last one numbered for it (DR-03). No leader numbers an action before
+   * the app starts (number); one that came anyway would change no app state.
+   */
+  private withAction(action: Action, app: AppStep): Change {
+    const { members, appState } = this.parts;
+    const counted = members.map((member) =>
+      member.id.compare(action.proposer) === 0
+        ? new Participant(
+            member.id,
+            member.displayName,
+            member.status,
+            action.counter,
+            member.realAddress,
+          )
+        : member,
+    );
+    return {
+      parts: {
+        members: counted,
+        appState: appState === undefined ? undefined : app.apply(appState, action),
+      },
+      event: { kind: 'actionNumbered', participant: action.proposer },
+    };
+  }
+}
+
+/** What an entry changes in the session, and the domain event it raises. */
+interface Change {
+  readonly parts: Pick<SessionParts, 'members' | 'appState'>;
+  readonly event: DomainEvent;
 }

@@ -24,7 +24,11 @@ function fail(what: string): never {
   throw new Error(`expected ${what}`);
 }
 
-const app: AppStep = { initialState: () => ({ actions: [] }) };
+const app: AppStep = {
+  initialState: () => ({ actions: [] }),
+  validate: () => true,
+  apply: (state) => state,
+};
 
 /** Ana's session with the test app (2 to 4 participants), once Ben is admitted. */
 function anaAndBen(): Session {
@@ -86,6 +90,13 @@ const ENTRY = {
   },
 };
 
+const ACTION_ENTRY = {
+  ...ENVELOPE,
+  from: ANA,
+  t: 'Entry',
+  body: { n: 2, epoch: 1, kind: 'action', subject: BEN, counter: 3, action: { cell: 4 } },
+};
+
 const LINK_STATE = { ...ENVELOPE, t: 'LinkState', body: { links: [ANA, SESSION] } };
 
 /** Connection data as an offer or answer code holds it, from a recorded description. */
@@ -143,6 +154,7 @@ describe('encodeMessage and decodeMessage', () => {
     ['Welcome', WELCOME],
     ['ProposeAction', PROPOSE_ACTION],
     ['Entry', ENTRY],
+    ['Entry of an action', ACTION_ENTRY],
     ['LinkState', LINK_STATE],
     ['ForwardedOffer', FORWARDED_OFFER],
     ['ForwardedAnswer', FORWARDED_ANSWER],
@@ -208,10 +220,35 @@ describe('encodeMessage and decodeMessage', () => {
 
   it('gives the entry as a domain value', () => {
     const message = decoded(ENTRY);
-    if (message instanceof Invalid || message.t !== 'Entry') throw new Error('expected an Entry');
+    if (message instanceof Invalid || message.t !== 'Entry' || message.body.kind === 'action')
+      throw new Error('expected a participant-joined Entry');
     expect(message.body.kind).toBe('participantJoined');
     expect(message.body.subject.compare(ben)).toBe(0);
     expect(message.body.displayName.text).toBe('Ben');
+  });
+
+  it("encodes the leader's action entry, its subject and counter its proposer's (message protocol, Entries)", () => {
+    const applied = anaAndBen().number({ proposer: ben, counter: 3, payload: { cell: 4 } }, app);
+    if (typeof applied === 'string' || applied.entry === undefined)
+      throw new Error('expected an entry');
+    const envelope: Envelope = {
+      v: 1,
+      id: 7,
+      from: ana,
+      e: Epoch.FIRST,
+      t: 'Entry',
+      body: applied.entry,
+    };
+    expect(json(encodeMessage(envelope))).toEqual(ACTION_ENTRY);
+  });
+
+  it('gives the action entry as a domain value', () => {
+    const message = decoded(ACTION_ENTRY);
+    if (message instanceof Invalid || message.t !== 'Entry' || message.body.kind !== 'action')
+      throw new Error('expected an action entry');
+    expect(message.body.action.proposer.compare(ben)).toBe(0);
+    expect(message.body.action.counter).toBe(3);
+    expect(message.body.action.payload).toEqual({ cell: 4 });
   });
 
   it('ignores fields it does not know (message protocol, Versioning)', () => {
@@ -313,6 +350,15 @@ describe('Protocol: Transport and encoding: decodeMessage drops what fails valid
   });
 
   it.each([
+    ['a counter of 0', 'body.counter', 0],
+    ['no counter', 'body.counter', undefined],
+    ['no action', 'body.action', undefined],
+    ['a subject that is not an identifier', 'body.subject', 'Ben'],
+  ])('Entry of an action with %s', (_, path, value) => {
+    expect(decoded(changed(ACTION_ENTRY, path, value))).toBeInstanceOf(Invalid);
+  });
+
+  it.each([
     ['links that are not a list', 'body.links', ANA],
     ['a link that is not an identifier', 'body.links.0', 'Ana'],
   ])('LinkState with %s', (_, path, value) => {
@@ -359,6 +405,11 @@ const LIMITS: readonly [string, number, (amount: number) => unknown][] = [
     `an action above MAX_ACTION_SIZE (${MAX_ACTION_SIZE} bytes)`,
     MAX_ACTION_SIZE,
     (size) => changed(PROPOSE_ACTION, 'body.action', sized(size)),
+  ],
+  [
+    `an entry's action above MAX_ACTION_SIZE (${MAX_ACTION_SIZE} bytes)`,
+    MAX_ACTION_SIZE,
+    (size) => changed(ACTION_ENTRY, 'body.action', sized(size)),
   ],
   [
     `an app state above MAX_APP_STATE_SIZE (${MAX_APP_STATE_SIZE} bytes)`,

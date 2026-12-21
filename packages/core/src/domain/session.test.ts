@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import type { Action } from './action.ts';
+import type { AppJson } from './app-json.ts';
 import { AppLimits } from './app-limits.ts';
 import type { AppStep } from './app-step.ts';
 import { DisplayName } from './display-name.ts';
@@ -15,6 +17,8 @@ const ana = new Participant(
 
 const app: AppStep = {
   initialState: (members) => ({ members: members.map((member) => member.displayName.text) }),
+  validate: () => true,
+  apply: (state) => state,
 };
 
 function fail(what: string): never {
@@ -71,22 +75,25 @@ describe('SC-02: Session.create below the minimum', () => {
 });
 
 const ben = new ParticipantId(new Uint8Array(16).fill(2));
+const chloe = new ParticipantId(new Uint8Array(16).fill(3));
 const name = (text: string) => DisplayName.of(text) ?? fail(`"${text}" as a display name`);
 
-function created(min: number, max: number): Session {
+function created(min: number, max: number, step: AppStep = app): Session {
   return Session.create(
     new SessionId(new Uint8Array(16).fill(9)),
     'test-app',
     new AppLimits(min, max),
     ana,
-    app,
+    step,
   ).session;
 }
 
-function admitted(session: Session, id: ParticipantId, chosen?: DisplayName) {
-  const result = session.admit(id, chosen, false, app);
+function admitted(session: Session, id: ParticipantId, chosen?: DisplayName, step = app) {
+  const result = session.admit(id, chosen, false, step);
   if (typeof result === 'string') throw new Error(`refused: ${result}`);
-  return result;
+  const { entry } = result;
+  if (entry?.kind !== 'participantJoined') throw new Error('expected a participant-joined entry');
+  return { ...result, entry };
 }
 
 describe('Session.admit', () => {
@@ -152,7 +159,7 @@ describe('Session.admit', () => {
     const result = created(1, 8).admit(ben, undefined, true, app);
     if (typeof result === 'string') throw new Error(result);
     expect(result.session.members[1]?.realAddress).toBe(true);
-    expect(result.entry?.realAddress).toBe(true);
+    expect(result.entry).toMatchObject({ kind: 'participantJoined', realAddress: true });
   });
 });
 
@@ -195,8 +202,6 @@ function followerOf(leader: Session): Session {
 }
 
 describe('Session.applyEntry', () => {
-  const chloe = new ParticipantId(new Uint8Array(16).fill(3));
-
   it("SC-04: appends the member that the leader's participant-joined entry names, as the leader did", () => {
     const leader = admitted(created(1, 8), ben, name('Ben')).session;
     const follower = followerOf(leader);
@@ -229,5 +234,140 @@ describe('Session.applyEntry', () => {
       throw new Error('expected entries');
     expect(followerOf(first.session).applyEntry(first.entry, app)).toBe('duplicate');
     expect(followerOf(created(1, 8)).applyEntry(second.entry, app)).toBe('gap');
+  });
+});
+
+/** The actions that an app state of listApp holds, in order. */
+function listed(state: AppJson | undefined): readonly AppJson[] {
+  if (typeof state !== 'object' || state === null) return [];
+  const actions = Object.entries(state).find(([key]) => key === 'actions')?.[1];
+  return Array.isArray(actions) ? actions : [];
+}
+
+/** An app whose actions append to a list, and whose rules refuse the action "refused". */
+const listApp: AppStep = {
+  initialState: () => ({ actions: [] }),
+  validate: (_state, { payload }) => payload !== 'refused',
+  apply: (state, { payload }) => ({ actions: [...listed(state), payload] }),
+};
+
+/** Ana's session of listApp, once Ben and Chloe are admitted. */
+function anaBenChloe(min = 1): Session {
+  const withBen = admitted(created(min, 8, listApp), ben, name('Ben'), listApp).session;
+  return admitted(withBen, chloe, name('Chloe'), listApp).session;
+}
+
+const action = (proposer: ParticipantId, counter: number, payload: AppJson): Action => ({
+  proposer,
+  counter,
+  payload,
+});
+
+function numbered(session: Session, proposed: Action) {
+  const result = session.number(proposed, listApp);
+  if (typeof result === 'string') throw new Error(`refused: ${result}`);
+  return result;
+}
+
+describe('Session.number', () => {
+  it('SC-17: numbers an action after the last entry, in the current epoch, and applies it', () => {
+    const session = anaBenChloe();
+    const { session: after, entry, events } = numbered(session, action(ben, 1, 'first'));
+    expect(entry).toMatchObject({ n: 3, kind: 'action', action: { counter: 1, payload: 'first' } });
+    expect(entry?.epoch.number).toBe(1);
+    expect(after.last).toMatchObject({ n: 3 });
+    expect(after.log.at(-1)).toBe(entry);
+    expect(listed(after.appState)).toEqual(['first']);
+    expect(events).toHaveLength(1);
+    expect(events[0]?.kind).toBe('actionNumbered');
+    expect(events[0]?.participant.compare(ben)).toBe(0);
+  });
+
+  it('SC-17: numbers actions in the order it receives them, and applies them in that order', () => {
+    const first = numbered(anaBenChloe(), action(chloe, 1, 'from Chloe'));
+    const second = numbered(first.session, action(ben, 1, 'from Ben'));
+    expect([first.entry?.n, second.entry?.n]).toEqual([3, 4]);
+    expect(listed(second.session.appState)).toEqual(['from Chloe', 'from Ben']);
+  });
+
+  it("SC-18: refuses an action that the app's rules refuse, and numbers nothing", () => {
+    const session = anaBenChloe();
+    expect(session.number(action(ben, 1, 'refused'), listApp)).toBe('rules');
+    expect(session.last).toMatchObject({ n: 2 });
+    expect(listed(session.appState)).toEqual([]);
+  });
+
+  it("SC-18: asks the app's rules with the session's state and members", () => {
+    const asked: [AppJson, Action, string[]][] = [];
+    const watching: AppStep = {
+      ...listApp,
+      validate: (state, proposed, members) => {
+        asked.push([state, proposed, members.map((member) => member.displayName.text)]);
+        return true;
+      },
+    };
+    const proposed = action(ben, 1, 'first');
+    anaBenChloe().number(proposed, watching);
+    expect(asked).toEqual([[{ actions: [] }, proposed, ['Ana', 'Ben', 'Chloe']]]);
+  });
+
+  it("DR-03: refuses as a repeat an action whose counter is not above its proposer's last numbered one", () => {
+    const { session } = numbered(anaBenChloe(), action(ben, 2, 'first'));
+    expect(session.number(action(ben, 2, 'first'), listApp)).toBe('repeat');
+    expect(session.number(action(ben, 1, 'older'), listApp)).toBe('repeat');
+    expect(numbered(session, action(ben, 3, 'next')).entry?.n).toBe(4);
+    // Another proposer's counters are its own.
+    expect(numbered(session, action(chloe, 1, 'from Chloe')).entry?.n).toBe(4);
+  });
+
+  it('DR-03: a follower that applied the entry refuses its repeat, so that a new leader numbers it at most once', () => {
+    const leader = anaBenChloe();
+    const follower = followerOf(leader);
+    const { entry } = numbered(leader, action(ben, 1, 'first'));
+    if (entry === undefined) throw new Error('expected an entry');
+    const applied = follower.applyEntry(entry, listApp);
+    if (typeof applied === 'string') throw new Error(`refused: ${applied}`);
+    expect(applied.session.members[1]?.lastCounter).toBe(1);
+    expect(applied.session.number(action(ben, 1, 'first'), listApp)).toBe('repeat');
+  });
+
+  it('refuses an action while the app has not started: the leader numbers none until the group has enough', () => {
+    const waiting = created(2, 4, listApp);
+    expect(waiting.number(action(ana.id, 1, 'first'), listApp)).toBe('paused');
+  });
+});
+
+describe('Session.applyEntry of action entries', () => {
+  it("SC-17: applies the leader's action entries in the order of their numbers, as the leader did", () => {
+    const leader = anaBenChloe();
+    const first = numbered(leader, action(chloe, 1, 'from Chloe'));
+    const second = numbered(first.session, action(ben, 1, 'from Ben'));
+    if (first.entry === undefined || second.entry === undefined)
+      throw new Error('expected entries');
+    const follower = followerOf(leader);
+    // An entry that comes after a gap is refused: the order is the leader's.
+    expect(follower.applyEntry(second.entry, listApp)).toBe('gap');
+    const once = follower.applyEntry(first.entry, listApp);
+    if (typeof once === 'string') throw new Error(`refused: ${once}`);
+    expect(once.events.map(({ kind }) => kind)).toEqual(['actionNumbered']);
+    const twice = once.session.applyEntry(second.entry, listApp);
+    if (typeof twice === 'string') throw new Error(`refused: ${twice}`);
+    expect(twice.session.appState).toEqual(second.session.appState);
+    expect(twice.session.last).toEqual(second.session.last);
+    expect(twice.session.applyEntry(first.entry, listApp)).toBe('duplicate');
+  });
+
+  it('leaves the app state as it is for an action entry that comes before the app starts', () => {
+    const waiting = created(2, 4, listApp);
+    const entry = {
+      n: 1,
+      epoch: waiting.epoch,
+      kind: 'action',
+      action: action(ana.id, 1, 'x'),
+    } as const;
+    const applied = waiting.applyEntry(entry, listApp);
+    if (typeof applied === 'string') throw new Error(`refused: ${applied}`);
+    expect(applied.session.started).toBe(false);
+    expect(applied.session.members[0]?.lastCounter).toBe(1);
   });
 });

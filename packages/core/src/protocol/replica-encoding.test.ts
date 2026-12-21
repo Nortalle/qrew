@@ -11,7 +11,11 @@ import { encodeReplica } from './replica-encoding.ts';
 
 const self = new ParticipantId(new Uint8Array(16).fill(1));
 const ana = new Participant(self, DisplayName.of('Ana') ?? fail('a valid name'), 'connected');
-const app: AppStep = { initialState: () => ({ actions: [] }) };
+const app: AppStep = {
+  initialState: () => ({ actions: [] }),
+  validate: () => true,
+  apply: (state) => state,
+};
 
 function fail(what: string): never {
   throw new Error(`expected ${what}`);
