@@ -50,6 +50,11 @@ const status = (code: 'newcomerRefusedFull' | 'newcomerLinkClosed', values = {})
   <SessionStatus message={{ id: 1, code, values, dismissible: false }} />
 );
 
+/** The camera view's advice, rendered in the language active at render time. */
+function Advice() {
+  return <p>{guidanceText('codeInViewMoveCloser')}</p>;
+}
+
 describe('Localization', () => {
   it("DR-14: sets the catalogs, React Aria and the page's lang to one language, without a reload", () => {
     const into = container();
@@ -116,11 +121,11 @@ describe('Localization', () => {
 
   it("SC-14: gives the camera view's advice after 6 seconds in English and French", () => {
     const into = container();
-    show('en', into, <p>{guidanceText('codeInViewMoveCloser')}</p>);
+    show('en', into, <Advice />);
     expect(into.textContent).toBe(
       'Code in view but not read: move the devices closer and hold still.',
     );
-    show('fr', into, <p>{guidanceText('codeInViewMoveCloser')}</p>);
+    show('fr', into, <Advice />);
     expect(into.textContent).toBe(
       'Code en vue mais pas lu\u202f: rapprochez les appareils et ne bougez plus.',
     );
