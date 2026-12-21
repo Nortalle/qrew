@@ -84,7 +84,7 @@ package "domain (depends on nothing)" {
     + {static} welcome(self : ParticipantId, snapshot : Session) : Replica
     + propose(payload : AppJson) : Replica
     + record(applied : Applied) : Replica
-    + adoptAfterMerge(snapshot : Session, sender : Epoch, forkPoint : number) : Applied | EntryRefusal
+    + adoptAfterMerge(snapshot : Session, sender : Epoch, forkPoint : number) : Adopted | EntryRefusal
     + adoptAfterResync(snapshot : Session, sender : Epoch, forkPoint : number) : Applied | EntryRefusal
     + refused(counter : number, reason : Refusal, sender : Epoch) : Applied | EntryRefusal
   }
@@ -99,15 +99,21 @@ package "domain (depends on nothing)" {
     counter is not above this device's lastCounter in that
     session, whatever command numbered it (applyEntry,
     adopt, an Entries page), and pending when its events
-    refuse it; the next becomes pending (DR-03, SC-18). It
-    drops them all when its events discard them (SC-28).
+    refuse it; the next becomes pending (DR-03, SC-18).
+    An actionsDiscarded event drops nothing more in record,
+    so that adoptAfterResync's proposals follow the
+    snapshot as after any command; adoptAfterMerge drops
+    them itself.
     refused gives actionRefused only when counter is
     pending's, and refuses an older epoch's (SC-20); with
     the reason paused it keeps pending (DR-17, slice 5).
     adoptAfterMerge gives actionsDiscarded when the log
     holds an own action after forkPoint, or holds an action
-    entry after it while proposals are kept, and then drops
-    them (SC-28); with no action entry after forkPoint, as
+    entry after it while proposals are kept, and then
+    drops them all in the replica that it gives (Adopted:
+    that replica and the Applied, its proposals already
+    settled, so that the caller keeps it without record)
+    (SC-28); with no action entry after forkPoint, as
     after a disconnection or a page reload, membership
     entries discarded silently, it keeps the proposals as
     adoptAfterResync does (SC-24, SC-25, DR-03).

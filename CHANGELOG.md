@@ -374,6 +374,12 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Platform message protocol and design, after step 5c's code: a follower
+  sends its pending proposal again after adopting a resync's `Snapshot`;
+  the leader keeps only a refusal by the app's rules to answer a repeat,
+  never one with `paused`; `Replica.record` drops no proposal for
+  `actionsDiscarded`, and `adoptAfterMerge` gives the replica with its
+  proposals dropped itself (`Adopted`).
 - Platform message protocol and design, during step 5c's code: each entry
   carries the entry epoch of the entry before it (`previous`), and a
   follower applies the next entry only when its own last entry has that

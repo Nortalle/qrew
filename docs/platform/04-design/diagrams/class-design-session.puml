@@ -681,8 +681,11 @@ package "session (application service)" {
     answers ActionRefused (SC-17, SC-18); a repeat is
     dropped (DR-03). lastRefusals: per proposer, the
     last counter refused and its reason, in memory on
-    the leader only; a repeat of it gets the same
-    ActionRefused without being validated again.
+    the leader only, for a refusal with rules: one with
+    paused is not kept, so that the proposal sent again
+    once the app runs is validated then (DR-17); a repeat
+    of a kept one gets the same ActionRefused without
+    being validated again.
     keptAside: while catchingUp, the leader keeps
     aside the ProposeAction and JoinRequest that
     reach it, resends included, and its own
@@ -739,8 +742,11 @@ package "session (application service)" {
     that Branches.forkPoint finds in the two epoch
     histories): actionsDiscarded if the entries it
     replaces hold an own action, and its kept
-    proposals follow the snapshot (DR-03); then the
-    entries kept aside that follow it are applied.
+    proposals follow the snapshot (DR-03); a pending
+    one still kept goes again to its leader, same
+    counter, since messages were lost, perhaps it, and
+    the repeat check makes it safe; then the entries
+    kept aside that follow it are applied.
     forget, when this device leaves (SC-29): drops
     keptAside, lastRefusals and afterGap, so that a
     session joined next keeps no proposal, refusal or
