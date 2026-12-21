@@ -385,7 +385,15 @@ C8 (the step-by-step process) ask for no test.
   device) and of slice 5 (SC-22: a follower's gap filled through
   `ResyncRequest`; DR-03: a resync from a `Snapshot` after a source given
   up; SC-28: two groups that meet when the leader is still heard after a
-  kept `EpochStarted`).
+  kept `EpochStarted`; SC-27: a direct link that stops carrying messages,
+  every type dropped both ways). From step 5e of slice 5, a direct link on
+  which every message is dropped for `LINK_SILENCE` is quiet, and the
+  relays carry its messages (message protocol, Relays): a test that needs
+  messages lost for longer on a link drops chosen types, which keeps the
+  heartbeats on it, or silences the device; the slice 4 tests that drop
+  every type, and those that silence a device, whose links to it become
+  quiet and send `LinkState`, are checked against this in that step
+  ([slice plan](slices.md), 5e).
 - A test can act at the moment a chosen message arrives, or record what
   arrives, by wrapping the receiving device's `SessionLogic.message`,
   without changing the message: it closes a link or silences a device
