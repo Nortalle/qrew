@@ -99,7 +99,7 @@ async function scanning() {
     ben.camera.play([{ kind: 'codeRead', text }]);
     await world.settle();
   };
-  return { ben, offer, read };
+  return { world, ben, offer, read };
 }
 
 describe('DR-05: SessionLogic, the codes that the camera view does not take', () => {
@@ -120,5 +120,25 @@ describe('DR-05: SessionLogic, the codes that the camera view does not take', ()
     expect(ben.shown()?.screen).toBe('scanning');
     await read(offer);
     expect(ben.shown()?.screen).toBe('displayName');
+  });
+});
+
+describe('SC-36, DR-05: SessionLogic, the guidance for a code that the handshake ignores', () => {
+  it('gives no "Code read.", no tone and no vibration, and counts it as no code in view', async () => {
+    const { world, ben, offer, read } = await scanning();
+    ben.camera.play([{ kind: 'codeInViewNotRead' }]);
+    await world.settle();
+    expect(ben.shown()?.scanGuidance).toBe('codeInViewHoldStill');
+    await world.pass(2000);
+    const given = ben.feedback.given.length;
+    // A foreign code, then the newcomer's own kind of code, an answer, where an offer is awaited.
+    await read('hello');
+    expect(ben.shown()?.scanGuidance).toBe('noCodeInView');
+    await read(offer.slice(offer.indexOf('#o=') + 3));
+    expect(ben.shown()?.scanGuidance).toBe('noCodeInView');
+    expect(ben.feedback.given.slice(given)).toEqual([]);
+    await read(offer);
+    expect(ben.shown()).toMatchObject({ screen: 'displayName', scanGuidance: 'codeRead' });
+    expect(ben.feedback.given.slice(given)).toEqual(['tone codeRead', 'vibrate codeRead']);
   });
 });

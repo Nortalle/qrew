@@ -277,12 +277,19 @@ export class HandshakeRunner implements CameraListener {
   frame(frame: Frame): void {
     const flow = this.qr;
     if (flow?.screen !== 'scanning') return;
-    const message = this.guidance.frame(frame, this.host.feedbackOn());
+    const take =
+      frame.kind === 'codeRead' && frame.text !== undefined
+        ? this.taking(flow, frame.text)
+        : undefined;
+    // A code that the handshake ignores counts as no code in view: no "Code read.", tone or vibration (DR-05).
+    const seen: Frame =
+      frame.kind === 'codeRead' && take === undefined ? { kind: 'noCode' } : frame;
+    const message = this.guidance.frame(seen, this.host.feedbackOn());
     if (message !== undefined) {
       flow.guidance = message;
       this.changed();
     }
-    if (frame.kind === 'codeRead' && frame.text !== undefined) this.codeRead(flow, frame.text);
+    take?.();
   }
 
   /** The checks with the other end started: the link has LINK_OPEN_TIMEOUT to open (SC-10). */
@@ -640,28 +647,20 @@ export class HandshakeRunner implements CameraListener {
     this.changed();
   }
 
-  private codeRead(flow: QrHandshakeFlow, text: string): void {
+  /**
+   * What the handshake does with a code read, or undefined when it ignores
+   * the code: a code that is not the one awaited, the participant's own offer
+   * in view again, or an answer before this device has a link (DR-04).
+   */
+  private taking(flow: QrHandshakeFlow, text: string): (() => void) | undefined {
     const readsOffer = (flow.side === 'newcomer') !== flow.rolesSwapped;
     // Qrew's in-page scanner takes an offer only with its #o= mark (message protocol).
     const mark = text.indexOf(OFFER_MARK);
     if (readsOffer) {
       const offer = mark === -1 ? undefined : readCode(text.slice(mark + OFFER_MARK.length));
-      if (offer === undefined || (offer.data !== undefined && offer.data.kind !== 'offer')) return;
-      this.ports.camera.stop();
-      flow.preview = undefined;
-      if (offer.data === undefined) {
-        this.refuseVersions(flow, offer.versions);
-        return;
-      }
-      flow.offerJustRead = true;
-      if (flow.side === 'participant') {
-        void this.answer(flow, offer.data);
-        return;
-      }
-      flow.offer = offer.data;
-      flow.screen = 'displayName';
-      this.changed();
-      return;
+      const data = offer?.data;
+      if (offer === undefined || (data !== undefined && data.kind !== 'offer')) return undefined;
+      return () => this.offerRead(flow, offer.versions, data);
     }
     if (mark !== -1) {
       // The participant's own offer, in view again, is not the other device's.
@@ -669,11 +668,36 @@ export class HandshakeRunner implements CameraListener {
         flow.side === 'participant' && text !== flow.code
           ? readCode(text.slice(mark + OFFER_MARK.length))
           : undefined;
-      if (fresh?.data?.kind === 'offer') this.takeTheirSwap(fresh.data);
-      return;
+      const data = fresh?.data;
+      return data?.kind === 'offer' ? () => this.takeTheirSwap(data) : undefined;
     }
     const answer = readCode(text);
-    if (answer === undefined || answer.data?.kind === 'offer' || flow.link === undefined) return;
+    const { link } = flow;
+    if (answer === undefined || answer.data?.kind === 'offer' || link === undefined) {
+      return undefined;
+    }
+    return () => this.answerRead(flow, link, answer);
+  }
+
+  /** An offer read; without data, of incompatible versions (SC-13). */
+  private offerRead(flow: QrHandshakeFlow, versions: ProtocolVersions, offer?: LinkData): void {
+    this.ports.camera.stop();
+    flow.preview = undefined;
+    if (offer === undefined) {
+      this.refuseVersions(flow, versions);
+      return;
+    }
+    flow.offerJustRead = true;
+    if (flow.side === 'participant') {
+      void this.answer(flow, offer);
+      return;
+    }
+    flow.offer = offer;
+    flow.screen = 'displayName';
+    this.changed();
+  }
+
+  private answerRead(flow: QrHandshakeFlow, link: LinkId, answer: CodeRead): void {
     this.ports.camera.stop();
     flow.preview = undefined;
     if (answer.data === undefined || answer.data.kind === 'refusal') {
@@ -681,7 +705,7 @@ export class HandshakeRunner implements CameraListener {
       this.explainVersions(flow, answer.versions);
       return;
     }
-    this.ports.transport.acceptAnswer(flow.link, toDescription(answer.data));
+    this.ports.transport.acceptAnswer(link, toDescription(answer.data));
     flow.screen = 'linking';
     this.changed();
   }

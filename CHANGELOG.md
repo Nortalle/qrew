@@ -295,6 +295,9 @@ newcomer`) and the participant's (`sc-13-versions-participant`);
     closing the link `LEAVE_GRACE` later if the newcomer has not; a QR
     link that closes before admission ends the flow with "The newcomer
     could not join: the link closed." (SC-12).
+  - A code that the QR handshake ignores, such as a foreign code or an
+    answer where an offer is awaited, no longer gives "Code read.", a
+    tone or a vibration, and counts as no code in view (SC-36, DR-05).
 
 ### Changed
 
