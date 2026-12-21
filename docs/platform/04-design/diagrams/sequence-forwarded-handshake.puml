@@ -77,7 +77,7 @@ loop for each participant P without a link with Dan (Ana, then Ben)
   danTr ->> danLogic : message ForwardedAnswer
   danLogic -> danTr : acceptAnswer(link, description)
 
-  ... connectivity checks, at most LINK_OPEN_TIMEOUT (15 s) from ICE state "checking" ...
+  ... connectivity checks, at most LINK_OPEN_TIMEOUT (15 s) from each device's link checking ...
 
   alt the link opens
     danTr ->> danLogic : link open

@@ -180,8 +180,12 @@ note bottom of Opened
   createOffer and acceptOffer return the link
   handle with the description; acceptAnswer,
   send and close use it; the listener's events
-  name it. linkChecking: ICE state "checking",
-  from which LINK_OPEN_TIMEOUT counts (SC-07).
+  name it. linkChecking: the checks with the other
+  end started, from which LINK_OPEN_TIMEOUT counts
+  (SC-07): the offerer's ICE state "checking" once
+  it has the answer; on the answerer, the first
+  check received, so that a device showing its
+  answer waits (DR-04).
 end note
 note bottom of SavedRecord
   session: absent when no session is under way; else

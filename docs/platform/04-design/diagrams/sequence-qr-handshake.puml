@@ -71,8 +71,12 @@ benScreens ->> anaCamera : answer code, through Ana's camera
 anaCamera ->> anaLogic : code read (text)
 anaLogic -> anaCamera : stop()
 anaLogic -> anaTr : acceptAnswer(link, description)
+anaLogic ->> anaScreens : state: linking
+anaTr ->> anaLogic : link checking
+benTr ->> benLogic : link checking (first check received from Ana)
+benLogic ->> benScreens : state: linking
 
-... connectivity checks; each device counts LINK_OPEN_TIMEOUT (15 s) from ICE state "checking" ...
+... connectivity checks; each device counts LINK_OPEN_TIMEOUT (15 s) from its link checking ...
 
 anaTr ->> anaLogic : link open
 benTr ->> benLogic : link open

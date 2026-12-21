@@ -25,10 +25,14 @@ note over anaScreens, benScreens
   through callbacks that the port declares; the screens are told through the subscribe() listener.
 end note
 
-... no link open LINK_OPEN_TIMEOUT (15 s) after ICE state "checking" ...
+... no link open LINK_OPEN_TIMEOUT (15 s) after each device's link checking ...
 
-anaTr ->> anaLogic : link failed {timeout}
-benTr ->> benLogic : link failed {timeout}
+anaLogic -> anaLogic : LINK_OPEN_TIMEOUT expires
+benLogic -> benLogic : LINK_OPEN_TIMEOUT expires
+note over anaLogic, benLogic
+  Each device closes its end of the link. A transport that reports
+  link failed {timeout} sooner (ICE failed) ends the wait the same way.
+end note
 anaLogic ->> anaScreens : state: the link did not open; offer to swap roles
 benLogic ->> benScreens : state: the link did not open; offer to swap roles
 note over anaLogic, benLogic
@@ -53,8 +57,8 @@ ref over anaScreens, benScreens
   Qrew's in-page scanner and shows the answer; if the link opens, the admission follows
 end ref
 opt the link does not open again (SC-15)
-  anaTr ->> anaLogic : link failed {timeout}
-  benTr ->> benLogic : link failed {timeout}
+  anaLogic -> anaLogic : LINK_OPEN_TIMEOUT expires
+  benLogic -> benLogic : LINK_OPEN_TIMEOUT expires
   anaLogic ->> anaScreens : state: this network may not let devices\nreach each other; join another Wi-Fi
   benLogic ->> benScreens : state: this network may not let devices\nreach each other; join another Wi-Fi
 end
