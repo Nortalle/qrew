@@ -639,7 +639,7 @@ links), ADR-0012 and ADR-0013 for the new components.
 **Manual items made possible:** M-02, M-07, M-09 on the next release
 candidate.
 
-**Status:** in progress.
+**Status:** done.
 
 ## 5. Error cases
 
