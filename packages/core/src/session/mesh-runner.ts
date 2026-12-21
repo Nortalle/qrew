@@ -18,7 +18,7 @@ export interface MeshHost {
 }
 
 /** An open link of this device; its peer once known. */
-interface Connection {
+interface Link {
   readonly link: LinkId;
   peer?: ParticipantId;
 }
@@ -34,7 +34,7 @@ interface Connection {
 export class MeshRunner {
   private nextId = 1;
   private dropped = 0;
-  private readonly connections = new Map<number, Connection>();
+  private readonly links = new Map<number, Link>();
   /** The links that the other participants told. */
   private mesh = Mesh.EMPTY;
 
@@ -58,7 +58,7 @@ export class MeshRunner {
   broadcast(message: Message, except?: ParticipantId): void {
     const bytes = this.encode(message);
     if (bytes === undefined) return;
-    for (const { link, peer } of this.connections.values()) {
+    for (const { link, peer } of this.links.values()) {
       if (peer !== undefined && (except === undefined || peer.compare(except) !== 0)) {
         this.transport.send(link, bytes);
       }
@@ -67,26 +67,26 @@ export class MeshRunner {
 
   /** A link opened; its peer is not known yet when a QR handshake opened it. */
   linkOpen(link: LinkId): void {
-    this.connections.set(link.value, { link });
+    this.links.set(link.value, { link });
   }
 
   /** The participant at the other end of an open link is now known: this device tells its links. */
   identify(link: LinkId, peer: ParticipantId): void {
-    const connection = this.connections.get(link.value);
-    if (connection === undefined) return;
-    connection.peer = peer;
+    const open = this.links.get(link.value);
+    if (open === undefined) return;
+    open.peer = peer;
     this.broadcast({ t: 'LinkState', body: { links: this.peers() } });
   }
 
   /** The participant at the other end of an open link, once known. */
   peerOf(link: LinkId): ParticipantId | undefined {
-    return this.connections.get(link.value)?.peer;
+    return this.links.get(link.value)?.peer;
   }
 
   /** This device's link with the participant, if it has one. */
   linkTo(peer: ParticipantId): LinkId | undefined {
-    for (const connection of this.connections.values()) {
-      if (connection.peer?.compare(peer) === 0) return connection.link;
+    for (const open of this.links.values()) {
+      if (open.peer?.compare(peer) === 0) return open.link;
     }
     return undefined;
   }
@@ -137,7 +137,7 @@ export class MeshRunner {
 
   /** The participants that this device has a link with. */
   private peers(): ParticipantId[] {
-    return [...this.connections.values()].flatMap(({ peer }) => (peer === undefined ? [] : [peer]));
+    return [...this.links.values()].flatMap(({ peer }) => (peer === undefined ? [] : [peer]));
   }
 
   /** The link to the first participant of the route to `to`: `to` itself, or the first relay. */
