@@ -59,6 +59,7 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
     screen: 'shell',
     participants: [],
     paused: false,
+    disconnected: false,
     feedback: true,
     messages: [],
   };
@@ -69,6 +70,10 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
   /** The app of the session this device takes part in. */
   private app: AppAdapter | undefined;
   private current: Replica | undefined;
+  /** This device hears no other member of its session (SC-23, ViewState.disconnected). */
+  private disconnected = false;
+  /** Disconnected, it started an epoch of its own: the state ends at the merge's outcome (SC-23, SC-24). */
+  private ownEpoch = false;
   private messages: readonly StatusMessage[] = [];
   private nextMessage = 1;
   /** Closes the links of the session this device left, LEAVE_GRACE after it left (SC-29). */
@@ -98,7 +103,12 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
         const { leader, last } = session;
         return { leader, lastSequence: last.n, lastEntryEpoch: last.entryEpoch };
       },
-      silent: (member) => this.leadership.silenceOf(member),
+      silent: (member) => {
+        // Before the group of one numbers anything: its disconnections then tell nothing (SC-23).
+        if (this.hearsNoMember()) this.disconnected = true;
+        this.leadership.silenceOf(member);
+        this.show();
+      },
       refusalSent: (link, max) => this.handshake.newcomerRefused(link, max),
     });
     this.handshake = new HandshakeRunner(ports, offerPrefix, this.mesh, {
@@ -187,7 +197,13 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
     this.handshake.cancel();
   }
 
+  /** While disconnected from the others, an action is not kept, and the device says so (SC-23). */
   proposeAction(action: AppJson): void {
+    if (this.disconnected) {
+      this.tell('pausedUntilConnected', {});
+      this.show();
+      return;
+    }
     this.pipeline.propose(action);
   }
 
@@ -216,6 +232,8 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
     this.handshake.forget();
     this.current = undefined;
     this.app = undefined;
+    this.disconnected = false;
+    this.ownEpoch = false;
     this.messages = [];
     const { language, feedback } = this.record;
     this.save({ feedback, ...(language === undefined ? {} : { language }) });
@@ -307,6 +325,35 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
     }
     // A new member, or a new route to one, may start a forwarded handshake (SC-08).
     if (CHANGE_MEMBERS_OR_ROUTES.has(envelope.t)) this.handshake.reconcile();
+    if (this.hearsAgain()) this.reconnected();
+  }
+
+  /** Whether this device is a member of a session that has another member, none of whom it hears (SC-23). */
+  private hearsNoMember(): boolean {
+    const replica = this.current;
+    if (replica === undefined) return false;
+    const others = replica.session.members.filter(({ id }) => id.compare(replica.self) !== 0);
+    return others.length > 0 && others.every(({ id }) => !this.mesh.isHeard(id));
+  }
+
+  /**
+   * Whether this device, disconnected from the others, follows again a
+   * leader that it hears, another member heard: at once if it started no
+   * epoch of its own, never otherwise, the merge's outcome ending it then
+   * (SC-23, SC-24).
+   */
+  private hearsAgain(): boolean {
+    const replica = this.current;
+    if (!this.disconnected || this.ownEpoch || replica === undefined) return false;
+    return this.mesh.isHeard(replica.session.leader) && !this.hearsNoMember();
+  }
+
+  /** The device is no longer disconnected from the others, and says so (SC-23, SC-24). */
+  private reconnected(): void {
+    this.disconnected = false;
+    this.ownEpoch = false;
+    this.tell('connectedAgain', {});
+    this.show();
   }
 
   /**
@@ -375,8 +422,11 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
    * The replica that a command gave becomes this device's and is saved. Of
    * its domain events, a newcomer's joining is told on the screen and ends
    * the QR handshake that brought it, on the leader as on any other
-   * participant (SC-04, SC-08); a member disconnected (SC-22) or that left
-   * (SC-29) is told, and so are this device's actions discarded by a merge or
+   * participant (SC-04, SC-08), and ends this device's disconnection when
+   * it hears the newcomer (SC-23); a member disconnected (SC-22), unless
+   * this device is disconnected itself or is that member (SC-23), back
+   * (SC-24) or that left (SC-29) is told, and so are this device's actions
+   * discarded by a merge or
    * lost in a resync, until dismissed (SC-28, DR-03); an action numbered shows only as the new app state, and
    * a refused action is not shown (SC-18). Then the state is shown.
    */
@@ -384,9 +434,28 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
     const before = this.current;
     this.current = replica;
     this.save({ ...this.record, session: encodeReplica(replica) });
+    // A newcomer admitted into its group, which it hears, ends it; its joining is told instead (SC-23).
+    if (events.some(({ kind }) => kind === 'participantJoined') && !this.hearsNoMember()) {
+      this.disconnected = false;
+      this.ownEpoch = false;
+    }
+    const self = replica.self;
+    const leads = events.some(
+      ({ kind, participant }) => kind === 'leaderChanged' && participant.compare(self) === 0,
+    );
+    if (this.disconnected && leads) this.ownEpoch = true;
     for (const { kind, participant } of events) {
       if (kind === 'actionsDiscarded' || kind === 'actionsLost') this.tell(kind, {}, true);
-      if (kind === 'participantDisconnected') {
+      if (kind === 'participantCameBack') {
+        const member = replica.session.members.find(({ id }) => id.compare(participant) === 0);
+        if (member !== undefined) this.tell('participantBack', { name: member.displayName.text });
+      }
+      // The disconnections that its group of one numbers, and its own, tell nothing: no text names the side that lost the network (SC-23).
+      if (
+        kind === 'participantDisconnected' &&
+        !this.disconnected &&
+        participant.compare(self) !== 0
+      ) {
         const member = replica.session.members.find(({ id }) => id.compare(participant) === 0);
         if (member !== undefined) {
           this.tell('participantDisconnected', { name: member.displayName.text });
@@ -467,8 +536,9 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
     const flow = this.handshake.state;
     const base: ViewState = {
       screen: 'shell',
-      participants: replica === undefined ? [] : participants(replica),
+      participants: replica === undefined ? [] : participants(replica, this.disconnected),
       paused: replica?.session.isPaused() ?? false,
+      disconnected: this.disconnected,
       feedback,
       messages: this.messages,
       ...(language === undefined ? {} : { language }),
@@ -497,11 +567,18 @@ function sessionFields({ session }: Replica): Pick<ViewState, 'appId' | 'appStat
   };
 }
 
-function participants({ session, self }: Replica): ViewState['participants'] {
-  return session.members.map((member) => ({
-    id: toBase64Url(member.id.bytes),
-    displayName: member.displayName.text,
-    connected: member.status === 'connected',
-    isLocal: member.id.compare(self) === 0,
-  }));
+/** The replica's members; disconnected from the others, every other one is shown disconnected (SC-23). */
+function participants(
+  { session, self }: Replica,
+  disconnected: boolean,
+): ViewState['participants'] {
+  return session.members.map((member) => {
+    const isLocal = member.id.compare(self) === 0;
+    return {
+      id: toBase64Url(member.id.bytes),
+      displayName: member.displayName.text,
+      connected: member.status === 'connected' && (isLocal || !disconnected),
+      isLocal,
+    };
+  });
 }

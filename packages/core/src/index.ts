@@ -42,6 +42,7 @@ export type { WakeLock } from './ports/wake-lock.ts';
 export {
   ELECTION_WAIT,
   ENTRIES_WAIT,
+  HEARTBEAT_INTERVAL,
   JOIN_RETRY,
   LEAVE_GRACE,
   LINK_OPEN_TIMEOUT,

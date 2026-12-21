@@ -45,6 +45,12 @@ export type MessageCode =
   | 'newcomerRefusedFull'
   /** The newcomer could not join: the QR link closed before its admission (step 5a). */
   | 'newcomerLinkClosed'
+  /** A member came back: values.name (SC-24). */
+  | 'participantBack'
+  /** An action tried while this device is disconnected from the others was not kept (SC-23). */
+  | 'pausedUntilConnected'
+  /** This device is no longer disconnected from the others (SC-23, SC-24). */
+  | 'connectedAgain'
   /** A merge discarded this device's actions: it stays until dismissed (SC-28, DR-03). */
   | 'actionsDiscarded'
   /** This device's last actions were lost in a resync: it stays until dismissed (DR-03). */
@@ -75,6 +81,13 @@ export interface ViewState {
   readonly participants: readonly ParticipantView[];
   /** The app started, and fewer members than its minimum are connected: the screens show the waiting state (DR-17). */
   readonly paused: boolean;
+  /**
+   * This device is a member, the session has another member, and it hears
+   * none of them: the session screen is sc-23-disconnected, whatever paused
+   * says; its own participant has no status and every other is
+   * disconnected (SC-23).
+   */
+  readonly disconnected: boolean;
   /** The language chosen on this device; absent: the browser's (SC-32). */
   readonly language?: Language;
   /** Sound and vibration while reading a code (DR-05). */

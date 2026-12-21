@@ -173,6 +173,27 @@ describe('Localization', () => {
   );
 
   it.each([
+    ['en', 'Chloe is back', 'Paused until the connection is back', 'Connected to the others again'],
+    [
+      'fr',
+      'Chloe est de retour',
+      'En pause jusqu’au retour de la connexion',
+      'Connexion rétablie avec les autres',
+    ],
+  ] as const)(
+    'SC-23, SC-24: gives the session screen the statuses of a disconnection and a return, in %s',
+    (language, back, paused, again) => {
+      const into = container();
+      show(language, into, status('participantBack', { name: 'Chloe' }));
+      expect(into.textContent).toBe(back);
+      show(language, into, status('pausedUntilConnected'));
+      expect(into.textContent).toBe(paused);
+      show(language, into, status('connectedAgain'));
+      expect(into.textContent).toBe(again);
+    },
+  );
+
+  it.each([
     ['en', 'Chloe is disconnected'],
     ['fr', 'Chloe est injoignable'],
   ] as const)(

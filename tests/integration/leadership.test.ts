@@ -1,6 +1,7 @@
 import {
   ELECTION_WAIT,
   ENTRIES_WAIT,
+  HEARTBEAT_INTERVAL,
   LEAVE_GRACE,
   LINK_OPEN_TIMEOUT,
   SILENCE_TIMEOUT,
@@ -581,6 +582,8 @@ describe('Failover', () => {
 
     // When Ana, back from silence, numbers an action as leader of the older epoch
     world.network.restore('Ana');
+    // Ana hears the others again, which ends her disconnection: she started no epoch of her own (SC-23).
+    await world.pass(HEARTBEAT_INTERVAL);
     ana.logic.proposeAction({ by: 'Ana' });
     await world.settle();
     expect(leads(ana, [ana])).toBe(true);

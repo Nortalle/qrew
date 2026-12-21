@@ -3,7 +3,15 @@ import type { Storage } from '../ports/storage.ts';
 import { MemoryStorage } from '../testing/memory-storage.ts';
 import { FakeWorld, TEST_OFFER_PREFIX } from '../testing/fake-world.ts';
 import { SessionLogic } from './session-logic.ts';
-import { listApp as app, testDevice as device } from '../testing/test-device.ts';
+import { ELECTION_WAIT, HEARTBEAT_INTERVAL, SILENCE_TIMEOUT } from '../protocol/constants.ts';
+import {
+  listApp as app,
+  deviceIn,
+  testDevice as device,
+  joinThrough,
+  sessionOf,
+  type TestDevice,
+} from '../testing/test-device.ts';
 
 describe('SessionLogic, creating a session', () => {
   it('shows the home screen first', () => {
@@ -11,6 +19,7 @@ describe('SessionLogic, creating a session', () => {
       screen: 'shell',
       participants: [],
       paused: false,
+      disconnected: false,
       feedback: true,
       messages: [],
     });
@@ -100,6 +109,7 @@ describe('SessionLogic, the language', () => {
     await logic.resumeAfterReload();
     expect(shown()).toEqual({
       screen: 'shell',
+      disconnected: false,
       participants: [],
       paused: false,
       feedback: true,
@@ -157,6 +167,7 @@ describe('SessionLogic, the language', () => {
     await logic.resumeAfterReload();
     expect(shown()).toEqual({
       screen: 'shell',
+      disconnected: false,
       participants: [],
       paused: false,
       feedback: true,
@@ -184,6 +195,7 @@ describe('SessionLogic, a record saved by an older build', () => {
     await logic.resumeAfterReload();
     expect(shown()).toEqual({
       screen: 'shell',
+      disconnected: false,
       participants: [],
       paused: false,
       feedback: false,
@@ -194,5 +206,134 @@ describe('SessionLogic, a record saved by an older build', () => {
     // The device joins as a newcomer.
     logic.readACode();
     expect(shown()).toMatchObject({ handshake: { side: 'newcomer' }, language: 'fr' });
+  });
+});
+
+/** Ana's session of the list app, which Ben and Chloe join through her. */
+async function threeDevices() {
+  const world = new FakeWorld();
+  const [ana, ben, chloe, dan] = ['Ana', 'Ben', 'Chloe', 'Dan'].map((name, at) =>
+    deviceIn(world, name, at + 1, [app], new MemoryStorage()),
+  );
+  if (ana === undefined || ben === undefined || chloe === undefined || dan === undefined) {
+    throw new Error('expected devices');
+  }
+  await sessionOf(ana, 'Ana');
+  await joinThrough(ana, ben, 'Ben');
+  await joinThrough(ana, chloe, 'Chloe');
+  return { world, ana, ben, chloe, dan };
+}
+
+/** Nothing passes between Ben and the others, their links staying open. */
+function cutOff(world: FakeWorld): void {
+  for (const other of ['Ana', 'Chloe']) {
+    world.network.drop('Ben', other);
+    world.network.drop(other, 'Ben');
+  }
+}
+
+const leads = (member: TestDevice) =>
+  member.logic.replica?.session.leader.compare(member.logic.replica.self) === 0;
+
+const codes = (member: TestDevice) => member.shown()?.messages.map(({ code }) => code) ?? [];
+
+describe('SessionLogic, disconnected from the others', () => {
+  it('SC-23: a member that hears no other member, its session having another, is disconnected, whatever `paused` says: its own participant with no status, every other disconnected, from the replica; the disconnections that its group of one numbers tell no status; the list is asserted once the device leads its own epoch', async () => {
+    const { world, ana, ben } = await threeDevices();
+    cutOff(world);
+    await world.pass(SILENCE_TIMEOUT + ELECTION_WAIT + HEARTBEAT_INTERVAL);
+    expect(leads(ben)).toBe(true);
+    expect(ben.logic.replica?.session.members.map(({ status }) => status)).toEqual([
+      'disconnected',
+      'connected',
+      'disconnected',
+    ]);
+    expect(ben.shown()).toMatchObject({
+      screen: 'session',
+      disconnected: true,
+      participants: [
+        { displayName: 'Ana', connected: false },
+        { displayName: 'Ben', connected: true, isLocal: true },
+        { displayName: 'Chloe', connected: false },
+      ],
+    });
+    expect(codes(ben)).not.toContain('participantDisconnected');
+    // Ana still hears Chloe: she is not disconnected, and is told of Ben.
+    expect(ana.shown()?.disconnected).toBe(false);
+    expect(codes(ana)).toContain('participantDisconnected');
+  });
+
+  it('SC-23: an action tried meanwhile is not kept and gives "Paused until the connection is back", each time with a new message identifier', async () => {
+    const { world, ben } = await threeDevices();
+    cutOff(world);
+    await world.pass(SILENCE_TIMEOUT + ELECTION_WAIT + HEARTBEAT_INTERVAL);
+    const before = ben.logic.replica?.session.last;
+    ben.logic.proposeAction('tried');
+    const first = ben.shown()?.messages.at(-1);
+    ben.logic.proposeAction('again');
+    const second = ben.shown()?.messages.at(-1);
+    expect(first?.code).toBe('pausedUntilConnected');
+    expect(second?.code).toBe('pausedUntilConnected');
+    expect(second?.id).not.toBe(first?.id);
+    expect(ben.logic.replica?.proposals).toEqual([]);
+    expect(ben.logic.replica?.session.last).toEqual(before);
+  });
+
+  it('SC-23: one that started no epoch of its own, its leader itself, ends it once it hears another member again, with "Connected to the others again"', async () => {
+    const { world, ana } = await threeDevices();
+    world.network.silence('Ana');
+    await world.pass(SILENCE_TIMEOUT + ELECTION_WAIT + HEARTBEAT_INTERVAL);
+    expect(leads(ana)).toBe(true);
+    expect(ana.shown()?.disconnected).toBe(true);
+    world.network.restore('Ana');
+    await world.pass(HEARTBEAT_INTERVAL);
+    expect(ana.shown()?.disconnected).toBe(false);
+    expect(codes(ana)).toContain('connectedAgain');
+  });
+
+  it('SC-23: a follower that started no epoch of its own, its page hidden, ends it once it follows its leader again', async () => {
+    const { world, chloe } = await threeDevices();
+    chloe.visibility.hide();
+    world.network.drop('Chloe', 'Ana');
+    world.network.drop('Ana', 'Chloe');
+    world.network.drop('Chloe', 'Ben');
+    world.network.drop('Ben', 'Chloe');
+    await world.pass(SILENCE_TIMEOUT + ELECTION_WAIT + HEARTBEAT_INTERVAL);
+    expect(leads(chloe)).toBe(false);
+    expect(chloe.shown()?.disconnected).toBe(true);
+    world.network.restore('Chloe');
+    await world.pass(HEARTBEAT_INTERVAL);
+    expect(chloe.shown()?.disconnected).toBe(false);
+    expect(codes(chloe)).toContain('connectedAgain');
+  });
+
+  it('SC-23: a message from another member does not end it while the device leads an epoch of its own', async () => {
+    const { world, ben } = await threeDevices();
+    cutOff(world);
+    await world.pass(SILENCE_TIMEOUT + ELECTION_WAIT + HEARTBEAT_INTERVAL);
+    world.network.restore('Ben');
+    await world.pass(HEARTBEAT_INTERVAL);
+    expect(leads(ben)).toBe(true);
+    expect(ben.shown()?.disconnected).toBe(true);
+  });
+
+  it('SC-23: a newcomer admitted through its invitation, which it hears, ends it with "Dan joined the session", not "Connected to the others again"', async () => {
+    const { world, ben, dan } = await threeDevices();
+    cutOff(world);
+    await world.pass(SILENCE_TIMEOUT + ELECTION_WAIT + HEARTBEAT_INTERVAL);
+    await joinThrough(ben, dan, 'Dan');
+    expect(ben.shown()?.disconnected).toBe(false);
+    expect(ben.shown()?.messages.at(-1)).toMatchObject({
+      code: 'participantJoined',
+      values: { name: 'Dan' },
+    });
+    expect(codes(ben)).not.toContain('connectedAgain');
+  });
+
+  it('SC-23: a member alone in its session is not disconnected', async () => {
+    const world = new FakeWorld();
+    const ana = await sessionOf(deviceIn(world, 'Ana', 1), 'Ana');
+    await world.pass(SILENCE_TIMEOUT + ELECTION_WAIT);
+    expect(ana.shown()?.disconnected).toBe(false);
   });
 });

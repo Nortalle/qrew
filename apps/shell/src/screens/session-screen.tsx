@@ -39,6 +39,9 @@ const messageTexts: Record<MessageCode, (values: Message['values']) => string> =
   newcomerLinkClosed: () => m.message_newcomer_link_closed(),
   actionsDiscarded: () => m.message_actions_discarded(),
   actionsLost: () => m.message_actions_lost(),
+  participantBack: ({ name = '' }) => m.message_participant_back({ name }),
+  pausedUntilConnected: () => m.message_paused_until_connected(),
+  connectedAgain: () => m.message_connected_again(),
 };
 
 const textOf = ({ code, values }: Message) => messageTexts[code](values);
@@ -53,6 +56,9 @@ const messageIcons: Record<MessageCode, StatusIcon> = {
   newcomerLinkClosed: 'warning',
   actionsDiscarded: 'info',
   actionsLost: 'warning',
+  participantBack: 'info',
+  pausedUntilConnected: 'info',
+  connectedAgain: 'info',
 };
 
 /** The session screen's status line for a status message, with its icon (sc-17-session-running). */
@@ -70,6 +76,8 @@ const toAppParticipant = ({ id, displayName, connected }: ParticipantView): AppP
 /**
  * sc-17-session-running: the app fills the screen below the status and the participants.
  * sc-02-waiting: until the app has its minimum, the status says how many more are needed (SC-02).
+ * sc-23-disconnected: this device hears no other member; its status stays while it lasts,
+ * other messages below it, and the app's view stays readable (SC-23).
  */
 export function SessionScreen({ api, state, app }: SessionScreenProps) {
   const heading = useId();
@@ -78,16 +86,17 @@ export function SessionScreen({ api, state, app }: SessionScreenProps) {
   const connected = state.participants.filter((participant) => participant.connected).length;
   const missing = Math.max(app.contract.minParticipants - connected, 0);
   const disconnected = state.participants.length - connected;
-  // Before the app starts, or paused below its minimum, as for a new session (DR-17).
-  const waiting = state.appState === undefined || state.paused;
+  const { disconnected: cutOff } = state;
+  // Before the app starts, or paused below its minimum, as for a new session (DR-17); not while disconnected (SC-23).
+  const waiting = !cutOff && (state.appState === undefined || state.paused);
   const participants = state.participants.map(toAppParticipant);
   const own = state.participants.find(({ isLocal }) => isLocal);
   const local = own === undefined ? undefined : toAppParticipant(own);
   const latest = state.messages.at(-1);
-  usePageTitle(name);
+  usePageTitle(cutOff ? m.disconnected_title() : name);
   return (
     <ScreenLayout
-      screen={waiting ? 'sc-02-waiting' : 'sc-17-session-running'}
+      screen={cutOff ? 'sc-23-disconnected' : waiting ? 'sc-02-waiting' : 'sc-17-session-running'}
       // The shell's actions during a session; "Read a code" comes with SC-28 (slice 5).
       start={
         <HeaderMenu label={m.session_menu()}>
@@ -97,20 +106,31 @@ export function SessionScreen({ api, state, app }: SessionScreenProps) {
       }
       end={<LanguageSelect api={api} />}
       // While the app waits, inviting is the one primary action (sc-02-waiting, Hick).
+      // Disconnected, reading another participant's code links again (sc-23-disconnected).
       actions={
-        waiting ? (
+        cutOff ? (
+          <Button onPress={() => api.readACode()}>{m.read_a_code()}</Button>
+        ) : waiting ? (
           <Button onPress={() => api.inviteSomeone()}>{m.invite_someone()}</Button>
         ) : undefined
       }
     >
       <ScreenHeading id={heading}>{name}</ScreenHeading>
-      <StatusMessage {...(latest === undefined ? {} : { icon: messageIcons[latest.code] })}>
-        {latest === undefined
-          ? waiting
-            ? m.waiting_needed({ count: missing })
-            : undefined
-          : textOf(latest)}
-      </StatusMessage>
+      {cutOff ? (
+        <>
+          <StatusMessage icon="brokenLink">{m.disconnected_status()}</StatusMessage>
+          <p className="m-0">{m.disconnected_explanation()}</p>
+          {latest === undefined ? null : <SessionStatus message={latest} />}
+        </>
+      ) : (
+        <StatusMessage {...(latest === undefined ? {} : { icon: messageIcons[latest.code] })}>
+          {latest === undefined
+            ? waiting
+              ? m.waiting_needed({ count: missing })
+              : undefined
+            : textOf(latest)}
+        </StatusMessage>
+      )}
       <Disclosure
         title={m.participants_summary({ count: state.participants.length })}
         // Alone in the session: "you" (sc-02-waiting); else how many are disconnected, if any (sc-17-session-running).
@@ -131,9 +151,12 @@ export function SessionScreen({ api, state, app }: SessionScreenProps) {
                   ? m.participant_you({ name: participant.displayName })
                   : participant.displayName}
               </span>
-              <span className="text-muted">
-                {participant.connected ? m.participant_connected() : m.participant_disconnected()}
-              </span>
+              {/* Disconnected, the device cannot tell which side lost the network: its own entry has no status (SC-23). */}
+              {cutOff && participant.isLocal ? null : (
+                <span className="text-muted">
+                  {participant.connected ? m.participant_connected() : m.participant_disconnected()}
+                </span>
+              )}
             </li>
           ))}
         </ul>
@@ -144,7 +167,7 @@ export function SessionScreen({ api, state, app }: SessionScreenProps) {
           <p className="m-0 flex min-h-60 items-center justify-center rounded-md border-2 border-dashed border-line p-4 text-center text-muted">
             {m.waiting_app_starts({ count: missing })}
           </p>
-        ) : local === undefined ? null : (
+        ) : local === undefined || state.appState === undefined ? null : (
           <View
             state={state.appState}
             participants={participants}

@@ -383,6 +383,17 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
     matching); Entries that answer clear a divergence and drop a kept
     entry that still does not follow; an Entries page is cut to fit
     MAX_MESSAGE_SIZE (DR-03, SC-22).
+  - A member that hears no other member of its session is disconnected
+    from the others, whatever the pause says: the session screen shows
+    sc-23-disconnected, "Disconnected from the others" with the list
+    from the replica, its own entry with no status, the app's view
+    readable, an action tried meanwhile not kept but answered with
+    "Paused until the connection is back", "Invite someone" kept and
+    "Read a code" as the primary action. It ends when the device hears
+    its leader and another member again, unless it started an epoch of
+    its own meanwhile, with "Connected to the others again", or when a
+    newcomer joins its group; "{name} is back" tells a return (SC-23,
+    SC-24).
 
 ### Changed
 
