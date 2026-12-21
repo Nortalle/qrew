@@ -66,13 +66,14 @@ describe('Localization', () => {
     if (testApp === undefined) throw new Error('expected the test app in the registry');
     const { View } = testApp.view;
     const ana = { id: 'AQEBAQEBAQEBAQEBAQEBAQ', displayName: 'Ana', connected: true };
-    const view = (
+    // A new element each time, as the shell gives one at each render: React re-renders the view.
+    const view = () => (
       <View state={{ actions: [] }} participants={[ana]} local={ana} propose={() => undefined} />
     );
     const into = container();
-    show('fr', into, view);
+    show('fr', into, view());
     expect(into.textContent).toBe('Ajouter une actionAucune action pour l’instant.');
-    show('en', into, view);
+    show('en', into, view());
     expect(into.textContent).toBe('Add an actionNo action yet.');
   });
 });
