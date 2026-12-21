@@ -16,6 +16,7 @@ import {
   isCompatible,
   type ProtocolVersions,
   toDescription,
+  whoMustUpdate,
 } from '../protocol/connection-data.ts';
 import {
   JOIN_RETRY,
@@ -204,7 +205,9 @@ export class HandshakeRunner implements CameraListener {
     const offer = readOffer(fragment);
     // A code that cannot be read is explained with SC-16.
     if (offer === undefined) return;
-    this.begin('displayName', 'newcomer', false).offer = offer;
+    const flow = this.begin('displayName', 'newcomer', false);
+    if (this.refusesVersions(flow, offer)) return;
+    flow.offer = offer;
     this.changed();
   }
 
@@ -596,6 +599,7 @@ export class HandshakeRunner implements CameraListener {
       if (offer === undefined) return;
       this.ports.camera.stop();
       flow.preview = undefined;
+      if (this.refusesVersions(flow, offer)) return;
       flow.offerJustRead = true;
       if (flow.side === 'participant') {
         void this.answer(flow, offer);
@@ -613,11 +617,46 @@ export class HandshakeRunner implements CameraListener {
       return;
     }
     const answer = decodeConnectionData(text);
-    if (answer instanceof Invalid || answer.kind !== 'answer' || flow.link === undefined) return;
+    if (answer instanceof Invalid || answer.kind === 'offer' || flow.link === undefined) return;
     this.ports.camera.stop();
     flow.preview = undefined;
+    if (answer.kind === 'refusal') {
+      // The other device refused this device's offer, and says why (SC-13).
+      this.explainVersions(flow, answer.versions);
+      return;
+    }
+    if (this.refusesVersions(flow, answer)) return;
     this.ports.transport.acceptAnswer(flow.link, toDescription(answer));
     flow.screen = 'linking';
+    this.changed();
+  }
+
+  /**
+   * Whether the other end's connection data are of an incompatible version:
+   * the device explains which one must update, before any link; the
+   * newcomer that read the offer shows its refusal code, for the other
+   * device's camera (SC-13, DR-09).
+   */
+  private refusesVersions(flow: QrHandshakeFlow, data: LinkData): boolean {
+    if (isCompatible(OWN_VERSIONS, data.versions)) return false;
+    this.explainVersions(flow, data.versions);
+    if (data.kind === 'offer' && flow.side === 'newcomer') {
+      flow.code = encodeRefusal();
+      this.changed();
+    }
+    return true;
+  }
+
+  /** The explained screen tells which device must update; the flow's link, if any, closes (SC-13). */
+  private explainVersions(flow: QrHandshakeFlow, other: ProtocolVersions): void {
+    this.cancelTimer(flow);
+    if (flow.link !== undefined) this.ports.transport.close(flow.link);
+    flow.link = undefined;
+    flow.code = undefined;
+    flow.offer = undefined;
+    flow.screen = 'explained';
+    flow.failure =
+      whoMustUpdate(OWN_VERSIONS, other) === 'own' ? 'ownMustUpdate' : 'otherMustUpdate';
     this.changed();
   }
 
@@ -700,8 +739,11 @@ export class HandshakeRunner implements CameraListener {
 
   /** DR-06: the screen stays on while a code is shown or read, and no longer. */
   private keepScreenOn(): void {
-    const screen = this.qr?.screen;
-    const wanted = screen !== undefined && (showsCode(screen) || screen === 'scanning');
+    const flow = this.qr;
+    const screen = flow?.screen;
+    const wanted =
+      screen !== undefined &&
+      ((showsCode(screen) && flow?.code !== undefined) || screen === 'scanning');
     if (wanted === this.screenKeptOn) return;
     this.screenKeptOn = wanted;
     if (wanted) void this.ports.wakeLock.keepScreenOn();
@@ -714,9 +756,14 @@ function unlinked(state: ForwardedHandshakeState): boolean {
   return state === 'relayed' || state === 'refused';
 }
 
-/** The screens that show this device's code. */
+/** The screens that show this device's code: the explained one shows the newcomer's refusal code (SC-13). */
 function showsCode(screen: HandshakeScreen): boolean {
-  return screen === 'offerShown' || screen === 'answerShown' || screen === 'answerSwapOffered';
+  return (
+    screen === 'offerShown' ||
+    screen === 'answerShown' ||
+    screen === 'answerSwapOffered' ||
+    screen === 'explained'
+  );
 }
 
 /** The offer in a code: an offer's URL, its fragment, or the base64url text alone. */

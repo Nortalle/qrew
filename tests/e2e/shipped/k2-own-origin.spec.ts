@@ -15,8 +15,8 @@ test('K2, D-14, ADR-0014: every request goes to its origin and no link has an IC
   await page.locator('[data-screen="sc-06-offer-shown"]').waitFor();
   await page.getByRole('button', { name: 'Read their answer' }).click();
   await page.locator('[data-screen="sc-07-scanning"]').waitFor();
-  // The scanner's Web Worker and zxing-wasm read the filmed code (fixtures/README.md).
-  await expect(page.getByRole('status').filter({ hasText: /\S/u })).toHaveText('Code read.');
+  // The scanner's Web Worker and zxing-wasm read the filmed answer, at version 2 (fixtures/README.md).
+  await page.locator('[data-screen="sc-07-linking"]').waitFor();
 
   const origin = new URL(baseURL ?? '').origin;
   expect(requests.length).toBeGreaterThan(0);

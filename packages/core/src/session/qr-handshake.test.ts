@@ -1,6 +1,13 @@
 import type { AppContract, Json } from '@qrew/sdk';
 import { describe, expect, it, vi } from 'vitest';
-import { JOIN_RETRY, LINK_OPEN_TIMEOUT } from '../protocol/constants.ts';
+import { fromBase64Url, toBase64Url } from '../protocol/base64url.ts';
+import { decodeConnectionData, encodeRefusal } from '../protocol/connection-data.ts';
+import {
+  JOIN_RETRY,
+  LINK_OPEN_TIMEOUT,
+  OLDEST_COMPATIBLE,
+  PROTOCOL_VERSION,
+} from '../protocol/constants.ts';
 import { FakeWorld, TEST_OFFER_PREFIX } from '../testing/fake-world.ts';
 import { deviceIn, listApp, type TestDevice } from '../testing/test-device.ts';
 
@@ -434,6 +441,104 @@ describe('SessionLogic, the QR handshake', () => {
     const { ana } = await twoDevices();
     ana.logic.readACode();
     expect(ana.shown()?.screen).toBe('session');
+  });
+});
+
+/** A build whose version is below this build's oldest compatible one. */
+const OLDER = [OLDEST_COMPATIBLE - 1, OLDEST_COMPATIBLE - 1];
+/** A build whose oldest compatible version is above this build's version. */
+const NEWER = [PROTOCOL_VERSION + 1, PROTOCOL_VERSION + 1];
+
+/** The same connection data, or offer URL, as a build of these versions makes it. */
+function at(versions: number[], text: string): string {
+  const mark = text.indexOf('#o=');
+  const data = mark === -1 ? text : text.slice(mark + 3);
+  const bytes = fromBase64Url(data) ?? new Uint8Array();
+  const changed = toBase64Url(Uint8Array.from([...versions, ...bytes.subarray(2)]));
+  return mark === -1 ? changed : `${text.slice(0, mark + 3)}${changed}`;
+}
+
+describe('SC-13: SessionLogic, a QR handshake between incompatible versions', () => {
+  it.each([
+    ['an older build', OLDER, 'otherMustUpdate'],
+    ['a newer build', NEWER, 'ownMustUpdate'],
+  ])(
+    'the newcomer that reads the offer of %s with the in-page scanner shows its refusal code, keeps the screen on and opens no link',
+    async (_, versions, failure) => {
+      const { world, ana, ben } = await twoDevices();
+      ana.logic.inviteSomeone();
+      await world.settle();
+      const accepts = vi.spyOn(ben.transport, 'acceptOffer');
+      ben.logic.readACode();
+      await world.settle();
+      await read(world, ben, at(versions, codeOf(ana)));
+      expect(ben.shown()).toMatchObject({
+        screen: 'explained',
+        handshake: { side: 'newcomer', failure },
+        code: encodeRefusal(),
+      });
+      // No "Code read.": the screen says what the code held (DR-05).
+      expect(ben.shown()?.scanGuidance).toBeUndefined();
+      expect(ben.camera.isRunning).toBe(false);
+      expect(ben.wakeLock.held).toBe(true);
+      expect(accepts).not.toHaveBeenCalled();
+      ben.logic.cancelHandshake();
+      expect(ben.shown()?.screen).toBe('shell');
+      expect(ben.wakeLock.held).toBe(false);
+    },
+  );
+
+  it("the newcomer that opens an incompatible offer's URL shows its refusal code", async () => {
+    const { world, ana, ben } = await twoDevices();
+    ana.logic.inviteSomeone();
+    await world.settle();
+    ben.logic.joinFromOffer(fragmentOf(at(OLDER, codeOf(ana))));
+    expect(ben.shown()).toMatchObject({
+      screen: 'explained',
+      handshake: { side: 'newcomer', failure: 'otherMustUpdate' },
+      code: encodeRefusal(),
+    });
+  });
+
+  it.each([
+    ['an older build', OLDER, 'otherMustUpdate'],
+    ['a newer build', NEWER, 'ownMustUpdate'],
+  ])(
+    'the participant that reads the refusal code of %s tells which device must update, closes its link and stays in the session',
+    async (_, versions, failure) => {
+      const { world, ana, ben } = await twoDevices();
+      await answerShown(world, ana, ben);
+      const closes = vi.spyOn(ana.transport, 'close');
+      const refusal = toBase64Url(Uint8Array.from([...versions, 3]));
+      expect(decodeConnectionData(refusal)).toMatchObject({ kind: 'refusal' });
+      ana.logic.readACode();
+      await read(world, ana, refusal);
+      expect(ana.shown()).toMatchObject({
+        screen: 'explained',
+        handshake: { side: 'participant', failure },
+      });
+      expect(ana.shown()?.code).toBeUndefined();
+      expect(ana.shown()?.scanGuidance).toBeUndefined();
+      expect(ana.camera.isRunning).toBe(false);
+      expect(ana.wakeLock.held).toBe(false);
+      expect(closes).toHaveBeenCalledTimes(1);
+      ana.logic.cancelHandshake();
+      expect(ana.shown()?.screen).toBe('session');
+      expect(names(ana)).toEqual(['Ana']);
+    },
+  );
+
+  it("the participant that reads an older build's answer tells that the newcomer's device must update", async () => {
+    const { world, ana, ben } = await twoDevices();
+    await answerShown(world, ana, ben);
+    const accepts = vi.spyOn(ana.transport, 'acceptAnswer');
+    ana.logic.readACode();
+    await read(world, ana, at(OLDER, codeOf(ben)));
+    expect(ana.shown()).toMatchObject({
+      screen: 'explained',
+      handshake: { side: 'participant', failure: 'otherMustUpdate' },
+    });
+    expect(accepts).not.toHaveBeenCalled();
   });
 });
 

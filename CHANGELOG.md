@@ -271,6 +271,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     with the app's maximum, through the newcomer's QR handshake
     participant; the newcomer stops asking, closes its link and goes to
     the explained screen with `sessionFull` (SC-12).
+  - A QR handshake checks the versions before any link: a newcomer that
+    reads an incompatible offer, with the scanner or as a URL, goes to
+    the explained screen with its refusal code, and the participant that
+    reads a refusal code or an incompatible answer closes its link; both
+    say which device must update (`ownMustUpdate`, `otherMustUpdate`)
+    (SC-13). K2's camera films an answer at version 2 and waits for the
+    linking screen.
 
 ### Changed
 
