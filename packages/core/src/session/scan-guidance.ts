@@ -6,10 +6,10 @@ import type { Feedback } from '../ports/feedback.ts';
 export type GuidanceMessage = 'noCodeInView' | 'codeInViewHoldStill' | 'codeRead';
 
 /** At most one new message in this time, in milliseconds (DR-05). */
-export const GUIDANCE_INTERVAL = 2000;
+const GUIDANCE_INTERVAL = 2000;
 
 /** At most one tone in this time while a code is in view, in milliseconds. */
-export const TONE_INTERVAL = 500;
+const TONE_INTERVAL = 500;
 
 const MESSAGES: Readonly<Record<FrameKind, GuidanceMessage>> = {
   noCode: 'noCodeInView',

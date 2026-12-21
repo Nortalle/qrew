@@ -2,11 +2,14 @@ import { describe, expect, it } from 'vitest';
 import type { Frame } from '../ports/camera.ts';
 import { FakeClock } from '../testing/fake-clock.ts';
 import { FakeFeedback } from '../testing/fake-feedback.ts';
-import { GUIDANCE_INTERVAL, ScanGuidance, TONE_INTERVAL } from './scan-guidance.ts';
+import { ScanGuidance } from './scan-guidance.ts';
 
 const NO_CODE: Frame = { kind: 'noCode' };
 const IN_VIEW: Frame = { kind: 'codeInViewNotRead' };
 const READ: Frame = { kind: 'codeRead', text: 'AQEB' };
+// DR-05's values, written out so that a change of the code's constants fails here.
+const TWO_SECONDS = 2000;
+const HALF_A_SECOND = 500;
 
 function guidance(vibrates = true) {
   const clock = new FakeClock();
@@ -22,7 +25,7 @@ describe('SC-36, DR-05: ScanGuidance', () => {
   it('gives a new message at most every 2 seconds', () => {
     const { clock, guidance: scan } = guidance();
     expect(scan.frame(NO_CODE, true)).toBe('noCodeInView');
-    clock.advance(GUIDANCE_INTERVAL - 1);
+    clock.advance(TWO_SECONDS - 1);
     expect(scan.frame(IN_VIEW, true)).toBeUndefined();
     clock.advance(1);
     expect(scan.frame(IN_VIEW, true)).toBe('codeInViewHoldStill');
@@ -31,7 +34,7 @@ describe('SC-36, DR-05: ScanGuidance', () => {
   it('does not repeat the message shown', () => {
     const { clock, guidance: scan } = guidance();
     scan.frame(NO_CODE, true);
-    clock.advance(10 * GUIDANCE_INTERVAL);
+    clock.advance(10 * TWO_SECONDS);
     expect(scan.frame(NO_CODE, true)).toBeUndefined();
   });
 
@@ -52,7 +55,7 @@ describe('SC-36, DR-05: ScanGuidance', () => {
     const { clock, feedback, guidance: scan } = guidance();
     scan.frame(NO_CODE, true);
     scan.frame(IN_VIEW, true);
-    clock.advance(TONE_INTERVAL - 1);
+    clock.advance(HALF_A_SECOND - 1);
     scan.frame(IN_VIEW, true);
     clock.advance(1);
     scan.frame(IN_VIEW, true);
