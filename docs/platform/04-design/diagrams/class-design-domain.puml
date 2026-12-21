@@ -30,7 +30,7 @@ package "domain (depends on nothing)" {
     + adopt(snapshot : Session, sender : Epoch) : Applied | EntryRefusal
     + isPaused() : boolean
     + summary(followers : ParticipantId[1..8]) : GroupSummary
-    + entriesAfter(n : number) : Entry[0..16]
+    + entriesAfter(n : number, fits : Predicate<Entry[1..16]>) : Entry[0..16]
     + holds(point : LogPoint) : boolean
   }
   note top of Session
@@ -63,6 +63,11 @@ package "domain (depends on nothing)" {
     EntryEpoch.equals (applyEntry's duplicate and diverged, history). holds: the point is base or an entry of
     the log, with the same number and entry epoch, so that the entries
     after it extend this log (EntriesRequest, ResyncRequest).
+    entriesAfter: at most a page of 16 entries after n, cut before the
+    first with which the page no longer fits, as fits tells, the first
+    always kept; none when the log does not hold n + 1. The domain cannot
+    know the encoded size: the leader and a source pass the codec's
+    fitsInMessage (MAX_MESSAGE_SIZE).
   end note
 
   class Participant <<entity>> {

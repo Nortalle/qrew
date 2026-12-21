@@ -608,7 +608,8 @@ package "session (application service)" {
     is left; then leaderChanged. entriesRequest:
     as a source, it answers with Entries after the
     new leader's last entry when Session.holds it
-    (Session.entriesAfter), otherwise with
+    (Session.entriesAfter, with Codec.fitsInMessage),
+    otherwise with
     Snapshot (slice 5; until then, no answer).
     gone: leaders that a Heartbeat showed
     following a newer one, not ranked in this
@@ -737,7 +738,8 @@ package "session (application service)" {
     leave it behind or, with no answer, on the
     next such Heartbeat.
     resyncRequest: the leader answers with Entries,
-    the next page (Session.entriesAfter), when
+    the next page (Session.entriesAfter, with
+    Codec.fitsInMessage), when
     Session.holds the participant's last entry,
     otherwise with Snapshot. entry also takes each
     entry of Entries from its leader, then the

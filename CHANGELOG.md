@@ -410,6 +410,9 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Design and slice plan: `Session.entriesAfter(n, fits)` cuts a page where
+  the caller's `fits` says, the leader and a source passing the codec's
+  `fitsInMessage`, since the domain cannot know the encoded size.
 - Message protocol, design and slice plan: a resync `Snapshot` whose last
   entry the follower holds is dropped only when every entry after it was
   numbered in the sender's own entry epoch (a late answer); otherwise, some

@@ -11,6 +11,7 @@ package "protocol (depends on domain)" {
   class Codec <<utility>> {
     + {static} encodeMessage(envelope : Envelope) : Uint8Array
     + {static} decodeMessage(bytes : Uint8Array) : Envelope | Invalid
+    + {static} fitsInMessage(entries : Entry[1..16]) : boolean
     + {static} encodeConnectionData(description : string, kind : ConnectionKind, qrPrefix : string [0..1]) : string | Impossible
     + {static} encodeRefusal() : string
     + {static} readVersions(text : string) : ProtocolVersions | Invalid
@@ -43,6 +44,8 @@ package "protocol (depends on domain)" {
     version is below the other's oldest compatible one, when
     isCompatible is false.
     decodeMessage checks every field and limit; Invalid is dropped.
+    fitsInMessage: an Entries page with these entries stays within
+    MAX_MESSAGE_SIZE, with room for the envelope (Session.entriesAfter).
     The limits of the domain come from AppLimits.MAX_PARTICIPANTS
     and DisplayName.MAX_LENGTH.
     encodeReplica gives the JSON that the Storage port saves: the
