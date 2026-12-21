@@ -29,3 +29,18 @@ test("ADR-0012: the test app's list announces each action applied, politely, wit
   await expect(log.getByRole('listitem')).toHaveText(['Action by Ben']);
   await checkChangedFrames(page, harness);
 });
+
+test("ADR-0012: the test app's list numbers each action, its place in the leader's order", async ({
+  page,
+  harness,
+}) => {
+  await linked(page, harness);
+  await proposeAtOnce(page, harness, ['Ana', 'Ben']);
+  const list = appArea(harness.device('Ben')).getByRole('list');
+  await expect(list.getByRole('listitem')).toHaveCount(2);
+  // Numbered markers, which also keep the list's semantics in WebKit (WCAG 1.3.1).
+  expect(await list.evaluate((ol) => getComputedStyle(ol).listStyleType)).toBe('decimal');
+  const first = list.getByRole('listitem').first();
+  expect(await first.evaluate((li) => getComputedStyle(li).display)).toBe('list-item');
+  await checkChangedFrames(page, harness);
+});
