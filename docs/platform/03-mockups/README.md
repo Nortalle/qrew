@@ -43,7 +43,10 @@ mockups.
   A language change rewrites the status already shown in the new language,
   in place: a screen reader may announce it again, after "Langue :
   français" or "Language: English", and the person hears it as the same status
-  in the other language, not as a new event (SC-32; M-11 checks it).
+  in the other language, not as a new event (SC-32; M-11 checks it). It
+  rewrites an app's list of actions in place too: the test app's list is a
+  log that announces additions only (`aria-relevant="additions"`), so that
+  its rewritten items are not read as new actions (M-11 checks it).
 - **Arrival on a new screen:** the focus moves to its `h1`; the screen reader
   reads the `h1`, then the status text already on the screen. That status is
   not announced a second time. A message that appears later is announced.
