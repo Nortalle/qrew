@@ -83,6 +83,14 @@ export class MeshRunner {
     return this.connections.get(link.value)?.peer;
   }
 
+  /** This device's link with the participant, if it has one. */
+  linkTo(peer: ParticipantId): LinkId | undefined {
+    for (const connection of this.connections.values()) {
+      if (connection.peer?.compare(peer) === 0) return connection.link;
+    }
+    return undefined;
+  }
+
   /** Whether this device has a link with the participant. */
   linkedWith(peer: ParticipantId): boolean {
     return this.linkTo(peer) !== undefined;
@@ -130,13 +138,6 @@ export class MeshRunner {
   /** The participants that this device has a link with. */
   private peers(): ParticipantId[] {
     return [...this.connections.values()].flatMap(({ peer }) => (peer === undefined ? [] : [peer]));
-  }
-
-  private linkTo(peer: ParticipantId): LinkId | undefined {
-    for (const connection of this.connections.values()) {
-      if (connection.peer?.compare(peer) === 0) return connection.link;
-    }
-    return undefined;
   }
 
   /** The link to the first participant of the route to `to`: `to` itself, or the first relay. */

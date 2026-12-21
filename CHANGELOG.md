@@ -124,7 +124,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the others its links (LinkState) once it knows who is at their other end,
   routes a message to a participant it has no link with through the links
   that the others told, and relays unchanged a message that names another
-  participant.
+  participant. A newcomer may join through a QR handshake with any
+  participant: one that is not the leader forwards the newcomer's request
+  to the leader, and the leader's Welcome comes back by the same route.
 
 ### Changed
 

@@ -182,7 +182,7 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
     if (envelope.t === 'JoinRequest') {
       // The newcomer's first message names the participant at the other end of its QR handshake's link.
       if (this.mesh.peerOf(link) === undefined) this.mesh.identify(link, envelope.from);
-      this.admit(link, envelope.body);
+      this.joinRequest(link, envelope);
     } else if (envelope.t === 'Welcome') {
       this.welcomed(link, envelope.body);
     } else if (envelope.t === 'Entry') {
@@ -191,9 +191,21 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
   }
 
   /**
-   * The leader admits the newcomer on this link and welcomes it with the
-   * session (SC-03, SC-04, SC-05, SC-07). A repeated request, whose Welcome
-   * was lost, gets the same answer.
+   * Any participant takes a newcomer's request: the leader admits it, and
+   * another participant forwards it, unchanged, to the leader it follows (SC-08).
+   */
+  private joinRequest(link: LinkId, envelope: Envelope & { readonly t: 'JoinRequest' }): void {
+    const replica = this.current;
+    if (replica === undefined) return;
+    const { leader } = replica.session;
+    if (leader.compare(replica.self) === 0) this.admit(link, envelope.body);
+    else this.mesh.forward(leader, envelope);
+  }
+
+  /**
+   * The leader admits the newcomer and welcomes it with the session, by the
+   * route its request came (SC-03, SC-04, SC-05, SC-07, SC-08). A repeated
+   * request, whose Welcome was lost, gets the same answer.
    */
   private admit(link: LinkId, body: JoinRequestBody): void {
     const replica = this.current;
@@ -217,8 +229,14 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
     }
     const { session } = this.current ?? replica;
     this.mesh.send(link, { t: 'Welcome', body: session }, body.participant);
-    this.handshake.admitted(link);
+    this.admitted(body.participant);
     this.show();
+  }
+
+  /** A QR handshake whose newcomer is now a member ends, on the leader or another participant. */
+  private admitted(newcomer: ParticipantId): void {
+    const link = this.mesh.linkTo(newcomer);
+    if (link !== undefined) this.handshake.admitted(link);
   }
 
   /** A follower applies the entry that its leader numbered (SC-04, SC-08). */
@@ -232,6 +250,7 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
     this.current = replica.record(applied);
     this.save({ ...this.record, session: encodeReplica(this.current) });
     this.tell('participantJoined', { name: entry.displayName.text });
+    this.admitted(entry.subject);
     this.show();
   }
 
