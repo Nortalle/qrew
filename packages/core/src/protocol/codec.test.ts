@@ -9,7 +9,7 @@ import { Session } from '../domain/session.ts';
 import { SessionId } from '../domain/session-id.ts';
 import { toBase64Url } from './base64url.ts';
 import { decodeMessage, type Envelope, encodeMessage } from './codec.ts';
-import { encodeConnectionData, Impossible, Invalid } from './connection-data.ts';
+import { encodeConnectionData, encodeRefusal, Impossible, Invalid } from './connection-data.ts';
 import {
   MAX_ACTION_SIZE,
   MAX_APP_STATE_SIZE,
@@ -224,6 +224,10 @@ describe('encodeMessage and decodeMessage', () => {
     ['LinkState', LINK_STATE],
     ['ForwardedOffer', FORWARDED_OFFER],
     ['ForwardedAnswer', FORWARDED_ANSWER],
+    [
+      'ForwardedAnswer with refusal data (SC-13)',
+      changed(FORWARDED_ANSWER, 'body.data', encodeRefusal()),
+    ],
     ['Heartbeat', HEARTBEAT],
     ['Away', AWAY],
     ['Back', BACK],
@@ -485,6 +489,7 @@ describe('Protocol: Transport and encoding: decodeMessage drops what fails valid
   it.each([
     ['ForwardedOffer', 'answer data', FORWARDED_OFFER, FORWARDED_ANSWER.body.data],
     ['ForwardedAnswer', 'offer data', FORWARDED_ANSWER, FORWARDED_OFFER.body.data],
+    ['ForwardedOffer', 'refusal data', FORWARDED_OFFER, encodeRefusal()],
     ['ForwardedOffer', 'data that is not connection data', FORWARDED_OFFER, 'AAAA'],
     ['ForwardedOffer', 'data that is not text', FORWARDED_OFFER, 7],
     ['ForwardedAnswer', 'no data', FORWARDED_ANSWER, undefined],

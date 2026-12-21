@@ -1,5 +1,5 @@
 import type { DisplayName } from '../domain/display-name.ts';
-import { ForwardedHandshake } from '../domain/forwarded-handshake.ts';
+import { ForwardedHandshake, type ForwardedHandshakeState } from '../domain/forwarded-handshake.ts';
 import type { ParticipantId } from '../domain/participant-id.ts';
 import type { Replica } from '../domain/replica.ts';
 import type { CameraListener, Frame, PreviewHandle } from '../ports/camera.ts';
@@ -9,11 +9,19 @@ import {
   type LinkData,
   decodeConnectionData,
   encodeConnectionData,
+  encodeRefusal,
   Impossible,
   Invalid,
+  isCompatible,
+  type ProtocolVersions,
   toDescription,
 } from '../protocol/connection-data.ts';
-import { JOIN_RETRY, LINK_OPEN_TIMEOUT } from '../protocol/constants.ts';
+import {
+  JOIN_RETRY,
+  LINK_OPEN_TIMEOUT,
+  OLDEST_COMPATIBLE,
+  PROTOCOL_VERSION,
+} from '../protocol/constants.ts';
 import type { MeshRunner } from './mesh-runner.ts';
 import type { Ports } from './ports.ts';
 import { type GuidanceMessage, ScanGuidance } from './scan-guidance.ts';
@@ -60,8 +68,8 @@ export interface HandshakeHost {
 /**
  * One forwarded handshake of this device, with the participant at the other
  * end. It ends when its link closes, or once the participant is no longer a
- * member (SC-29); one that ended relayed forgets its link and stays, so that
- * this device does not offer to that participant again (DR-02). Slice 5 ends
+ * member (SC-29); one that ended relayed or refused forgets its link and
+ * stays, so that this device does not offer to that participant again (DR-02). Slice 5 ends
  * those at a comeback or a merge.
  */
 interface Forwarded {
@@ -95,6 +103,12 @@ interface QrHandshakeFlow {
 /** Whether the participant is among these identifiers. */
 const among = (ids: readonly ParticipantId[], peer: ParticipantId) =>
   ids.some((id) => id.compare(peer) === 0);
+
+/** This build's versions, which the other end's connection data must be compatible with (SC-13). */
+const OWN_VERSIONS: ProtocolVersions = {
+  version: PROTOCOL_VERSION,
+  oldestCompatible: OLDEST_COMPATIBLE,
+};
 
 /** Marks an offer in its URL, `<origin>/qrew/#o=` (message protocol, Offer as a URL). */
 const OFFER_MARK = '#o=';
@@ -292,7 +306,7 @@ export class HandshakeRunner implements CameraListener {
     const now = members.map(({ id }) => id);
     const left = this.forwarded.filter(
       ({ peer, handshake }) =>
-        !among(now, peer) && (among(this.members, peer) || handshake.state === 'relayed'),
+        !among(now, peer) && (among(this.members, peer) || unlinked(handshake.state)),
     );
     this.members = now;
     for (const forwarded of left) this.drop(forwarded);
@@ -332,6 +346,12 @@ export class HandshakeRunner implements CameraListener {
       peer: offerer,
     };
     this.forwarded.push(forwarded);
+    if (!isCompatible(OWN_VERSIONS, offer.versions)) {
+      // Refusal data as its answer, and no link: the pair is relayed (SC-13).
+      this.mesh.send(arrival, { t: 'ForwardedAnswer', body: { data: encodeRefusal() } }, offerer);
+      this.endUnlinked(forwarded, 'versionsIncompatible');
+      return;
+    }
     const { link, description } = await this.ports.transport.acceptOffer(toDescription(offer));
     if (this.ended(forwarded, link)) return;
     forwarded.link = link;
@@ -351,7 +371,16 @@ export class HandshakeRunner implements CameraListener {
     const forwarded = this.forwarded.find(
       ({ handshake, peer }) => handshake.state === 'offerSent' && peer.compare(answerer) === 0,
     );
-    if (answer instanceof Invalid || answer.kind !== 'answer' || forwarded?.link === undefined) {
+    if (answer instanceof Invalid || answer.kind === 'offer' || forwarded?.link === undefined) {
+      return;
+    }
+    if (answer.kind === 'refusal' || !isCompatible(OWN_VERSIONS, answer.versions)) {
+      if (forwarded.timer !== undefined) this.ports.clock.cancelTimer(forwarded.timer);
+      forwarded.timer = undefined;
+      this.endUnlinked(
+        forwarded,
+        answer.kind === 'refusal' ? 'refusalRead' : 'versionsIncompatible',
+      );
       return;
     }
     this.ports.transport.acceptAnswer(forwarded.link, toDescription(answer));
@@ -380,8 +409,8 @@ export class HandshakeRunner implements CameraListener {
 
   /**
    * Whether this device has a link or an entry with the participant: a
-   * forwarded handshake under way, or one that ended relayed, whose offer
-   * slice 5 lets the other end replace.
+   * forwarded handshake under way, or one that ended relayed or refused
+   * (SC-09, SC-13), whose offer slice 5c lets the other end replace.
    */
   private busyWith(peer: ParticipantId): boolean {
     return (
@@ -445,8 +474,16 @@ export class HandshakeRunner implements CameraListener {
    * message protocol, LinkState).
    */
   private endRelayed(forwarded: Forwarded): void {
+    this.endUnlinked(forwarded, 'linkFailed');
+  }
+
+  /** The handshake ends relayed, or refused for incompatible versions (SC-13), the pair unlinked either way. */
+  private endUnlinked(
+    forwarded: Forwarded,
+    event: 'linkFailed' | 'refusalRead' | 'versionsIncompatible',
+  ): void {
     const { link } = forwarded;
-    forwarded.handshake = forwarded.handshake.on('linkFailed');
+    forwarded.handshake = forwarded.handshake.on(event);
     forwarded.link = undefined;
     if (link !== undefined) this.ports.transport.close(link);
     // A participant that is not a member keeps no entry, so that its offer is answered again.
@@ -640,6 +677,11 @@ export class HandshakeRunner implements CameraListener {
     if (wanted) void this.ports.wakeLock.keepScreenOn();
     else this.ports.wakeLock.release();
   }
+}
+
+/** Whether a forwarded handshake ended with no link: relayed, or refused (SC-09, SC-13). */
+function unlinked(state: ForwardedHandshakeState): boolean {
+  return state === 'relayed' || state === 'refused';
 }
 
 /** The screens that show this device's code. */

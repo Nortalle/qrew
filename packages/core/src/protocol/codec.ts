@@ -296,9 +296,13 @@ function decodeEnvelope(json: unknown): Envelope {
       };
     }
     case 'ForwardedOffer':
-      return { ...head, t: message.t, body: { data: readConnectionData(body.data, 'offer') } };
+      return { ...head, t: message.t, body: { data: readConnectionData(body.data, ['offer']) } };
     case 'ForwardedAnswer':
-      return { ...head, t: message.t, body: { data: readConnectionData(body.data, 'answer') } };
+      return {
+        ...head,
+        t: message.t,
+        body: { data: readConnectionData(body.data, ['answer', 'refusal']) },
+      };
     case 'Heartbeat':
       return {
         ...head,
@@ -425,13 +429,15 @@ function readEpochStart(item: unknown): EpochStart {
   };
 }
 
-/** Connection data of this kind, base64url, at most MAX_FORWARDED_DATA characters. */
-function readConnectionData(value: unknown, kind: ConnectionKind): string {
+/** Connection data of one of these kinds, base64url, at most MAX_FORWARDED_DATA characters. */
+function readConnectionData(value: unknown, kinds: readonly ConnectionKind[]): string {
   if (typeof value !== 'string' || value.length > MAX_FORWARDED_DATA) {
     throw new Refused(`data above ${MAX_FORWARDED_DATA} characters, or not text`);
   }
   const data = decodeConnectionData(value);
-  if (data instanceof Invalid || data.kind !== kind) throw new Refused(`data that is no ${kind}`);
+  if (data instanceof Invalid || !kinds.includes(data.kind)) {
+    throw new Refused(`data that is no ${kinds.join(' or ')}`);
+  }
   return value;
 }
 

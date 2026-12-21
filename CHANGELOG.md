@@ -263,6 +263,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     versions and the kind refusal (`encodeRefusal`), and tells whether
     two builds are compatible (`isCompatible`) and which one must update
     (`whoMustUpdate`) (SC-13, DR-09).
+  - A forwarded handshake between incompatible versions ends refused:
+    the answerer replies with its refusal code and opens no link, the
+    offerer closes its link, both tell their links and neither offers
+    again; the pair is relayed (SC-13).
 
 ### Changed
 
