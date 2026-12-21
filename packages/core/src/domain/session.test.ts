@@ -148,7 +148,7 @@ describe('Session.admit', () => {
     expect(created(1, 1).admit(ben, undefined, false, app)).toBe('full');
   });
 
-  it('keeps whether the newcomer publishes its real address (DR-02)', () => {
+  it('DR-02: keeps whether the newcomer publishes its real address', () => {
     const result = created(1, 8).admit(ben, undefined, true, app);
     if (typeof result === 'string') throw new Error(result);
     expect(result.session.members[1]?.realAddress).toBe(true);

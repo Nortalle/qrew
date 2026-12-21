@@ -60,7 +60,7 @@ describe('SessionLogic, creating a session', () => {
     expect(logic.replica).toBeUndefined();
   });
 
-  it('creates no session when the creator cancels before its throwaway offer is read (DR-02)', async () => {
+  it('DR-02: creates no session when the creator cancels before its throwaway offer is read', async () => {
     const { logic, shown, settle } = device();
     logic.createSession('list');
     logic.setDisplayName('Ana');
