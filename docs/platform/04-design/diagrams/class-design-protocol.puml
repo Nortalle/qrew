@@ -145,6 +145,7 @@ package "protocol (depends on domain)" {
     + {static} HEARTBEAT_INTERVAL = 1 s
     + {static} SILENCE_TIMEOUT = 4 s
     + {static} ELECTION_WAIT = 2 s
+    + {static} ENTRIES_WAIT = 1 s
     + {static} LINK_OPEN_TIMEOUT = 15 s
     + {static} JOIN_RETRY = 5 s
     + {static} LEAVE_GRACE = 1 s

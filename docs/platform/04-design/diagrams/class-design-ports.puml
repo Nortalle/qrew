@@ -110,6 +110,7 @@ class FakeNetwork <<fake>> {
   + cutOff(device : string) : void
   + stopHolding(device : string) : void
   + silence(device : string) : void
+  + drop(from : string, to : string, types : MessageType[0..*]) : void
   + restore(device : string) : void
   + reload(device : string) : void
   + split(groupA : string[], groupB : string[]) : void
@@ -191,6 +192,19 @@ note right of FakeNetwork
   offerer's checks start (R-03, DR-04).
   stopHolding ends both for the links that
   complete after it.
+  drop: from then on, the messages of these types
+  (every type when none is given) that one device
+  sends the other on their link are lost, the link
+  staying open, until restore of either device
+  (SC-19, K4, DR-03, SC-22, SC-28). A relay passes
+  a message to everyone only to participants that
+  have no direct link with its sender, and a
+  message with a to goes along its route, which is
+  the direct link when there is one: a message
+  dropped on a direct link reaches that receiver
+  by no other route. When a relay carries the
+  messages to the receiver, a test drops them on
+  the relay's link to it.
 end note
 note right of WebRtcTransport
   publishesRealAddress (DR-02): from a throwaway

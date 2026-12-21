@@ -1,6 +1,6 @@
 @startuml
 title Design classes: domain, the session aggregate (packages/core/src/domain)
-' Traces: SC-01, SC-02, SC-03, SC-04, SC-05, SC-07, SC-08, SC-12, SC-17, SC-18, SC-20, SC-21, SC-22, SC-24, SC-25, SC-26, SC-28, SC-29, SC-30, SC-35
+' Traces: SC-01, SC-02, SC-03, SC-04, SC-05, SC-07, SC-08, SC-12, SC-17, SC-18, SC-19, SC-20, SC-21, SC-22, SC-24, SC-25, SC-26, SC-28, SC-29, SC-30, SC-35
 skinparam classAttributeIconSize 0
 skinparam shadowing false
 skinparam defaultFontName sans-serif
@@ -31,6 +31,7 @@ package "domain (depends on nothing)" {
     + isPaused() : boolean
     + summary(followers : ParticipantId[1..8]) : GroupSummary
     + entriesAfter(n : number) : Entry[0..16]
+    + holds(point : LogPoint) : boolean
   }
   note top of Session
     Invariants, each checked by the commands of this class:
@@ -56,6 +57,9 @@ package "domain (depends on nothing)" {
     isPaused: started, and fewer connected members than limits.min (D-16).
     follow accepts a higher epoch, or the same epoch from a leader
     with a higher seniority; the session logic decides when to call it.
+    holds: the point is base or an entry of the log, with the same
+    number and entry epoch, so that the entries after it extend this
+    log (EntriesRequest, ResyncRequest).
   end note
 
   class Participant <<entity>> {
@@ -78,6 +82,7 @@ package "domain (depends on nothing)" {
     + propose(payload : AppJson) : Replica
     + record(applied : Applied) : Replica
     + adoptAfterMerge(snapshot : Session, sender : Epoch, forkPoint : number) : Applied | EntryRefusal
+    + adoptAfterResync(snapshot : Session, sender : Epoch, forkPoint : number) : Applied | EntryRefusal
     + refused(counter : number, reason : Refusal, sender : Epoch) : Applied | EntryRefusal
   }
   note bottom of Replica
@@ -97,7 +102,11 @@ package "domain (depends on nothing)" {
     pending's, and refuses an older epoch's (SC-20).
     adoptAfterMerge gives actionsDiscarded when the log
     holds an own action after forkPoint, or proposals are
-    kept (SC-28).
+    kept (SC-28). adoptAfterResync, for a Snapshot that
+    answers a ResyncRequest or an EntriesRequest, gives
+    actionsDiscarded only when the log holds an own action
+    after forkPoint, and keeps the proposals as record
+    does (DR-03).
   end note
 
   class Entry <<value object>> {

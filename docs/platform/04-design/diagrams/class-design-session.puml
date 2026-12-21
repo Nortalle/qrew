@@ -50,10 +50,22 @@ package "session (application service)" {
     the action pipeline (admit); one with group, from a returning
     participant, goes to the leadership runner's joinRequest, which
     starts the merge (SC-24, SC-25, SC-28; slice 5). It passes
-    the mesh runner's routeChanged on to the pipeline's (DR-03).
+    the mesh runner's routeChanged on to the pipeline's (DR-03)
+    and to the leadership runner's.
     It passes an Entry or an ActionRefused
     to the action pipeline only from the leader that this device
-    follows.
+    follows. Once a member, it sends Away when its page is hidden
+    and Back when it is visible again, which it also passes to the
+    leadership runner's visible (DR-07). The leadership runner
+    receives Away (awayOf), Back (backOf), Leave (leaveOf, leaving
+    step), Heartbeat, EpochStarted, EpochAck and EntriesRequest;
+    Entries and Snapshot from its source while it catches up; and
+    an Entry from a leader of a newer epoch that this device does
+    not follow yet (newerEntry). From the leader it follows, each
+    entry of an Entries goes to the pipeline's entry, a Heartbeat
+    also to leaderHeartbeat, and a Snapshot to resync, but to the
+    leadership runner during a merge (Replica.adoptAfterMerge);
+    on the leader, a ResyncRequest goes to resyncRequest (slice 5).
   end note
   class Creating {
     + app : AppAdapter {readOnly}
@@ -201,6 +213,14 @@ package "session (application service)" {
     + seniority() : ParticipantId[0..8]
     + received(link : LinkId, envelope : Envelope) : void
     + routeChanged(member : ParticipantId) : void
+    + heartbeat() : MessageBody [0..1]
+    + silent(member : ParticipantId) : void
+  }
+  interface LeadershipHost {
+    + replica() : Replica [0..1]
+    + app() : AppAdapter [0..1]
+    + keep(replica : Replica, events : DomainEvent[*]) : void
+    + hidden() : boolean
   }
   interface PipelineHost {
     + replica() : Replica [0..1]
@@ -209,9 +229,10 @@ package "session (application service)" {
     + keep(replica : Replica, events : DomainEvent[*]) : void
   }
   note bottom of MeshHost
-    HandshakeHost, MeshHost and PipelineHost: what
-    each runner asks of the session logic, which
-    gives it. changed: the state to show changed;
+    HandshakeHost, MeshHost, LeadershipHost and
+    PipelineHost: what each runner asks of the
+    session logic, which gives it. changed: the
+    state to show changed;
     replica: this device's, once it is a member.
     self: the replica's identifier, or the
     newcomer's until Welcome; epoch: the replica's,
@@ -220,10 +241,18 @@ package "session (application service)" {
     this device; routeChanged: this device's route to
     the member changed or appeared (a link of its own
     opened or closed, or a LinkState changed the
-    mesh). app: the session's app, once there is a
-    session; catchingUp: this device leads an epoch
-    and has not caught up yet (the leadership
-    runner's role). keep: the replica that a command
+    mesh); heartbeat: what this device's Heartbeat
+    carries once it is a member, the leader it
+    follows and its last entry; silent: nothing
+    arrived from the member, by any route, for
+    SILENCE_TIMEOUT, which the session logic passes
+    to the leadership runner's silenceOf. hidden:
+    this device's page is hidden, so it ranks
+    nobody (DR-07). app: the session's app,
+    once there is a session; catchingUp: this
+    device leads an epoch and has not caught up
+    yet (the leadership runner's catchingUp).
+    keep: the replica that a command
     gave becomes this device's and is saved. Of its
     domain events, those that the screens show are
     told there as status messages: participant
@@ -296,6 +325,8 @@ package "session (application service)" {
     + linkTo(peer : ParticipantId) : LinkId [0..1]
     + linkedWith(peer : ParticipantId) : boolean
     + reaches(to : ParticipantId) : boolean
+    + isHeard(member : ParticipantId) : boolean
+    + isAway(member : ParticipantId) : boolean
     + tellLinks() : void
     + linkChecking(link : LinkId) : void
     + linkOpen(link : LinkId) : void
@@ -304,10 +335,11 @@ package "session (application service)" {
     + linkFailed(link : LinkId, reason : LinkFailure) : void
   }
   note bottom of MeshRunner
-    Heartbeats every HEARTBEAT_INTERVAL; silence after
-    SILENCE_TIMEOUT, for a member marked away only once
-    its links have closed (DR-07); LinkState, routes and
-    relays; message identifiers against copies.
+    Heartbeats every HEARTBEAT_INTERVAL, with what its
+    host's heartbeat gives; silence after SILENCE_TIMEOUT,
+    told to its host's silent; a member marked away is
+    silent only once no route reaches it (DR-07); LinkState,
+    routes and relays; message identifiers against copies.
     Message: a MessageType with its MessageBody
     (class-design-protocol). send: on one link; sendTo:
     through the relays of the route to the participant;
@@ -329,7 +361,14 @@ package "session (application service)" {
     passes the transport's linkClosed to both runners.
     reaches: a route reaches the participant, through
     relays included (Mesh.routeTo), so it is connected
-    (SC-22).
+    (SC-22). isHeard: the member's lastHeard is
+    within SILENCE_TIMEOUT of the Clock's now(), or
+    it became a member since; a member away is
+    silent only once no route reaches it; this
+    device always hears itself. isAway: it sent
+    Away, and not Back since. The election ranks
+    the members heard and not away, and names
+    every member heard (DR-07).
   end note
   class Link {
     + link : LinkId {readOnly}
@@ -345,12 +384,96 @@ package "session (application service)" {
   class LeadershipRunner {
     - role : Role
     - acks : Map<ParticipantId, LogPoint>
+    - skipped : ParticipantId[0..7]
+    - leaving : ParticipantId[0..7]
+    - knownEpoch : Epoch
+    - source : ParticipantId [0..1]
+    - heldEpoch : Envelope [0..1]
+    - heldEntries : Envelope[*] {ordered}
+    + catchingUp() : boolean
     + silenceOf(member : ParticipantId) : void
+    + awayOf(member : ParticipantId) : void
+    + backOf(member : ParticipantId) : void
+    + leaveOf(member : ParticipantId) : void
+    + visible() : void
+    + heartbeat(sender : ParticipantId, body : MessageBody) : void
     + epochStarted(sender : ParticipantId, body : MessageBody, e : Epoch) : void
+    + newerEntry(sender : ParticipantId, body : MessageBody, e : Epoch) : void
     + epochAck(sender : ParticipantId, body : MessageBody) : void
+    + entriesRequest(sender : ParticipantId, body : MessageBody) : void
+    + entries(sender : ParticipantId, body : MessageBody, e : Epoch) : void
+    + snapshot(sender : ParticipantId, body : MessageBody, e : Epoch) : void
+    + routeChanged(member : ParticipantId) : void
     + groupSummary(body : MessageBody) : void
     + joinRequest(link : LinkId, body : MessageBody) : void
   }
+  note bottom of LeadershipRunner
+    Elections, epochs and catching up (message
+    protocol, Epochs and leaders, Catching up).
+    silenceOf, awayOf and leaveOf: if the member
+    is the leader it follows, its election starts.
+    It follows heldEpoch if its sender is heard,
+    then passes heldEntries to the pipeline's
+    entry. If not, with its page hidden (its
+    host's hidden), it ranks nobody and waits;
+    otherwise it ranks the members heard and not
+    away (MeshRunner.isHeard, isAway), itself
+    included, without those skipped or leaving.
+    First in rank: Session.startEpoch above
+    knownEpoch, then EpochStarted naming every
+    member heard, itself and away ones included,
+    without those skipped or leaving; it waits
+    ELECTION_WAIT at most for their EpochAck
+    (catchingUp from then on). Not first
+    (candidate): it waits ELECTION_WAIT for the
+    EpochStarted of the first in rank, then adds
+    it to skipped and ranks again. backOf and
+    heartbeat: the leader it follows, heard again
+    and not away, ends an election under way; it
+    keeps following it. heartbeat: a Heartbeat
+    from the leader it follows that names another
+    leader, in a newer epoch, starts its election
+    as if that leader were gone, heldEpoch first
+    (DR-07). visible: its election starts,
+    heldEpoch first, if the leader it follows is
+    still silent, away or leaving. Hidden, it
+    follows at once heldEpoch if its sender is
+    heard, and any EpochStarted that names it.
+    epochStarted: Session.follow if the epoch
+    rules let it (named, and its leader silent,
+    away, leaving or the sender, or its own page
+    hidden), then EpochAck and the pipeline's
+    leaderChanged. Named while its leader is heard
+    and not away, it is kept as heldEpoch: the
+    highest epoch, then the sender with the higher
+    seniority; newerEntry keeps that sender's
+    entries in heldEntries meanwhile. If that
+    leader is still heard SILENCE_TIMEOUT after it
+    arrived, two groups meet; a Heartbeat whose
+    leader is heldEpoch's sender, in its epoch,
+    does not make them meet, whoever sends it
+    (heartbeat; merges in slice 5). epochAck: once
+    every member named has acknowledged, or after
+    ELECTION_WAIT, its source is the member still
+    heard with the longest log acknowledged, if
+    after its own. It sends the source
+    EntriesRequest with its last entry, again when
+    routeChanged names the source. entries applies
+    a page (Session.applyEntry), sends each entry
+    as Entry to everyone and asks for the next
+    one; snapshot adopts the source's Snapshot
+    (Replica.adoptAfterResync, slice 5). With no
+    answer within ENTRIES_WAIT, it takes the next
+    source, or goes on with its own log when none
+    is left; then leaderChanged. entriesRequest:
+    as a source, it answers with Entries after the
+    new leader's last entry when Session.holds it
+    (Session.entriesAfter), otherwise with
+    Snapshot (slice 5; until then, no answer).
+    leaving and leaveOf come with the leaving step
+    (SC-29). Merges: groupSummary and joinRequest
+    (slice 5).
+  end note
   enum Role {
     leader
     follower
@@ -361,11 +484,14 @@ package "session (application service)" {
   class ActionPipeline {
     - keptAside : Envelope[*] {ordered}
     - lastRefusals : Map<ParticipantId, MessageBody>
+    - afterGap : Envelope[*] {ordered}
     + propose(payload : AppJson) : void
     + proposal(sender : ParticipantId, body : MessageBody) : void
     + admit(link : LinkId, body : MessageBody) : void
     + entry(body : MessageBody, e : Epoch) : void
     + refused(body : MessageBody, e : Epoch) : void
+    + leaderHeartbeat(body : MessageBody) : void
+    + resyncRequest(sender : ParticipantId, body : MessageBody) : void
     + resync(body : MessageBody, e : Epoch) : void
     + leaderChanged() : void
     + routeChanged(member : ParticipantId) : void
@@ -431,6 +557,32 @@ package "session (application service)" {
     answers a repeat of a refused one from
     lastRefusals. No retry timer: a link that stays
     open loses nothing (DR-03).
+    Slice 5 repairs a follower's log (message
+    protocol, Ordering, duplicates and loss); until
+    then entry drops an entry after a gap or one
+    already applied with another entry epoch.
+    afterGap: the entries of its leader that come
+    after a gap, kept aside in order. The gap, an
+    entry already applied with another entry epoch,
+    or a Heartbeat of its leader that shows either,
+    or a last entry before its own (leaderHeartbeat),
+    sends the leader ResyncRequest with its last
+    entry, one at a time: again after Entries that
+    leave it behind or, with no answer, on the
+    next such Heartbeat.
+    resyncRequest: the leader answers with Entries,
+    the next page (Session.entriesAfter), when
+    Session.holds the participant's last entry,
+    otherwise with Snapshot. entry also takes each
+    entry of Entries from its leader, then the
+    entries kept aside that follow. resync: a
+    Snapshot from its leader replaces its replica
+    (Replica.adoptAfterResync, at the fork point
+    that Branches.forkPoint finds in the two epoch
+    histories): actionsDiscarded if the entries it
+    replaces hold an own action, and its kept
+    proposals follow the snapshot (DR-03); then the
+    entries kept aside that follow it are applied.
   end note
   class AppAdapter {
     + limits() : AppLimits
@@ -535,6 +687,7 @@ HandshakeRunner "1" *-- "0..7" Forwarded : forwarded >
 HandshakeRunner --> "1" HandshakeHost : host
 MeshRunner --> "1" MeshHost : host
 ActionPipeline --> "1" PipelineHost : host
+LeadershipRunner --> "1" LeadershipHost : host
 StateListener ..> ViewState
 ViewState "1" *-- "0..8" ParticipantView : participants >
 ViewState "1" *-- "0..1" HandshakeView : handshake >

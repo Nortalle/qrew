@@ -33,10 +33,14 @@ end
 
 alt Ana goes silent
   benClock ->> benLogic : nothing from Ana for SILENCE_TIMEOUT (4 s)
-  note over chloeLogic : Chloe's clock tells her the same.
+  note over chloeLogic
+    Chloe counts from Chloe's own last message
+    from Ana, so may find Ana silent after Ben.
+  end note
 else Ana hides Qrew (DR-07)
   anaTr ->> benTr : Away
   anaTr ->> chloeTr : Away
+  note over benLogic, chloeLogic : Ana is away: not ranked, and silent only once no route reaches Ana.
 else Ana leaves
   anaTr ->> benTr : Leave
   anaTr ->> chloeTr : Leave
@@ -46,38 +50,71 @@ end
 benLogic -> benDomain : chooseLeader(presentParticipants)
 note right of benDomain
   Ranks by seniority the members of the replica heard
-  within SILENCE_TIMEOUT and not away: [Ben, Chloe].
+  within SILENCE_TIMEOUT and not away, itself included
+  (a device whose page is hidden ranks nobody): [Ben, Chloe].
 end note
 benDomain --> benLogic : Ben
 note over chloeLogic
   Ranks the same way; waits ELECTION_WAIT (2 s) for
-  Ben's EpochStarted; if none comes, removes him
+  Ben's EpochStarted; if none comes, skips Ben
   and ranks again.
 end note
 note over benDomain, chloeLogic
-  If Ben came back through a reconnection earlier (SC-21), he is at the end
+  If Ben came back through a reconnection earlier (SC-21), Ben is at the end
   of the list: chooseLeader gives Chloe, and Chloe plays Ben's part
   below, within the same times.
 end note
 
-benTr ->> chloeTr : EpochStarted {members: [Ben, Chloe], lastSequence, lastEntryEpoch} (envelope e: 2)
-note over chloeLogic : Named in members, and Ana is silent, away or gone:\nfollows Ben in epoch 2.
+benTr ->> chloeTr : EpochStarted {members: every member heard, lastSequence, lastEntryEpoch} (envelope e: 2)
+note over benLogic : members: [Ben, Chloe],\nwith Ana if Ana is away.
+alt Ana is silent, away or gone for Chloe, or Chloe is hidden
+  note over chloeLogic : Named in members: follows Ben in epoch 2.
+else Chloe still hears Ana, Ana is neither away nor gone, Chloe is visible
+  note over chloeLogic
+    Keeps the EpochStarted aside, and Ben's entries
+    meanwhile; no Heartbeat that names Ben as leader,
+    Ben's or a follower's, makes two groups meet. When
+    Chloe's own election starts, follows it instead of
+    ranking, Ben being heard: no merge.
+  end note
+end
 chloeTr ->> benTr : EpochAck {lastSequence, lastEntryEpoch}
+opt Ana is away
+  benTr ->> anaTr : EpochStarted (envelope e: 2)
+  note over anaLogic : Named, and away in Ana's own\neyes: follows Ben at once (DR-07).
+  anaTr ->> benTr : EpochAck
+end
 opt Chloe had proposals not yet numbered
   chloeTr ->> benTr : ProposeAction {same counter} (DR-03)
   note over chloeLogic : Its pending proposal, resent; the next\nones follow one at a time (DR-03).
   note over benLogic : Kept aside until Ben has caught up,\nwith Ben's own proposals and any\nJoinRequest (Catching up).
 end
 
-opt Chloe's log is longer than Ben's (Catching up)
-  benTr ->> chloeTr : EntriesRequest {from, to}
-  chloeTr ->> benTr : Entries {up to 16 entries}
-  benTr ->> chloeTr : Entry (resent in epoch 2, entry epoch kept)
+opt an acknowledged log is longer than Ben's, Chloe's here (Catching up)
+  benTr ->> chloeTr : EntriesRequest {lastSequence, lastEntryEpoch: Ben's last entry}
+  note over benLogic : Sent again if Ben's route\nto the source changes.
+  alt the source's log holds Ben's last entry
+    chloeTr ->> benTr : Entries {the next page, up to 16 entries}
+    benTr ->> chloeTr : Entry (resent in epoch 2, entry epoch kept)
+  else it does not (a later snapshot point, or Ben's log diverged)
+    chloeTr ->> benTr : Snapshot
+    note over benLogic : Adopts it; the members whose\nlogs it does not extend resync.
+  else no answer within ENTRIES_WAIT (1 s), the route unchanged
+    note over benLogic
+      Gives the source up: asks the next longest log
+      acknowledged by a member still heard, or goes on
+      with Ben's own log. At Ben's next Heartbeat, or its
+      next entry, the source finds that its log went further
+      or diverged: the Snapshot that answers its ResyncRequest
+      replaces its further entries, telling it if they held
+      an action of its own.
+    end note
+  end
 end
 
 alt Ana left
   benTr ->> chloeTr : Entry {participant-left: Ana} (first entry of epoch 2)
-else Ana is silent, or away and her links closed
+else Ana is silent (if away, once no route reaches Ana)
   benTr ->> chloeTr : Entry {participant-disconnected: Ana}
 end
 opt proposals kept aside, or Ben's own kept proposals
@@ -91,9 +128,11 @@ opt proposals kept aside, or Ben's own kept proposals
   benTr ->> chloeTr : Entry {n, kind: action}
 end
 note over benLogic, chloeLogic
-  Ben leads 4 to 6 s after Ana's last message (8 s if one candidate
-  is skipped), within the 10 s of SC-19; Ben and Chloe go on
-  with the app without any QR handshake.
+  Ben starts epoch 2 SILENCE_TIMEOUT (4 s) after Ana's last message, at once after Away
+  or Leave, 2 s later per candidate skipped; caught up at once, or 2 s later if a named
+  member does not acknowledge, and 1 s more per page unanswered. K4's budget at worst:
+  4 + 2 + 2 + 1 = 9 s, under the 10 s of SC-19 and K4. Ben and Chloe go on with the app
+  without any QR handshake.
 end note
 
 == Ana comes back from silence, as leader of epoch 1 (SC-20) ==

@@ -14,10 +14,12 @@ state Follower : action numbered in an older epoch\n  / refuse it: it is not app
 [*] --> start : becomes a participant
 start --> Leader : [creates the session] / epoch 1
 start --> Follower : [joins]
-Follower --> elect : the leader goes silent or leaves,\nor the participant is cut off from the leader
-elect --> Leader : [highest seniority among the participants\nit can reach, itself included]\n/ start a new epoch, higher than any epoch it knows
-elect --> Follower : [another participant it can reach\nhas a higher seniority]
-Leader --> Follower : back from silence, sees a newer epoch
+Follower --> elect : the leader goes silent, is away, leaves\nor follows another leader, or the participant\nis cut off from the leader
+elect --> Leader : [it is not away, no new leader that it still\nhears named it, and it has the highest\nseniority among the participants it can\nreach that are not away]\n/ start a new epoch, higher than any epoch it knows
+elect --> Follower : [it is not away, and another participant it\ncan reach and not away has a higher seniority;\nor a new leader that it still hears named it]
+elect --> Follower : [it is away, and no new leader that it\nstill hears named it] / keep its leader, wait
+Follower --> elect : its page becomes visible\n[its leader is still silent, away or gone]
+Leader --> Follower : while away, a new leader's\nepoch names it
 Leader --> merge : its group and another group\nare linked again
 merge --> Leader : [its branch is kept]\n/ start a new epoch, higher than\nthe epochs of both groups
 merge --> Follower : [its branch is not kept] / tell the participants\nwhose actions were discarded
@@ -28,7 +30,11 @@ note right of elect
   A group is the set of participants that can
   reach each other. A participant cut off from
   all the others is a group of one, and so
-  becomes its leader.
+  becomes its leader, once its page is visible.
+  A participant that is away is not ranked, but
+  follows the new leader. An election ends when
+  the leader is heard again, not away, before a
+  new leader's epoch is followed.
   The new leader takes over within 10 seconds
   of the old leader going silent, or of the
   network split (K4, SC-27).
@@ -40,6 +46,8 @@ note right of merge
   Which branch is kept: decision D-15.
   A participant who comes back through a
   reconnection brings its group: both groups
-  are then linked again.
+  are then linked again. So does a leader back
+  from silence after a new leader was chosen
+  (SC-20).
 end note
 @enduml

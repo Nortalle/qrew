@@ -196,6 +196,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Design, message protocol and test plan of slice 4's failover step (SC-19,
+  SC-20, K4, DR-07), after the producer's proposal and three reviews. Each
+  participant counts `SILENCE_TIMEOUT` from its own last message from the
+  leader: an `EpochStarted` that names it while its leader is still heard is
+  kept aside (the highest epoch, then the sender ranked first), with the
+  entries that its sender numbers meanwhile, and followed when its own
+  election starts if its sender is heard; no `Heartbeat` whose `leader` is
+  that sender makes two groups meet, whoever sends it, and only the leader
+  still heard `SILENCE_TIMEOUT` later does (slice 5). `EpochStarted` names
+  every member heard, away ones included, but not those skipped or leaving;
+  the ranking leaves away and leaving members out. A device whose page is
+  hidden ranks nobody: it follows at once an `EpochStarted` that names it, and
+  starts its election when its page is visible again only if its leader is
+  still silent, away or gone; an election under way ends when its leader is
+  heard again and not away, and starts when its leader's `Heartbeat` names
+  another leader. A member away is silent only once no route reaches it.
+  Catching up: `EntriesRequest` carries the new leader's last entry
+  (`lastSequence`, `lastEntryEpoch`, instead of a range `from`, `to`: the
+  codec and its tests change in the failover step), and its source answers
+  with the next page of `Entries` when its log holds that entry, otherwise
+  with a `Snapshot` (slice 5); the request is sent again when the route to the
+  source changes, a source that does not answer within `ENTRIES_WAIT` (1 s, a
+  new constant) is given up for the next longest acknowledged log, and K4's
+  budget is 9 s at worst. One rule repairs a follower's log (slice 5): a gap,
+  an entry already applied with another entry epoch, or a leader's `Heartbeat`
+  that shows either or whose last entry comes before the follower's own sends
+  `ResyncRequest`, one at a time, which the leader answers with `Entries` when
+  its log holds the follower's last entry, otherwise with a `Snapshot`; a
+  `Snapshot` that cuts off an action of the participant's own tells it that
+  its actions were discarded, as a merge does, and its kept proposals follow
+  the snapshot (DR-03). The design classes gain `LeadershipHost`,
+  `MeshHost.heartbeat` and `silent`, `MeshRunner.isHeard` and `isAway`, the
+  leadership runner's state and operations (`Leave` with the leaving step),
+  `ActionPipeline.leaderHeartbeat`, `resyncRequest` and `afterGap`,
+  `Session.holds` and `Replica.adoptAfterResync`; the FakeNetwork can drop
+  chosen messages on one link (`drop`). `sequence-failover` and the analysis
+  `state-leadership` follow. SC-19 and K4 are marked written with the leaving
+  step (SC-29).
 - Design, message protocol and test strategy, from the code of slice 4's
   leader's order (SC-17, SC-18): the action pipeline admits a newcomer on
   the leader (`admit`), which moves out of `SessionLogic` into the action
