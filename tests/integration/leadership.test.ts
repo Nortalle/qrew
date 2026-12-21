@@ -1,4 +1,4 @@
-import { LINK_OPEN_TIMEOUT } from '@qrew/core';
+import { ELECTION_WAIT, ENTRIES_WAIT, LINK_OPEN_TIMEOUT, SILENCE_TIMEOUT } from '@qrew/core';
 import { FakeWorld } from '@qrew/core/testing';
 import type { Json } from '@qrew/sdk';
 import { describe, expect, it, vi } from 'vitest';
@@ -62,15 +62,43 @@ function appliedActions(member: Device): unknown {
  * The type of each message that arrives at the device, by any route, from
  * now on; before it is handled, the hook may act on it.
  */
-function onArrival(member: Device, hook: (t: string) => void): void {
+function onArrival(
+  member: Device,
+  hook: (t: string, envelope: { readonly from: string; readonly body: unknown }) => void,
+): void {
   const message = member.logic.message.bind(member.logic);
   vi.spyOn(member.logic, 'message').mockImplementation((link, bytes) => {
-    hook(JSON.parse(String.fromCharCode(...bytes)).t);
+    const envelope = JSON.parse(String.fromCharCode(...bytes));
+    hook(envelope.t, envelope);
     message(link, bytes);
   });
 }
 
-describe('Order actions and replace a silent leader', () => {
+/** The device's participant identifier, as the envelopes carry it. */
+const idOf = (member: Device) =>
+  member.shown().participants.find(({ isLocal }) => isLocal)?.id ?? '';
+
+/** The epoch that the device's replica is in. */
+const epochOf = (member: Device) => member.logic.replica?.session.epoch.number;
+
+/** The open links of each named device, and whether any of them shows a code or runs its camera. */
+function handshakes(world: FakeWorld, devices: readonly Device[]) {
+  return devices.map((member, at) => ({
+    links: world.network.openLinks(NAMES[at] ?? '').length,
+    code: member.shown().code,
+    camera: member.camera.isRunning,
+    screen: member.shown().screen,
+  }));
+}
+
+/** The entries of the old leader's next action reach only these devices: the others lose them. */
+function entriesReachOnly(world: FakeWorld, devices: number, reached: readonly string[]): void {
+  for (const name of NAMES.slice(1, devices)) {
+    if (!reached.includes(name)) world.network.drop(NAMES[0] ?? '', name, ['Entry']);
+  }
+}
+
+describe("The leader's order", () => {
   it("SC-17: Every participant applies the actions in the leader's order", async () => {
     const world = new FakeWorld();
     // Given Ana, Ben and Chloe joined a session in that order
@@ -273,5 +301,371 @@ describe('Order actions and replace a silent leader', () => {
     expect(refusals().filter((t) => t === 'ActionRefused')).toHaveLength(1);
     for (const member of devices) expect(appliedActions(member)).toEqual([{ by: 'Ben', at: 2 }]);
     expect(ben.logic.replica?.proposals).toEqual([]);
+  });
+});
+
+describe('Failover', () => {
+  it('SC-19: The participant with the highest seniority replaces a leader who goes silent', async () => {
+    const world = new FakeWorld();
+    // Given Ana, Ben and Chloe joined a session in that order
+    const devices = await joinedInThatOrder(world, 3);
+    const [ana, ben, chloe] = devices;
+    if (ana === undefined || ben === undefined || chloe === undefined)
+      throw new Error('expected three devices');
+    // And Ana is the leader
+    expect(leads(ana, devices)).toBe(true);
+    const before = handshakes(world, [ben, chloe]);
+
+    // When Ana goes silent
+    world.network.silence('Ana');
+    // Then within 10 seconds Ben is the leader of a new epoch
+    await world.pass(10_000);
+    expect(leads(ben, [ben, chloe])).toBe(true);
+    expect([epochOf(ben), epochOf(chloe)]).toEqual([2, 2]);
+
+    // And Ben and Chloe go on with the app without any QR handshake
+    ben.logic.proposeAction({ by: 'Ben' });
+    chloe.logic.proposeAction({ by: 'Chloe' });
+    await world.settle();
+    const numbered = numberedActions(ben).map(({ payload }) => payload);
+    expect(numbered).toEqual(expect.arrayContaining([{ by: 'Ben' }, { by: 'Chloe' }]));
+    expect(numbered).toHaveLength(2);
+    for (const member of [ben, chloe]) expect(appliedActions(member)).toEqual(numbered);
+    expect(chloe.shown().appState).toEqual(ben.shown().appState);
+    expect(handshakes(world, [ben, chloe])).toEqual(before);
+    expect(before.map(({ screen, camera, code }) => [screen, camera, code])).toEqual([
+      ['session', false, undefined],
+      ['session', false, undefined],
+    ]);
+  });
+
+  it("SC-19: a participant that still hears the leader keeps the new leader's `EpochStarted` aside, with the entries that its sender numbers meanwhile, and follows it when its own election starts, without a merge", async () => {
+    const world = new FakeWorld();
+    const devices = await joinedInThatOrder(world, 3);
+    const [ana, ben, chloe] = devices;
+    if (ana === undefined || ben === undefined || chloe === undefined)
+      throw new Error('expected three devices');
+    const fromChloe = typesReceived(ben, chloe);
+
+    // Ana's messages to Ben are lost: Ben leads epoch 2, while Chloe still hears Ana.
+    world.network.drop('Ana', 'Ben');
+    await world.pass(SILENCE_TIMEOUT + ELECTION_WAIT);
+    expect(leads(ben, [ben])).toBe(true);
+    expect(leads(ana, [ana, chloe])).toBe(true);
+    expect(devices.map(epochOf)).toEqual([1, 2, 1]);
+    // Ben numbers an action in epoch 2: Chloe keeps its entry with his EpochStarted.
+    ben.logic.proposeAction({ by: 'Ben' });
+    await world.settle();
+    expect(appliedActions(chloe)).toEqual([]);
+
+    // Ana goes silent: Chloe's election starts, and she follows Ben, his entry applied.
+    world.network.silence('Ana');
+    await world.pass(SILENCE_TIMEOUT);
+    expect(leads(ben, [ben, chloe])).toBe(true);
+    expect(epochOf(chloe)).toBe(2);
+    expect(appliedActions(chloe)).toEqual([{ by: 'Ben' }]);
+    expect(chloe.logic.replica?.session.last).toEqual(ben.logic.replica?.session.last);
+    expect(fromChloe().filter((t) => t !== 'Heartbeat')).toEqual(['EpochAck']);
+    chloe.logic.proposeAction({ by: 'Chloe' });
+    await world.settle();
+    for (const member of [ben, chloe]) {
+      expect(appliedActions(member)).toEqual([{ by: 'Ben' }, { by: 'Chloe' }]);
+    }
+  });
+
+  it("K4: a new leader within 10 s of the leader going silent, and not before `SILENCE_TIMEOUT` after the leader's last message", async () => {
+    const world = new FakeWorld();
+    const devices = await joinedInThatOrder(world, 4);
+    const [ana, ben, ...others] = devices;
+    if (ana === undefined || ben === undefined) throw new Error('expected four devices');
+    let heard = world.clock.now();
+    onArrival(ben, (_, { from }) => {
+      if (from === idOf(ana)) heard = world.clock.now();
+    });
+    await world.pass(1500);
+
+    const silent = world.clock.now();
+    world.network.silence('Ana');
+    await world.pass(heard + SILENCE_TIMEOUT - 1 - world.clock.now());
+    expect(leads(ana, devices)).toBe(true);
+    await world.pass(1);
+    expect(epochOf(ben)).toBe(2);
+    await world.pass(silent + 10_000 - world.clock.now());
+    expect(leads(ben, [ben, ...others])).toBe(true);
+    expect(devices.slice(1).map(epochOf)).toEqual([2, 2, 2]);
+  });
+
+  it('K4: a candidate that does not start its epoch is skipped after `ELECTION_WAIT`, and the new leader comes within 10 s', async () => {
+    const world = new FakeWorld();
+    const devices = await joinedInThatOrder(world, 4);
+    const [, ben, chloe, dan] = devices;
+    if (ben === undefined || chloe === undefined || dan === undefined)
+      throw new Error('expected four devices');
+
+    // Ana goes silent, and Ben half a heartbeat interval before her silence is noticed:
+    // Chloe and Dan still heard Ben within SILENCE_TIMEOUT, and rank him first.
+    world.network.silence('Ana');
+    await world.pass(SILENCE_TIMEOUT - 1500);
+    world.network.silence('Ben');
+    await world.pass(1500);
+    expect([epochOf(chloe), epochOf(dan)]).toEqual([1, 1]);
+    await world.pass(ELECTION_WAIT - 1);
+    expect([epochOf(chloe), epochOf(dan)]).toEqual([1, 1]);
+    await world.pass(1);
+    // Ben's epoch never came: Chloe ranks first without him, within 10 seconds of Ana's silence.
+    expect(leads(chloe, [chloe, dan])).toBe(true);
+    expect(SILENCE_TIMEOUT + ELECTION_WAIT).toBeLessThanOrEqual(10_000);
+  });
+
+  it('K4: a new leader whose `EntriesRequest` gets no answer within `ENTRIES_WAIT`, its source silent, goes on with its own log, numbers the next action within 10 s, and the participants still heard apply it', async () => {
+    const world = new FakeWorld();
+    const devices = await joinedInThatOrder(world, 4);
+    const [ana, ben, chloe, dan] = devices;
+    if (ana === undefined || ben === undefined || chloe === undefined || dan === undefined)
+      throw new Error('expected four devices');
+    // Ana numbers her own action; her entry reaches Chloe only.
+    entriesReachOnly(world, 4, ['Chloe']);
+    ana.logic.proposeAction({ by: 'Ana' });
+    await world.settle();
+    expect(devices.map((member) => numberedActions(member).length)).toEqual([1, 0, 1, 0]);
+    // Chloe goes silent as her EpochAck, the longest log, reaches Ben.
+    const sent = vi.spyOn(ben.transport, 'send');
+    const sentToChloe = () =>
+      sent.mock.calls.flatMap(([, bytes]) => {
+        const { t, to } = JSON.parse(String.fromCharCode(...bytes));
+        return to === idOf(chloe) ? [t] : [];
+      });
+    onArrival(ben, (t, { from }) => {
+      if (t === 'EpochAck' && from === idOf(chloe)) world.network.silence('Chloe');
+    });
+
+    const silent = world.clock.now();
+    world.network.silence('Ana');
+    dan.logic.proposeAction({ by: 'Dan' });
+    await world.pass(SILENCE_TIMEOUT + ENTRIES_WAIT - 1);
+    expect(sentToChloe()).toEqual(['EntriesRequest']);
+    expect(numberedActions(ben)).toEqual([]);
+    await world.pass(silent + 10_000 - world.clock.now());
+    // Ben gave Chloe up and went on with his own log: Dan's action is numbered and applied.
+    expect(leads(ben, [ben, dan])).toBe(true);
+    expect(numberedActions(ben).map(({ payload }) => payload)).toEqual([{ by: 'Dan' }]);
+    for (const member of [ben, dan]) expect(appliedActions(member)).toEqual([{ by: 'Dan' }]);
+  });
+
+  it('K4: a skipped candidate and an unanswered `EntriesRequest`: the new leader numbers within 10 s', async () => {
+    const world = new FakeWorld();
+    const devices = await joinedInThatOrder(world, 5);
+    const [ana, ben, chloe, dan, eve] = devices;
+    if (!ana || !ben || !chloe || !dan || !eve) throw new Error('expected five devices');
+    // Ana numbers her own action; her entry reaches Dan only, whose answers to Chloe are lost.
+    entriesReachOnly(world, 5, ['Dan']);
+    ana.logic.proposeAction({ by: 'Ana' });
+    await world.settle();
+    world.network.drop('Dan', 'Chloe', ['Entries']);
+    // Eve's EpochAck never reaches Chloe: Chloe waits ELECTION_WAIT for it.
+    world.network.drop('Eve', 'Chloe', ['EpochAck']);
+
+    // Ben goes silent just before Ana's silence is noticed: Chloe, Dan and Eve rank him first.
+    const silent = world.clock.now();
+    world.network.silence('Ana');
+    await world.pass(SILENCE_TIMEOUT - 500);
+    world.network.silence('Ben');
+    eve.logic.proposeAction({ by: 'Eve' });
+    const worstCase = SILENCE_TIMEOUT + ELECTION_WAIT + ELECTION_WAIT + ENTRIES_WAIT;
+    await world.pass(silent + worstCase - 1500 - world.clock.now());
+    expect(numberedActions(chloe)).toEqual([]);
+    await world.pass(silent + 10_000 - world.clock.now());
+    // The design's worst case, 9 s: Chloe numbers Eve's action on her own log.
+    expect(worstCase).toBe(9000);
+    expect(leads(chloe, [chloe, dan, eve])).toBe(true);
+    expect(numberedActions(chloe).map(({ payload }) => payload)).toEqual([{ by: 'Eve' }]);
+    for (const member of [chloe, eve]) expect(appliedActions(member)).toEqual([{ by: 'Eve' }]);
+  });
+
+  it('K4: a new leader that catches up more than 16 entries, page after page, then numbers', async () => {
+    const world = new FakeWorld();
+    const devices = await joinedInThatOrder(world, 3);
+    const [, ben, chloe] = devices;
+    if (ben === undefined || chloe === undefined) throw new Error('expected three devices');
+    // Ana numbers 20 actions of Chloe's, whose entries all miss Ben.
+    entriesReachOnly(world, 3, ['Chloe']);
+    const actions = Array.from({ length: 20 }, (_, at) => ({ by: 'Chloe', at }));
+    for (const action of actions) chloe.logic.proposeAction(action);
+    await world.settle();
+    expect(appliedActions(chloe)).toEqual(actions);
+    expect(appliedActions(ben)).toEqual([]);
+    const fromChloe = typesReceived(ben, chloe);
+
+    world.network.silence('Ana');
+    await world.pass(10_000);
+    // Ben fetched Chloe's log in two pages, then numbered his own action after it.
+    expect(fromChloe().filter((t) => t === 'Entries')).toHaveLength(2);
+    ben.logic.proposeAction({ by: 'Ben' });
+    await world.settle();
+    for (const member of [ben, chloe]) {
+      expect(appliedActions(member)).toEqual([...actions, { by: 'Ben' }]);
+    }
+  });
+
+  it('SC-20: Messages from an older epoch are refused', async () => {
+    const world = new FakeWorld();
+    const devices = await joinedInThatOrder(world, 3);
+    const [ana, ben, chloe] = devices;
+    if (ana === undefined || ben === undefined || chloe === undefined)
+      throw new Error('expected three devices');
+    // Given Ben became the leader of a new epoch while Ana was silent
+    world.network.silence('Ana');
+    await world.pass(10_000);
+    expect(leads(ben, [ben, chloe])).toBe(true);
+    ben.logic.proposeAction({ by: 'Ben' });
+    await world.settle();
+    const shown = ben.shown().appState;
+    const fromAna = typesReceived(chloe, ana);
+
+    // When Ana, back from silence, numbers an action as leader of the older epoch
+    world.network.restore('Ana');
+    ana.logic.proposeAction({ by: 'Ana' });
+    await world.settle();
+    expect(leads(ana, [ana])).toBe(true);
+    expect(epochOf(ana)).toBe(1);
+    expect(numberedActions(ana).map(({ payload }) => payload)).toEqual([{ by: 'Ana' }]);
+    expect(fromAna()).toContain('Entry');
+
+    // Then neither Ben nor Chloe applies that action
+    for (const member of [ben, chloe]) expect(appliedActions(member)).toEqual([{ by: 'Ben' }]);
+    // And Ben and Chloe show the same app state
+    expect(ben.shown().appState).toEqual(shown);
+    expect(chloe.shown().appState).toEqual(shown);
+  });
+
+  it('DR-07: a hidden leader sends `Away`, the others replace it at once, and it follows the new leader', async () => {
+    const world = new FakeWorld();
+    const devices = await joinedInThatOrder(world, 3);
+    const [ana, ben, chloe] = devices;
+    if (ana === undefined || ben === undefined || chloe === undefined)
+      throw new Error('expected three devices');
+    const fromAna = typesReceived(ben, ana);
+
+    ana.visibility.hide();
+    await world.settle();
+
+    // No time passed: Ben leads a new epoch as soon as Ana's away notice
+    // arrives; it names Ana, who follows him, since she is away in her own eyes.
+    expect(fromAna()).toEqual(['Away', 'EpochAck']);
+    expect(leads(ben, devices)).toBe(true);
+    expect(devices.map(epochOf)).toEqual([2, 2, 2]);
+    ben.logic.proposeAction({ by: 'Ben' });
+    await world.settle();
+    for (const member of devices) expect(appliedActions(member)).toEqual([{ by: 'Ben' }]);
+  });
+
+  it("DR-07: a hidden follower stays a participant, is not ranked, is named in the new leader's `EpochStarted` and follows it", async () => {
+    const world = new FakeWorld();
+    const devices = await joinedInThatOrder(world, 4);
+    const [ana, ben, chloe, dan] = devices;
+    if (ana === undefined || ben === undefined || chloe === undefined || dan === undefined)
+      throw new Error('expected four devices');
+
+    // Ben hides Qrew, then shows it again: he stays a participant, and his replica is unchanged.
+    const replica = ben.logic.replica;
+    ben.visibility.hide();
+    await world.pass(SILENCE_TIMEOUT * 2);
+    expect(ben.logic.replica).toBe(replica);
+    for (const member of devices) {
+      expect(member.shown().participants.map(({ displayName }) => displayName)).toEqual(
+        NAMES.slice(0, 4),
+      );
+    }
+
+    // Ana goes silent while Ben is away: Chloe leads, and names Ben, who follows her.
+    const started: unknown[] = [];
+    onArrival(dan, (t, { body }) => {
+      if (t === 'EpochStarted') started.push(body);
+    });
+    world.network.silence('Ana');
+    await world.pass(10_000);
+    expect(leads(chloe, [ben, chloe, dan])).toBe(true);
+    expect(started).toEqual([
+      expect.objectContaining({ members: [idOf(ben), idOf(chloe), idOf(dan)] }),
+    ]);
+    expect([ben, chloe, dan].map(epochOf)).toEqual([2, 2, 2]);
+
+    // Ben comes back: he goes on following Chloe.
+    ben.visibility.show();
+    await world.pass(SILENCE_TIMEOUT);
+    expect(leads(chloe, [ben, chloe, dan])).toBe(true);
+    chloe.logic.proposeAction({ by: 'Chloe' });
+    await world.settle();
+    for (const member of [ben, chloe, dan]) {
+      expect(appliedActions(member)).toEqual([{ by: 'Chloe' }]);
+    }
+  });
+
+  it("DR-03: a follower's kept proposals, the first not numbered when the leader goes silent, resent to the new leader after `EpochStarted` in their order, each applied once, and the new leader's own kept proposals numbered once it has caught up", async () => {
+    const world = new FakeWorld();
+    const devices = await joinedInThatOrder(world, 3);
+    const [, ben, chloe] = devices;
+    if (ben === undefined || chloe === undefined) throw new Error('expected three devices');
+    const toBen = typesReceived(ben, chloe);
+
+    // Ana goes silent; Ben and Chloe each propose two actions in a row, the first lost on its way to her.
+    world.network.silence('Ana');
+    for (const at of [1, 2]) {
+      ben.logic.proposeAction({ by: 'Ben', at });
+      chloe.logic.proposeAction({ by: 'Chloe', at });
+    }
+    await world.settle();
+    expect([ben, chloe].map((member) => member.logic.replica?.proposals.length)).toEqual([2, 2]);
+
+    await world.pass(10_000);
+    expect(leads(ben, [ben, chloe])).toBe(true);
+    // Chloe acknowledged Ben's epoch, then resent her first proposal, then her second once it was numbered.
+    expect(toBen().filter((t) => t !== 'Heartbeat')).toEqual([
+      'EpochAck',
+      'ProposeAction',
+      'ProposeAction',
+    ]);
+    const numbered = numberedActions(ben).map(({ payload }) => payload);
+    expect(numbered).toEqual([
+      { by: 'Ben', at: 1 },
+      { by: 'Ben', at: 2 },
+      { by: 'Chloe', at: 1 },
+      { by: 'Chloe', at: 2 },
+    ]);
+    for (const member of [ben, chloe]) {
+      expect(appliedActions(member)).toEqual(numbered);
+      expect(member.logic.replica?.proposals).toEqual([]);
+    }
+  });
+
+  it('DR-03: with four devices, an action that the old leader numbered and that reached only a third device (`drop`) is applied once, its resend reaching the new leader before it has caught up', async () => {
+    const world = new FakeWorld();
+    const devices = await joinedInThatOrder(world, 4);
+    const [ana, ben, chloe, dan] = devices;
+    if (ana === undefined || ben === undefined || chloe === undefined || dan === undefined)
+      throw new Error('expected four devices');
+    // Ana numbers Dan's action; her entry reaches Chloe only, and Ana goes silent.
+    const atBen: string[] = [];
+    onArrival(ben, (t) => atBen.push(t));
+    entriesReachOnly(world, 4, ['Chloe']);
+    dan.logic.proposeAction({ by: 'Dan' });
+    await world.settle();
+    world.network.silence('Ana');
+    expect(appliedActions(chloe)).toEqual([{ by: 'Dan' }]);
+    expect([ben, dan].map(appliedActions)).toEqual([[], []]);
+    expect(dan.logic.replica?.pending?.counter).toBe(1);
+    const validate = vi.spyOn(ben.app, 'validate');
+
+    await world.pass(10_000);
+    expect(leads(ben, [ben, chloe, dan])).toBe(true);
+    // Dan resent his action after acknowledging Ben's epoch; Ben fetched the entry from Chloe after it.
+    const afterEpoch = atBen.slice(atBen.indexOf('EpochAck'));
+    expect(afterEpoch.indexOf('ProposeAction')).toBeLessThan(afterEpoch.indexOf('Entries'));
+    // Ben found it numbered: applied once by every participant, never validated again.
+    expect(validate).not.toHaveBeenCalled();
+    for (const member of [ben, chloe, dan]) {
+      expect(appliedActions(member)).toEqual([{ by: 'Dan' }]);
+    }
+    expect(dan.logic.replica?.proposals).toEqual([]);
   });
 });

@@ -23,8 +23,14 @@ export type { SavedRecord, Storage } from './ports/storage.ts';
 export type { LinkId, Opened, Transport, TransportListener } from './ports/transport.ts';
 export type { Visibility, VisibilityListener } from './ports/visibility.ts';
 export type { WakeLock } from './ports/wake-lock.ts';
-/** The QR handshake's times, which the end-to-end steps move the FakeClock by. */
-export { JOIN_RETRY, LINK_OPEN_TIMEOUT } from './protocol/constants.ts';
+/** The times that the tests and the end-to-end steps move the FakeClock by. */
+export {
+  ELECTION_WAIT,
+  ENTRIES_WAIT,
+  JOIN_RETRY,
+  LINK_OPEN_TIMEOUT,
+  SILENCE_TIMEOUT,
+} from './protocol/constants.ts';
 export type { Ports } from './session/ports.ts';
 export type { SessionApi, StateListener, Unsubscribe } from './session/session-api.ts';
 export { SessionLogic } from './session/session-logic.ts';
