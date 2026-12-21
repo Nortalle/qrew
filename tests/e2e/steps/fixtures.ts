@@ -1,6 +1,6 @@
 import type { FrameLocator, Page } from '@playwright/test';
 import { createBdd, test as base } from 'playwright-bdd';
-import type { Frame } from '@qrew/core';
+import type { CameraFailure, Frame, LinkFailure } from '@qrew/core';
 import type { DeviceSetup, DeviceState } from '../harness/harness-api.ts';
 
 /** The shell's registry sets the test app to 1 to 8 participants (ADR-0029). */
@@ -25,6 +25,10 @@ export class Harness {
   readonly codes: string[] = [];
   /** The device whose camera a step aims, for the steps that follow ("it gives…", SC-36). */
   scanner?: string;
+  /** The devices whose camera fails to start, and why (SC-14, SC-16). */
+  readonly cameraFailures = new Map<string, CameraFailure>();
+  /** The device that a step saw explain a failure, for the step that follows ("it proposes…", SC-14, SC-16). */
+  explainer?: string;
 
   constructor(readonly page: Page) {}
 
@@ -87,6 +91,24 @@ export class Harness {
     return this.page.evaluate(([d, t]) => window.qrewHarness.slowCameraStart(d, t), [
       name,
       delay,
+    ] as const);
+  }
+
+  /** The device's camera fails to start with this reason from now on; undefined: it starts again. */
+  async failCamera(name: string, reason: CameraFailure | undefined): Promise<void> {
+    await this.page.evaluate(([d, r]) => window.qrewHarness.failCamera(d, r), [
+      name,
+      reason ?? null,
+    ] as const);
+    if (reason === undefined) this.cameraFailures.delete(name);
+    else this.cameraFailures.set(name, reason);
+  }
+
+  /** The device's next link stays in its checks, its transport giving this reason why. */
+  failNextLink(name: string, reason: LinkFailure): Promise<void> {
+    return this.page.evaluate(([d, r]) => window.qrewHarness.failNextLink(d, r), [
+      name,
+      reason,
     ] as const);
   }
 

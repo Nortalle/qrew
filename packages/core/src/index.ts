@@ -50,7 +50,7 @@ export {
 export type { Ports } from './session/ports.ts';
 export type { SessionApi, StateListener, Unsubscribe } from './session/session-api.ts';
 export { SessionLogic } from './session/session-logic.ts';
-export type { GuidanceMessage } from './session/scan-guidance.ts';
+export { CODE_NOT_READ_HINT, type GuidanceMessage } from './session/scan-guidance.ts';
 export type { HandshakeFailure } from './domain/handshake-failure.ts';
 export type {
   HandshakeSide,

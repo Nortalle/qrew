@@ -30,7 +30,11 @@ Given('{word} has created a session', async ({ page, harness }, name: string) =>
 When('{word} starts a QR handshake', async ({ page, harness }, name: string) => {
   await harness.slowCameraStart(name, CAMERA_START);
   await invite(page, harness, name);
-  await reach(page, harness, name, 'sc-06-camera-starting');
+  // A camera that fails does not start: its failure is explained (SC-16).
+  const screen = harness.cameraFailures.has(name)
+    ? 'sc-14-handshake-failure'
+    : 'sc-06-camera-starting';
+  await reach(page, harness, name, screen);
 });
 
 Then(

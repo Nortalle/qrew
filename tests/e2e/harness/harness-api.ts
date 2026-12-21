@@ -1,4 +1,4 @@
-import type { Frame } from '@qrew/core';
+import type { CameraFailure, Frame, LinkFailure } from '@qrew/core';
 
 /** What a scenario sets for a device's app registry: the test app's limits. */
 export interface DeviceSetup {
@@ -34,6 +34,10 @@ export interface HarnessApi {
   /** The device's camera takes this long to start, on the FakeClock. */
   slowCameraStart(name: string, delay: number): void;
   cameraRunning(name: string): boolean;
+  /** The device's camera fails to start with this reason from now on; null: it starts again (SC-14, SC-16). */
+  failCamera(name: string, reason: CameraFailure | null): void;
+  /** The device's next link stays in its checks, its transport giving this reason why (SC-14, R-15). */
+  failNextLink(name: string, reason: LinkFailure): void;
   /** The tones and vibrations the device gave (DR-05). */
   feedback(name: string): readonly string[];
   /** The device's links stay in their checks and never open (SC-10). */

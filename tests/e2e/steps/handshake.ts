@@ -13,6 +13,7 @@ export const CONTROLS = {
   continue: /^(Continue|Continuer)$/u,
   readAnswer: /^(Read their answer|Lire sa réponse)$/u,
   swap: /^(Swap roles|Échanger les rôles)$/u,
+  cancel: /^(Cancel|Annuler)$/u,
 } as const;
 
 export const SESSION_SCREENS = /^sc-(17-session-running|02-waiting)$/u;
