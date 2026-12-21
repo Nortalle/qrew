@@ -303,6 +303,9 @@ newcomer`) and the participant's (`sc-13-versions-participant`);
     for 6 s (`CODE_NOT_READ_HINT`), even when the detection flickers;
     scanning keeps no time limit and shows no failure screen (SC-14,
     DR-05).
+  - A newcomer whose QR link closes before it has joined the session
+    stops asking to join and is told why (`linkClosedBeforeJoining`),
+    its Try again starting over as "Join a session" (SC-14).
 
 ### Changed
 

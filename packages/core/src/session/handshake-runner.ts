@@ -212,7 +212,7 @@ export class HandshakeRunner implements CameraListener {
   /** The newcomer opened an offer's URL with its phone's camera app (SC-07). */
   joinFromOffer(fragment: string): void {
     const offer = readCode(fragment.replace(/^o=/u, ''));
-    // A code that cannot be read is explained with SC-16.
+    // An offer URL whose data cannot be read is no code: the page stays as it is.
     if (offer === undefined || offer.data?.kind === 'answer' || offer.data?.kind === 'refusal') {
       return;
     }
@@ -331,7 +331,16 @@ export class HandshakeRunner implements CameraListener {
     const forwarded = this.forwardedOn(link);
     if (forwarded !== undefined) this.forwarded.splice(this.forwarded.indexOf(forwarded), 1);
     const flow = this.flowOf(link);
-    if (flow?.side !== 'participant' || flow.opened !== true) return;
+    if (flow === undefined) return;
+    if (flow.side === 'newcomer') {
+      // Before Welcome: the other person cancelled or closed Qrew, or the network dropped (SC-14).
+      flow.link = undefined;
+      this.newcomer = undefined;
+      this.realAddress = undefined;
+      this.explain(flow, 'linkClosedBeforeJoining');
+      return;
+    }
+    if (flow.opened !== true) return;
     flow.link = undefined;
     this.endTold('newcomerLinkClosed', {});
   }
@@ -797,6 +806,24 @@ export class HandshakeRunner implements CameraListener {
     flow.code = undefined;
     flow.checking = false;
     flow.screen = 'swapOffered';
+    this.changed();
+  }
+
+  /**
+   * The explained screen tells this failure: the flow's timer and camera
+   * stop, its link, if any, closes, and it shows no code (SC-14 to SC-16).
+   */
+  private explain(flow: QrHandshakeFlow, failure: HandshakeFailure): void {
+    this.cancelTimer(flow);
+    this.ports.camera.stop();
+    const { link } = flow;
+    flow.link = undefined;
+    if (link !== undefined) this.ports.transport.close(link);
+    flow.preview = undefined;
+    flow.code = undefined;
+    flow.offer = undefined;
+    flow.screen = 'explained';
+    flow.failure = failure;
     this.changed();
   }
 

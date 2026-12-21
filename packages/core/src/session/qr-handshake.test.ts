@@ -782,3 +782,36 @@ describe('SessionLogic, the participant whose QR link closes before admission', 
     welcome.release();
   });
 });
+
+describe('SC-14: SessionLogic, the newcomer whose QR link closes before Welcome', () => {
+  it('stops JOIN_RETRY and explains linkClosedBeforeJoining', async () => {
+    const { world, ana, ben } = await twoDevices();
+    const request = hold(ana, 'JoinRequest');
+    await answerShown(world, ana, ben);
+    await anaReadsTheAnswer(world, ana, ben);
+    expect(request.held.length).toBeGreaterThan(0);
+    ana.logic.cancelHandshake();
+    await world.settle();
+    expect(ben.shown()).toMatchObject({
+      screen: 'explained',
+      handshake: { side: 'newcomer', failure: 'linkClosedBeforeJoining' },
+    });
+    expect(ben.shown()?.code).toBeUndefined();
+    const sends = vi.spyOn(ben.transport, 'send');
+    await world.pass(10 * JOIN_RETRY);
+    expect(sends).not.toHaveBeenCalled();
+  });
+
+  it('starts again as "Join a session": Try again opens the camera view reading the offer', async () => {
+    const { world, ana, ben } = await twoDevices();
+    hold(ana, 'JoinRequest');
+    await answerShown(world, ana, ben);
+    await anaReadsTheAnswer(world, ana, ben);
+    ana.logic.cancelHandshake();
+    await world.settle();
+    ben.logic.cancelHandshake();
+    ben.logic.readACode();
+    await world.settle();
+    expect(ben.shown()).toMatchObject({ screen: 'scanning', handshake: { side: 'newcomer' } });
+  });
+});
