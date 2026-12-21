@@ -39,6 +39,12 @@ export interface ProposeActionBody {
   readonly action: AppJson;
 }
 
+export interface ActionRefusedBody {
+  readonly counter: number;
+  /** The app's rules refused it (SC-18), or the app does not run (D-16). */
+  readonly reason: 'rules' | 'paused';
+}
+
 /** The envelope's fields around the message's type and body. */
 export interface Head {
   readonly v: number;
@@ -53,6 +59,7 @@ export type Message =
   | { readonly t: 'JoinRequest'; readonly body: JoinRequestBody }
   | { readonly t: 'Welcome'; readonly body: Snapshot }
   | { readonly t: 'ProposeAction'; readonly body: ProposeActionBody }
+  | { readonly t: 'ActionRefused'; readonly body: ActionRefusedBody }
   | { readonly t: 'Entry'; readonly body: Entry }
   | { readonly t: 'LinkState'; readonly body: LinkStateBody }
   | { readonly t: 'ForwardedOffer'; readonly body: ForwardedBody }
@@ -89,6 +96,7 @@ function encodeBody(message: Message): unknown {
     case 'Welcome':
       return encodeSnapshot(message.body);
     case 'ProposeAction':
+    case 'ActionRefused':
       return message.body;
     case 'Entry':
       return encodeEntry(message.body);
@@ -193,6 +201,12 @@ function decodeEnvelope(json: unknown): Envelope {
           action: readAppJson(body.action, 'action', MAX_ACTION_SIZE),
         },
       };
+    case 'ActionRefused': {
+      const reason = body.reason;
+      if (reason !== 'rules' && reason !== 'paused') throw new Refused('a refusal reason');
+      const counter = readInteger(body.counter, 'counter', 1, MAX_INTEGER);
+      return { ...head, t: message.t, body: { counter, reason } };
+    }
     case 'Entry':
       return { ...head, t: message.t, body: readEntry(body) };
     case 'LinkState': {

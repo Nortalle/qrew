@@ -97,6 +97,14 @@ const ACTION_ENTRY = {
   body: { n: 2, epoch: 1, kind: 'action', subject: BEN, counter: 3, action: { cell: 4 } },
 };
 
+const ACTION_REFUSED = {
+  ...ENVELOPE,
+  from: ANA,
+  to: BEN,
+  t: 'ActionRefused',
+  body: { counter: 3, reason: 'rules' },
+};
+
 const LINK_STATE = { ...ENVELOPE, t: 'LinkState', body: { links: [ANA, SESSION] } };
 
 /** Connection data as an offer or answer code holds it, from a recorded description. */
@@ -153,6 +161,8 @@ describe('encodeMessage and decodeMessage', () => {
     ['JoinRequest', JOIN_REQUEST],
     ['Welcome', WELCOME],
     ['ProposeAction', PROPOSE_ACTION],
+    ['ActionRefused', ACTION_REFUSED],
+    ['ActionRefused while the app does not run', changed(ACTION_REFUSED, 'body.reason', 'paused')],
     ['Entry', ENTRY],
     ['Entry of an action', ACTION_ENTRY],
     ['LinkState', LINK_STATE],
@@ -356,6 +366,14 @@ describe('Protocol: Transport and encoding: decodeMessage drops what fails valid
     ['a subject that is not an identifier', 'body.subject', 'Ben'],
   ])('Entry of an action with %s', (_, path, value) => {
     expect(decoded(changed(ACTION_ENTRY, path, value))).toBeInstanceOf(Invalid);
+  });
+
+  it.each([
+    ['a counter of 0', 'body.counter', 0],
+    ['an unknown reason', 'body.reason', 'full'],
+    ['no reason', 'body.reason', undefined],
+  ])('ActionRefused with %s', (_, path, value) => {
+    expect(decoded(changed(ACTION_REFUSED, path, value))).toBeInstanceOf(Invalid);
   });
 
   it.each([

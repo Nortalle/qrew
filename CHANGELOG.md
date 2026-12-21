@@ -153,6 +153,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (DR-03), and any action while the app does not run. Every replica applies
   the leader's action entries in the order of their numbers, and the
   protocol's `Entry` carries them, their subject and counter the proposer's.
+  A replica proposes under its next counter and keeps its proposal until the
+  entry that numbers it or the leader's refusal, which the protocol's
+  `ActionRefused` carries with its reason, `rules` or `paused`.
 
 ### Changed
 

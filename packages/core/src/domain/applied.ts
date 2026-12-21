@@ -2,13 +2,15 @@ import type { Entry } from './entry.ts';
 import type { ParticipantId } from './participant-id.ts';
 import type { Session } from './session.ts';
 
-export type DomainEventKind = 'participantJoined' | 'actionNumbered';
+export type DomainEventKind = 'participantJoined' | 'actionNumbered' | 'actionRefused';
 
 /** A domain event, as the commands that change the session tell it. */
 export interface DomainEvent {
   readonly kind: DomainEventKind;
   /** The member who joined, or the proposer of the action. */
   readonly participant: ParticipantId;
+  /** Why an action was refused. */
+  readonly reason?: Refusal;
 }
 
 /** The result of a command: the new session, the entry numbered, if any, and the domain events, in order. */
