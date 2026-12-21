@@ -1,18 +1,32 @@
 import type { Epoch } from '../domain/epoch.ts';
 import { Mesh } from '../domain/mesh.ts';
 import type { ParticipantId } from '../domain/participant-id.ts';
+import type { Clock, TimerId } from '../ports/clock.ts';
 import type { LinkId, Transport } from '../ports/transport.ts';
 import { toBase64Url } from '../protocol/base64url.ts';
-import { decodeMessage, type Envelope, encodeMessage, type Message } from '../protocol/codec.ts';
+import {
+  decodeMessage,
+  type Envelope,
+  encodeMessage,
+  type HeartbeatBody,
+  type Message,
+} from '../protocol/codec.ts';
 import { Invalid } from '../protocol/connection-data.ts';
-import { PROTOCOL_VERSION } from '../protocol/constants.ts';
+import { HEARTBEAT_INTERVAL, PROTOCOL_VERSION, SILENCE_TIMEOUT } from '../protocol/constants.ts';
 
 /**
  * The message types that go to everyone a participant reaches, of those
  * that exist so far (message protocol, Relays): a JoinRequest, which has no
  * `to` until its QR handshake participant forwards it, is never relayed to everyone.
  */
-const TO_EVERYONE: ReadonlySet<Message['t']> = new Set(['LinkState', 'Entry']);
+const TO_EVERYONE: ReadonlySet<Message['t']> = new Set([
+  'LinkState',
+  'Heartbeat',
+  'Away',
+  'Back',
+  'EpochStarted',
+  'Entry',
+]);
 
 /** How many identifiers of each sender a device keeps against copies (message protocol, Envelope). */
 const SEEN_PER_SENDER = 256;
@@ -31,6 +45,10 @@ export interface MeshHost {
    * opened to a known peer or closed, or a LinkState changed the mesh (DR-03).
    */
   routeChanged(member: ParticipantId): void;
+  /** What this device's Heartbeat tells, once it is a member: the leader it follows and its last entry. */
+  heartbeat(): HeartbeatBody | undefined;
+  /** Nothing arrived from the member, by any route, for SILENCE_TIMEOUT (SC-19, DR-07). */
+  silent(member: ParticipantId): void;
 }
 
 /** An open link of this device; its peer once known. */
@@ -57,11 +75,38 @@ export class MeshRunner {
   private mesh = Mesh.EMPTY;
   /** The identifiers of the last messages from each sender, by its base64url identifier. */
   private readonly seen = new Map<string, readonly number[]>();
+  /** When something last arrived from each member, by any route, by its base64url identifier. */
+  private readonly lastHeard = new Map<string, number>();
+  /** The timer of each member's silence, by its base64url identifier. */
+  private readonly silences = new Map<string, TimerId>();
+  /** The members whose page is hidden, by base64url identifier (DR-07). */
+  private readonly away = new Set<string>();
 
   constructor(
     private readonly transport: Transport,
+    private readonly clock: Clock,
     private readonly host: MeshHost,
-  ) {}
+  ) {
+    this.clock.setTimer(HEARTBEAT_INTERVAL, () => this.beat());
+  }
+
+  /**
+   * Whether something arrived from the member, by any route, within
+   * SILENCE_TIMEOUT, or it became a member since; a member away is silent
+   * only once no route reaches it (DR-07). This device always hears itself.
+   */
+  isHeard(member: ParticipantId): boolean {
+    if (this.isSelf(member)) return true;
+    const key = toBase64Url(member.bytes);
+    if (this.away.has(key) && this.reaches(member)) return true;
+    const last = this.lastHeard.get(key);
+    return last === undefined || this.clock.now() - last < SILENCE_TIMEOUT;
+  }
+
+  /** Whether the member's page is hidden: it sent Away, and not Back since (DR-07). */
+  isAway(member: ParticipantId): boolean {
+    return this.away.has(toBase64Url(member.bytes));
+  }
 
   /** Messages that failed validation and were dropped, for the tests (message protocol). */
   get droppedMessages(): number {
@@ -162,6 +207,7 @@ export class MeshRunner {
     if (this.seenBefore(envelope)) return;
     const self = this.host.self();
     const { to, from } = envelope;
+    this.hear(from);
     if (to !== undefined && (self === undefined || to.compare(self) !== 0)) {
       this.forward(to, envelope);
       return;
@@ -175,8 +221,56 @@ export class MeshRunner {
         if (namesSelf && this.peerOf(link) === undefined) this.name(link, from);
       });
     }
+    if (envelope.t === 'Away') this.away.add(toBase64Url(from.bytes));
+    if (envelope.t === 'Back') this.away.delete(toBase64Url(from.bytes));
     if (TO_EVERYONE.has(envelope.t)) this.relay(from, bytes);
     this.host.received(link, envelope);
+  }
+
+  /**
+   * Every HEARTBEAT_INTERVAL, a member tells everyone it reaches the leader
+   * it follows and its last entry; each member it has not heard from yet
+   * counts as heard from now (message protocol, Heartbeat).
+   */
+  private beat(): void {
+    this.clock.setTimer(HEARTBEAT_INTERVAL, () => this.beat());
+    const body = this.host.heartbeat();
+    if (body !== undefined) this.broadcast({ t: 'Heartbeat', body });
+    for (const member of this.host.seniority()) {
+      if (!this.lastHeard.has(toBase64Url(member.bytes))) this.hear(member);
+    }
+  }
+
+  /**
+   * Something arrived from the sender, by any route: its silence is counted
+   * again from now (SC-19, DR-07).
+   */
+  private hear(sender: ParticipantId): void {
+    if (this.isSelf(sender)) return;
+    const key = toBase64Url(sender.bytes);
+    this.lastHeard.set(key, this.clock.now());
+    this.countSilence(sender, SILENCE_TIMEOUT);
+  }
+
+  /**
+   * Tells the host that the member is silent once the delay passes; a
+   * member away that a route still reaches is checked again every
+   * HEARTBEAT_INTERVAL, its page's timers having maybe stopped (DR-07).
+   */
+  private countSilence(member: ParticipantId, delay: number): void {
+    const key = toBase64Url(member.bytes);
+    const before = this.silences.get(key);
+    if (before !== undefined) this.clock.cancelTimer(before);
+    const timer = this.clock.setTimer(delay, () => {
+      this.silences.delete(key);
+      if (this.isHeard(member)) this.countSilence(member, HEARTBEAT_INTERVAL);
+      else this.host.silent(member);
+    });
+    this.silences.set(key, timer);
+  }
+
+  private isSelf(member: ParticipantId): boolean {
+    return this.host.self()?.compare(member) === 0;
   }
 
   /**

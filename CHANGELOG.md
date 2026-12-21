@@ -197,6 +197,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   source gives the next page, and each page is awaited `ENTRIES_WAIT` (1 s).
   A session knows its base, the snapshot point its log starts after, and
   whether it holds a point, so that the entries after it extend its log.
+  Every member sends a `Heartbeat` each second, with the leader it follows
+  and its last entry, and `Away` or `Back` when its page is hidden or
+  visible again; a member from which nothing arrives, by any route, for
+  `SILENCE_TIMEOUT` is silent, and one away only once no route reaches it
+  (DR-07).
 
 ### Changed
 

@@ -4,6 +4,7 @@ import { Epoch } from '../domain/epoch.ts';
 import { ParticipantId } from '../domain/participant-id.ts';
 import type { Envelope } from '../protocol/codec.ts';
 import { encodeMessage } from '../protocol/codec.ts';
+import { HEARTBEAT_INTERVAL, SILENCE_TIMEOUT } from '../protocol/constants.ts';
 import { encodeUtf8 } from '../protocol/utf8.ts';
 import { FakeWorld } from '../testing/fake-world.ts';
 import { MeshRunner } from './mesh-runner.ts';
@@ -22,17 +23,21 @@ const DAN = 'BAQEBAQEBAQEBAQEBAQEBA';
 
 /** A mesh runner on a fake transport, for this participant, which records what it receives. */
 function meshOf(self: ParticipantId | null = ben) {
-  const { transport } = new FakeWorld().device('Ben', 1);
+  const world = new FakeWorld();
+  const { transport } = world.device('Ben', 1);
   const received: Envelope[] = [];
   const routes: ParticipantId[] = [];
-  const mesh = new MeshRunner(transport, {
+  const silent: ParticipantId[] = [];
+  const mesh = new MeshRunner(transport, world.clock, {
     self: () => self ?? undefined,
     epoch: () => Epoch.FIRST,
     seniority: () => [ana, ben, chloe, dan],
     received: (_, envelope) => received.push(envelope),
     routeChanged: (member) => routes.push(member),
+    heartbeat: () => undefined,
+    silent: (member) => silent.push(member),
   });
-  return { mesh, received, routes, sent: vi.spyOn(transport, 'send') };
+  return { world, mesh, received, routes, silent, sent: vi.spyOn(transport, 'send') };
 }
 const bensMesh = meshOf;
 
@@ -287,6 +292,29 @@ describe('MeshRunner', () => {
     // Ben's link closes: no route is left to Ben, nor to Chloe.
     mesh.linkClosed({ value: 1 });
     expect(told()).toEqual([2, 3]);
+  });
+
+  it('DR-07: a member away from which nothing arrives for `SILENCE_TIMEOUT` is silent only once no route reaches it', async () => {
+    const { world, mesh, silent } = anasMeshWith(ben, chloe);
+    const told = () => silent.splice(0).map((member) => member.bytes[0]);
+    const away = encodeMessage({ v: 1, id: 5, from: ben, e: Epoch.FIRST, t: 'Away', body: {} });
+    mesh.message({ value: 1 }, away);
+    // Nothing more arrives: Chloe and Dan, never heard, count from the first heartbeat.
+    await world.pass(SILENCE_TIMEOUT + HEARTBEAT_INTERVAL);
+    expect(told()).toEqual([3, 4]);
+    await world.pass(SILENCE_TIMEOUT * 2);
+    expect(told()).toEqual([]);
+    expect([mesh.isHeard(ben), mesh.isAway(ben), mesh.isHeard(chloe), mesh.isHeard(ana)]).toEqual([
+      true,
+      true,
+      false,
+      true,
+    ]);
+    // No route reaches Ben once his link closes: he is silent within a heartbeat interval.
+    mesh.linkClosed({ value: 1 });
+    await world.pass(HEARTBEAT_INTERVAL);
+    expect(told()).toEqual([2]);
+    expect(mesh.isHeard(ben)).toBe(false);
   });
 
   it('Protocol: Transport and encoding: drops and counts a message that fails validation, and gives the others', () => {

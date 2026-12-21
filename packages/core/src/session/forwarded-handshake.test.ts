@@ -96,11 +96,11 @@ describe('SessionLogic, joining through any participant', () => {
   });
 });
 
-/** The envelopes that a transport sent, as JSON. */
+/** The envelopes that a transport sent, as JSON, but for the heartbeats that every member sends each second (DR-07). */
 function envelopes(sent: MockInstance<FakeTransport['send']>): Record<string, unknown>[] {
-  return sent.mock.calls.map(([, bytes]): Record<string, unknown> =>
-    JSON.parse(decodeUtf8(bytes) ?? ''),
-  );
+  return sent.mock.calls
+    .map(([, bytes]): Record<string, unknown> => JSON.parse(decodeUtf8(bytes) ?? ''))
+    .filter(({ t }) => t !== 'Heartbeat');
 }
 
 /** The JoinRequest envelopes that a transport sent, as JSON. */

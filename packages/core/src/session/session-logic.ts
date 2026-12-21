@@ -68,12 +68,20 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
     private readonly apps: readonly AppContract<Json>[],
     offerPrefix: string,
   ) {
-    this.mesh = new MeshRunner(ports.transport, {
+    this.mesh = new MeshRunner(ports.transport, ports.clock, {
       self: () => this.current?.self ?? this.handshake.newcomerSelf,
       epoch: () => this.current?.session.epoch ?? Epoch.FIRST,
       seniority: () => this.current?.session.members.map(({ id }) => id) ?? [],
       received: (link, envelope) => this.received(link, envelope),
       routeChanged: (member) => this.pipeline.routeChanged(member),
+      heartbeat: () => {
+        const session = this.current?.session;
+        if (session === undefined) return undefined;
+        const { leader, last } = session;
+        return { leader, lastSequence: last.n, lastEntryEpoch: last.epoch };
+      },
+      // The election that a silent leader starts comes with the leadership runner (SC-19).
+      silent: () => undefined,
     });
     this.handshake = new HandshakeRunner(ports, offerPrefix, this.mesh, {
       changed: () => this.show(),
@@ -194,12 +202,15 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
     this.handshake.linkClosed(link);
   }
 
+  /** A member whose page is hidden tells the others, which mark it away (DR-07). */
   hidden(): void {
-    // The away notice comes with the networked session (DR-07).
+    if (this.current !== undefined) this.mesh.broadcast({ t: 'Away', body: {} });
   }
 
+  /** Back on the page, a member tells the others (DR-07). */
   visible(): void {
     this.handshake.visible();
+    if (this.current !== undefined) this.mesh.broadcast({ t: 'Back', body: {} });
   }
 
   private received(link: LinkId, envelope: Envelope): void {
