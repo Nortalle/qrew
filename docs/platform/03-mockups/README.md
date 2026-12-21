@@ -40,6 +40,10 @@ mockups.
   Such a message has an X button named "Dismiss message", 44 px, drawn at
   the right of its box but placed after the `p` in the page, so that it is
   not read as part of the message; dismissing moves the focus to the `h1`.
+  A language change rewrites the status already shown in the new language,
+  in place: a screen reader may announce it again, after "Language:
+  French" or "Langue : anglais", and the person hears it as the same status
+  in the other language, not as a new event (SC-32; M-11 checks it).
 - **Arrival on a new screen:** the focus moves to its `h1`; the screen reader
   reads the `h1`, then the status text already on the screen. That status is
   not announced a second time. A message that appears later is announced.
