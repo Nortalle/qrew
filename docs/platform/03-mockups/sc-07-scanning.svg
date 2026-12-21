@@ -76,19 +76,21 @@
     <text x="414" y="320">code in view", "Code in view, hold still",</text>
     <text x="414" y="337">"Code read", for whoever holds the code or the</text>
     <text x="414" y="354">camera; the same words on any device. Spoken</text>
-    <text x="414" y="371">at most every 2 s.</text>
-    <text x="414" y="391"><tspan font-weight="700">7 Switch</tspan> "Sound and vibration", on by default:</text>
-    <text x="414" y="408">a tone while a code is in view, a vibration</text>
-    <text x="414" y="425">when it is read.</text>
-    <text x="414" y="445"><tspan font-weight="700">8 Button</tspan> "Show my code again" (44 px,</text>
-    <text x="414" y="462">secondary): back to the code. Shown only to</text>
-    <text x="414" y="479">the device that showed the code.</text>
-    <text x="414" y="512" font-size="15" font-weight="700">Focus order</text>
-    <text x="414" y="532">1, 2, 7, 8. On arrival the focus moves to the</text>
-    <text x="414" y="549">h1.</text>
-    <text x="414" y="579" font-size="15" font-weight="700">Announcements</text>
-    <text x="414" y="599">The guidance of 6, without moving the focus.</text>
-    <text x="414" y="616">No time limit; one set in Step 4 is adjustable</text>
-    <text x="414" y="633">(WCAG 2.2.1).</text>
+    <text x="414" y="371">at most every 2 s. When the view closes once</text>
+    <text x="414" y="388">a code is read, the next screen says "Code</text>
+    <text x="414" y="405">read." instead.</text>
+    <text x="414" y="425"><tspan font-weight="700">7 Switch</tspan> "Sound and vibration", on by default:</text>
+    <text x="414" y="442">a tone while a code is in view, a vibration</text>
+    <text x="414" y="459">when it is read.</text>
+    <text x="414" y="479"><tspan font-weight="700">8 Button</tspan> "Show my code again" (44 px,</text>
+    <text x="414" y="496">secondary): back to the code. Shown only to</text>
+    <text x="414" y="513">the device that showed the code.</text>
+    <text x="414" y="546" font-size="15" font-weight="700">Focus order</text>
+    <text x="414" y="566">1, 2, 7, 8. On arrival the focus moves to the</text>
+    <text x="414" y="583">h1.</text>
+    <text x="414" y="613" font-size="15" font-weight="700">Announcements</text>
+    <text x="414" y="633">The guidance of 6, without moving the focus.</text>
+    <text x="414" y="650">No time limit; one set in Step 4 is adjustable</text>
+    <text x="414" y="667">(WCAG 2.2.1).</text>
   </g>
 </svg>

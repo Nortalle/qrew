@@ -111,6 +111,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Platform mockups, from slice 3's review: the new state
+  `sc-10-swap-offered-answer-shown` (the answer kept beside the offer to swap
+  roles); "Code read." on the display name and answer screens that follow a
+  camera view; page titles end in " – Qrew"; on a phone the camera view takes
+  at most 40 % of the height.
 - Design and mockups, from slice 3: the link-open time counts from
   connectivity checks with the other end; the view state carries the
   handshake's role, the role swap and the sound and vibration choice; DR-06

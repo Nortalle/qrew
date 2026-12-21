@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="780" height="720" viewBox="0 0 780 720" font-family="system-ui, sans-serif">
   <title>QR handshake: the newcomer shows the answer</title>
   <desc>Ben's device shows the answer as a QR code for Ana's camera to read, then waits.</desc>
-  <!-- Traces: SC-07, SC-24 -->
+  <!-- Traces: SC-07, SC-11, SC-24, SC-36 -->
   <defs>
     <symbol id="busy" viewBox="0 0 20 20"><circle cx="10" cy="10" r="8" fill="none" stroke="#6B6B6B" stroke-width="2"/><path d="M10 2 A8 8 0 0 1 18 10" fill="none" stroke="#1A1A1A" stroke-width="3"/></symbol>
   </defs>
@@ -51,24 +51,28 @@
     <text x="414" y="84"><tspan font-weight="700">1 Button</tspan> "Cancel" ends the QR handshake.</text>
     <text x="414" y="104"><tspan font-weight="700">2 Select</tspan> "Language".</text>
     <text x="414" y="124"><tspan font-weight="700">3 ProgressList</tspan> "Step 2 of 2: show your</text>
-    <text x="414" y="141">answer".</text>
-    <text x="414" y="161"><tspan font-weight="700">4 h1</tspan> "Show your answer"; page title "Show your</text>
-    <text x="414" y="178">answer – Qrew".</text>
-    <text x="414" y="198"><tspan font-weight="700">5 img</tspan> alt "QR code with your answer"; 232 px</text>
-    <text x="414" y="215">with a quiet zone. The screen stays on while</text>
-    <text x="414" y="232">it is shown (designed in Step 4).</text>
-    <text x="414" y="252"><tspan font-weight="700">6 p role="status"</tspan> "Waiting for their camera to</text>
-    <text x="414" y="269">read it", with a busy icon.</text>
-    <text x="414" y="302" font-size="15" font-weight="700">Focus order</text>
-    <text x="414" y="322">1, 2. On arrival the focus moves to the h1.</text>
-    <text x="414" y="352" font-size="15" font-weight="700">Announcements</text>
-    <text x="414" y="372">On arrival the focus moves to the h1, which is</text>
-    <text x="414" y="389">read first, then the text of 6; no separate</text>
-    <text x="414" y="406">announcement. When the link starts opening,</text>
-    <text x="414" y="423">the screen becomes sc-07-linking.</text>
-    <text x="414" y="453" font-size="15" font-weight="700">Notes</text>
-    <text x="414" y="473">A person coming back sees the same screen</text>
-    <text x="414" y="490">(SC-24). The other device guides its own</text>
-    <text x="414" y="507">camera (SC-36).</text>
+    <text x="414" y="141">answer"; after a role swap, see "Texts after a</text>
+    <text x="414" y="158">role swap" in the README.</text>
+    <text x="414" y="178"><tspan font-weight="700">4 h1</tspan> "Show your answer"; page title "Show your</text>
+    <text x="414" y="195">answer – Qrew".</text>
+    <text x="414" y="215"><tspan font-weight="700">5 img</tspan> alt "QR code with your answer"; 232 px</text>
+    <text x="414" y="232">with a quiet zone. The screen stays on while</text>
+    <text x="414" y="249">it is shown (designed in Step 4).</text>
+    <text x="414" y="269"><tspan font-weight="700">6 p role="status"</tspan> "Waiting for their camera to</text>
+    <text x="414" y="286">read it.", with a busy icon. Reached straight</text>
+    <text x="414" y="303">from a camera view (after a role swap, or for a</text>
+    <text x="414" y="320">person coming back), it starts with "Code</text>
+    <text x="414" y="337">read." (SC-36).</text>
+    <text x="414" y="367" font-size="15" font-weight="700">Focus order</text>
+    <text x="414" y="387">1, 2. On arrival the focus moves to the h1.</text>
+    <text x="414" y="417" font-size="15" font-weight="700">Announcements</text>
+    <text x="414" y="437">On arrival the focus moves to the h1, which is</text>
+    <text x="414" y="454">read first, then the text of 6; no separate</text>
+    <text x="414" y="471">announcement. When the link starts opening,</text>
+    <text x="414" y="488">the screen becomes sc-07-linking.</text>
+    <text x="414" y="518" font-size="15" font-weight="700">Notes</text>
+    <text x="414" y="538">A person coming back sees the same screen</text>
+    <text x="414" y="555">(SC-24). The other device guides its own</text>
+    <text x="414" y="572">camera (SC-36).</text>
   </g>
 </svg>
