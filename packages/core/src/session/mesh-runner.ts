@@ -107,10 +107,14 @@ export class MeshRunner {
     if (link !== undefined) this.send(link, message, to);
   }
 
-  /** Passes a message on, unchanged, to the participant at the end of its route. */
+  /**
+   * Passes a message on along the route to a participant, unchanged but for
+   * `to`, which names that participant: a message that names another
+   * participant, or a newcomer's JoinRequest for the leader (message protocol, JoinRequest).
+   */
   forward(to: ParticipantId, envelope: Envelope): void {
     const link = this.nextHop(to);
-    if (link !== undefined) this.transport.send(link, encodeMessage(envelope));
+    if (link !== undefined) this.transport.send(link, encodeMessage({ ...envelope, to }));
   }
 
   message(link: LinkId, bytes: Uint8Array): void {

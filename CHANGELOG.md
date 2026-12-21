@@ -118,23 +118,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (DR-02), in the WebRTC transport and in the FakeNetwork, which sets it for
   each device; the Transport contract checks that it opens no link. When the
   throwaway offer's ICE gathering does not complete within 2 s, as with no
-  network at all, the candidates gathered by then decide. The
-  creator learns it when it creates the session, a newcomer when it joins,
-  and the session keeps it for each member. The leader sends each
-  participant-joined entry to the other members, which apply it, so that
-  every participant sees a newcomer, not only the leader. Each device tells
-  the others its links (LinkState) once it knows who is at their other end,
-  routes a message to a participant it has no link with through the links
-  that the others told, and relays unchanged a message that names another
-  participant. A newcomer may join through a QR handshake with any
-  participant: one that is not the leader forwards the newcomer's request
-  to the leader, and the leader's Welcome comes back by the same route. The
-  newcomer then links with every other participant through forwarded
-  handshakes (`ForwardedOffer`, `ForwardedAnswer`) that go through its QR
-  handshake participant, with no other QR handshake (SC-08), and whose
-  connection data are carried whole, never trimmed to a QR code's capacity:
-  the device that publishes a local address offers, else the smaller
-  participant identifier (DR-02).
+  network at all, the candidates gathered by then decide. The creator learns
+  it when it creates the session, a newcomer when it joins, and the session
+  keeps it for each member. The leader sends each participant-joined entry to
+  the other members, which apply it, so that every participant sees a
+  newcomer, not only the leader. Each device tells the others its links
+  (LinkState) once it knows who is at their other end, routes a message to a
+  participant it has no link with through the links that the others told, and
+  relays unchanged a message that names another participant. A newcomer may
+  join through a QR handshake with any participant: one that is not the leader
+  forwards the newcomer's request to the leader, the envelope's `to` naming
+  the leader so that the relays on its route pass it on, and the leader's
+  Welcome comes back by the same route. The newcomer then links with every
+  other participant through forwarded handshakes (`ForwardedOffer`,
+  `ForwardedAnswer`) that go through its QR handshake participant, with no
+  other QR handshake (SC-08), and whose connection data are carried whole,
+  never trimmed to a QR code's capacity: the device that publishes a local
+  address offers, else the smaller participant identifier (DR-02).
 
 ### Changed
 

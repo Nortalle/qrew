@@ -1,5 +1,8 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, type MockInstance, vi } from 'vitest';
 import type { Opened } from '../ports/transport.ts';
+import { toBase64Url } from '../protocol/base64url.ts';
+import { decodeUtf8 } from '../protocol/utf8.ts';
+import type { FakeTransport } from '../testing/fake-network.ts';
 import { FakeWorld } from '../testing/fake-world.ts';
 import { MemoryStorage } from '../testing/memory-storage.ts';
 import {
@@ -72,7 +75,32 @@ describe('SessionLogic, joining through any participant', () => {
       { code: 'participantJoined', values: { name: 'Dan' } },
     ]);
   });
+
+  it("SC-08: the participant forwards the newcomer's request with to naming the leader, the rest of the envelope unchanged", async () => {
+    const world = new FakeWorld();
+    const ana = await sessionOf(deviceWith(world, 'Ana', 1), 'Ana');
+    const ben = deviceWith(world, 'Ben', 2);
+    const dan = deviceWith(world, 'Dan', 4);
+    await joinThrough(ana, ben, 'Ben');
+    const fromDan = vi.spyOn(dan.transport, 'send');
+    const fromBen = vi.spyOn(ben.transport, 'send');
+    await joinThrough(ben, dan, 'Dan');
+
+    const [sent] = joinRequests(fromDan);
+    const forwarded = joinRequests(fromBen);
+    const leader = ana.logic.replica?.self;
+    if (sent === undefined || leader === undefined) throw new Error('expected a request to Ana');
+    expect(sent['to']).toBeUndefined();
+    expect(forwarded).toEqual([{ ...sent, to: toBase64Url(leader.bytes) }]);
+  });
 });
+
+/** The JoinRequest envelopes that a transport sent, as JSON. */
+function joinRequests(sent: MockInstance<FakeTransport['send']>): Record<string, unknown>[] {
+  return sent.mock.calls
+    .map(([, bytes]): Record<string, unknown> => JSON.parse(decodeUtf8(bytes) ?? ''))
+    .filter(({ t }) => t === 'JoinRequest');
+}
 
 const LONG_PASSWORD = 'p'.repeat(32);
 

@@ -208,7 +208,8 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
 
   /**
    * Any participant takes a newcomer's request: the leader admits it, and
-   * another participant forwards it, unchanged, to the leader it follows (SC-08).
+   * another participant forwards it to the leader it follows, `to` naming
+   * that leader, so that the relays on its route pass it on (SC-08).
    */
   private joinRequest(link: LinkId, envelope: Envelope & { readonly t: 'JoinRequest' }): void {
     const replica = this.current;
