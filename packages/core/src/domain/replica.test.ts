@@ -192,4 +192,35 @@ describe('Replica, with failover', () => {
     expect(kept(after)).toEqual([2]);
     expect(after.pending?.counter).toBe(2);
   });
+
+  it("SC-22, DR-03: `adoptAfterResync` gives `actionsDiscarded` only when the log holds an action of this device's own after the fork point, and keeps the proposals as `record` does", () => {
+    const { leader, replica } = bensReplica();
+    const apply = (to: Replica, entry: Applied['entry']) => {
+      const applied = to.session.applyEntry(entry ?? fail('an entry'), leader.epoch, app);
+      return typeof applied === 'string'
+        ? fail(`an entry applied, not ${applied}`)
+        : to.record(applied);
+    };
+    // Ben's first action numbered at 2, then the leader's log went another way after 1.
+    const bens = apply(replica.propose(1).propose(2).propose(3), numbered(leader, ben, 1).entry);
+    expect(kept(bens)).toEqual([2, 3]);
+    const snapshot = numbered(leader, ben, 2).session;
+    const resynced = bens.adoptAfterResync(snapshot, snapshot.epoch, 1);
+    if (typeof resynced === 'string') return fail(`a snapshot adopted, not ${resynced}`);
+    expect(resynced.events).toEqual([{ kind: 'actionsDiscarded', participant: ben }]);
+    expect(resynced.session).toBe(snapshot);
+    // Its kept proposals follow the snapshot: 2, numbered there, is dropped.
+    expect(kept(bens.record(resynced))).toEqual([3]);
+    const before = bens.adoptAfterResync(snapshot, snapshot.epoch, 2);
+    expect(typeof before === 'string' ? before : before.events).toEqual([]);
+    // Another participant's action replaced: nothing to tell.
+    const anas = apply(replica, numbered(leader, ana, 1).entry);
+    const others = anas.adoptAfterResync(snapshot, snapshot.epoch, 1);
+    expect(typeof others === 'string' ? others : others.events).toEqual([]);
+    const later = leader.startEpoch(ana, leader.epoch).session;
+    expect(Replica.welcome(ben, later).adoptAfterResync(snapshot, Epoch.FIRST, 1)).toBe(
+      'olderEpoch',
+    );
+    return undefined;
+  });
 });

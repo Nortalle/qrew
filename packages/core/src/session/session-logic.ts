@@ -46,6 +46,7 @@ const CHANGE_MEMBERS_OR_ROUTES: ReadonlySet<Envelope['t']> = new Set([
   'Welcome',
   'Entry',
   'Entries',
+  'Snapshot',
   'EpochStarted',
   'LinkState',
 ]);
@@ -321,17 +322,35 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
     }
   }
 
-  /** The messages of elections, epochs and catching up go to the leadership runner. */
+  /**
+   * The messages of elections, epochs and catching up go to the leadership
+   * runner; from the leader that this device follows, a Heartbeat also goes
+   * to the action pipeline, and Entries and a Snapshot repair its log, unless
+   * it catches up from them as a new leader (message protocol, Ordering).
+   */
   private toLeadership(envelope: Envelope): void {
     const { from, e } = envelope;
+    const repairs = this.fromLeader(envelope) && !this.leadership.catchingUp();
     if (envelope.t === 'Away') this.leadership.awayOf(from);
     else if (envelope.t === 'Leave') this.leadership.leaveOf(from);
     else if (envelope.t === 'Back') this.leadership.backOf(from);
-    else if (envelope.t === 'Heartbeat') this.leadership.heartbeat(from, envelope.body, e);
+    else if (envelope.t === 'Heartbeat') this.heartbeat(envelope);
     else if (envelope.t === 'EpochStarted') this.leadership.epochStarted(from, envelope.body, e);
     else if (envelope.t === 'EpochAck') this.leadership.epochAck(from, envelope.body);
     else if (envelope.t === 'EntriesRequest') this.leadership.entriesRequest(from, envelope.body);
+    else if (envelope.t === 'ResyncRequest') this.pipeline.resyncRequest(from, envelope.body);
+    else if (envelope.t === 'Entries' && repairs) this.pipeline.entries(envelope.body, e);
     else if (envelope.t === 'Entries') this.leadership.entries(from, envelope.body, e);
+    else if (envelope.t === 'Snapshot' && repairs) this.pipeline.resync(envelope.body, e);
+    else if (envelope.t === 'Snapshot') this.leadership.snapshot(from, envelope.body, e);
+  }
+
+  /** A Heartbeat: to the leadership runner, and from the leader it follows, to the action pipeline. */
+  private heartbeat(envelope: Envelope & { readonly t: 'Heartbeat' }): void {
+    const { from, e, body } = envelope;
+    const leader = this.fromLeader(envelope) && body.leader.compare(from) === 0;
+    this.leadership.heartbeat(from, body, e);
+    if (leader && this.fromLeader(envelope)) this.pipeline.leaderHeartbeat(body);
   }
 
   /** Whether a message comes from the leader that this device follows: only its entries and refusals count. */
@@ -357,7 +376,8 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
    * its domain events, a newcomer's joining is told on the screen and ends
    * the QR handshake that brought it, on the leader as on any other
    * participant (SC-04, SC-08); a member disconnected (SC-22) or that left
-   * (SC-29) is told; an action numbered shows only as the new app state, and
+   * (SC-29) is told, and so are this device's discarded actions, until
+   * dismissed (SC-28, DR-03); an action numbered shows only as the new app state, and
    * a refused action is not shown (SC-18). Then the state is shown.
    */
   private keep(replica: Replica, events: readonly DomainEvent[]): void {
@@ -365,6 +385,7 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
     this.current = replica;
     this.save({ ...this.record, session: encodeReplica(replica) });
     for (const { kind, participant } of events) {
+      if (kind === 'actionsDiscarded') this.tell('actionsDiscarded', {}, true);
       if (kind === 'participantDisconnected') {
         const member = replica.session.members.find(({ id }) => id.compare(participant) === 0);
         if (member !== undefined) {
@@ -424,10 +445,14 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
   }
 
   /** A new message replaces the last one, except those that stay until dismissed. */
-  private tell(code: MessageCode, values: Readonly<Record<string, string>>): void {
+  private tell(
+    code: MessageCode,
+    values: Readonly<Record<string, string>>,
+    dismissible = false,
+  ): void {
     const id = this.nextMessage++;
-    const kept = this.messages.filter(({ dismissible }) => dismissible);
-    this.messages = [...kept, { id, code, values, dismissible: false }];
+    const kept = this.messages.filter((message) => message.dismissible);
+    this.messages = [...kept, { id, code, values, dismissible }];
   }
 
   private save(record: SavedRecord): void {

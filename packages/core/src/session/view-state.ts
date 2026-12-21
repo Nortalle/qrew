@@ -44,7 +44,9 @@ export type MessageCode =
   /** The newcomer could not join, the session full: values.max, the app's maximum (SC-12). */
   | 'newcomerRefusedFull'
   /** The newcomer could not join: the QR link closed before its admission (step 5a). */
-  | 'newcomerLinkClosed';
+  | 'newcomerLinkClosed'
+  /** This device's actions were discarded: it stays until dismissed (SC-28, DR-03). */
+  | 'actionsDiscarded';
 
 export interface StatusMessage {
   readonly id: number;

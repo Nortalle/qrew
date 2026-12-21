@@ -143,6 +143,7 @@
     }
   ],
   "message_newcomer_link_closed": "Le nouveau venu n’a pas pu rejoindre : la liaison s’est fermée.",
+  "message_actions_discarded": "Les groupes sont de nouveau reliés. Vos actions pendant la coupure du réseau ont été écartées.",
   "failure_what_to_do": "Que faire",
   "try_again": "Réessayer",
   "back": "Retour",

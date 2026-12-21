@@ -5,7 +5,7 @@ import { Leadership } from '../domain/leadership.ts';
 import { LogPoint } from '../domain/log-point.ts';
 import type { ParticipantId } from '../domain/participant-id.ts';
 import type { Replica } from '../domain/replica.ts';
-import { ENTRIES_PAGE } from '../domain/session.ts';
+import { ENTRIES_PAGE, Session } from '../domain/session.ts';
 import type { Clock, TimerId } from '../ports/clock.ts';
 import { toBase64Url } from '../protocol/base64url.ts';
 import type {
@@ -13,9 +13,10 @@ import type {
   EpochStartedBody,
   HeartbeatBody,
   LastEntryBody,
+  Snapshot,
 } from '../protocol/codec.ts';
 import { ELECTION_WAIT, ENTRIES_WAIT } from '../protocol/constants.ts';
-import type { ActionPipeline } from './action-pipeline.ts';
+import { type ActionPipeline, forkPointOf } from './action-pipeline.ts';
 import type { AppAdapter } from './app-adapter.ts';
 import type { MeshRunner } from './mesh-runner.ts';
 
@@ -235,14 +236,39 @@ export class LeadershipRunner {
 
   /**
    * As a source, it answers a new leader with the page of entries after
-   * that leader's last entry, when its log holds that entry (Catching up);
-   * otherwise its Snapshot comes with slice 5.
+   * that leader's last entry, when its log holds that entry; otherwise,
+   * its log starting at a later snapshot point or the new leader's having
+   * diverged, with its Snapshot (Catching up).
    */
   entriesRequest(sender: ParticipantId, { lastSequence, lastEntryEpoch }: LastEntryBody): void {
     const session = this.host.replica()?.session;
-    if (session === undefined || !session.holds(new LogPoint(lastSequence, lastEntryEpoch))) return;
+    if (session === undefined) return;
+    if (!session.holds(new LogPoint(lastSequence, lastEntryEpoch))) {
+      this.mesh.sendTo(sender, { t: 'Snapshot', body: session });
+      return;
+    }
     const entries = session.entriesAfter(lastSequence);
     if (entries.length > 0) this.mesh.sendTo(sender, { t: 'Entries', body: { entries } });
+  }
+
+  /**
+   * Its source's Snapshot, while it catches up: adopted under its own epoch
+   * and leadership, at the fork point of the two epoch histories, its own
+   * actions in the entries replaced told discarded and its kept proposals
+   * following it (DR-03, SC-28); then it has caught up, with no entries to
+   * send: the members whose logs it does not extend resync.
+   */
+  snapshot(sender: ParticipantId, body: Snapshot, e: Epoch): void {
+    const replica = this.host.replica();
+    const app = this.host.app();
+    if (this.role !== 'catchingUp' || this.source?.member.compare(sender) !== 0) return;
+    if (replica === undefined || app === undefined) return;
+    const { epoch, leader } = replica.session;
+    const session = Session.restore({ ...body, epoch, leader, limits: app.limits() });
+    const adopted = replica.adoptAfterResync(session, e, forkPointOf(replica.session, session));
+    if (typeof adopted === 'string') return;
+    this.host.keep(replica.record(adopted), adopted.events);
+    this.caughtUp();
   }
 
   /**

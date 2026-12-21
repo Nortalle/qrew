@@ -362,6 +362,15 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
     follower refused with paused sends its own again, with the same
     counter, once an entry shows the app running; the session screen
     shows the waiting state meanwhile (DR-17, D-16).
+  - A follower repairs its log from its leader's: the entries after a
+    gap, or after a diverged entry, are kept aside, and ResyncRequest
+    goes one at a time, again on the leader's Heartbeat that still shows
+    the gap; the leader answers with the next page of Entries, or with
+    its Snapshot when its log does not hold the follower's last entry, as
+    a source answers a new leader. A Snapshot that replaces an action of
+    the device's own says that its actions were discarded; its kept
+    proposals follow the snapshot, the pending one sent again (DR-03,
+    SC-22, SC-28).
 
 ### Changed
 

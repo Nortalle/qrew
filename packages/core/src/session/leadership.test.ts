@@ -497,27 +497,26 @@ describe('SessionLogic, a paused app', () => {
 });
 
 describe('SessionLogic, the entries held with a kept `EpochStarted`', () => {
-  it('SC-28: the entries held with a kept `EpochStarted` are 16 at most, later ones dropped', async () => {
+  it('SC-28: the entries held with a kept `EpochStarted` are 16 at most, later ones dropped, and resync fills their gap once the device follows its sender', async () => {
     const { world, ana, ben, chloe } = await sessionWith(3);
-    const arrive = (message: Message) => arrives(world, chloe, 'Chloe', ben, epoch(2), message);
-    arrive(epochStarted([ben, chloe], ana));
-    const last = chloe.logic.replica?.session.last ?? fail('expected a replica');
-    const bens = new EntryEpoch(epoch(2), idOf(ben));
-    for (let k = 1; k <= 20; k += 1) {
-      arrive({
-        t: 'Entry',
-        body: {
-          n: last.n + k,
-          entryEpoch: bens,
-          kind: 'action',
-          action: { proposer: idOf(chloe), counter: k, payload: k },
-        },
-      });
-    }
+    const before = chloe.logic.replica?.session.last.n ?? fail('expected a replica');
+    await benLeadsWhileChloeHearsAna(world);
+    await world.pass(ELECTION_WAIT);
+    expect([follows(ben, ben), follows(chloe, ana)]).toEqual([true, true]);
+    for (let k = 1; k <= 20; k += 1) ben.logic.proposeAction(k);
+    await world.settle();
+    // Ben's participant-disconnected for Ana, then his 20 actions: 21 entries, 16 held by Chloe.
+    const bens = ben.logic.replica?.session.last.n ?? fail('expected a replica');
+    expect(bens).toBe(before + 21);
+    const fromChloe = sentBy(chloe);
     world.network.silence('Ana');
-    await world.pass(SILENCE_TIMEOUT);
+    await world.pass(SILENCE_TIMEOUT + HEARTBEAT_INTERVAL);
     expect(follows(chloe, ben)).toBe(true);
-    expect(chloe.logic.replica?.session.last.n).toBe(last.n + 16);
+    expect(fromChloe().find(({ t }) => t === 'ResyncRequest')?.body['lastSequence']).toBe(
+      before + 16,
+    );
+    expect(chloe.logic.replica?.session.last.n).toBe(bens);
+    expect(entriesAfter(chloe, before)).toEqual(entriesAfter(ben, before));
   });
 });
 
@@ -640,6 +639,40 @@ describe('SessionLogic, a new leader catching up', () => {
     await world.settle();
     expect(to(dan)).toHaveLength(1);
     expect(ben.logic.replica?.session.last.n).toBe(own.n + 2);
+  });
+});
+
+describe("SessionLogic, a source's `Snapshot`", () => {
+  it("DR-03: a source whose log does not hold the new leader's last entry answers its `EntriesRequest` with a `Snapshot`, which the new leader adopts, its kept proposals following the snapshot; SC-28: it tells the new leader that its actions were discarded when the entries it replaces hold one of them", async () => {
+    const { world, ana, ben, chloe } = await sessionWith(3);
+    const before = ben.logic.replica?.session.last.n ?? fail('expected a replica');
+    world.network.drop('Ana', 'Ben', ['Entry']);
+    ana.logic.proposeAction('one');
+    ana.logic.proposeAction('two');
+    await world.settle();
+    world.network.silence('Ana');
+    ben.logic.proposeAction('lost');
+    // Ben's log went another way at the next number, with that action of his own.
+    arrives(world, ben, 'Ben', ana, epoch(1), {
+      t: 'Entry',
+      body: {
+        n: before + 1,
+        entryEpoch: new EntryEpoch(epoch(1), idOf(chloe)),
+        kind: 'action',
+        action: { proposer: idOf(ben), counter: 1, payload: 'lost' },
+      },
+    });
+    ben.logic.proposeAction('kept');
+    const snapshots = sentBy(chloe);
+    await world.pass(SILENCE_TIMEOUT + ELECTION_WAIT + HEARTBEAT_INTERVAL);
+    expect(follows(chloe, ben)).toBe(true);
+    expect(snapshots().filter(({ t }) => t === 'Snapshot')).toHaveLength(1);
+    expect(ben.shown()?.messages.some(({ code }) => code === 'actionsDiscarded')).toBe(true);
+    // The snapshot's 'one' and 'two', then Ana disconnected and Ben's kept proposal.
+    expect(ben.logic.replica?.session.last.n).toBe(before + 4);
+    expect(entriesAfter(ben, before + 2)).toEqual(['participantDisconnected', 'kept']);
+    expect(entriesAfter(chloe, before)).toEqual(['one', 'two', 'participantDisconnected', 'kept']);
+    expect(ben.logic.replica?.proposals).toEqual([]);
   });
 });
 

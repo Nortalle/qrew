@@ -9,12 +9,17 @@ export type DomainEventKind =
   | 'participantLeft'
   | 'leaderChanged'
   | 'actionNumbered'
-  | 'actionRefused';
+  | 'actionRefused'
+  | 'actionsDiscarded';
 
 /** A domain event, as the commands that change the session tell it. */
 export interface DomainEvent {
   readonly kind: DomainEventKind;
-  /** The member who joined, was disconnected, came back or left, the new leader, or the proposer of the action. */
+  /**
+   * The member who joined, was disconnected, came back or left, the new
+   * leader, the proposer of the action, or this device, whose actions were
+   * discarded.
+   */
   readonly participant: ParticipantId;
   /** Why an action was refused. */
   readonly reason?: Refusal;

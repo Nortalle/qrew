@@ -1,6 +1,7 @@
 import type { Action } from './action.ts';
 import type { AppJson } from './app-json.ts';
 import type { Applied, EntryRefusal, Refusal } from './applied.ts';
+import type { Entry } from './entry.ts';
 import type { Epoch } from './epoch.ts';
 import type { ParticipantId } from './participant-id.ts';
 import type { Session } from './session.ts';
@@ -47,6 +48,29 @@ export class Replica {
     const refused = applied.events.some(({ kind }) => kind === 'actionRefused');
     const kept = this.proposals.slice(refused ? 1 : 0).filter(({ counter }) => counter > numbered);
     return new Replica(this.self, applied.session, this.nextCounter, kept);
+  }
+
+  /**
+   * A Snapshot that answers a ResyncRequest or an EntriesRequest replaces
+   * the session, unless its sender's epoch is older than the session's
+   * (SC-20). It tells actionsDiscarded only when the entries it replaces,
+   * after the fork point, hold an action of this device's own; recorded,
+   * its kept proposals follow it as after any command (DR-03, SC-28).
+   */
+  adoptAfterResync(snapshot: Session, sender: Epoch, forkPoint: number): Applied | EntryRefusal {
+    if (sender.isOlderThan(this.session.epoch)) return 'olderEpoch';
+    const own = this.replaced(forkPoint).some(
+      (entry) => entry.kind === 'action' && entry.action.proposer.compare(this.self) === 0,
+    );
+    return {
+      session: snapshot,
+      events: own ? [{ kind: 'actionsDiscarded', participant: this.self }] : [],
+    };
+  }
+
+  /** The entries of its log after the fork point, which a snapshot replaces. */
+  private replaced(forkPoint: number): readonly Entry[] {
+    return this.session.log.filter(({ n }) => n > forkPoint);
   }
 
   /**

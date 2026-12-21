@@ -725,4 +725,40 @@ describe('Failover', () => {
     }
     expect(dan.logic.replica?.proposals).toEqual([]);
   });
+
+  it("DR-03: after a failover whose new leader got no answer to its `EntriesRequest`, the source of the longer log, heard again, resyncs from the leader's `Snapshot` once the leader numbers its next action: its own action in the entries replaced shows `actionsDiscarded`, its kept proposals that the `Snapshot` shows numbered are dropped, and the next one is numbered once", async () => {
+    const world = new FakeWorld();
+    const devices = await joinedInThatOrder(world, 4);
+    const [ana, ben, chloe, dan] = devices;
+    if (ana === undefined || ben === undefined || chloe === undefined || dan === undefined)
+      throw new Error('expected four devices');
+    // Ana numbers Chloe's first action; its entry reaches Chloe only. Her second one is lost.
+    entriesReachOnly(world, 4, ['Chloe']);
+    chloe.logic.proposeAction({ by: 'Chloe', k: 1 });
+    await world.settle();
+    world.network.drop('Chloe', 'Ana', ['ProposeAction']);
+    chloe.logic.proposeAction({ by: 'Chloe', k: 2 });
+    await world.settle();
+    expect(devices.map((member) => numberedActions(member).length)).toEqual([1, 0, 1, 0]);
+    // Chloe goes silent as her EpochAck, the longest log, reaches Ben; her resend is lost.
+    onArrival(ben, (t, { from }) => {
+      if (t === 'EpochAck' && from === idOf(chloe)) world.network.silence('Chloe');
+    });
+    world.network.silence('Ana');
+    await world.pass(SILENCE_TIMEOUT + ENTRIES_WAIT - 1);
+    expect(numberedActions(ben)).toEqual([]);
+    // Heard again just before Ben gives her up: his next entry, numbered on his own log,
+    // shows Chloe that her log went another way, and she resyncs from his Snapshot.
+    world.network.restore('Chloe');
+    await world.pass(1);
+    expect(leads(ben, [ben, chloe, dan])).toBe(true);
+    dan.logic.proposeAction({ by: 'Dan' });
+    await world.pass(1_000);
+    expect(chloe.shown().messages.some(({ code }) => code === 'actionsDiscarded')).toBe(true);
+    for (const member of [ben, chloe, dan]) {
+      expect(appliedActions(member)).toEqual([{ by: 'Chloe', k: 2 }, { by: 'Dan' }]);
+    }
+    expect(chloe.logic.replica?.proposals).toEqual([]);
+    expect(dan.shown().messages.some(({ code }) => code === 'actionsDiscarded')).toBe(false);
+  });
 });

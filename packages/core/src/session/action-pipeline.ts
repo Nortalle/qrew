@@ -1,13 +1,24 @@
 import type { Action } from '../domain/action.ts';
+import { Branches } from '../domain/branches.ts';
 import type { AppJson } from '../domain/app-json.ts';
 import type { DomainEvent, Refusal } from '../domain/applied.ts';
 import type { Entry } from '../domain/entry.ts';
 import type { Epoch } from '../domain/epoch.ts';
+import { LogPoint } from '../domain/log-point.ts';
 import type { ParticipantId } from '../domain/participant-id.ts';
 import type { Replica } from '../domain/replica.ts';
+import { Session } from '../domain/session.ts';
 import type { LinkId } from '../ports/transport.ts';
 import { toBase64Url } from '../protocol/base64url.ts';
-import type { ActionRefusedBody, JoinRequestBody, ProposeActionBody } from '../protocol/codec.ts';
+import type {
+  ActionRefusedBody,
+  EntriesBody,
+  HeartbeatBody,
+  JoinRequestBody,
+  LastEntryBody,
+  ProposeActionBody,
+  Snapshot,
+} from '../protocol/codec.ts';
 import type { AppAdapter } from './app-adapter.ts';
 import type { MeshRunner } from './mesh-runner.ts';
 
@@ -56,6 +67,12 @@ export class ActionPipeline {
    * app running (DR-17).
    */
   private refusedPaused = false;
+  /** On a follower, its leader's entries kept aside after a gap or a diverged log, until a resync fills it. */
+  private afterGap: { readonly entry: Entry; readonly e: Epoch }[] = [];
+  /** A ResyncRequest is under way: another goes only after its answer, or on the leader's Heartbeat. */
+  private resyncing = false;
+  /** Its log diverged from its leader's: every later entry is kept aside until the Snapshot (F12). */
+  private diverged = false;
 
   constructor(
     private readonly mesh: MeshRunner,
@@ -114,6 +131,9 @@ export class ActionPipeline {
     this.keptAside = [];
     this.lastRefusals.clear();
     this.refusedPaused = false;
+    this.afterGap = [];
+    this.resyncing = false;
+    this.diverged = false;
   }
 
   /**
@@ -170,18 +190,96 @@ export class ActionPipeline {
 
   /**
    * A follower applies an entry of the leader it follows, sent in epoch e;
-   * an entry already applied, one that comes after a gap, and one sent in
-   * an older epoch than its own (SC-20) are dropped (message protocol,
+   * a duplicate and one sent in an older epoch than its own (SC-20) are
+   * dropped. One after a gap is kept aside, and so is every entry once its
+   * log diverged, and the device sends ResyncRequest (message protocol,
    * Ordering, duplicates and loss). Once its pending proposal is numbered,
-   * the next one goes.
+   * the next one goes; then the entries kept aside that follow are applied.
    */
   entry(entry: Entry, e: Epoch): void {
     const replica = this.host.replica();
     const app = this.host.app();
     if (replica === undefined || app === undefined) return;
+    if (this.diverged) {
+      this.keepAside(entry, e);
+      return;
+    }
     const applied = replica.session.applyEntry(entry, e, app);
+    if (applied === 'gap') this.keepAside(entry, e);
+    if (applied === 'diverged') this.diverged = true;
+    if (applied === 'gap' || applied === 'diverged') this.requestResync();
     if (typeof applied === 'string') return;
     this.settled(replica, replica.record(applied), applied.events);
+    this.applyKeptAside();
+  }
+
+  /**
+   * A page that its leader sent in reply to its ResyncRequest: its entries
+   * are applied as entries, then those kept aside; still behind its leader,
+   * it sends ResyncRequest again (SC-22).
+   */
+  entries({ entries }: EntriesBody, e: Epoch): void {
+    this.resyncing = false;
+    for (const entry of entries) this.entry(entry, e);
+    if (this.afterGap.length > 0) this.requestResync();
+  }
+
+  /**
+   * A Heartbeat of the leader it follows whose last entry is beyond its
+   * own, held with another entry epoch, or before its own shows that its
+   * log does not extend the leader's: ResyncRequest goes, again if one
+   * went with no answer (message protocol, Heartbeat).
+   */
+  leaderHeartbeat({ lastSequence, lastEntryEpoch }: HeartbeatBody): void {
+    const session = this.host.replica()?.session;
+    if (session === undefined) return;
+    const point = new LogPoint(lastSequence, lastEntryEpoch);
+    if (!point.equals(session.last)) {
+      this.resyncing = false;
+      this.requestResync();
+    }
+  }
+
+  /**
+   * The leader answers a member's ResyncRequest: with Entries, the next
+   * page, when its log holds the member's last entry; otherwise, the
+   * member's log having gone further or diverged, with its Snapshot.
+   */
+  resyncRequest(sender: ParticipantId, { lastSequence, lastEntryEpoch }: LastEntryBody): void {
+    const replica = this.host.replica();
+    if (replica?.session.leader.compare(replica.self) !== 0 || this.host.catchingUp()) return;
+    const { session } = replica;
+    if (!session.holds(new LogPoint(lastSequence, lastEntryEpoch))) {
+      this.mesh.sendTo(sender, { t: 'Snapshot', body: session });
+      return;
+    }
+    const entries = session.entriesAfter(lastSequence);
+    if (entries.length > 0) this.mesh.sendTo(sender, { t: 'Entries', body: { entries } });
+  }
+
+  /**
+   * A Snapshot that its leader sent in reply to its ResyncRequest replaces
+   * its replica, at the fork point of the two epoch histories: its own
+   * actions in the entries replaced are told discarded, and its kept
+   * proposals follow the snapshot, the pending one sent again (DR-03);
+   * then the entries kept aside that come after it are applied.
+   */
+  resync(snapshot: Snapshot, e: Epoch): void {
+    const replica = this.host.replica();
+    const app = this.host.app();
+    if (replica === undefined || app === undefined) return;
+    const session = Session.restore({ ...snapshot, limits: app.limits() });
+    const adopted = replica.adoptAfterResync(session, e, forkPointOf(replica.session, session));
+    if (typeof adopted === 'string') return;
+    this.resyncing = false;
+    this.diverged = false;
+    this.afterGap = this.afterGap.filter(({ entry }) => entry.n > session.last.n);
+    const after = replica.record(adopted);
+    const stillPending = after.pending !== undefined && after.pending === replica.pending;
+    this.settled(replica, after, adopted.events);
+    // Messages were lost: the pending proposal, perhaps one of them, goes again, the repeat check making it safe (DR-03).
+    if (stillPending) this.routeChanged(session.leader);
+    this.applyKeptAside();
   }
 
   /**
@@ -215,7 +313,10 @@ export class ActionPipeline {
       this.keptAside = [];
       this.lastRefusals.clear();
       this.refusedPaused = false;
+      this.resyncing = false;
       if (replica.pending !== undefined) this.send(leader, replica.pending);
+      // The entries kept with its EpochStarted may leave a gap, which the new leader fills (F12).
+      if (this.afterGap.length > 0 || this.diverged) this.requestResync();
       return;
     }
     if (this.host.catchingUp()) return;
@@ -273,6 +374,36 @@ export class ActionPipeline {
     }
   }
 
+  /** Keeps aside an entry of its leader, in order, once. */
+  private keepAside(entry: Entry, e: Epoch): void {
+    if (this.afterGap.some((kept) => kept.entry.n === entry.n)) return;
+    this.afterGap = [...this.afterGap, { entry, e }].toSorted((a, b) => a.entry.n - b.entry.n);
+  }
+
+  /** Applies the entries kept aside that now follow its log, in order; drops those it holds. */
+  private applyKeptAside(): void {
+    for (;;) {
+      const last = this.host.replica()?.session.last.n;
+      const [next] = this.afterGap;
+      if (last === undefined || next === undefined || next.entry.n > last + 1) return;
+      this.afterGap = this.afterGap.slice(1);
+      if (next.entry.n === last + 1) this.entry(next.entry, next.e);
+    }
+  }
+
+  /** Sends the leader ResyncRequest with its last entry, one at a time. */
+  private requestResync(): void {
+    const replica = this.host.replica();
+    if (replica === undefined || this.resyncing) return;
+    const { leader, last } = replica.session;
+    if (leader.compare(replica.self) === 0) return;
+    this.resyncing = true;
+    this.mesh.sendTo(leader, {
+      t: 'ResyncRequest',
+      body: { lastSequence: last.n, lastEntryEpoch: last.entryEpoch },
+    });
+  }
+
   /** A follower sends its pending proposal to the leader it follows, through the relays of its route. */
   private send(leader: ParticipantId, { counter, payload }: Action): void {
     this.mesh.sendTo(leader, { t: 'ProposeAction', body: { counter, action: payload } });
@@ -288,4 +419,9 @@ export class ActionPipeline {
     if (applied.entry !== undefined) this.mesh.broadcast({ t: 'Entry', body: applied.entry });
     return undefined;
   }
+}
+
+/** The fork point of a log and the snapshot that replaces it (message protocol, Snapshot). */
+export function forkPointOf(log: Session, snapshot: Session): number {
+  return Branches.forkPoint(log.history, log.last.n, snapshot.history, snapshot.last.n);
 }
