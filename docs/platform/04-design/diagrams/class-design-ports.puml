@@ -107,6 +107,7 @@ class FakeNetwork <<fake>> {
   + cut(link : LinkId) : void
   + failNext(device : string, reason : LinkFailure) : void
   + holdInChecks(device : string) : void
+  + stopHolding(device : string) : void
   + silence(device : string) : void
   + restore(device : string) : void
   + reload(device : string) : void

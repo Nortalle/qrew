@@ -63,23 +63,35 @@ package "session (application service)" {
     + joinFromOffer(fragment : string) : void
     + readACode() : void
     + showMyCodeAgain() : void
+    + answerAs(newcomer : Participant) : void
     + swapRoles() : void
     + cancel() : void
+    + linkChecking(link : LinkId) : void
+    + linkOpen(link : LinkId) : void
+    + welcomed(link : LinkId) : Participant [0..1]
+    + admitted(link : LinkId) : void
+    + visible() : void
     + joinRequest(link : LinkId, body : MessageBody) : void
     + forwarded(body : MessageBody) : void
   }
   note bottom of HandshakeRunner
-    Holds the screen on while a code is shown (DR-06);
-    sends JoinRequest again after JOIN_RETRY until
-    Welcome, JoinRefused or GroupSummary.
+    Holds the screen on while a code is shown or read
+    (DR-06); counts LINK_OPEN_TIMEOUT from linkChecking
+    (SC-10); sends JoinRequest again after JOIN_RETRY
+    until Welcome, JoinRefused or GroupSummary.
+    answerAs: the newcomer's identifier and chosen
+    display name, once it has read the offer.
   end note
   class ScanGuidance {
-    + frame(frame : Frame) : GuidanceMessage [0..1]
+    + restart() : void
+    + frame(frame : Frame, feedbackOn : boolean) : GuidanceMessage [0..1]
   }
   note bottom of ScanGuidance
-    At most one message every 2 s, a tone
-    while a code is in view, a vibration
-    when it is read, unless switched off (DR-05).
+    At most one new message every 2 s, a code
+    read at once; a tone at most every 0.5 s
+    while a code is in view, a tone and a
+    vibration when it is read, unless switched
+    off (DR-05).
   end note
 
   class MeshRunner {
@@ -149,6 +161,7 @@ package "session (application service)" {
     + paused : boolean
     + cameraPreview : PreviewHandle [0..1]
     + language : Language [0..1]
+    + feedback : boolean
     + appId : string [0..1]
     + appState : AppJson [0..1]
   }
@@ -156,7 +169,20 @@ package "session (application service)" {
     code: the text drawn as a QR code: the offer URL,
     the answer or a refusal code (SC-06, SC-07, SC-13).
     language absent: the browser's (SC-32).
+    feedback: sound and vibration on (DR-05).
   end note
+  class HandshakeView <<value object>> {
+    + role : HandshakeRole
+    + rolesSwapped : boolean
+  }
+  note bottom of HandshakeView
+    Present during a QR handshake, for
+    the texts of its screens (SC-11).
+  end note
+  enum HandshakeRole {
+    participant
+    newcomer
+  }
   enum Screen {
     shell
     displayName
@@ -214,6 +240,7 @@ MeshRunner "1" *-- "0..7" Connection : connections >
 Connection "1" *-- "0..1" Link
 StateListener ..> ViewState
 ViewState "1" *-- "0..8" ParticipantView : participants >
+ViewState "1" *-- "0..1" HandshakeView : handshake >
 ViewState "1" *-- "*" StatusMessage : messages >
 
 ScanGuidance -[hidden]right- Connection
