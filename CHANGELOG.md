@@ -323,6 +323,13 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
     Instagram, Threads, TikTok, LINE, WeChat, Snapchat, LinkedIn, X,
     WhatsApp, Reddit) is reported as blocked by that browser, recognised
     by user agent tokens at a word boundary (DR-11, R-07).
+  - The shell explains every handshake failure on its own screen, word
+    for word from the mockups in English and French, with what to do and
+    one primary action: Try again where the handshake starts again (a
+    newcomer's name kept), Back, Back to the home screen or Back to the
+    session; after a role swap, "These devices cannot reach each other"
+    with Start again, and the answer kept beside what to do (SC-14,
+    SC-15, SC-16).
 
 ### Changed
 

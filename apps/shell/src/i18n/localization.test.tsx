@@ -4,6 +4,7 @@ import { ProgressBar, useLocale } from 'react-aria-components';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { apps } from '../apps.ts';
 import { getLocale } from '../paraglide/runtime.js';
+import { type ExplainedFailure, failureTexts } from '../screens/failure-screens.tsx';
 import { guidanceText } from '../screens/handshake-screens.tsx';
 import { SessionStatus } from '../screens/session-screen.tsx';
 import { m } from './index.ts';
@@ -54,6 +55,40 @@ const status = (code: 'newcomerRefusedFull' | 'newcomerLinkClosed', values = {})
 function Advice() {
   return <p>{guidanceText('codeInViewMoveCloser')}</p>;
 }
+
+/** A failure on this side; alone: the session's only participant (SC-16). */
+type FailureCase = readonly [ExplainedFailure, 'newcomer' | 'participant', boolean];
+
+const FAILURES: readonly FailureCase[] = [
+  ['cameraDenied', 'newcomer', false],
+  ['cameraMissing', 'newcomer', false],
+  ['inAppBrowser', 'participant', false],
+  ['localNetworkDenied', 'newcomer', false],
+  ['linkClosedBeforeJoining', 'newcomer', false],
+  ['cameraMissing', 'participant', true],
+  ['cameraMissing', 'participant', false],
+  ['linkFailedAfterSwap', 'newcomer', false],
+];
+
+/** Each failure's h1, page title, status, explanation, next action and button, in the active language. */
+function FailureTextsProbe() {
+  return (
+    <>
+      {FAILURES.map(([failure, side, alone]) => {
+        const texts = failureTexts(failure, side, alone);
+        return (
+          <p key={`${failure} ${side} ${String(alone)}`}>
+            {[texts.heading, texts.title, texts.status, texts.why, texts.next, texts.button].join(
+              ' | ',
+            )}
+          </p>
+        );
+      })}
+    </>
+  );
+}
+
+const shownLines = (into: HTMLElement) => [...into.querySelectorAll('p')].map((p) => p.textContent);
 
 describe('Localization', () => {
   it("DR-14: sets the catalogs, React Aria and the page's lang to one language, without a reload", () => {
@@ -129,5 +164,31 @@ describe('Localization', () => {
     expect(into.textContent).toBe(
       'Code en vue mais pas lu\u202f: rapprochez les appareils et ne bougez plus.',
     );
+  });
+
+  it('SC-14, SC-16, SC-15: gives every failure screen its texts word for word in English and French', () => {
+    const into = container();
+    show('en', into, <FailureTextsProbe />);
+    expect(shownLines(into)).toEqual([
+      'The camera is needed | Camera needed | Camera access was refused. | Qrew reads the codes with the camera. | Allow the camera for this site in your browser settings, then try again. | Try again',
+      'A camera is needed to join | Camera missing | No usable camera was found on this device. | A device without a usable camera cannot join. | Join from a device with a usable camera. | Back to the home screen',
+      'Open Qrew in your browser | Open in your browser | This app’s browser does not let Qrew use the camera. | Qrew needs your device’s own browser to use the camera. | Open Qrew in your device’s browser, for example from this app’s menu. | Back',
+      'Local network access is needed | Local network needed | Local network access was refused. | Qrew needs local network access to link devices. | Allow local network access for this site in your browser settings, then try again. | Try again',
+      'The link closed | Link closed | The link closed before you joined the session. | The other person may have cancelled or closed Qrew, or the network dropped. | Ask the other person to show the code again, then try again. | Try again',
+      'Nobody can join through this device | Cannot invite | This device has no usable camera. | Nobody can join through a device without a usable camera. | Create the session again from a device with a usable camera. | Back to the home screen',
+      'Nobody can join through this device | Cannot invite | This device has no usable camera. | Nobody can join through a device without a usable camera. | Let the newcomer join through another participant. | Back to the session',
+      'These devices cannot reach each other | Cannot link | The link did not open, even with the roles swapped. | This Wi-Fi network may not let devices reach each other. | Join another Wi-Fi network on both devices, then start again. | Start again',
+    ]);
+    show('fr', into, <FailureTextsProbe />);
+    expect(shownLines(into)).toEqual([
+      'La caméra est nécessaire | Caméra nécessaire | L’accès à la caméra a été refusé. | Qrew lit les codes avec la caméra. | Autorisez la caméra pour ce site dans les réglages du navigateur, puis réessayez. | Réessayer',
+      'Une caméra est nécessaire pour rejoindre | Caméra absente | Aucune caméra utilisable n’a été trouvée sur cet appareil. | Un appareil sans caméra utilisable ne peut pas rejoindre. | Rejoignez depuis un appareil avec une caméra utilisable. | Retour à l’écran d’accueil',
+      'Ouvrez Qrew dans votre navigateur | Ouvrir dans votre navigateur | Le navigateur de cette app ne laisse pas Qrew utiliser la caméra. | Qrew a besoin du navigateur de votre appareil pour utiliser la caméra. | Ouvrez Qrew dans le navigateur de votre appareil, par exemple depuis le menu de cette app. | Retour',
+      'L’accès au réseau local est nécessaire | Réseau local nécessaire | L’accès au réseau local a été refusé. | Qrew a besoin d’accéder au réseau local pour relier les appareils. | Autorisez l’accès au réseau local pour ce site dans les réglages du navigateur, puis réessayez. | Réessayer',
+      'La liaison s’est fermée | Liaison fermée | La liaison s’est fermée avant que vous ayez rejoint la session. | L’autre personne a peut-être annulé ou fermé Qrew, ou le réseau a été coupé. | Demandez à l’autre personne de montrer à nouveau le code, puis réessayez. | Réessayer',
+      'Personne ne peut rejoindre par cet appareil | Invitation impossible | Cet appareil n’a pas de caméra utilisable. | Personne ne peut rejoindre par un appareil sans caméra utilisable. | Recréez la session depuis un appareil avec une caméra utilisable. | Retour à l’écran d’accueil',
+      'Personne ne peut rejoindre par cet appareil | Invitation impossible | Cet appareil n’a pas de caméra utilisable. | Personne ne peut rejoindre par un appareil sans caméra utilisable. | Laissez le nouveau venu rejoindre par un autre participant. | Retour à la session',
+      'Ces appareils ne peuvent pas se joindre | Liaison impossible | La liaison ne s’est pas ouverte, même en échangeant les rôles. | Ce réseau Wi-Fi ne laisse peut-être pas les appareils se joindre. | Rejoignez un autre réseau Wi-Fi sur les deux appareils, puis recommencez. | Recommencer',
+    ]);
   });
 });
