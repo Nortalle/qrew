@@ -38,7 +38,7 @@ AnswerShown --> AnswerShown : the participant's camera cannot read the answer\n/
 AnswerShown --> Linking : the participant's camera reads the answer
 AnswerShown --> AnswerKept : no connectivity check reaches the other\ndevice in time
 AnswerKept --> Linking : the participant's camera reads the answer
-AnswerKept --> RoleSwap : a device chooses to swap roles
+AnswerKept --> RoleSwap : the other device chooses to swap roles
 Linking --> Linked : link opens
 Linking --> LinkFailed : link does not open
 Linking --> Explained : the browser denies local network access
@@ -55,8 +55,8 @@ note right of camera
   participant who comes back.
 end note
 note bottom of RoleSwap
-  A device that swaps roles alone shows its fresh
-  offer: the participant's camera, still reading the
-  answer, reads it and takes it as the role swap.
+  The other device, if it swaps roles alone, shows its fresh
+  offer: the participant's camera, still reading the answer,
+  reads it and takes it as the role swap.
 end note
 @enduml

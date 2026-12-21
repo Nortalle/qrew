@@ -42,7 +42,7 @@ note over anaLogic
   offer, offerPrefix) gives the offer URL <origin>/qrew/#o=...,
   QR version 10 at most at level M.
 end note
-anaLogic ->> anaScreens : state: offer shown, camera preview
+anaLogic ->> anaScreens : state: offer shown, camera running
 
 alt Ben reads the offer with his phone's camera app
   anaScreens ->> Ben : offer code, read through the camera app
@@ -70,6 +70,9 @@ benLogic -> benTr : acceptOffer(description)
 benTr --> benLogic : answer description
 benLogic ->> benScreens : state: answer shown
 note over benLogic : setTimer(LINK_OPEN_TIMEOUT) on its Clock,\nfrom the answer shown (DR-04).
+Ana -> anaScreens : Read their answer
+anaScreens -> anaLogic : readACode()
+note over anaLogic : state: camera view, with\nits preview (sc-07-scanning).
 benScreens ->> anaCamera : answer code, through Ana's camera
 anaCamera ->> anaLogic : code read (text)
 anaLogic -> anaCamera : stop()

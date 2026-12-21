@@ -116,6 +116,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Design, from slice 3's third review: DR-04 says why the count from the
+  answer shown reuses `LINK_OPEN_TIMEOUT`, and settles the mirror cases: an
+  answer read where an offer is awaited is ignored, and after a role swap
+  an offer that the newcomer reads is the participant's new start; the role
+  swap diagram draws each reader's case apart, and the QR handshake diagram
+  the camera view that reads the answer; the design classes list the QR
+  handshake flow's fields as the handshake runner keeps them; the analysis
+  state diagram's `AnswerKept` and `FreshAnswerKept`, from the second
+  review, name the other device.
 - Platform test strategy, from slice 3's second review: the matrix's mockup
   cells follow the mockups, and its notes quote the test titles; the harness
   and determinism sections list the FakeNetwork's `cutOff` and

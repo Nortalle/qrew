@@ -85,7 +85,10 @@ package "session (application service)" {
     to swap roles (answerSwapOffered), or after a role
     swap the explanation (answerExplained) (DR-04). A
     participant whose camera, reading the answer,
-    reads an offer takes it as the role swap (SC-11).
+    reads an offer not its own takes it as the role
+    swap (SC-11); after a swap, the newcomer takes
+    such an offer as a new start; an answer read
+    where an offer is awaited is ignored.
     A forwarded answerer counts from sending
     ForwardedAnswer; a forwarded handshake never
     offers a swap: past it, the relay (SC-09).
@@ -106,19 +109,27 @@ package "session (application service)" {
     + screen : Screen
     + side : HandshakeSide
     + rolesSwapped : boolean
+    + offerJustRead : boolean
     + link : LinkId [0..1]
     + code : string [0..1]
+    + preview : PreviewHandle [0..1]
+    + guidance : GuidanceMessage [0..1]
+    + offer : ConnectionData [0..1]
     + checking : boolean
     + timer : TimerId [0..1]
     + failure : HandshakeFailure [0..1]
   }
   note bottom of QrHandshakeFlow
-    One device's side of a QR handshake, as
-    state-qr-handshake gives it: its state is the
+    One device's view of the QR handshake that
+    state-qr-handshake draws: its state is the
     screen shown. The runner keeps it, not the
     domain: each state waits on a port (camera,
-    clock, transport). failure: what the explained
-    screen tells (SC-14 to SC-16).
+    clock, transport). offerJustRead: the next
+    screen says "Code read" (SC-36); preview and
+    guidance: the camera view's; offer: the
+    newcomer's, until it chooses its display
+    name; failure: what the explained screen
+    tells (SC-14 to SC-16, slice 5).
   end note
   class Newcomer <<value object>> {
     + self : ParticipantId
