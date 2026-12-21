@@ -34,6 +34,8 @@ export class Session {
     private readonly parts: SessionParts,
     /** The entries applied since the snapshot point (base), oldest first. */
     readonly log: readonly Entry[],
+    /** The last entry of the last snapshot (Welcome or Snapshot), or n = 0 for a new session. */
+    readonly base: LogPoint,
   ) {}
 
   get id(): SessionId {
@@ -101,12 +103,12 @@ export class Session {
       history: [],
       appState,
     };
-    return { session: new Session(parts, []), events: [] };
+    return { session: new Session(parts, [], LogPoint.START), events: [] };
   }
 
   /** A session as a snapshot gives it (Welcome): its log starts at the snapshot point. */
   static restore(parts: SessionParts): Session {
-    return new Session(parts, []);
+    return new Session(parts, [], parts.last);
   }
 
   /**
@@ -216,9 +218,20 @@ export class Session {
     return next === -1 ? [] : this.log.slice(next, next + ENTRIES_PAGE);
   }
 
+  /**
+   * Whether the point is its base, or an entry of its log with the same
+   * number and entry epoch: the entries after it then extend this log
+   * (message protocol, EntriesRequest, ResyncRequest).
+   */
+  holds({ n, epoch }: LogPoint): boolean {
+    const same = (point: { readonly n: number; readonly epoch: Epoch }) =>
+      point.n === n && point.epoch.number === epoch.number;
+    return same(this.base) || this.log.some(same);
+  }
+
   /** The session under this leader in this epoch. */
   private led(leader: ParticipantId, epoch: Epoch): Applied {
-    const session = new Session({ ...this.parts, leader, epoch }, this.log);
+    const session = new Session({ ...this.parts, leader, epoch }, this.log, this.base);
     return { session, events: [{ kind: 'leaderChanged', participant: leader }] };
   }
 
@@ -250,6 +263,7 @@ export class Session {
           : [...history, { epoch, from: entry.n }],
       },
       [...this.log, entry],
+      this.base,
     );
     return { session, entry, events: [applied.event] };
   }

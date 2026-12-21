@@ -5,6 +5,7 @@ import { AppLimits } from './app-limits.ts';
 import type { AppStep } from './app-step.ts';
 import { DisplayName } from './display-name.ts';
 import { Epoch } from './epoch.ts';
+import { LogPoint } from './log-point.ts';
 import { Participant } from './participant.ts';
 import { ParticipantId } from './participant-id.ts';
 import { Session } from './session.ts';
@@ -496,5 +497,24 @@ describe('Session.entriesAfter', () => {
     expect(session.entriesAfter(22)).toEqual([]);
     // A follower's log starts after its snapshot point.
     expect(followerOf(session).entriesAfter(2)).toEqual([]);
+  });
+});
+
+describe('Session.holds', () => {
+  it('SC-19: holds a point that is its base, or one of its entries with the same number and entry epoch', () => {
+    let session = anaBenChloe();
+    for (let counter = 1; counter <= 3; counter += 1) {
+      session = numbered(session, action(ben, counter, counter)).session;
+    }
+    const { n } = session.last;
+    expect(session.holds(LogPoint.START)).toBe(true);
+    expect(session.holds(new LogPoint(n - 1, Epoch.FIRST))).toBe(true);
+    expect(session.holds(new LogPoint(n - 1, Epoch.FIRST.next()))).toBe(false);
+    expect(session.holds(new LogPoint(n + 1, Epoch.FIRST))).toBe(false);
+    // A follower's log starts at its snapshot point, its base.
+    const follower = followerOf(session);
+    expect(follower.base).toEqual(session.last);
+    expect(follower.holds(session.last)).toBe(true);
+    expect(follower.holds(new LogPoint(n - 1, Epoch.FIRST))).toBe(false);
   });
 });

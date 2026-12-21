@@ -195,6 +195,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and gives the timing constants of heartbeats, silence and elections.
   `EntriesRequest` carries the new leader's last entry, after which its
   source gives the next page, and each page is awaited `ENTRIES_WAIT` (1 s).
+  A session knows its base, the snapshot point its log starts after, and
+  whether it holds a point, so that the entries after it extend its log.
 
 ### Changed
 
