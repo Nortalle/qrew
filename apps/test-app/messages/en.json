@@ -3,5 +3,6 @@
   "name": "Test app",
   "no_action_yet": "No action yet.",
   "add_action": "Add an action",
-  "action_by": "Action by {name}"
+  "action_by": "Action by {name}",
+  "action_unnamed": "An action"
 }

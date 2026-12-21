@@ -36,3 +36,26 @@ export class TestAppLogic implements AppContract<TestAppState> {
     return { ...state, actions: [...state.actions, action] };
   }
 }
+
+/** A field of an action that is an object, if the action has it. */
+function fieldOf(action: Json, key: string): Json | undefined {
+  if (typeof action !== 'object' || action === null || Array.isArray(action)) return undefined;
+  return Object.entries(action).find(([name]) => name === key)?.[1];
+}
+
+/**
+ * The display name of an action's proposer: the participant's current one,
+ * or else the one that the action carries, taken when it was proposed, for
+ * a proposer who left (SC-17, SC-29). An app's apply never sees the
+ * proposer, so the view puts both in the action.
+ */
+export function proposerName(
+  action: Json,
+  participants: readonly AppParticipant[],
+): string | undefined {
+  const by = fieldOf(action, 'by');
+  const current = participants.find(({ id }) => id === by)?.displayName;
+  if (current !== undefined) return current;
+  const carried = fieldOf(action, 'name');
+  return typeof carried === 'string' ? carried : undefined;
+}
