@@ -214,20 +214,20 @@ function encodeEntry(entry: Entry): unknown {
     const subject = toBase64Url(proposer.bytes);
     return { n, epoch, kind: 'action', subject, counter, action: payload };
   }
-  if (entry.kind === 'participantLeft') {
-    return {
-      n,
-      epoch,
-      kind: 'participant-left',
-      subject: toBase64Url(entry.subject.bytes),
-    };
+  const subject = toBase64Url(entry.subject.bytes);
+  if (entry.kind === 'participantLeft') return { n, epoch, kind: 'participant-left', subject };
+  if (entry.kind === 'participantDisconnected') {
+    return { n, epoch, kind: 'participant-disconnected', subject };
   }
-  const { subject, displayName, realAddress } = entry;
+  if (entry.kind === 'participantRejoined') {
+    return { n, epoch, kind: 'participant-rejoined', subject, realAddress: entry.realAddress };
+  }
+  const { displayName, realAddress } = entry;
   return {
     n,
     epoch,
     kind: 'participant-joined',
-    subject: toBase64Url(subject.bytes),
+    subject,
     displayName: displayName.text,
     realAddress,
   };
@@ -390,6 +390,13 @@ function readEntry(body: Readonly<Record<string, unknown>>): Entry {
   }
   if (body.kind === 'participant-left') {
     return { n, entryEpoch, kind: 'participantLeft', subject };
+  }
+  if (body.kind === 'participant-disconnected') {
+    return { n, entryEpoch, kind: 'participantDisconnected', subject };
+  }
+  if (body.kind === 'participant-rejoined') {
+    const realAddress = readBoolean(body.realAddress, 'an entry realAddress');
+    return { n, entryEpoch, kind: 'participantRejoined', subject, realAddress };
   }
   if (body.kind !== 'participant-joined') throw new Refused('an entry kind');
   return {

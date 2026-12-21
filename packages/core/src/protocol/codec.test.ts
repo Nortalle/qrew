@@ -234,6 +234,14 @@ describe('encodeMessage and decodeMessage', () => {
     ['Entry', ENTRY],
     ['Entry of an action', ACTION_ENTRY],
     ['Entry of a member that left', LEFT_ENTRY],
+    [
+      'Entry of a member disconnected',
+      changed(LEFT_ENTRY, 'body.kind', 'participant-disconnected'),
+    ],
+    [
+      'Entry of a member that came back',
+      changed(changed(LEFT_ENTRY, 'body.kind', 'participant-rejoined'), 'body.realAddress', true),
+    ],
     ['LinkState', LINK_STATE],
     ['ForwardedOffer', FORWARDED_OFFER],
     ['ForwardedAnswer', FORWARDED_ANSWER],
@@ -718,5 +726,19 @@ describe('SC-28: entry epochs that name their leader', () => {
     ['an epoch history', WELCOME, 'body.history.0'],
   ])('refuses the entry epoch of %s without its leader', (_, message, path) => {
     expect(decoded(changed(message, `${path}.leader`, undefined))).toBeInstanceOf(Invalid);
+  });
+});
+
+describe('SC-22, SC-24: entries of a member disconnected and of a member that came back', () => {
+  it('gives them as domain values, and refuses a participant-rejoined entry without realAddress', () => {
+    const rejoined = changed(LEFT_ENTRY, 'body.kind', 'participant-rejoined');
+    expect(decoded(rejoined)).toBeInstanceOf(Invalid);
+    const message = decoded(changed(rejoined, 'body.realAddress', false));
+    if (message instanceof Invalid || message.t !== 'Entry') throw new Error('expected an Entry');
+    expect(message.body).toMatchObject({ kind: 'participantRejoined', realAddress: false });
+    const disconnected = decoded(changed(LEFT_ENTRY, 'body.kind', 'participant-disconnected'));
+    if (disconnected instanceof Invalid || disconnected.t !== 'Entry')
+      throw new Error('expected an Entry');
+    expect(disconnected.body.kind).toBe('participantDisconnected');
   });
 });

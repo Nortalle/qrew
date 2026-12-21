@@ -346,6 +346,12 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
   - The entries that a device keeps with an EpochStarted that it does
     not follow yet are one page at most, 16, later ones dropped (slice
     4's implementation review, F12).
+  - The session numbers participant-disconnected, which keeps the member
+    in its place, disconnected, and participant-rejoined, which moves
+    the member to the end of the list, connected; once started, the app
+    is paused while fewer members than its minimum are connected, and
+    the leader refuses actions with paused meanwhile (SC-21, SC-22,
+    SC-24, SC-26, DR-17).
 
 ### Changed
 

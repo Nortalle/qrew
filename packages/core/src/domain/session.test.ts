@@ -608,3 +608,57 @@ describe('Session, entry epochs that name their leader', () => {
     expect(session.last).toEqual(session.base);
   });
 });
+
+describe('Session, disconnections and returns', () => {
+  it('SC-22, SC-26: numbers a participant-disconnected entry: the member keeps its place, disconnected, and a follower applies it alike', () => {
+    const leader = anaBenChloe();
+    const { session, entry, events } = leader.disconnect(ben, listApp);
+    expect(entry).toMatchObject({ n: leader.last.n + 1, kind: 'participantDisconnected' });
+    expect(entry?.entryEpoch.equals(new EntryEpoch(Epoch.FIRST, ana.id))).toBe(true);
+    expect(session.members.map(({ displayName, status }) => [displayName.text, status])).toEqual([
+      ['Ana', 'connected'],
+      ['Ben', 'disconnected'],
+      ['Chloe', 'connected'],
+    ]);
+    expect(events).toEqual([{ kind: 'participantDisconnected', participant: ben }]);
+    if (entry === undefined) throw new Error('expected an entry');
+    const applied = followerOf(leader).applyEntry(entry, Epoch.FIRST, listApp);
+    if (typeof applied === 'string') throw new Error(`refused: ${applied}`);
+    expect(applied.session.members).toEqual(session.members);
+  });
+
+  it('SC-21, SC-24: numbers a participant-rejoined entry: the member moves to the end of the list, connected, its name and counter kept', () => {
+    const withAction = numbered(anaBenChloe(), action(ben, 1, 'kept')).session;
+    const away = withAction.disconnect(ben, listApp).session;
+    const { session, entry, events } = away.readmit(ben, true, listApp);
+    expect(entry).toMatchObject({ kind: 'participantRejoined', realAddress: true });
+    expect(session.members.map(({ displayName }) => displayName.text)).toEqual([
+      'Ana',
+      'Chloe',
+      'Ben',
+    ]);
+    expect(session.members[2]).toMatchObject({
+      status: 'connected',
+      lastCounter: 1,
+      realAddress: true,
+    });
+    expect(events).toEqual([{ kind: 'participantCameBack', participant: ben }]);
+  });
+
+  it('DR-17: isPaused is false before the app starts, and true once a participant disconnects or leaves below the minimum', () => {
+    const waiting = admitted(created(3, 8, listApp), ben, name('Ben'), listApp).session;
+    expect(waiting.started).toBe(false);
+    expect(waiting.isPaused()).toBe(false);
+    const running = anaBenChloe(3);
+    expect(running.isPaused()).toBe(false);
+    const disconnected = running.disconnect(chloe, listApp).session;
+    expect(disconnected.isPaused()).toBe(true);
+    expect(running.remove(chloe, listApp).session.isPaused()).toBe(true);
+    expect(disconnected.readmit(chloe, false, listApp).session.isPaused()).toBe(false);
+  });
+
+  it('DR-17: refuses an action with paused while the app is paused', () => {
+    const paused = anaBenChloe(3).disconnect(chloe, listApp).session;
+    expect(paused.number(action(ben, 1, 'x'), listApp)).toBe('paused');
+  });
+});

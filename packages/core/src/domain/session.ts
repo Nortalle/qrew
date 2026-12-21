@@ -5,7 +5,12 @@ import type { AppStep } from './app-step.ts';
 import type { Applied, DomainEvent, EntryRefusal, Refusal } from './applied.ts';
 import type { DisplayName } from './display-name.ts';
 import { DisplayNames } from './display-names.ts';
-import type { Entry, EpochStart, ParticipantJoinedEntry } from './entry.ts';
+import type {
+  Entry,
+  EpochStart,
+  ParticipantJoinedEntry,
+  ParticipantRejoinedEntry,
+} from './entry.ts';
 import { EntryEpoch } from './entry-epoch.ts';
 import { Epoch } from './epoch.ts';
 import { LogPoint } from './log-point.ts';
@@ -142,6 +147,50 @@ export class Session {
   }
 
   /**
+   * The leader numbers that a known member came back, in a
+   * participant-rejoined entry: the member moves to the end of the list, so
+   * that its seniority is the lowest (SC-21), connected (SC-24, SC-25).
+   */
+  readmit(id: ParticipantId, realAddress: boolean, app: AppStep): Applied {
+    return this.withEntry(
+      {
+        n: this.last.n + 1,
+        entryEpoch: this.entryEpoch,
+        kind: 'participantRejoined',
+        subject: id,
+        realAddress,
+      },
+      app,
+    );
+  }
+
+  /**
+   * The leader numbers that a member is disconnected, in a
+   * participant-disconnected entry: its status becomes disconnected, and it
+   * keeps its place (SC-22, SC-26).
+   */
+  disconnect(id: ParticipantId, app: AppStep): Applied {
+    return this.withEntry(
+      {
+        n: this.last.n + 1,
+        entryEpoch: this.entryEpoch,
+        kind: 'participantDisconnected',
+        subject: id,
+      },
+      app,
+    );
+  }
+
+  /**
+   * Whether the app is paused: started, and fewer connected members than its
+   * minimum (D-16, DR-17). It follows from the entries alone.
+   */
+  isPaused(): boolean {
+    const connected = this.members.filter(({ status }) => status === 'connected').length;
+    return this.started && connected < this.limits.min;
+  }
+
+  /**
    * The leader numbers that a member left, in a participant-left entry,
    * which removes it from the list (SC-29): on its Leave, or for a leader
    * that left, as the new leader's first entry (SC-19).
@@ -156,9 +205,9 @@ export class Session {
   /**
    * The leader numbers an action (SC-17): refused as a repeat when its
    * proposer's counter is not above the last one numbered for it (DR-03);
-   * refused with paused while the app does not run, since the leader numbers
-   * no action until the group has enough participants (message protocol,
-   * Principles); refused when the app's rules refuse it (SC-18). Otherwise
+   * refused with paused while the app does not run, before it starts or
+   * while it is paused, since the leader numbers no action until the group
+   * has enough participants (message protocol, Principles; D-16); refused when the app's rules refuse it (SC-18). Otherwise
    * numbered after the last entry, in the current epoch, and applied.
    */
   number(action: Action, app: AppStep): Applied | Refusal {
@@ -167,7 +216,7 @@ export class Session {
       ({ id, lastCounter }) => id.compare(action.proposer) === 0 && action.counter <= lastCounter,
     );
     if (repeat) return 'repeat';
-    if (appState === undefined) return 'paused';
+    if (appState === undefined || this.isPaused()) return 'paused';
     if (!app.validate(appState, action, members)) return 'rules';
     return this.withEntry(
       { n: this.last.n + 1, entryEpoch: this.entryEpoch, kind: 'action', action },
@@ -283,12 +332,7 @@ export class Session {
   private withEntry(entry: Entry, app: AppStep): Applied {
     const { history } = this.parts;
     const { entryEpoch } = entry;
-    const applied =
-      entry.kind === 'action'
-        ? this.withAction(entry.action, app)
-        : entry.kind === 'participantJoined'
-          ? this.withMember(entry, app)
-          : this.without(entry.subject);
+    const applied = this.change(entry, app);
     const session = new Session(
       {
         ...this.parts,
@@ -302,6 +346,58 @@ export class Session {
       this.base,
     );
     return { session, entry, events: [applied.event] };
+  }
+
+  /** What the entry changes in the session, by its kind. */
+  private change(entry: Entry, app: AppStep): Change {
+    switch (entry.kind) {
+      case 'action':
+        return this.withAction(entry.action, app);
+      case 'participantJoined':
+        return this.withMember(entry, app);
+      case 'participantRejoined':
+        return this.withReturn(entry);
+      case 'participantDisconnected':
+        return this.withStatus(entry.subject, 'disconnected');
+      default:
+        return this.without(entry.subject);
+    }
+  }
+
+  /** A participant-rejoined entry moves the member to the end of the list, connected (SC-21, SC-24). */
+  private withReturn({ subject, realAddress }: ParticipantRejoinedEntry): Change {
+    const isSubject = ({ id }: Participant) => id.compare(subject) === 0;
+    const others = this.members.filter((member) => !isSubject(member));
+    const back = this.members
+      .filter(isSubject)
+      .map(
+        ({ displayName, lastCounter }) =>
+          new Participant(subject, displayName, 'connected', lastCounter, realAddress),
+      );
+    return {
+      parts: { members: [...others, ...back] },
+      event: { kind: 'participantCameBack', participant: subject },
+    };
+  }
+
+  /** A participant-disconnected entry: the member keeps its place, disconnected (SC-22, SC-26). */
+  private withStatus(subject: ParticipantId, status: 'disconnected'): Change {
+    return {
+      parts: {
+        members: this.members.map((member) =>
+          member.id.compare(subject) === 0
+            ? new Participant(
+                member.id,
+                member.displayName,
+                status,
+                member.lastCounter,
+                member.realAddress,
+              )
+            : member,
+        ),
+      },
+      event: { kind: 'participantDisconnected', participant: subject },
+    };
   }
 
   /** A participant-joined entry appends the member; the app starts when its minimum is first reached (SC-03). */

@@ -30,6 +30,24 @@ export interface ParticipantJoinedEntry {
   readonly realAddress: boolean;
 }
 
+/** A member from whom nothing arrived, by any route, for SILENCE_TIMEOUT (SC-22). */
+export interface ParticipantDisconnectedEntry {
+  readonly n: number;
+  readonly entryEpoch: EntryEpoch;
+  readonly kind: 'participantDisconnected';
+  readonly subject: ParticipantId;
+}
+
+/** A known member that came back (SC-24, SC-25), or joined the kept branch after a merge (SC-28). */
+export interface ParticipantRejoinedEntry {
+  readonly n: number;
+  readonly entryEpoch: EntryEpoch;
+  readonly kind: 'participantRejoined';
+  readonly subject: ParticipantId;
+  /** Whether the member publishes its real address (DR-02). */
+  readonly realAddress: boolean;
+}
+
 /** A member that left the session (SC-29). */
 export interface ParticipantLeftEntry {
   readonly n: number;
@@ -39,4 +57,9 @@ export interface ParticipantLeftEntry {
 }
 
 /** A numbered element of the leader's log (message protocol, Entries). */
-export type Entry = ActionEntry | ParticipantJoinedEntry | ParticipantLeftEntry;
+export type Entry =
+  | ActionEntry
+  | ParticipantJoinedEntry
+  | ParticipantRejoinedEntry
+  | ParticipantDisconnectedEntry
+  | ParticipantLeftEntry;
