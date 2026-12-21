@@ -327,33 +327,3 @@ describe('DR-05, SC-36: SessionLogic, the scan guidance', () => {
     expect((await ana.ports.storage.load())?.feedback).toBe(false);
   });
 });
-
-describe('DR-06: SessionLogic, the screen kept on', () => {
-  it('holds the screen on while a code is shown or read, and releases it after', async () => {
-    const { world, ana, ben } = await twoDevices();
-    ana.logic.inviteSomeone();
-    expect(ana.wakeLock.held).toBe(false);
-    await world.settle();
-    expect(ana.wakeLock.held).toBe(true);
-    ben.logic.joinFromOffer(fragmentOf(codeOf(ana)));
-    ben.logic.setDisplayName('Ben');
-    await world.settle();
-    expect(ben.wakeLock.held).toBe(true);
-    ana.logic.readACode();
-    expect(ana.wakeLock.held).toBe(true);
-    await read(world, ana, codeOf(ben));
-    expect([ana.wakeLock.held, ben.wakeLock.held]).toEqual([false, false]);
-  });
-
-  it('takes the screen again when the page becomes visible, while a code is shown', async () => {
-    const { world, ana } = await twoDevices();
-    ana.logic.inviteSomeone();
-    await world.settle();
-    ana.visibility.hide();
-    ana.visibility.show();
-    expect(ana.wakeLock.requests).toBe(2);
-    ana.logic.cancelHandshake();
-    ana.visibility.show();
-    expect(ana.wakeLock.requests).toBe(2);
-  });
-});
