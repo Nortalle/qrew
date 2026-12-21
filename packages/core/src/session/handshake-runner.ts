@@ -54,7 +54,7 @@ export interface HandshakeHost {
   feedbackOn(): boolean;
 }
 
-interface Flow {
+interface QrHandshakeFlow {
   screen: HandshakeScreen;
   readonly side: HandshakeSide;
   readonly rolesSwapped: boolean;
@@ -86,7 +86,7 @@ const OFFER_MARK = '#o=';
  * showing it, adds the offer to swap roles (DR-04).
  */
 export class HandshakeRunner implements CameraListener {
-  private flow: Flow | undefined;
+  private qr: QrHandshakeFlow | undefined;
   private newcomer: Newcomer | undefined;
   private screenKeptOn = false;
   private readonly guidance: ScanGuidance;
@@ -102,7 +102,7 @@ export class HandshakeRunner implements CameraListener {
   }
 
   get state(): HandshakeState | undefined {
-    const flow = this.flow;
+    const flow = this.qr;
     if (flow === undefined) return undefined;
     const { screen, side, rolesSwapped, code, preview, guidance, offerJustRead } = flow;
     const scans = screen === 'scanning';
@@ -121,7 +121,7 @@ export class HandshakeRunner implements CameraListener {
 
   /** The newcomer has read an offer and chooses its display name. */
   get awaitsDisplayName(): boolean {
-    return this.flow?.screen === 'displayName';
+    return this.qr?.screen === 'displayName';
   }
 
   /** A participant invites someone: its camera starts, then its offer shows (SC-06, DR-01). */
@@ -140,7 +140,7 @@ export class HandshakeRunner implements CameraListener {
 
   /** Opens the camera view: the newcomer's, for an offer, or the participant's, for the answer. */
   readACode(): void {
-    const flow = this.flow;
+    const flow = this.qr;
     if (flow === undefined) {
       void this.startCamera(this.begin('scanning', 'newcomer', false));
     } else if (flow.screen === 'offerShown') {
@@ -152,7 +152,7 @@ export class HandshakeRunner implements CameraListener {
   }
 
   showMyCodeAgain(): void {
-    const flow = this.flow;
+    const flow = this.qr;
     if (flow?.screen !== 'scanning' || flow.code === undefined) return;
     flow.screen = 'offerShown';
     this.changed();
@@ -160,7 +160,7 @@ export class HandshakeRunner implements CameraListener {
 
   /** The newcomer answers the offer it read, under its display name (SC-04, SC-05). */
   answerAs(newcomer: Newcomer): void {
-    const flow = this.flow;
+    const flow = this.qr;
     if (flow?.screen !== 'displayName' || flow.offer === undefined) return;
     this.newcomer = newcomer;
     flow.offerJustRead = false;
@@ -169,7 +169,7 @@ export class HandshakeRunner implements CameraListener {
 
   /** After a link that did not open: the newcomer shows a fresh offer, the participant reads it (SC-11). */
   swapRoles(): void {
-    const flow = this.flow;
+    const flow = this.qr;
     if (flow?.screen !== 'swapOffered' && flow?.screen !== 'answerSwapOffered') return;
     if (flow.side === 'newcomer') {
       void this.showOffer(this.begin('startingCamera', 'newcomer', true));
@@ -185,7 +185,7 @@ export class HandshakeRunner implements CameraListener {
   }
 
   frame(frame: Frame): void {
-    const flow = this.flow;
+    const flow = this.qr;
     if (flow?.screen !== 'scanning') return;
     const message = this.guidance.frame(frame, this.host.feedbackOn());
     if (message !== undefined) {
@@ -233,10 +233,20 @@ export class HandshakeRunner implements CameraListener {
   }
 
   /** Ends the flow under way, if any, and starts this one. */
-  private begin(screen: HandshakeScreen, side: HandshakeSide, rolesSwapped: boolean): Flow {
+  private begin(
+    screen: HandshakeScreen,
+    side: HandshakeSide,
+    rolesSwapped: boolean,
+  ): QrHandshakeFlow {
     this.end(true);
-    const flow: Flow = { screen, side, rolesSwapped, offerJustRead: false, checking: false };
-    this.flow = flow;
+    const flow: QrHandshakeFlow = {
+      screen,
+      side,
+      rolesSwapped,
+      offerJustRead: false,
+      checking: false,
+    };
+    this.qr = flow;
     this.guidance.restart();
     this.changed();
     return flow;
@@ -244,19 +254,19 @@ export class HandshakeRunner implements CameraListener {
 
   /** Stops the flow's camera and timer, and closes its link unless the link serves the session. */
   private end(closeLink: boolean): void {
-    const flow = this.flow;
+    const flow = this.qr;
     if (flow === undefined) return;
-    this.flow = undefined;
+    this.qr = undefined;
     this.cancelTimer(flow);
     this.ports.camera.stop();
     if (closeLink && flow.link !== undefined) this.ports.transport.close(flow.link);
   }
 
   /** Resolves whether the camera runs for this flow; a failure is explained with SC-14. */
-  private async startCamera(flow: Flow): Promise<boolean> {
+  private async startCamera(flow: QrHandshakeFlow): Promise<boolean> {
     const preview = await this.ports.camera.start();
-    if (this.flow !== flow || typeof preview === 'string') {
-      if (this.flow === flow) this.cancel();
+    if (this.qr !== flow || typeof preview === 'string') {
+      if (this.qr === flow) this.cancel();
       return false;
     }
     flow.preview = preview;
@@ -264,14 +274,14 @@ export class HandshakeRunner implements CameraListener {
     return true;
   }
 
-  private async showOffer(flow: Flow): Promise<void> {
+  private async showOffer(flow: QrHandshakeFlow): Promise<void> {
     if (!(await this.startCamera(flow))) return;
     const { link, description } = await this.ports.transport.createOffer();
     const code = encodeConnectionData(description, 'offer', this.offerPrefix);
-    if (this.flow !== flow || code instanceof Impossible) {
+    if (this.qr !== flow || code instanceof Impossible) {
       this.ports.transport.close(link);
       // Connection data that no QR code can carry is explained with SC-15 (slice 5).
-      if (this.flow === flow) this.cancel();
+      if (this.qr === flow) this.cancel();
       return;
     }
     flow.link = link;
@@ -280,7 +290,7 @@ export class HandshakeRunner implements CameraListener {
     this.changed();
   }
 
-  private codeRead(flow: Flow, text: string): void {
+  private codeRead(flow: QrHandshakeFlow, text: string): void {
     const readsOffer = (flow.side === 'newcomer') !== flow.rolesSwapped;
     if (readsOffer) {
       const offer = readOffer(text);
@@ -324,13 +334,13 @@ export class HandshakeRunner implements CameraListener {
     void this.answer(swapped, offer);
   }
 
-  private async answer(flow: Flow, offer: ConnectionData): Promise<void> {
+  private async answer(flow: QrHandshakeFlow, offer: ConnectionData): Promise<void> {
     const { link, description } = await this.ports.transport.acceptOffer(toDescription(offer));
     // An answer code holds the connection data alone.
     const code = encodeConnectionData(description, 'answer', '');
-    if (this.flow !== flow || code instanceof Impossible) {
+    if (this.qr !== flow || code instanceof Impossible) {
       this.ports.transport.close(link);
-      if (this.flow === flow) this.cancel();
+      if (this.qr === flow) this.cancel();
       return;
     }
     flow.link = link;
@@ -342,14 +352,14 @@ export class HandshakeRunner implements CameraListener {
   }
 
   /** No check from the other end reached this device: its answer stays, beside the offer to swap roles (DR-04, SC-10). */
-  private noCheckReached(flow: Flow): void {
+  private noCheckReached(flow: QrHandshakeFlow): void {
     flow.timer = undefined;
     flow.screen = 'answerSwapOffered';
     this.changed();
   }
 
   /** The newcomer asks the leader to join, again after JOIN_RETRY until Welcome. */
-  private requestToJoin(flow: Flow, link: LinkId): void {
+  private requestToJoin(flow: QrHandshakeFlow, link: LinkId): void {
     const newcomer = this.newcomer;
     if (newcomer === undefined) return;
     const { self, displayName } = newcomer;
@@ -365,7 +375,7 @@ export class HandshakeRunner implements CameraListener {
     flow.timer = this.ports.clock.setTimer(JOIN_RETRY, () => this.requestToJoin(flow, link));
   }
 
-  private linkDidNotOpen(flow: Flow): void {
+  private linkDidNotOpen(flow: QrHandshakeFlow): void {
     flow.timer = undefined;
     if (flow.link !== undefined) this.ports.transport.close(flow.link);
     flow.link = undefined;
@@ -375,12 +385,12 @@ export class HandshakeRunner implements CameraListener {
     this.changed();
   }
 
-  private flowOf(link: LinkId): Flow | undefined {
-    const flow = this.flow;
+  private flowOf(link: LinkId): QrHandshakeFlow | undefined {
+    const flow = this.qr;
     return flow?.link?.value === link.value ? flow : undefined;
   }
 
-  private cancelTimer(flow: Flow): void {
+  private cancelTimer(flow: QrHandshakeFlow): void {
     if (flow.timer === undefined) return;
     this.ports.clock.cancelTimer(flow.timer);
     flow.timer = undefined;
@@ -393,7 +403,7 @@ export class HandshakeRunner implements CameraListener {
 
   /** DR-06: the screen stays on while a code is shown or read, and no longer. */
   private keepScreenOn(): void {
-    const screen = this.flow?.screen;
+    const screen = this.qr?.screen;
     const wanted = screen !== undefined && (showsCode(screen) || screen === 'scanning');
     if (wanted === this.screenKeptOn) return;
     this.screenKeptOn = wanted;
