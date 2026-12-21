@@ -660,7 +660,9 @@ ADR-0027, ADR-0028, I-14. K10, ADR-0012, ADR-0027, ADR-0028 and I-14 are
 written once every end-to-end scenario runs and every mockup state is reached,
 which this slice completes. R-07 keeps its manual item, M-10.
 
-**CI jobs added:** none.
+**CI jobs added:** likely the End-to-end job split into one job per engine,
+once its CI time passes 8 min or this slice's scenarios would make it pass,
+before the budget is raised (strategy, End-to-end harness, Time).
 
 **ADR items met:** ADR-0010 (K4 and K5 end to end with a fake transport),
 ADR-0012 and ADR-0013 for the new components, ADR-0027 (each end-to-end row

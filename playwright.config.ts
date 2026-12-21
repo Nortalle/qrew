@@ -35,6 +35,8 @@ const scenarios = defineBddConfig({
 export default defineConfig<HarnessOptions>({
   // Nothing is retried (strategy, Determinism).
   retries: 0,
+  // Playwright's default on CI's ubuntu-24.04 runner, set so that the time budget is reproducible (strategy, Levels).
+  ...(process.env['CI'] ? { workers: 2 } : {}),
   forbidOnly: Boolean(process.env['CI']),
   reporter: [['list'], ['html', { open: 'never' }]],
   webServer:
@@ -92,6 +94,8 @@ export default defineConfig<HarnessOptions>({
     ...(['chromium', 'firefox', 'webkit'] as const).map((engine) => ({
       name: `criteria-${engine}`,
       testDir: 'tests/e2e/criteria',
+      // A scenario's 60 s, unless the test sets its own (K3: 240 s; strategy, End-to-end harness).
+      timeout: 60_000,
       use: {
         ...devices[
           { chromium: 'Desktop Chrome', firefox: 'Desktop Firefox', webkit: 'Desktop Safari' }[
@@ -120,6 +124,7 @@ export default defineConfig<HarnessOptions>({
       // The rules that need linked devices, on the harness's fake network (slice 4's plan).
       name: 'rules-harness-chromium',
       testDir: 'tests/e2e/rules/harness',
+      timeout: 60_000,
       use: { ...devices['Desktop Chrome'], baseURL: HARNESS },
     },
     {
