@@ -10,6 +10,7 @@ import { ParticipantId } from '../domain/participant-id.ts';
 import { Replica } from '../domain/replica.ts';
 import { Session } from '../domain/session.ts';
 import { SessionId } from '../domain/session-id.ts';
+import type { TimerId } from '../ports/clock.ts';
 import type { SavedRecord } from '../ports/storage.ts';
 import type { LinkId, TransportListener } from '../ports/transport.ts';
 import type { VisibilityListener } from '../ports/visibility.ts';
@@ -63,6 +64,8 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
   private current: Replica | undefined;
   private messages: readonly StatusMessage[] = [];
   private nextMessage = 1;
+  /** Closes the links of the session this device left, LEAVE_GRACE after it left (SC-29). */
+  private graceTimer: TimerId | undefined;
   private readonly mesh: MeshRunner;
   private readonly handshake: HandshakeRunner;
   private readonly pipeline: ActionPipeline;
@@ -124,6 +127,7 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
   createSession(appId: string): void {
     const app = this.apps.find((candidate) => candidate.id === appId);
     if (app === undefined) return;
+    this.endGrace();
     // Creating counts as joining (I-03): the throwaway offer of DR-02 starts now; a failure counts as no.
     const realAddress = this.ports.transport.publishesRealAddress().catch(() => false);
     this.creating = { app: new AppAdapter(app), realAddress };
@@ -133,6 +137,7 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
   joinFromOffer(fragment: string): void {
     // A participant who opens an offer is already in a session.
     if (this.current !== undefined) return;
+    this.endGrace();
     this.handshake.joinFromOffer(fragment);
   }
 
@@ -156,6 +161,7 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
   readACode(): void {
     // In a session, "Read a code" links the groups of a network split again (SC-28).
     if (this.current !== undefined && this.handshake.state === undefined) return;
+    if (this.current === undefined) this.endGrace();
     this.handshake.readACode();
   }
 
@@ -204,8 +210,20 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
     this.messages = [];
     const { language, feedback } = this.record;
     this.save({ feedback, ...(language === undefined ? {} : { language }) });
-    this.ports.clock.setTimer(LEAVE_GRACE, () => this.mesh.closeLinks());
+    this.graceTimer = this.ports.clock.setTimer(LEAVE_GRACE, () => this.endGrace());
     this.show();
+  }
+
+  /**
+   * Ends the grace of a session left: its links close, and the device
+   * forgets its members. When LEAVE_GRACE passes, or at once when the device
+   * creates or joins a session before, whose links the timer would close.
+   */
+  private endGrace(): void {
+    if (this.graceTimer === undefined) return;
+    this.ports.clock.cancelTimer(this.graceTimer);
+    this.graceTimer = undefined;
+    this.mesh.closeLinks();
   }
 
   async resumeAfterReload(): Promise<void> {

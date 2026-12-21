@@ -391,4 +391,49 @@ describe('MeshRunner, a device that leaves', () => {
     expect([leaderOf(chloePhone), leaderOf(benPhone)]).toEqual([self, self]);
     expect(after().filter(({ t }) => t === 'EpochStarted')).toEqual([]);
   });
+
+  it('SC-29: closes the links of the session it left at once when it joins another within LEAVE_GRACE, and keeps the new links after it', async () => {
+    const world = new FakeWorld();
+    const [anaPhone, benPhone, chloePhone] = ['Ana', 'Ben', 'Chloe'].map((name, at) =>
+      deviceIn(world, name, at + 1),
+    );
+    if (anaPhone === undefined || benPhone === undefined || chloePhone === undefined) {
+      throw new Error('expected three devices');
+    }
+    await sessionOf(anaPhone, 'Ana');
+    await joinThrough(anaPhone, benPhone, 'Ben');
+    await sessionOf(chloePhone, 'Chloe');
+    benPhone.logic.leave();
+    // Within LEAVE_GRACE, Ben joins Chloe's session: his link to Ana closes then.
+    await joinThrough(chloePhone, benPhone, 'Ben');
+    expect(world.network.openLinks('Ana')).toEqual([]);
+    expect(world.network.openLinks('Ben')).toHaveLength(1);
+
+    await world.pass(LEAVE_GRACE);
+    expect(world.network.openLinks('Ben')).toHaveLength(1);
+    const last = chloePhone.logic.replica?.session.last.n ?? 0;
+    benPhone.logic.proposeAction('after the grace');
+    await world.settle();
+    expect(chloePhone.logic.replica?.session.last.n).toBe(last + 1);
+    expect(benPhone.logic.replica?.session.last.n).toBe(last + 1);
+  });
+
+  it('SC-29: closes the links of the session it left at once when it creates another within LEAVE_GRACE', async () => {
+    const world = new FakeWorld();
+    const [anaPhone, benPhone, chloePhone] = ['Ana', 'Ben', 'Chloe'].map((name, at) =>
+      deviceIn(world, name, at + 1),
+    );
+    if (anaPhone === undefined || benPhone === undefined || chloePhone === undefined) {
+      throw new Error('expected three devices');
+    }
+    await sessionOf(anaPhone, 'Ana');
+    await joinThrough(anaPhone, benPhone, 'Ben');
+    benPhone.logic.leave();
+    await sessionOf(benPhone, 'Ben');
+    expect(world.network.openLinks('Ben')).toEqual([]);
+    await joinThrough(benPhone, chloePhone, 'Chloe');
+    await world.pass(LEAVE_GRACE);
+    expect(world.network.openLinks('Ben')).toHaveLength(1);
+    expect(chloePhone.logic.replica?.session.members).toHaveLength(2);
+  });
 });
