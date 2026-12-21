@@ -343,6 +343,9 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
     the higher epoch, then the smaller leader identifier) and the fork
     point of their epoch histories, which stops before an entry epoch
     whose number the two give different leaders (D-15, SC-28).
+  - The entries that a device keeps with an EpochStarted that it does
+    not follow yet are one page at most, 16, later ones dropped (slice
+    4's implementation review, F12).
 
 ### Changed
 

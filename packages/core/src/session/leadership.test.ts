@@ -367,6 +367,31 @@ function closeAll(device: TestDevice, name: string, world: FakeWorld): void {
   for (const link of world.network.openLinks(name)) device.transport.close(link);
 }
 
+describe('SessionLogic, the entries held with a kept `EpochStarted`', () => {
+  it('SC-28: the entries held with a kept `EpochStarted` are 16 at most, later ones dropped', async () => {
+    const { world, ana, ben, chloe } = await sessionWith(3);
+    const arrive = (message: Message) => arrives(world, chloe, 'Chloe', ben, epoch(2), message);
+    arrive(epochStarted([ben, chloe], ana));
+    const last = chloe.logic.replica?.session.last ?? fail('expected a replica');
+    const bens = new EntryEpoch(epoch(2), idOf(ben));
+    for (let k = 1; k <= 20; k += 1) {
+      arrive({
+        t: 'Entry',
+        body: {
+          n: last.n + k,
+          entryEpoch: bens,
+          kind: 'action',
+          action: { proposer: idOf(chloe), counter: k, payload: k },
+        },
+      });
+    }
+    world.network.silence('Ana');
+    await world.pass(SILENCE_TIMEOUT);
+    expect(follows(chloe, ben)).toBe(true);
+    expect(chloe.logic.replica?.session.last.n).toBe(last.n + 16);
+  });
+});
+
 describe('SessionLogic, a new leader catching up', () => {
   it("SC-19: a source answers `EntriesRequest` with the `Entries` after the new leader's last entry when its log holds that entry", async () => {
     const { world, ben, chloe } = await longerLogs();

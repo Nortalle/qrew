@@ -5,6 +5,7 @@ import { Leadership } from '../domain/leadership.ts';
 import { LogPoint } from '../domain/log-point.ts';
 import type { ParticipantId } from '../domain/participant-id.ts';
 import type { Replica } from '../domain/replica.ts';
+import { ENTRIES_PAGE } from '../domain/session.ts';
 import type { Clock, TimerId } from '../ports/clock.ts';
 import { toBase64Url } from '../protocol/base64url.ts';
 import type {
@@ -201,9 +202,17 @@ export class LeadershipRunner {
     else if (epoch.isOlderThan(e)) this.hold({ sender, body, e });
   }
 
-  /** An Entry from a leader of a newer epoch that it does not follow yet: kept with its EpochStarted. */
+  /**
+   * An Entry from a leader of a newer epoch that it does not follow yet:
+   * kept with its EpochStarted, one page at most, later ones dropped; a
+   * resync fills their gap once the device follows its sender (slice 4's
+   * implementation review, F12).
+   */
   newerEntry(sender: ParticipantId, entry: Entry, e: Epoch): void {
-    if (this.heldEpoch?.sender.compare(sender) === 0) this.heldEntries.push({ entry, e });
+    if (this.heldEpoch?.sender.compare(sender) !== 0 || this.heldEntries.length >= ENTRIES_PAGE) {
+      return;
+    }
+    this.heldEntries.push({ entry, e });
   }
 
   /** A member named in this device's epoch acknowledged it; once all have, it catches up (Catching up). */

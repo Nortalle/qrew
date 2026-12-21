@@ -7,7 +7,7 @@ import { Epoch } from '../domain/epoch.ts';
 import { LogPoint } from '../domain/log-point.ts';
 import { Participant } from '../domain/participant.ts';
 import { ParticipantId } from '../domain/participant-id.ts';
-import type { SessionParts } from '../domain/session.ts';
+import { ENTRIES_PAGE, type SessionParts } from '../domain/session.ts';
 import { SessionId } from '../domain/session-id.ts';
 import { fromBase64Url, toBase64Url } from './base64url.ts';
 import { type ConnectionKind, decodeConnectionData, Invalid } from './connection-data.ts';
@@ -126,8 +126,6 @@ const MAX_HISTORY = 16;
 const IDENTIFIER_BYTES = 16;
 /** ForwardedOffer's and ForwardedAnswer's data (message protocol, Messages). */
 const MAX_FORWARDED_DATA = 256;
-/** The most entries that one Entries message carries, a page (Catching up). */
-const ENTRIES_PAGE = 16;
 
 export function encodeMessage(envelope: Envelope): Uint8Array {
   const { v, id, from, to, e } = envelope;

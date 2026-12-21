@@ -27,7 +27,7 @@ export interface SessionParts {
 }
 
 /** The most entries that one Entries message carries (message protocol, Messages). */
-const ENTRIES_PAGE = 16;
+export const ENTRIES_PAGE = 16;
 
 /** The session aggregate. Every command returns a new Session; nothing changes in place. */
 export class Session {
