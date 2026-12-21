@@ -330,6 +330,9 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
     session; after a role swap, "These devices cannot reach each other"
     with Start again, and the answer kept beside what to do (SC-14,
     SC-15, SC-16).
+  - A screen's action reached by the keyboard is scrolled fully into
+    view in every engine, so Start again stays reachable on the answer
+    after a role swap, taller than 360 × 640 (WCAG 2.4.11, SC-15).
 
 ### Changed
 

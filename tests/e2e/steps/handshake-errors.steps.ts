@@ -293,8 +293,33 @@ Then(
       'Not linked yet. If the other device says these devices cannot reach each other, join another Wi-Fi network on both, then start again.',
     );
     await expect(ana.getByRole('img', { name: 'QR code with your answer' })).toBeVisible();
+    await fitsAtPhoneWidth(harness, 'Ana');
   },
 );
+
+/**
+ * At 360 × 640 the answer with what to do may be taller than the window, which
+ * the Short windows rule accepts: the page does not scroll sideways, and Start
+ * again, reached by the keyboard, is scrolled into view.
+ */
+async function fitsAtPhoneWidth(harness: Harness, name: string): Promise<void> {
+  const device = harness.device(name);
+  const html = device.locator('html');
+  expect(await html.evaluate((root) => root.scrollWidth - root.clientWidth)).toBe(0);
+  const startAgain = device.getByRole('button', { name: START_AGAIN });
+  // From the first control, Tab moves through the screen's controls to Start again.
+  await device.getByRole('button', { name: CONTROLS.cancel }).focus();
+  for (let presses = 0; presses < 5; presses += 1) {
+    if (await startAgain.evaluate((button) => button === document.activeElement)) break;
+    await harness.page.keyboard.press('Tab');
+  }
+  await expect(startAgain).toBeFocused();
+  const inView = await startAgain.evaluate((button) => {
+    const { top, bottom } = button.getBoundingClientRect();
+    return top >= 0 && bottom <= window.innerHeight;
+  });
+  expect(inView).toBe(true);
+}
 
 Then('they propose joining another Wi-Fi network', async ({ page, harness }) => {
   await expect(
