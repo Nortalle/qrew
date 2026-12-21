@@ -1,4 +1,5 @@
 import type { Epoch } from '../domain/epoch.ts';
+import { Mesh } from '../domain/mesh.ts';
 import type { ParticipantId } from '../domain/participant-id.ts';
 import type { LinkId, Transport } from '../ports/transport.ts';
 import { decodeMessage, type Envelope, encodeMessage, type Message } from '../protocol/codec.ts';
@@ -11,6 +12,8 @@ export interface MeshHost {
   self(): ParticipantId | undefined;
   /** The epoch that this device's messages carry. */
   epoch(): Epoch;
+  /** The members in seniority order, which ranks the relays (message protocol, Relays). */
+  seniority(): readonly ParticipantId[];
   received(link: LinkId, envelope: Envelope): void;
 }
 
@@ -23,12 +26,17 @@ interface Connection {
 /**
  * This device's links: it numbers the messages it sends, checks those it
  * receives, and knows the participant at the other end of each open link
- * once that participant is known.
+ * once that participant is known. It tells its links to the others
+ * (LinkState), routes a message to a participant it has no link with
+ * through the links they told, and relays unchanged a message that names
+ * another participant (message protocol, Relays).
  */
 export class MeshRunner {
   private nextId = 1;
   private dropped = 0;
   private readonly connections = new Map<number, Connection>();
+  /** The links that the other participants told. */
+  private mesh = Mesh.EMPTY;
 
   constructor(
     private readonly transport: Transport,
@@ -62,15 +70,39 @@ export class MeshRunner {
     this.connections.set(link.value, { link });
   }
 
-  /** The participant at the other end of an open link is now known. */
+  /** The participant at the other end of an open link is now known: this device tells its links. */
   identify(link: LinkId, peer: ParticipantId): void {
     const connection = this.connections.get(link.value);
-    if (connection !== undefined) connection.peer = peer;
+    if (connection === undefined) return;
+    connection.peer = peer;
+    this.broadcast({ t: 'LinkState', body: { links: this.peers() } });
   }
 
   /** The participant at the other end of an open link, once known. */
   peerOf(link: LinkId): ParticipantId | undefined {
     return this.connections.get(link.value)?.peer;
+  }
+
+  /** Whether this device has a link with the participant. */
+  linkedWith(peer: ParticipantId): boolean {
+    return this.linkTo(peer) !== undefined;
+  }
+
+  /** Whether the links that this device knows reach the participant, through relays included. */
+  reaches(to: ParticipantId): boolean {
+    return this.nextHop(to) !== undefined;
+  }
+
+  /** Sends a message to one participant, through the relays of its route. */
+  sendTo(to: ParticipantId, message: Message): void {
+    const link = this.nextHop(to);
+    if (link !== undefined) this.send(link, message, to);
+  }
+
+  /** Passes a message on, unchanged, to the participant at the end of its route. */
+  forward(to: ParticipantId, envelope: Envelope): void {
+    const link = this.nextHop(to);
+    if (link !== undefined) this.transport.send(link, encodeMessage(envelope));
   }
 
   message(link: LinkId, bytes: Uint8Array): void {
@@ -79,7 +111,41 @@ export class MeshRunner {
       this.dropped += 1;
       return;
     }
+    const self = this.host.self();
+    const { to, from } = envelope;
+    if (to !== undefined && (self === undefined || to.compare(self) !== 0)) {
+      this.forward(to, envelope);
+      return;
+    }
+    if (envelope.t === 'LinkState') {
+      const { links } = envelope.body;
+      this.mesh = this.mesh.withLinks(from, links);
+      // On a QR handshake's link, the newcomer learns its peer from the peer's LinkState.
+      const namesSelf = self !== undefined && links.some((peer) => peer.compare(self) === 0);
+      if (namesSelf && this.peerOf(link) === undefined) this.identify(link, from);
+    }
     this.host.received(link, envelope);
+  }
+
+  /** The participants that this device has a link with. */
+  private peers(): ParticipantId[] {
+    return [...this.connections.values()].flatMap(({ peer }) => (peer === undefined ? [] : [peer]));
+  }
+
+  private linkTo(peer: ParticipantId): LinkId | undefined {
+    for (const connection of this.connections.values()) {
+      if (connection.peer?.compare(peer) === 0) return connection.link;
+    }
+    return undefined;
+  }
+
+  /** The link to the first participant of the route to `to`: `to` itself, or the first relay. */
+  private nextHop(to: ParticipantId): LinkId | undefined {
+    const self = this.host.self();
+    if (self === undefined) return undefined;
+    const known = this.mesh.withLinks(self, this.peers());
+    const relays = known.routeTo(self, to, this.host.seniority());
+    return relays === undefined ? undefined : this.linkTo(relays[0] ?? to);
   }
 
   private encode(message: Message, to?: ParticipantId): Uint8Array | undefined {

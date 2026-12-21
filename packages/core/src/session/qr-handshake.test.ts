@@ -368,10 +368,12 @@ describe('SessionLogic, the QR handshake', () => {
   it('sends JoinRequest again after JOIN_RETRY when it gets no answer, and the leader admits once', async () => {
     const { world, ana, ben } = await twoDevices();
     const send = ana.transport.send.bind(ana.transport);
-    // The leader's first Welcome is lost.
-    vi.spyOn(ana.transport, 'send')
-      .mockImplementationOnce(() => undefined)
-      .mockImplementation(send);
+    let lost = false;
+    vi.spyOn(ana.transport, 'send').mockImplementation((link, bytes) => {
+      // The leader's first Welcome is lost.
+      if (!lost && String.fromCharCode(...bytes).includes('"t":"Welcome"')) lost = true;
+      else send(link, bytes);
+    });
     await answerShown(world, ana, ben);
     await anaReadsTheAnswer(world, ana, ben);
     expect(screens(ana, ben)).toEqual(['session', 'linking']);

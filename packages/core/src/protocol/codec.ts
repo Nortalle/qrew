@@ -24,6 +24,11 @@ export interface JoinRequestBody {
   readonly realAddress: boolean;
 }
 
+export interface LinkStateBody {
+  /** The participants that the sender has a direct link with. */
+  readonly links: readonly ParticipantId[];
+}
+
 export interface ProposeActionBody {
   readonly counter: number;
   readonly action: AppJson;
@@ -43,7 +48,8 @@ export type Message =
   | { readonly t: 'JoinRequest'; readonly body: JoinRequestBody }
   | { readonly t: 'Welcome'; readonly body: Snapshot }
   | { readonly t: 'ProposeAction'; readonly body: ProposeActionBody }
-  | { readonly t: 'Entry'; readonly body: Entry };
+  | { readonly t: 'Entry'; readonly body: Entry }
+  | { readonly t: 'LinkState'; readonly body: LinkStateBody };
 
 /** A data channel message (message protocol, Envelope). */
 export type Envelope = Head & Message;
@@ -77,6 +83,8 @@ function encodeBody(message: Message): unknown {
       return message.body;
     case 'Entry':
       return encodeEntry(message.body);
+    case 'LinkState':
+      return { links: message.body.links.map((peer) => toBase64Url(peer.bytes)) };
     default: {
       // JoinRequest, the only type left.
       const { participant, displayName, realAddress } = message.body;
@@ -169,6 +177,14 @@ function decodeEnvelope(json: unknown): Envelope {
       };
     case 'Entry':
       return { ...head, t: message.t, body: readEntry(body) };
+    case 'LinkState': {
+      const links = readList(body.links, 'links', 0, AppLimits.MAX_PARTICIPANTS - 1);
+      return {
+        ...head,
+        t: message.t,
+        body: { links: links.map((peer) => readParticipant(peer, 'a link')) },
+      };
+    }
     default:
       throw new Refused('an unknown type');
   }

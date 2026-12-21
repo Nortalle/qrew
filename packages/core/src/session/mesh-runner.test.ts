@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { Epoch } from '../domain/epoch.ts';
 import { ParticipantId } from '../domain/participant-id.ts';
 import type { Envelope } from '../protocol/codec.ts';
+import { encodeMessage } from '../protocol/codec.ts';
 import { encodeUtf8 } from '../protocol/utf8.ts';
 import { FakeWorld } from '../testing/fake-world.ts';
 import { MeshRunner } from './mesh-runner.ts';
@@ -12,24 +13,47 @@ const dan = new ParticipantId(new Uint8Array(16).fill(4));
 const link = { value: 1 };
 const join = { t: 'JoinRequest', body: { participant: ben, realAddress: false } } as const;
 
-/** A mesh runner on Ben's fake transport, which records what it receives. */
-function bensMesh(self: ParticipantId | null = ben) {
+const ana = new ParticipantId(new Uint8Array(16).fill(1));
+const eve = new ParticipantId(new Uint8Array(16).fill(5));
+const BEN = 'AgICAgICAgICAgICAgICAg';
+const CHLOE = 'AwMDAwMDAwMDAwMDAwMDAw';
+const DAN = 'BAQEBAQEBAQEBAQEBAQEBA';
+
+/** A mesh runner on a fake transport, for this participant, which records what it receives. */
+function meshOf(self: ParticipantId | null = ben) {
   const { transport } = new FakeWorld().device('Ben', 1);
   const received: Envelope[] = [];
   const mesh = new MeshRunner(transport, {
     self: () => self ?? undefined,
     epoch: () => Epoch.FIRST,
+    seniority: () => [ana, ben, chloe, dan],
     received: (_, envelope) => received.push(envelope),
   });
   return { mesh, received, sent: vi.spyOn(transport, 'send') };
 }
+const bensMesh = meshOf;
 
-/** The link, the identifier and the receiver of each message sent. */
+/** The link, the type, the identifier, the receiver and the body of each message sent. */
 const sentJson = (sent: ReturnType<typeof bensMesh>['sent']) =>
   sent.mock.calls.map(([to, bytes]) => {
-    const { id, to: receiver } = JSON.parse(String.fromCharCode(...bytes));
-    return { link: to.value, id, to: receiver };
+    const { t, id, to: receiver, body } = JSON.parse(String.fromCharCode(...bytes));
+    return { link: to.value, t, id, to: receiver, body };
   });
+
+/** A message from one participant, as it arrives on a link. */
+const arriving = (from: ParticipantId, to?: ParticipantId) =>
+  encodeMessage({
+    v: 1,
+    id: 9,
+    from,
+    ...(to === undefined ? {} : { to }),
+    e: Epoch.FIRST,
+    t: 'JoinRequest',
+    body: { participant: from, realAddress: false },
+  });
+
+const linkState = (from: ParticipantId, links: readonly ParticipantId[]) =>
+  encodeMessage({ v: 1, id: 3, from, e: Epoch.FIRST, t: 'LinkState', body: { links } });
 
 describe('MeshRunner', () => {
   it('numbers the messages it sends, from 1', () => {
@@ -52,10 +76,11 @@ describe('MeshRunner', () => {
     mesh.identify({ value: 1 }, chloe);
     mesh.identify({ value: 2 }, dan);
     mesh.identify({ value: 3 }, ben);
+    sent.mockClear();
     mesh.broadcast(join, ben);
     expect(sentJson(sent).map(({ link: to, id }) => [to, id])).toEqual([
-      [1, 1],
-      [2, 1],
+      [1, 4],
+      [2, 4],
     ]);
     expect(mesh.peerOf({ value: 2 })?.compare(dan)).toBe(0);
     expect(mesh.peerOf({ value: 4 })).toBeUndefined();
@@ -71,6 +96,68 @@ describe('MeshRunner', () => {
     const { mesh } = bensMesh();
     mesh.identify(link, chloe);
     expect(mesh.peerOf(link)).toBeUndefined();
+  });
+
+  it('tells its links to every known peer once the peer of a link is known (LinkState)', () => {
+    const { mesh, sent } = bensMesh();
+    mesh.linkOpen({ value: 1 });
+    mesh.identify({ value: 1 }, chloe);
+    mesh.linkOpen({ value: 2 });
+    mesh.identify({ value: 2 }, dan);
+    expect(sentJson(sent).map(({ link: on, t, body }) => [on, t, body])).toEqual([
+      [1, 'LinkState', { links: [CHLOE] }],
+      [1, 'LinkState', { links: [CHLOE, DAN] }],
+      [2, 'LinkState', { links: [CHLOE, DAN] }],
+    ]);
+  });
+
+  it("learns the peer of a QR handshake's link from the LinkState that names this device", () => {
+    const { mesh, received, sent } = bensMesh();
+    mesh.linkOpen({ value: 1 });
+    mesh.message({ value: 1 }, linkState(dan, [ana]));
+    expect(mesh.peerOf({ value: 1 })).toBeUndefined();
+    mesh.message({ value: 1 }, linkState(chloe, [ana, ben]));
+    expect(mesh.peerOf({ value: 1 })?.compare(chloe)).toBe(0);
+    expect(sentJson(sent).map(({ t, body }) => [t, body])).toEqual([
+      ['LinkState', { links: [CHLOE] }],
+    ]);
+    expect(received.map(({ t }) => t)).toEqual(['LinkState', 'LinkState']);
+  });
+
+  it('routes a message to a participant without a link through the relay whose LinkState names it', () => {
+    const { mesh, sent } = bensMesh();
+    mesh.linkOpen({ value: 1 });
+    mesh.identify({ value: 1 }, chloe);
+    mesh.message({ value: 1 }, linkState(chloe, [ana, ben, dan]));
+    expect([mesh.linkedWith(chloe), mesh.linkedWith(dan)]).toEqual([true, false]);
+    expect([mesh.reaches(dan), mesh.reaches(eve)]).toEqual([true, false]);
+    sent.mockClear();
+    mesh.sendTo(dan, join);
+    mesh.sendTo(eve, join);
+    expect(sentJson(sent).map(({ link: on, to }) => [on, to])).toEqual([[1, DAN]]);
+  });
+
+  it('relays unchanged a message that names another participant, and keeps it from the session logic', () => {
+    const { mesh, received, sent } = meshOf(chloe);
+    mesh.linkOpen({ value: 1 });
+    mesh.identify({ value: 1 }, ben);
+    mesh.linkOpen({ value: 2 });
+    mesh.identify({ value: 2 }, dan);
+    sent.mockClear();
+    mesh.message({ value: 1 }, arriving(ben, dan));
+    mesh.message({ value: 2 }, arriving(dan, chloe));
+    expect(sentJson(sent)).toEqual([
+      { link: 2, t: 'JoinRequest', id: 9, to: DAN, body: { participant: BEN, realAddress: false } },
+    ]);
+    expect(received.map(({ from }) => from.compare(dan))).toEqual([0]);
+  });
+
+  it('routes nothing before this device has a participant identifier', () => {
+    const { mesh, received, sent } = meshOf(null);
+    mesh.linkOpen({ value: 1 });
+    mesh.message({ value: 1 }, arriving(ben, dan));
+    mesh.sendTo(dan, join);
+    expect([sent.mock.calls.length, received.length, mesh.reaches(dan)]).toEqual([0, 0, false]);
   });
 
   it('Protocol: Transport and encoding: drops and counts a message that fails validation, and gives the others', () => {

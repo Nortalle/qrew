@@ -120,7 +120,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   creator learns it when it creates the session, a newcomer when it joins,
   and the session keeps it for each member. The leader sends each
   participant-joined entry to the other members, which apply it, so that
-  every participant sees a newcomer, not only the leader.
+  every participant sees a newcomer, not only the leader. Each device tells
+  the others its links (LinkState) once it knows who is at their other end,
+  routes a message to a participant it has no link with through the links
+  that the others told, and relays unchanged a message that names another
+  participant.
 
 ### Changed
 

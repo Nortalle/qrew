@@ -85,6 +85,8 @@ const ENTRY = {
   },
 };
 
+const LINK_STATE = { ...ENVELOPE, t: 'LinkState', body: { links: [ANA, SESSION] } };
+
 const bytes = (value: unknown) => encodeUtf8(JSON.stringify(value));
 const decoded = (value: unknown) => decodeMessage(bytes(value));
 const json = (encoded: Uint8Array): unknown => JSON.parse(decodeUtf8(encoded) ?? fail('UTF-8'));
@@ -121,6 +123,7 @@ describe('encodeMessage and decodeMessage', () => {
     ['Welcome', WELCOME],
     ['ProposeAction', PROPOSE_ACTION],
     ['Entry', ENTRY],
+    ['LinkState', LINK_STATE],
   ])('give back a %s as the message protocol writes it', (_, message) => {
     expect(reEncoded(message)).toEqual(message);
   });
@@ -286,6 +289,17 @@ describe('Protocol: Transport and encoding: decodeMessage drops what fails valid
   ])('Entry with %s', (_, path, value) => {
     expect(decoded(changed(ENTRY, path, value))).toBeInstanceOf(Invalid);
   });
+
+  it.each([
+    ['links that are not a list', 'body.links', ANA],
+    ['a link that is not an identifier', 'body.links.0', 'Ana'],
+  ])('LinkState with %s', (_, path, value) => {
+    expect(decoded(changed(LINK_STATE, path, value))).toBeInstanceOf(Invalid);
+  });
+
+  it('accepts a LinkState without any link', () => {
+    expect(decoded(changed(LINK_STATE, 'body.links', []))).not.toBeInstanceOf(Invalid);
+  });
 });
 
 /** A JSON string whose encoded size is exactly size bytes, quotes included. */
@@ -327,6 +341,18 @@ const LIMITS: readonly [string, number, (amount: number) => unknown][] = [
     `a snapshot of more than ${AppLimits.MAX_PARTICIPANTS} members`,
     AppLimits.MAX_PARTICIPANTS,
     (count) => changed(WELCOME, 'body.members', members(count)),
+  ],
+  [
+    `a LinkState of more than ${AppLimits.MAX_PARTICIPANTS - 1} links`,
+    AppLimits.MAX_PARTICIPANTS - 1,
+    (count) =>
+      changed(
+        LINK_STATE,
+        'body.links',
+        members(count + 1)
+          .slice(1)
+          .map((member) => member?.id),
+      ),
   ],
   [
     'a history of more than 16 epochs',
