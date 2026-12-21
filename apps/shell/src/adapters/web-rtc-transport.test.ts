@@ -61,6 +61,15 @@ describe('WebRtcTransport.publishesRealAddress', () => {
     );
     expect(await new WebRtcTransport().publishesRealAddress()).toBe(publishes);
   });
+
+  it('DR-02: reads the candidates gathered so far when ICE gathering does not complete in time', async () => {
+    // As with no network at all, where Chromium never completes gathering.
+    vi.spyOn(RTCPeerConnection.prototype, 'iceGatheringState', 'get').mockReturnValue('gathering');
+    vi.spyOn(RTCPeerConnection.prototype, 'localDescription', 'get').mockReturnValue(
+      offerWith([MDNS_NAME, '192.0.2.10']),
+    );
+    expect(await new WebRtcTransport().publishesRealAddress()).toBe(true);
+  });
 });
 
 // The links open in Chromium only on both the devcontainer and the CI runner

@@ -116,7 +116,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Platform networked session (Step 6, slice 4): the Transport port's
   `publishesRealAddress()`, learnt from a throwaway offer that opens no link
   (DR-02), in the WebRTC transport and in the FakeNetwork, which sets it for
-  each device; the Transport contract checks that it opens no link. The
+  each device; the Transport contract checks that it opens no link. When the
+  throwaway offer's ICE gathering does not complete within 2 s, as with no
+  network at all, the candidates gathered by then decide. The
   creator learns it when it creates the session, a newcomer when it joins,
   and the session keeps it for each member. The leader sends each
   participant-joined entry to the other members, which apply it, so that

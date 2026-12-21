@@ -14,6 +14,13 @@ const CONFIGURATION: RTCConfiguration = { iceServers: [] };
 
 /** How often the answerer looks for the other end's first connectivity check, in milliseconds. */
 const CHECKS_POLL = 200;
+/**
+ * How long a throwaway offer's ICE gathering may take before the candidates
+ * gathered so far decide (DR-02): with no network at all, Chromium never
+ * completes it, and the session would never be created. Gathering host
+ * candidates took 0.2 s in the devcontainer.
+ */
+const THROWAWAY_GATHERING_LIMIT = 2000;
 
 interface Link {
   readonly connection: RTCPeerConnection;
@@ -76,7 +83,7 @@ export class WebRtcTransport implements Transport {
     try {
       connection.createDataChannel('qrew', { negotiated: true, id: 0 });
       await connection.setLocalDescription(await connection.createOffer());
-      return carriesRealAddress(await gathered(connection));
+      return carriesRealAddress(await gatheredWithin(connection, THROWAWAY_GATHERING_LIMIT));
     } finally {
       connection.close();
     }
@@ -165,6 +172,19 @@ function carriesRealAddress(offer: string): boolean {
   if (text instanceof Impossible) return false;
   const data = decodeConnectionData(text);
   return !(data instanceof Invalid) && data.candidates.some(({ family }) => family !== 'mdns');
+}
+
+/** The local description once ICE gathering is complete, or with the candidates gathered within the limit. */
+async function gatheredWithin(connection: RTCPeerConnection, limit: number): Promise<string> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<string>((resolve) => {
+    timer = setTimeout(() => resolve(connection.localDescription?.sdp ?? ''), limit);
+  });
+  try {
+    return await Promise.race([gathered(connection), late]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** The local description once ICE gathering is complete: candidates are never trickled (D-14). */
