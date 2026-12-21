@@ -301,6 +301,20 @@ newcomer`) and the participant's (`sc-13-versions-participant`);
 
 ### Changed
 
+- Platform requirements, design, mockups and slice plan, before step 5b's
+  screens: every failure of the handshake failure screen has its h1,
+  status, page title and where its primary action leads, in English and
+  French; a refused camera is explained on any device, a participant's Try
+  again starting a new invitation; a camera that fails at a role swap ends
+  that device's handshake and the other device sees its link close; a code
+  in view but not read has no failure screen, the scan guidance advising
+  after 6 s (`CODE_NOT_READ_HINT`, `codeInViewMoveCloser`), even when the
+  detection flickers, and SC-14's two rows say so; the newcomer whose QR
+  link closes before `Welcome` gets `linkClosedBeforeJoining`, its Try again
+  back to the join step; DR-11 lists the in-app browsers recognised, their
+  sources and limits; the transport's new `whyNotOpen` tells at
+  `LINK_OPEN_TIMEOUT` whether the permission `local-network` is denied, so
+  that `localNetworkDenied` shows in place of the role swap (R-15).
 - Platform design, mockups and slice plan, after step 5a's first code: the
   participant whose QR handshake brought a newcomer refused as the session
   is full goes back to the session screen, whose status says so with the

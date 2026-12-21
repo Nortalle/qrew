@@ -25,12 +25,12 @@ endif
 repeat
   :Read the offer with the phone's camera app
   or Qrew's in-page scanner;
-repeat while (Offer read?) is (no: propose to try again) not (yes)
+repeat while (Offer read?) is (no: after 6 s, advise moving\nthe devices closer and holding still) not (yes)
 :Show the answer;
 |Participant's device|
 repeat
   :Read the answer;
-repeat while (Answer read?) is (no: propose to try again) not (yes)
+repeat while (Answer read?) is (no: after 6 s, advise moving\nthe devices closer and holding still) not (yes)
 |Newcomer's device|
 if (Local network access denied?) then (yes)
   :Explain and propose to allow local network access;
@@ -105,7 +105,9 @@ note right
   With the phone's camera app, Qrew opens on the
   newcomer's device only once the offer is read.
   During a role swap, the failures of the first
-  exchange (camera, unreadable code, local network)
-  are handled in the same way.
+  exchange (camera, local network) are handled in the
+  same way, and a code not read gets the same advice;
+  a camera that fails there ends that device's
+  handshake, and the other device sees the link close.
 end note
 @enduml

@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="780" height="800" viewBox="0 0 780 800" font-family="system-ui, sans-serif">
   <title>QR handshake: the camera view reads a code, with non-visual guidance</title>
   <desc>Ana's camera view reads the newcomer's answer; announcements, a sound and a vibration guide a person who cannot see the screen.</desc>
-  <!-- Traces: SC-07, SC-11, SC-36 -->
+  <!-- Traces: SC-07, SC-11, SC-14, SC-36 -->
   <defs>
     <symbol id="camera" viewBox="0 0 20 20"><rect x="2" y="5" width="16" height="12" rx="2" fill="none" stroke="#1A1A1A" stroke-width="2"/><circle cx="10" cy="11" r="3" fill="none" stroke="#1A1A1A" stroke-width="2"/></symbol>
   </defs>
@@ -81,19 +81,22 @@
     <text x="414" y="405">"Code read", for whoever holds the code or the</text>
     <text x="414" y="422">camera; the same words on any device. Spoken</text>
     <text x="414" y="439">at most every 2 s, except "Code read", at once</text>
-    <text x="414" y="456">(DR-05). When the view closes once a code is</text>
-    <text x="414" y="473">read, the next screen says "Code read." instead.</text>
-    <text x="414" y="493"><tspan font-weight="700">7 Switch</tspan> "Sound and vibration", on by default:</text>
-    <text x="414" y="510">a tone while a code is in view, a higher tone</text>
-    <text x="414" y="527">and a vibration when it is read (DR-05).</text>
-    <text x="414" y="547"><tspan font-weight="700">8 Button</tspan> "Show my code again" (44 px,</text>
-    <text x="414" y="564">secondary): back to the code. Shown only to</text>
-    <text x="414" y="581">the device that showed the code.</text>
-    <text x="414" y="614" font-size="15" font-weight="700">Focus order</text>
-    <text x="414" y="634">1, 2, 7, 8. On arrival the focus moves to the</text>
-    <text x="414" y="651">h1.</text>
-    <text x="414" y="681" font-size="15" font-weight="700">Announcements</text>
-    <text x="414" y="701">The guidance of 6, without moving the focus.</text>
-    <text x="414" y="718">No time limit (DR-04, WCAG 2.2.1).</text>
+    <text x="414" y="456">(DR-05). After 6 s of a code in view but not</text>
+    <text x="414" y="473">read: "Code in view but not read: move the</text>
+    <text x="414" y="490">devices closer and hold still.", no failure</text>
+    <text x="414" y="507">screen (DR-04). Once a code is read and the</text>
+    <text x="414" y="524">view closes, the next screen says "Code read."</text>
+    <text x="414" y="544"><tspan font-weight="700">7 Switch</tspan> "Sound and vibration", on by default:</text>
+    <text x="414" y="561">a tone while a code is in view, a higher tone</text>
+    <text x="414" y="578">and a vibration when it is read (DR-05).</text>
+    <text x="414" y="598"><tspan font-weight="700">8 Button</tspan> "Show my code again" (44 px,</text>
+    <text x="414" y="615">secondary): back to the code. Shown only to</text>
+    <text x="414" y="632">the device that showed the code.</text>
+    <text x="414" y="665" font-size="15" font-weight="700">Focus order</text>
+    <text x="414" y="685">1, 2, 7, 8. On arrival the focus moves to the</text>
+    <text x="414" y="702">h1.</text>
+    <text x="414" y="732" font-size="15" font-weight="700">Announcements</text>
+    <text x="414" y="752">The guidance of 6, without moving the focus.</text>
+    <text x="414" y="769">No time limit (DR-04, WCAG 2.2.1).</text>
   </g>
 </svg>

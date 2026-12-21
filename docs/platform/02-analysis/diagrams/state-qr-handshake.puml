@@ -16,9 +16,9 @@ state RoleSwap {
   state LinkingAgain : connectivity checks run
   [*] --> StartingCameraAgain
   StartingCameraAgain --> FreshOfferShown : camera running / show a fresh offer
-  FreshOfferShown --> FreshOfferShown : the participant cannot read the fresh offer\n/ explain and propose to try again
+  FreshOfferShown --> FreshOfferShown : the participant cannot read the fresh offer\n/ after 6 s, advise moving the devices\ncloser and holding still
   FreshOfferShown --> FreshAnswerShown : the participant reads the fresh offer\n/ show the answer
-  FreshAnswerShown --> FreshAnswerShown : the other device cannot read the answer\n/ explain and propose to try again
+  FreshAnswerShown --> FreshAnswerShown : the other device cannot read the answer\n/ after 6 s, advise moving the devices\ncloser and holding still
   FreshAnswerShown --> LinkingAgain : the other device reads the answer
   FreshAnswerShown --> FreshAnswerKept : no connectivity check reaches the\nparticipant's device in time\n/ explain beside the answer, propose another Wi-Fi network
   state FreshAnswerKept : the participant's device keeps the answer\nbeside the explanation
@@ -31,19 +31,20 @@ state Linked
 camera --> StartingCamera : [usable camera]
 camera --> Explained : [no usable camera]
 StartingCamera --> OfferShown : camera running\n/ show the offer
-OfferShown --> OfferShown : the in-page scanner cannot read the offer\n/ explain and propose to try again
+StartingCamera --> Explained : camera access refused
+OfferShown --> OfferShown : the in-page scanner cannot read the offer\n/ after 6 s, advise moving the devices\ncloser and holding still
 OfferShown --> AnswerShown : the other device reads the offer with the phone's\ncamera app or Qrew's in-page scanner\n/ show the answer
 OfferShown --> Explained : the other device refuses camera access\nor has no usable camera
-AnswerShown --> AnswerShown : the participant's camera cannot read the answer\n/ explain and propose to try again
+AnswerShown --> AnswerShown : the participant's camera cannot read the answer\n/ after 6 s, advise moving the devices\ncloser and holding still
 AnswerShown --> Linking : the participant's camera reads the answer
 AnswerShown --> AnswerKept : no connectivity check reaches the other\ndevice in time
 AnswerKept --> Linking : the participant's camera reads the answer
 AnswerKept --> RoleSwap : the other device chooses to swap roles
 Linking --> Linked : link opens
-Linking --> LinkFailed : link does not open
+Linking --> LinkFailed : link does not open\n[local network access not denied]
 Linking --> Explained : the browser denies local network access
 LinkFailed --> RoleSwap : a device chooses to swap roles
-RoleSwap --> Explained : the other device refuses camera access,\nor the browser denies local network access
+RoleSwap --> Explained : a camera fails on either device,\nor the browser denies local network access\n/ the other device sees the link close
 LinkingAgain --> Linked : link opens
 LinkingAgain --> Explained : link does not open\n/ propose another Wi-Fi network
 Linked --> [*]

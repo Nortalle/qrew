@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1360" height="1188" viewBox="0 0 1360 1188" font-family="system-ui, sans-serif">
   <title>QR handshake: a computer&#x27;s camera view reads a code</title>
   <desc>Ana&#x27;s computer reads the newcomer&#x27;s answer through its built-in camera; the preview is mirrored, and the guidance speaks to whoever holds the code, with the same words as on a phone.</desc>
-  <!-- Traces: SC-07, SC-36 -->
+  <!-- Traces: SC-07, SC-14, SC-36 -->
   <defs>
     <symbol id="camera" viewBox="0 0 20 20"><rect x="2" y="5" width="16" height="12" rx="2" fill="none" stroke="#1A1A1A" stroke-width="2"/><circle cx="10" cy="11" r="3" fill="none" stroke="#1A1A1A" stroke-width="2"/></symbol>
   </defs>

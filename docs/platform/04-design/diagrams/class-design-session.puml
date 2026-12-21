@@ -132,8 +132,12 @@ package "session (application service)" {
     Holds the screen on while a code is shown or read
     (DR-06). Counts LINK_OPEN_TIMEOUT with the Clock
     from linkChecking; past it, the link did not open:
+    the runner asks the transport why (whyNotOpen):
+    localNetworkDenied shows explained with that
+    failure (SC-14) in place of the swap; otherwise
     the offer to swap roles (SC-10), the explanation
-    after a role swap (SC-15). A device showing its
+    after a role swap (SC-15). A later linkFailed
+    changes nothing already shown. A device showing its
     answer counts it from showing it: with no check
     received, it keeps the answer and adds the offer
     to swap roles (answerSwapOffered), or after a role
@@ -153,6 +157,16 @@ package "session (application service)" {
     again until either of them comes back, their groups
     are linked again, or that member leaves (Forwarded,
     DR-02).
+    Camera failures: cameraDenied on any device, its
+    Try again where this device's handshake starts
+    again (the newcomer: the join step; a participant:
+    a new invitation, the session kept); cameraMissing
+    on a participant gives SC-16's texts. A camera that
+    fails at a role swap shows that failure and ends
+    this device's handshake, closing its QR link: the
+    other device then gets newcomerLinkClosed (a
+    participant) or linkClosedBeforeJoining (a
+    newcomer).
     linkFailed: a denied local network is explained on
     either device (SC-14); otherwise as past
     LINK_OPEN_TIMEOUT, except that a device showing
@@ -187,7 +201,10 @@ package "session (application service)" {
     traced by @SC-14's row planned in 5b). linkClosed
     on the newcomer's QR link before Welcome: the
     JOIN_RETRY timer stops and the flow goes to
-    explained (slice 5b). visible:
+    explained with linkClosedBeforeJoining (SC-14);
+    its Try again goes back to the home screen's
+    join step, the camera view reading the offer.
+    visible:
     takes the screen lock
     again. The session logic gives feedbackOn from
     its saved choice (HandshakeHost).
@@ -374,6 +391,12 @@ package "session (application service)" {
     off (DR-05). From slice 5, the handshake
     runner passes a code that the handshake
     ignores as a frame with no code (DR-04).
+    codeInViewMoveCloser after CODE_NOT_READ_HINT
+    (6 s) of frames with a code in view but not
+    read, counted from the first; reset by a code
+    read, a scan restart, or no code in view for one
+    GUIDANCE_INTERVAL (2 s), so that a flickering
+    detection still gets it; no failure screen.
   end note
 
   class MeshRunner {
@@ -817,6 +840,7 @@ package "session (application service)" {
   enum GuidanceMessage {
     noCodeInView
     codeInViewHoldStill
+    codeInViewMoveCloser
     codeRead
   }
 }
