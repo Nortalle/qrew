@@ -412,37 +412,80 @@ waits for `LINK_OPEN_TIMEOUT`.
 handshakes, the leader's order, the rules of the app, failover and leaving.
 
 It does not wait for M-14, which needs the maintainer and real devices: the
-fixture test of DR-08 and ADR-0016 comes after the five slices
-([After the slices](#after-the-slices-recorded-descriptions)).
+fixture test of DR-08 and ADR-0016, and DR-02's adapter test on the offers
+that M-14 records, come after the five slices
+([After the slices](#after-the-slices-recorded-descriptions)), and DR-02
+stays planned until then.
 
-| Test                                                                                                                                                     | Level       | Rows                                             |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ------------------------------------------------ |
-| `tests/integration/joining.test.ts`, SC-08 and SC-09                                                                                                     | Integration | SC-08, SC-09, DR-02                              |
-| `packages/core/src/session/forwarded-handshake.test.ts`, which device offers                                                                             | Unit        | SC-08, DR-02                                     |
-| `tests/integration/leadership.test.ts`, SC-17 (3 and 8 devices), SC-18, SC-19, SC-20, DR-03, DR-07                                                       | Integration | SC-17, SC-18, SC-19, SC-20, K3, K4, DR-03, DR-07 |
-| `leadership.feature`, `@SC-17` and `@SC-19`                                                                                                              | E2E         | SC-17, SC-19, K4, ADR-0010 (K4)                  |
-| `tests/e2e/criteria/k3-eight-participants.spec.ts`                                                                                                       | E2E         | K3                                               |
-| `packages/core/src/domain/session.test.ts`, `number` and `applyEntry` keep the order, refuse an action the rules refuse, refuse an older epoch; repeats  | Unit        | SC-17, SC-18, SC-20, DR-03                       |
-| `packages/core/src/session/leadership.test.ts`, heartbeat timeout, `ELECTION_WAIT`                                                                       | Unit        | SC-19, DR-07                                     |
-| `leaving.feature`, `@SC-29`                                                                                                                              | E2E         | SC-29                                            |
-| `tests/integration/leaving.test.ts`, SC-29                                                                                                               | Integration | SC-29                                            |
-| `tests/e2e/rules/adr-0017-language-keeps-links.spec.ts`                                                                                                  | E2E         | ADR-0017                                         |
-| `apps/shell/src/adapters/web-rtc-transport.test.ts`, `publishesRealAddress()` on hand-shaped offers: a local address, a `.local` name only, no candidate | Adapter     | DR-02                                            |
+| Test                                                                                                                                                                                                                                                                                                             | Level         | Rows                                             |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- | ------------------------------------------------ |
+| `tests/integration/joining.test.ts`, SC-08 and SC-09                                                                                                                                                                                                                                                             | Integration   | SC-08, SC-09, DR-02                              |
+| `packages/core/src/session/forwarded-handshake.test.ts`, how each device learns whether it publishes a local address, a newcomer joining through a participant that is not the leader, which device offers                                                                                                       | Unit          | SC-08, DR-02                                     |
+| `packages/core/src/domain/forwarded-handshake.test.ts`, DR-02's choice of the offerer                                                                                                                                                                                                                            | Unit          | DR-02                                            |
+| `packages/core/src/session/followers.test.ts`, SC-04 on every participant                                                                                                                                                                                                                                        | Unit          | SC-04 (written in slice 3)                       |
+| `packages/core/src/domain/session.test.ts`, `admit`: the newcomer appended under its display name, the app started at its minimum, whether it publishes a local address kept (written in slice 3, recorded now); `applyEntry` of a participant-joined entry: the member appended, the app started at its minimum | Unit          | SC-03, SC-04 (written in slice 3), DR-02         |
+| `packages/core/src/session/session-logic.test.ts`, DR-02: no session when the creator cancels before its throwaway offer is read                                                                                                                                                                                 | Unit          | DR-02                                            |
+| `packages/core/src/testing/contracts/transport.contract.ts`, DR-02: the throwaway offer opens no link; `packages/core/src/testing/fake-network.test.ts`, each device's `publishesRealAddress()`                                                                                                                  | Unit, adapter | DR-02, Strategy: contract suites                 |
+| `tests/integration/leadership.test.ts`, SC-17 (3 and 8 devices), SC-18, SC-19, SC-20, DR-03, DR-07                                                                                                                                                                                                               | Integration   | SC-17, SC-18, SC-19, SC-20, K3, K4, DR-03, DR-07 |
+| `leadership.feature`, `@SC-17` and `@SC-19`                                                                                                                                                                                                                                                                      | E2E           | SC-17, SC-19, K4, ADR-0010 (K4)                  |
+| `tests/e2e/criteria/k3-eight-participants.spec.ts`                                                                                                                                                                                                                                                               | E2E           | K3                                               |
+| `packages/core/src/domain/session.test.ts`, `number` and `applyEntry` keep the order, refuse an action the rules refuse, refuse an older epoch; repeats                                                                                                                                                          | Unit          | SC-17, SC-18, SC-20, DR-03                       |
+| `packages/core/src/session/leadership.test.ts`, heartbeat timeout, `ELECTION_WAIT`                                                                                                                                                                                                                               | Unit          | SC-19, DR-07                                     |
+| `leaving.feature`, `@SC-29`                                                                                                                                                                                                                                                                                      | E2E           | SC-29                                            |
+| `tests/integration/leaving.test.ts`, SC-29                                                                                                                                                                                                                                                                       | Integration   | SC-29                                            |
+| `tests/e2e/rules/adr-0017-language-keeps-links.spec.ts`                                                                                                                                                                                                                                                          | E2E           | ADR-0017                                         |
+| `apps/shell/src/adapters/web-rtc-transport.test.ts`, `publishesRealAddress()` on hand-shaped offers: a local address, a `.local` name only, no candidate, and an ICE gathering that does not complete in time                                                                                                    | Adapter       | DR-02                                            |
 
 **Rows marked written:** SC-08, SC-09, SC-17, SC-18, SC-19, SC-20, SC-29,
-K3, K4, DR-02, DR-03, DR-07, ADR-0017.
+K3, K4, DR-03, DR-07, ADR-0017.
 
 **CI jobs added:** none.
 
 **ADR items met:** ADR-0017 (a language change during a session keeps the
 links), ADR-0012 and ADR-0013 for the new components.
 
-**Choices settled:** none planned.
+**Choices settled:**
+
+- `LinkState` between direct peers comes with SC-08: a device sends it once
+  it knows the participant at the other end of a link, the QR handshake
+  participant at the newcomer's `JoinRequest`, the newcomer at the first
+  `LinkState` that names it on that link, and both ends of a forwarded
+  handshake's link when it opens. Until SC-09, it goes only to the
+  participants that the device has a link with, since no message to
+  everyone is relayed yet (message protocol, `LinkState`).
+- Until SC-09, a forwarded link that does not open leaves the pair without a
+  link, where the protocol relays their messages (Relays). SC-09 brings the
+  design's end of a forwarded handshake: the offerer counts
+  `LINK_OPEN_TIMEOUT` from sending `ForwardedOffer`, an offer or an answer
+  that no message can carry also ends it relayed (`offerSent` or `linking`,
+  `linkFailed`, then `relayed`), the handshake runner closes the link it
+  opened, and its entry ends when its link closes or its handshake ends
+  relayed (`class-design-mesh`, `class-design-session`).
+- Until SC-09, the QR handshake participant forwards a newcomer's
+  `JoinRequest` to the leader with no `to`, and each participant on its
+  route forwards it again to the leader; SC-09 sets `to` to the leader, as
+  the message protocol says (`JoinRequest`).
+- A follower applies the leader's entries in order and drops an entry
+  already applied or one that comes after a gap, until SC-19 brings the
+  protocol's keeping aside and `EntriesRequest`; an entry already applied
+  with another entry epoch (`ResyncRequest`) comes with failover (SC-19,
+  SC-20), when entry epochs first differ.
+- The creator learns whether it publishes a local address when it creates
+  the session, which waits for it, and the WebRTC transport reads the
+  throwaway offer once its ICE gathering completes or after 2 s, with the
+  candidates gathered by then, since Chromium with no network never
+  completes it (design, DR-02 and the Transport port).
+- Exceptions to the working loop in this slice: the design, protocol and
+  strategy changes that the code of SC-08 and DR-02 needed were found while
+  coding it and written into the documents only after that code (`5a5f986`
+  to `b0ffb34`), against slice 3's rule; the commit after `b0ffb34`, reviewed,
+  brings them and puts the design classes, the forwarded handshake diagram,
+  the message protocol, DR-02 and this plan in step with the code.
 
 **Manual items made possible:** M-02, M-07, M-09 on the next release
 candidate.
 
-**Status:** planned.
+**Status:** in progress.
 
 ## 5. Error cases
 
@@ -516,7 +559,8 @@ and their test, reviewed and frozen as a slice is.
 | `packages/core/src/protocol/connection-data.test.ts`, every fixture recorded by M-14 encodes and decodes field by field, version 10 at most | Unit    | DR-08, ADR-0016 (recorded descriptions) |
 | `apps/shell/src/adapters/web-rtc-transport.test.ts`, `publishesRealAddress()` on the offers that M-14 records                               | Adapter | DR-02                                   |
 
-**Rows marked written:** ADR-0016 in the fixture commit; DR-08 once M-14 has
+**Rows marked written:** ADR-0016 in the fixture commit; DR-02 in the fixture
+commit, once M-14's offers are read; DR-08 once M-14 has
 recorded Safari's descriptions and Firefox descriptions with candidates.
 Until then the test runs on the descriptions recorded, and DR-08 stays open,
 as the matrix says.

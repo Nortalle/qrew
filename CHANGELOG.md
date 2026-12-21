@@ -138,6 +138,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Design, message protocol and test strategy, after the code of slice 4's
+  forwarded handshakes (SC-08, DR-02): a device sends `LinkState` once it
+  knows the participant at the other end of a link, which the QR handshake
+  participant learns from the newcomer's `JoinRequest` and the newcomer from
+  the first `LinkState` that names it, and when a forwarded handshake's link
+  does not open in time; the QR handshake participant forwards a
+  `JoinRequest` with `to` set to the leader; a `participant-joined` entry
+  goes to every participant but its newcomer; a member offers a forwarded
+  handshake to each member it has no link with once a route reaches it,
+  after `Welcome`, a `Snapshot` or the entry that makes it a member, and the
+  offer goes through the relays of its route; a participant that is not a
+  member yet ranks last among the relays, the smaller identifier first;
+  whether a device publishes a local address goes to every participant. The
+  creator learns whether it publishes a local address when it creates the
+  session, which waits for it, a returning participant when it answers the
+  offer, and the WebRTC transport reads the throwaway offer after at most
+  2 s of ICE gathering, once, possibly before the camera has run (DR-02,
+  R-17); the browser adapters depend on the protocol for it. The design
+  classes follow the code: `ForwardedHandshake.between` and `answered`, the
+  domain `Mesh` with `EMPTY` and without `reaches`, the mesh runner's routes
+  and its `Link` in place of the domain `Link`, the handshake runner's
+  forwarded handshakes and when each ends, the session logic's `Creating`,
+  and the runners' hosts. The forwarded handshake diagram draws the
+  `LinkState` exchange that follows the `JoinRequest`, and the handshakes
+  side by side; the admission diagram draws that exchange too. The test
+  strategy measures the throwaway offer without the camera (M-14) and says
+  which adapter tests wait in real time. The matrix and the slice plan list
+  the new tests; DR-02 stays planned until the adapter test reads M-14's
+  offers; slice 4 is in progress, and its plan records that `LinkState`
+  between direct peers comes with SC-08, that SC-09 brings the end of a
+  forwarded handshake and the leader as the forwarded request's `to`, that
+  a follower drops a duplicate or a gap in the leader's entries until
+  SC-19, and that these changes came after the code.
 - Platform slice plan: M-01 and M-14 run after the five slices, in the
   first release candidate's manual run, so the networked session slice no
   longer waits for M-14; a section after the slices holds the test of the
