@@ -385,6 +385,9 @@ package "session (application service)" {
     - role : Role
     - acks : Map<ParticipantId, LogPoint>
     - skipped : ParticipantId[0..7]
+    - gone : ParticipantId[0..7]
+    - named : ParticipantId[0..8]
+    - givenUp : ParticipantId[0..7]
     - leaving : ParticipantId[0..7]
     - knownEpoch : Epoch
     - source : ParticipantId [0..1]
@@ -396,7 +399,7 @@ package "session (application service)" {
     + backOf(member : ParticipantId) : void
     + leaveOf(member : ParticipantId) : void
     + visible() : void
-    + heartbeat(sender : ParticipantId, body : MessageBody) : void
+    + heartbeat(sender : ParticipantId, body : MessageBody, e : Epoch) : void
     + epochStarted(sender : ParticipantId, body : MessageBody, e : Epoch) : void
     + newerEntry(sender : ParticipantId, body : MessageBody, e : Epoch) : void
     + epochAck(sender : ParticipantId, body : MessageBody) : void
@@ -470,6 +473,11 @@ package "session (application service)" {
     new leader's last entry when Session.holds it
     (Session.entriesAfter), otherwise with
     Snapshot (slice 5; until then, no answer).
+    gone: leaders that a Heartbeat showed
+    following a newer one, not ranked in this
+    election; named: the members its EpochStarted
+    named, whose EpochAck it waits for; givenUp:
+    the sources given up in this catching up.
     leaving and leaveOf come with the leaving step
     (SC-29). Merges: groupSummary and joinRequest
     (slice 5).
