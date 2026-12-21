@@ -52,22 +52,31 @@ describe('SC-28, DR-15: Branches.forkPoint', () => {
   const shared = [start(1, ana, 1), start(2, ben, 4)];
 
   it('is the number before the first entry epoch that the two histories do not share', () => {
-    expect(Branches.forkPoint([...shared, start(3, ben, 9)], [...shared, start(3, chloe, 7)])).toBe(
-      6,
+    const fork = Branches.forkPoint(
+      [...shared, start(3, ben, 9)],
+      12,
+      [...shared, start(3, chloe, 7)],
+      8,
     );
-    expect(Branches.forkPoint([...shared, start(3, chloe, 7)], [...shared])).toBe(6);
+    expect(fork).toBe(6);
+    expect(Branches.forkPoint([...shared, start(3, chloe, 7)], 8, [...shared], 6)).toBe(6);
   });
 
   it('stops before an entry epoch whose number the two histories give different leaders', () => {
     const bens = [start(1, ana, 1), start(2, ben, 4)];
     const chloes = [start(1, ana, 1), start(2, chloe, 5)];
-    expect(Branches.forkPoint(bens, chloes)).toBe(3);
-    expect(Branches.forkPoint(chloes, bens)).toBe(3);
+    expect(Branches.forkPoint(bens, 6, chloes, 7)).toBe(3);
+    expect(Branches.forkPoint(chloes, 7, bens, 6)).toBe(3);
   });
 
-  it('is 0 when the histories share no entry epoch, and unbounded when they end in the same one', () => {
-    expect(Branches.forkPoint([start(2, ben, 1)], [start(2, chloe, 1)])).toBe(0);
-    expect(Branches.forkPoint([], shared)).toBe(0);
-    expect(Branches.forkPoint(shared, shared)).toBe(Number.POSITIVE_INFINITY);
+  it('is 0 when the histories share no entry epoch', () => {
+    expect(Branches.forkPoint([start(2, ben, 1)], 3, [start(2, chloe, 1)], 2)).toBe(0);
+    expect(Branches.forkPoint([], 0, shared, 5)).toBe(0);
+  });
+
+  it("is the shorter log's last when both end in the same entry epoch, and never beyond either last", () => {
+    expect(Branches.forkPoint(shared, 9, shared, 7)).toBe(7);
+    expect(Branches.forkPoint(shared, 5, shared, 7)).toBe(5);
+    expect(Branches.forkPoint([...shared, start(3, chloe, 7)], 8, [...shared], 5)).toBe(5);
   });
 });

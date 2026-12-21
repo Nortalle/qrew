@@ -14,15 +14,20 @@ export const Branches = {
   },
 
   /**
-   * The fork point of two logs from their epoch histories (message protocol,
-   * Linking groups again): the last sequence number numbered in the same
-   * entry epoch, number and leader, in both. It is the number before the
-   * first entry epoch that the two histories do not share, the earlier one
-   * where each starts a different one; 0 when they share none. When both
-   * histories end in the same entry epoch, nothing in them bounds it: the
-   * shorter log's last entry is the fork point, which the caller takes.
+   * The fork point of two logs from their epoch histories and last sequence
+   * numbers (message protocol, Linking groups again): the last sequence
+   * number numbered in the same entry epoch, number and leader, in both. It
+   * is the number before the first entry epoch that the two histories do
+   * not share, the earlier one where each starts a different one, and no
+   * more than either log's last: the shorter log's last when both end in
+   * the same entry epoch; 0 when they share none.
    */
-  forkPoint(a: readonly EpochStart[], b: readonly EpochStart[]): number {
+  forkPoint(
+    a: readonly EpochStart[],
+    aLast: number,
+    b: readonly EpochStart[],
+    bLast: number,
+  ): number {
     const shared = a.findIndex((start, at) => {
       const other = b[at];
       return (
@@ -35,6 +40,6 @@ export const Branches = {
     if (common === 0) return 0;
     const nextFrom = (history: readonly EpochStart[]) =>
       history[common]?.from ?? Number.POSITIVE_INFINITY;
-    return Math.min(nextFrom(a), nextFrom(b)) - 1;
+    return Math.min(nextFrom(a) - 1, nextFrom(b) - 1, aLast, bLast);
   },
 };
