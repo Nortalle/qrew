@@ -253,31 +253,34 @@ prompt when it creates a session.
 participant, by the in-page scanner or the phone's camera app, with a role
 swap when the link does not open, guided without sight.
 
-| Test                                                                                                                                                                                | Level         | Rows                                                                         |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- | ---------------------------------------------------------------------------- |
-| `session-creation.feature`, `@SC-03`                                                                                                                                                | E2E           | SC-03                                                                        |
-| `tests/integration/session-creation.test.ts`, SC-03                                                                                                                                 | Integration   | SC-03                                                                        |
-| `display-names.feature`, `@SC-04` and `@SC-05`                                                                                                                                      | E2E           | SC-04, SC-05                                                                 |
-| `packages/core/src/domain/display-names.test.ts`, each default number is unique, I-10                                                                                               | Unit          | SC-05                                                                        |
-| `joining.feature`, `@SC-06`, `@SC-07`, `@SC-10`, `@SC-11`                                                                                                                           | E2E           | SC-06, SC-07, SC-10, SC-11, DR-01                                            |
-| `tests/integration/joining.test.ts`, SC-07                                                                                                                                          | Integration   | SC-07                                                                        |
-| `packages/core/src/session/qr-handshake.test.ts`, the offer after the camera starts, `LINK_OPEN_TIMEOUT`, the role swap, no scan time limit                                         | Unit          | SC-06, SC-10, SC-11, DR-01, DR-04                                            |
-| `languages.feature`, `@SC-34`                                                                                                                                                       | E2E           | SC-34, K9                                                                    |
-| `accessibility.feature`, `@SC-36`                                                                                                                                                   | E2E           | SC-36, R-18 (automated part)                                                 |
-| `packages/core/src/session/scan-guidance.test.ts`, DR-05                                                                                                                            | Unit          | SC-36, DR-05                                                                 |
-| `apps/shell/src/adapters/camera-scanner.test.ts`, recorded frames: a sharp code read, a blurred code located, no code                                                               | Adapter       | SC-36, DR-05, DR-12, ADR-0014                                                |
-| `packages/core/src/testing/contracts/camera.contract.ts`, against the FakeCamera and the CameraScanner                                                                              | Unit, adapter | Strategy: contract suites                                                    |
-| `packages/ui-kit/src/qr-code.test.tsx`, a drawn offer decodes with zxing-wasm                                                                                                       | Adapter       | ADR-0015                                                                     |
-| `packages/core/src/session/wake-lock.test.ts`, DR-06                                                                                                                                | Unit          | DR-06                                                                        |
-| `apps/shell/src/adapters/screen-wake-lock.test.ts`, `page-visibility.test.ts`, `sound-and-vibration.test.ts`, each over its browser API                                             | Adapter       | Strategy: adapter tests                                                      |
-| `packages/core/src/testing/contracts/clock.contract.ts`, against the FakeClock and the SystemClock                                                                                  | Unit, adapter | Strategy: contract suites                                                    |
-| `packages/core/src/protocol/codec.test.ts`, validation, limits, identifiers                                                                                                         | Unit          | Protocol: Transport and encoding, Protocol: Constants, DR-16 (encoding part) |
-| `tests/e2e/shipped/k2-own-origin.spec.ts`, while the camera scans a recorded video of a code: every `RTCPeerConnection`, at least one, has no ICE server                            | E2E, shipped  | K2 (ICE servers), D-14, ADR-0014                                             |
-| `packages/core/src/session/qr-handshake.test.ts`, both readers of SC-07, the default name, the app's start, the scan guidance on the screens                                        | Unit          | SC-03, SC-05, SC-07, SC-36, DR-05                                            |
-| `packages/core/src/session/mesh-runner.test.ts`, a message that fails validation dropped and counted                                                                                | Unit          | Protocol: Transport and encoding                                             |
-| `packages/core/src/protocol/connection-data.test.ts`, the connection data and its prefix fit one QR code, IPv6 candidates dropped first                                             | Unit          | DR-08 and ADR-0016 (a part; the rows wait for M-14)                          |
-| `apps/shell/src/adapters/offer-link.test.ts`, an offer's URL start, the offer taken from the address once                                                                           | Adapter       | Strategy: adapter tests                                                      |
-| `packages/ui-kit/src/progress-list.test.tsx`, `progress-bar.test.tsx`, `switch.test.tsx`, `camera-view.test.tsx`, `header-menu.test.tsx`, `status-message.test.tsx`, rendered alone | Adapter       | Strategy: UI components                                                      |
+| Test                                                                                                                                                                                                                 | Level         | Rows                                                                         |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- | ---------------------------------------------------------------------------- |
+| `session-creation.feature`, `@SC-03`                                                                                                                                                                                 | E2E           | SC-03                                                                        |
+| `tests/integration/session-creation.test.ts`, SC-03                                                                                                                                                                  | Integration   | SC-03                                                                        |
+| `display-names.feature`, `@SC-04` and `@SC-05`                                                                                                                                                                       | E2E           | SC-04, SC-05                                                                 |
+| `packages/core/src/domain/display-names.test.ts`, each default number is unique, I-10                                                                                                                                | Unit          | SC-05                                                                        |
+| `joining.feature`, `@SC-06`, `@SC-07`, `@SC-10`, `@SC-11`                                                                                                                                                            | E2E           | SC-06, SC-07, SC-10, SC-11, DR-01                                            |
+| `tests/integration/joining.test.ts`, SC-07                                                                                                                                                                           | Integration   | SC-07                                                                        |
+| `packages/core/src/session/qr-handshake.test.ts`, the offer after the camera starts, `LINK_OPEN_TIMEOUT`, the role swap, no scan time limit, the answer kept beside the offer to swap roles when no check reaches it | Unit          | SC-06, SC-10, SC-11, DR-01, DR-04                                            |
+| `languages.feature`, `@SC-34`                                                                                                                                                                                        | E2E           | SC-34, K9                                                                    |
+| `accessibility.feature`, `@SC-36`                                                                                                                                                                                    | E2E           | SC-36, R-18 (automated part)                                                 |
+| `packages/core/src/session/scan-guidance.test.ts`, DR-05                                                                                                                                                             | Unit          | SC-36, DR-05                                                                 |
+| `apps/shell/src/adapters/camera-scanner.test.ts`, recorded frames: a sharp code read, a blurred code located, no code                                                                                                | Adapter       | SC-36, DR-05, DR-12, ADR-0014                                                |
+| `packages/core/src/testing/contracts/camera.contract.ts`, against the FakeCamera and the CameraScanner                                                                                                               | Unit, adapter | Strategy: contract suites                                                    |
+| `packages/ui-kit/src/qr-code.test.tsx`, a drawn offer decodes with zxing-wasm                                                                                                                                        | Adapter       | ADR-0015                                                                     |
+| `packages/core/src/session/wake-lock.test.ts`, DR-06, the screen kept on beside the offer to swap roles                                                                                                              | Unit          | DR-06                                                                        |
+| `apps/shell/src/adapters/screen-wake-lock.test.ts`, `page-visibility.test.ts`, `sound-and-vibration.test.ts`, each over its browser API                                                                              | Adapter       | Strategy: adapter tests                                                      |
+| `packages/core/src/testing/contracts/clock.contract.ts`, against the FakeClock and the SystemClock                                                                                                                   | Unit, adapter | Strategy: contract suites                                                    |
+| `apps/shell/src/adapters/system-clock.test.ts`, a timeout that fires early waits for the time left                                                                                                                   | Adapter       | Strategy: contract suites                                                    |
+| `packages/core/src/testing/fake-network.test.ts`, links held in their checks, a device cut off                                                                                                                       | Unit          | Strategy: contract suites                                                    |
+| `packages/core/src/testing/contracts/transport.contract.ts`, DR-04: no checks reported on the answerer before the offerer accepts its answer                                                                         | Adapter       | Strategy: contract suites                                                    |
+| `packages/core/src/protocol/codec.test.ts`, validation, limits, identifiers                                                                                                                                          | Unit          | Protocol: Transport and encoding, Protocol: Constants, DR-16 (encoding part) |
+| `tests/e2e/shipped/k2-own-origin.spec.ts`, while the camera scans a recorded video of a code: every `RTCPeerConnection`, at least one, has no ICE server                                                             | E2E, shipped  | K2 (ICE servers), D-14, ADR-0014                                             |
+| `packages/core/src/session/qr-handshake.test.ts`, both readers of SC-07, the default name, the app's start, the scan guidance on the screens                                                                         | Unit          | SC-03, SC-05, SC-07, SC-36, DR-05                                            |
+| `packages/core/src/session/mesh-runner.test.ts`, a message that fails validation dropped and counted                                                                                                                 | Unit          | Protocol: Transport and encoding                                             |
+| `packages/core/src/protocol/connection-data.test.ts`, the connection data and its prefix fit one QR code, IPv6 candidates dropped first                                                                              | Unit          | DR-08 and ADR-0016 (a part; the rows wait for M-14)                          |
+| `apps/shell/src/adapters/offer-link.test.ts`, an offer's URL start, the offer taken from the address once                                                                                                            | Adapter       | Strategy: adapter tests                                                      |
+| `packages/ui-kit/src/progress-list.test.tsx`, `progress-bar.test.tsx`, `switch.test.tsx`, `camera-view.test.tsx`, `header-menu.test.tsx`, `status-message.test.tsx`, rendered alone                                  | Adapter       | Strategy: UI components                                                      |
 
 **Rows marked written:** SC-03, SC-04, SC-05, SC-06, SC-07, SC-10, SC-11,
 SC-34, SC-36, K2, K9, D-14, DR-01, DR-04, DR-05, DR-06, DR-12, DR-16, R-18,
@@ -296,7 +299,11 @@ ADR-0012 and ADR-0013 for the new components.
 not start, connection data that no QR code can carry (SC-15) and a code that
 is neither an offer nor an answer end the handshake, or are ignored, without
 the screens that explain them (SC-14 to SC-16); a full session (SC-12) and
-incompatible versions (SC-13) come with slice 5 too.
+incompatible versions (SC-13) come with slice 5 too. Until slice 5 also, a
+link that does not open after a role swap offers to swap roles again, with
+no limit, instead of `sc-15-network-failure` (SC-15), and the handshake
+runner does not yet hear a link that failed (`linkFailed`, SC-14, SC-15): it
+waits for `LINK_OPEN_TIMEOUT`.
 
 **Choices settled:**
 
@@ -332,17 +339,47 @@ incompatible versions (SC-13) come with slice 5 too.
 - Known issue, for SC-16 in slice 5: the guidance says "Code read.", with
   its tone and vibration, for any code read, even one that is not an offer
   or an answer, which the handshake then ignores.
+- A device showing its answer cannot tell whether the other device has read
+  it: none of its checks start until then, and on a network that carries
+  nothing between them (R-03) none ever do. So the answerer counts
+  `LINK_OPEN_TIMEOUT` from showing its answer: past it, with no check
+  received, the answer stays on screen and the offer to swap roles appears
+  beside it, its status announced without moving the focus
+  (`sc-10-swap-offered-answer-shown`, keeping the `data-screen` of
+  `sc-07-answer-shown`); a check that comes later still leads to linking. Its
+  own ICE failure changes nothing (design, DR-04). The FakeNetwork's
+  `cutOff` gives that network to the tests: SC-10's scenario uses it, SC-11's
+  holds the link in its checks.
+- After a role swap, the participant's answer screen, reached straight from
+  the camera view, says "Code read." too (SC-36).
+- The SystemClock waits again when a browser fires a timeout before
+  `performance.now()` reaches its delay, which Firefox does by about a
+  millisecond, one run in ten; the Clock contract stays strict, and its
+  SystemClock run lets time pass by `performance.now()`.
+- The camera view takes at most 40 % of a phone's height, so that "Show my
+  code again" stays in view at 360 × 640 with the screens' 16 px spacing,
+  and is 4:3 on a wider window (mockups, sc-07-scanning).
+- Exceptions to the working loop in this slice, recorded at the review: the
+  design, mockup and strategy corrections that the code needed (`ed4786c`,
+  `1a668c1`, `320c210`, `1c68883`, `79b494f`) were committed ahead of it and
+  reviewed with the slice, not one by one; `96004cb` added screens whose
+  tests came in `32220d1`, and `7c10301`'s integration tests came in
+  `87ab267`; the matrix rows were marked written in one commit after the
+  tests (`5ef67b1`). The review's corrections are committed with their
+  reports. Slices 4 and 5 commit each correction with its review report
+  before the code that needs it, keep each commit's tests in it, and mark a
+  row written in the commit of its last test.
 
 **Manual items made possible:**
 
-- After the push, on the deployed site: M-01 and M-14 (R-01, R-09, D-10, and
-  the fixtures of DR-08). M-14 takes each local description from the
+- After the push, on the deployed site: M-01 and M-14 (R-01, R-09, D-10,
+  DR-04, and the fixtures of DR-08). M-14 takes each local description from the
   browser's own WebRTC tools: `chrome://webrtc-internals` on the laptop's
   Chrome, remote debugging for Chrome on Android, `about:webrtc` in Firefox,
   and Safari's Web Inspector from the borrowed Mac for the iPhone.
 - On the next release candidate: M-04, M-05, M-06, M-08, M-13.
 
-**Status:** done.
+**Status:** in progress: the review's corrections, then the freeze.
 
 ## 4. Networked session
 
@@ -429,7 +466,11 @@ which this slice completes. R-07 keeps its manual item, M-10.
 ADR-0012 and ADR-0013 for the new components, ADR-0027 (each end-to-end row
 has a generated test), ADR-0028 (every state).
 
-**Choices settled:** none planned.
+**Choices settled:** none planned. When "Code read." is kept for codes that
+are an offer or an answer (SC-16, slice 3's known issue), the K2 test of
+`tests/e2e/shipped/k2-own-origin.spec.ts`, which waits for "Code read." from
+a filmed code that is neither, changes with it, and so may
+`tests/e2e/shipped/fixtures/code.mjpeg`.
 
 **Manual items made possible:** the whole protocol, M-01 to M-14, on the first
 release candidate. M-03 runs there, both halves (failover, then the device

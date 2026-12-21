@@ -111,6 +111,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Platform test strategy, from slice 3's review: the slice plan records the
+  answerer's swap offer, what waits for slice 5 and the slice's exceptions to
+  the working loop; M-14 checks a late-read answerer; the harness section
+  follows the steps; WebKit's Transport contract stays Chromium only.
 - Design, from slice 3's review: a device showing its answer that no check
   reaches keeps it, and is offered to swap roles beside it
   `LINK_OPEN_TIMEOUT` after showing it (DR-04); the handshake runner counts
