@@ -268,12 +268,12 @@ swap when the link does not open, guided without sight.
 | `apps/shell/src/adapters/camera-scanner.test.ts`, recorded frames: a sharp code read, a blurred code located, no code                                                                                                | Adapter       | SC-36, DR-05, DR-12, ADR-0014                                                |
 | `packages/core/src/testing/contracts/camera.contract.ts`, against the FakeCamera and the CameraScanner                                                                                                               | Unit, adapter | Strategy: contract suites                                                    |
 | `packages/ui-kit/src/qr-code.test.tsx`, a drawn offer decodes with zxing-wasm                                                                                                                                        | Adapter       | ADR-0015                                                                     |
-| `packages/core/src/session/wake-lock.test.ts`, DR-06, the screen kept on beside the offer to swap roles                                                                                                              | Unit          | DR-06                                                                        |
+| `packages/core/src/session/wake-lock.test.ts`, DR-06, the screen kept on beside the offer to swap roles                                                                                                              | Unit          | DR-04, DR-06                                                                 |
 | `apps/shell/src/adapters/screen-wake-lock.test.ts`, `page-visibility.test.ts`, `sound-and-vibration.test.ts`, each over its browser API                                                                              | Adapter       | Strategy: adapter tests                                                      |
 | `packages/core/src/testing/contracts/clock.contract.ts`, against the FakeClock and the SystemClock                                                                                                                   | Unit, adapter | Strategy: contract suites                                                    |
 | `apps/shell/src/adapters/system-clock.test.ts`, a timeout that fires early waits for the time left                                                                                                                   | Adapter       | Strategy: contract suites                                                    |
 | `packages/core/src/testing/fake-network.test.ts`, links held in their checks, a device cut off                                                                                                                       | Unit          | Strategy: contract suites                                                    |
-| `packages/core/src/testing/contracts/transport.contract.ts`, DR-04: no checks reported on the answerer before the offerer accepts its answer                                                                         | Adapter       | Strategy: contract suites                                                    |
+| `packages/core/src/testing/contracts/transport.contract.ts`, against the FakeTransport and the WebRtcTransport (DR-04: reports no checks on the answerer before the offerer accepts its answer)                      | Unit, adapter | DR-04, SC-10, Strategy: contract suites                                      |
 | `packages/core/src/protocol/codec.test.ts`, validation, limits, identifiers                                                                                                                                          | Unit          | Protocol: Transport and encoding, Protocol: Constants, DR-16 (encoding part) |
 | `tests/e2e/shipped/k2-own-origin.spec.ts`, while the camera scans a recorded video of a code: every `RTCPeerConnection`, at least one, has no ICE server                                                             | E2E, shipped  | K2 (ICE servers), D-14, ADR-0014                                             |
 | `packages/core/src/session/qr-handshake.test.ts`, both readers of SC-07, the default name, the app's start, the scan guidance on the screens                                                                         | Unit          | SC-03, SC-05, SC-07, SC-36, DR-05                                            |
@@ -301,7 +301,8 @@ is neither an offer nor an answer end the handshake, or are ignored, without
 the screens that explain them (SC-14 to SC-16); a full session (SC-12) and
 incompatible versions (SC-13) come with slice 5 too. Until slice 5 also, a
 link that does not open after a role swap offers to swap roles again, with
-no limit, instead of `sc-15-network-failure` (SC-15), and the handshake
+no limit, instead of `sc-15-network-failure` or, on the device showing its
+answer, `sc-15-network-failure-answer-shown` (SC-15), and the handshake
 runner does not yet hear a link that failed (`linkFailed`, SC-14, SC-15): it
 waits for `LINK_OPEN_TIMEOUT`.
 
@@ -341,24 +342,34 @@ waits for `LINK_OPEN_TIMEOUT`.
   or an answer, which the handshake then ignores.
 - A device showing its answer cannot tell whether the other device has read
   it: none of its checks start until then, and on a network that carries
-  nothing between them (R-03) none ever do. So the answerer counts
+  nothing between them (R-03) none ever do. So the answerer also counts
   `LINK_OPEN_TIMEOUT` from showing its answer: past it, with no check
   received, the answer stays on screen and the offer to swap roles appears
   beside it, its status announced without moving the focus
   (`sc-10-swap-offered-answer-shown`, keeping the `data-screen` of
-  `sc-07-answer-shown`); a check that comes later still leads to linking. Its
-  own ICE failure changes nothing (design, DR-04). The FakeNetwork's
-  `cutOff` gives that network to the tests: SC-10's scenario uses it, SC-11's
-  holds the link in its checks.
+  `sc-07-answer-shown`); the first check received starts the count from the
+  checks instead, as above, and a check that comes later still leads to
+  linking. A failure it detects on its own changes nothing (design, DR-04).
+  The FakeNetwork's `cutOff` gives that network to the tests: SC-10's
+  scenario uses it, SC-11's holds the link in its checks.
+- If the device showing its answer swaps roles alone, while the other
+  device's camera still reads that answer, the camera reads a fresh offer:
+  the participant takes it as the role swap, closes its link and answers
+  that offer (design, DR-04), so that a swap chosen on one device is never
+  lost.
 - After a role swap, the participant's answer screen, reached straight from
   the camera view, says "Code read." too (SC-36).
 - The SystemClock waits again when a browser fires a timeout before
   `performance.now()` reaches its delay, which Firefox does by about a
   millisecond, one run in ten; the Clock contract stays strict, and its
   SystemClock run lets time pass by `performance.now()`.
-- The camera view takes at most 40 % of a phone's height, so that "Show my
-  code again" stays in view at 360 × 640 with the screens' 16 px spacing,
-  and is 4:3 on a wider window (mockups, sc-07-scanning).
+- The camera view takes at most 40 % of the height of a window taller than
+  wide, so that "Show my code again" stays in view at 360 × 640 with the
+  screens' 16 px spacing, and is 4:3 otherwise (mockups, sc-07-scanning). At
+  360 × 640, two French screens are taller than the window
+  (`sc-06-offer-shown`, and `sc-07-scanning` with its longest guidance): the
+  page scrolls vertically and the code and the camera view stay whole in
+  the first view (mockups, Short windows). M-11 checks it by hand.
 - Exceptions to the working loop in this slice, recorded at the review: the
   design, mockup and strategy corrections that the code needed (`ed4786c`,
   `1a668c1`, `320c210`, `1c68883`, `79b494f`) were committed ahead of it and
@@ -485,13 +496,13 @@ before the release.
 Each state gets its axe-core check, and its row in the matrix is marked
 written, in the slice that first reaches it end to end.
 
-| Slice             | Mockup states                                                                                                                                                                                                                                            |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Walking skeleton  | `sc-32-home`, `sc-04-display-name` (through SC-01, I-03), `sc-17-session-running`, `sc-17-session-running-desktop`                                                                                                                                       |
-| Local session     | `sc-02-waiting`                                                                                                                                                                                                                                          |
-| QR connection     | `sc-06-camera-starting`, `sc-06-offer-shown`, `sc-06-offer-shown-desktop`, `sc-07-scanning`, `sc-07-scanning-desktop`, `sc-07-answer-shown`, `sc-07-linking`, `sc-10-swap-offered-newcomer`, `sc-10-swap-offered-participant`, `sc-11-fresh-offer-shown` |
-| Networked session | none new                                                                                                                                                                                                                                                 |
-| Error cases       | `sc-12-refused-newcomer`, `sc-13-versions-participant`, `sc-14-handshake-failure`, `sc-15-network-failure`, `sc-23-disconnected`, `sc-28-actions-discarded`                                                                                              |
+| Slice             | Mockup states                                                                                                                                                                                                                                                                               |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Walking skeleton  | `sc-32-home`, `sc-04-display-name` (through SC-01, I-03), `sc-17-session-running`, `sc-17-session-running-desktop`                                                                                                                                                                          |
+| Local session     | `sc-02-waiting`                                                                                                                                                                                                                                                                             |
+| QR connection     | `sc-06-camera-starting`, `sc-06-offer-shown`, `sc-06-offer-shown-desktop`, `sc-07-scanning`, `sc-07-scanning-desktop`, `sc-07-answer-shown`, `sc-07-linking`, `sc-10-swap-offered-newcomer`, `sc-10-swap-offered-participant`, `sc-10-swap-offered-answer-shown`, `sc-11-fresh-offer-shown` |
+| Networked session | none new                                                                                                                                                                                                                                                                                    |
+| Error cases       | `sc-12-refused-newcomer`, `sc-13-versions-participant`, `sc-14-handshake-failure`, `sc-15-network-failure`, `sc-15-network-failure-answer-shown`, `sc-23-disconnected`, `sc-28-actions-discarded`                                                                                           |
 
 ## Rows and ADR items checked elsewhere or by hand only
 

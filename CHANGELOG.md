@@ -113,6 +113,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Platform test strategy, from slice 3's second review: the matrix's mockup
+  cells follow the mockups, and its notes quote the test titles; the harness
+  and determinism sections list the FakeNetwork's `cutOff` and
+  `stopHolding`; the slice plan states both answer timers, the implicit role
+  swap, the new mockup states by slice, and French screens that scroll at
+  360 × 640; M-11 checks them.
 - Platform mockups, from slice 3's second review: the new state
   `sc-15-network-failure-answer-shown`; a clearer status beside the offer to
   swap roles; the camera view drawn at real sizes, its 40 % rule worded by
@@ -128,7 +134,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Platform test strategy, from slice 3's review: the slice plan records the
   answerer's swap offer, what waits for slice 5 and the slice's exceptions to
   the working loop; M-14 checks a late-read answerer; the harness section
-  follows the steps; WebKit's Transport contract stays Chromium only.
+  follows the steps; WebKit's Transport contract stays Chromium only; the
+  matrix marks the QR mockup states written, widens DR-04 with its tests,
+  completes DR-05, DR-06, DR-16 and the protocol row, and quotes the test
+  titles.
 - Design, from slice 3's review: a device showing its answer that no check
   reaches keeps it, and is offered to swap roles beside it
   `LINK_OPEN_TIMEOUT` after showing it (DR-04); the handshake runner counts
