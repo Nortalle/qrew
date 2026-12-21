@@ -258,6 +258,48 @@ describe('SessionLogic, the QR handshake', () => {
     expect(names(ben)).toEqual(['Ana', 'Ben']);
   });
 
+  it('DR-04: a newcomer that awaits the answer after a role swap does not take an offer as a role swap', async () => {
+    const { world, ana, ben } = await twoDevices();
+    world.network.holdInChecks('Ben');
+    await answerShown(world, ana, ben);
+    const firstOffer = codeOf(ana);
+    await anaReadsTheAnswer(world, ana, ben);
+    await world.pass(LINK_OPEN_TIMEOUT);
+    world.network.stopHolding('Ben');
+    ben.logic.swapRoles();
+    ana.logic.swapRoles();
+    await world.settle();
+    await read(world, ana, codeOf(ben));
+    ben.logic.readACode();
+    await read(world, ben, firstOffer);
+    expect(ben.shown()).toMatchObject({
+      screen: 'scanning',
+      handshake: { side: 'newcomer', rolesSwapped: true },
+    });
+    await read(world, ben, codeOf(ana));
+    expect(screens(ana, ben)).toEqual(['session', 'session']);
+  });
+
+  it('DR-04: ignores an answer read where an offer is awaited, and keeps reading', async () => {
+    const { world, ana, ben } = await twoDevices();
+    world.network.cutOff('Ben');
+    await answerShown(world, ana, ben);
+    const answer = codeOf(ben);
+    await anaReadsTheAnswer(world, ana, ben);
+    await world.pass(LINK_OPEN_TIMEOUT);
+    expect(screens(ana, ben)).toEqual(['swapOffered', 'answerSwapOffered']);
+    world.network.stopHolding('Ben');
+    ana.logic.swapRoles();
+    await world.settle();
+    await read(world, ana, answer);
+    expect(ana.shown()).toMatchObject({ screen: 'scanning', handshake: { rolesSwapped: true } });
+    expect(ana.camera.isRunning).toBe(true);
+    ben.logic.swapRoles();
+    await world.settle();
+    await read(world, ana, codeOf(ben));
+    expect(ana.shown()?.screen).toBe('answerShown');
+  });
+
   it('SC-10: offers to swap roles on both devices when the link does not open within LINK_OPEN_TIMEOUT', async () => {
     const { world, ana, ben } = await twoDevices();
     world.network.holdInChecks('Ben');
