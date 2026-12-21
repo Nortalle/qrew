@@ -40,6 +40,7 @@ export type HandshakeScreen = Extract<
   | 'scanning'
   | 'answerShown'
   | 'answerSwapOffered'
+  | 'answerExplained'
   | 'linking'
   | 'swapOffered'
   | 'explained'
@@ -361,7 +362,10 @@ export class HandshakeRunner implements CameraListener {
   linkFailed(link: LinkId, reason: LinkFailure): void {
     const flow = this.flowOf(link);
     if (flow === undefined || flow.opened === true) return;
-    const showsAnswer = flow.screen === 'answerShown' || flow.screen === 'answerSwapOffered';
+    const showsAnswer =
+      flow.screen === 'answerShown' ||
+      flow.screen === 'answerSwapOffered' ||
+      flow.screen === 'answerExplained';
     if (showsAnswer && reason !== 'localNetworkDenied') return;
     this.notOpened(flow, reason);
   }
@@ -797,10 +801,14 @@ export class HandshakeRunner implements CameraListener {
     this.changed();
   }
 
-  /** No check from the other end reached this device: its answer stays, beside the offer to swap roles (DR-04, SC-10). */
+  /**
+   * No check from the other end reached this device: its answer stays,
+   * beside the offer to swap roles (DR-04, SC-10), or after a role swap
+   * beside what to do (SC-15).
+   */
   private noCheckReached(flow: QrHandshakeFlow): void {
     flow.timer = undefined;
-    flow.screen = 'answerSwapOffered';
+    flow.screen = flow.rolesSwapped ? 'answerExplained' : 'answerSwapOffered';
     this.changed();
   }
 
@@ -843,8 +851,9 @@ export class HandshakeRunner implements CameraListener {
 
   /** The link did not open, for this reason: explained, or the offer to swap roles. */
   private notOpened(flow: QrHandshakeFlow, reason: LinkFailure): void {
-    if (reason === 'localNetworkDenied') {
-      this.explain(flow, 'localNetworkDenied');
+    if (reason === 'localNetworkDenied' || flow.rolesSwapped) {
+      // After a role swap, a second failure points to the network (SC-15).
+      this.explain(flow, reason === 'localNetworkDenied' ? reason : 'linkFailedAfterSwap');
       return;
     }
     this.cancelTimer(flow);
@@ -931,6 +940,7 @@ function showsCode(screen: HandshakeScreen): boolean {
     screen === 'offerShown' ||
     screen === 'answerShown' ||
     screen === 'answerSwapOffered' ||
+    screen === 'answerExplained' ||
     screen === 'explained'
   );
 }

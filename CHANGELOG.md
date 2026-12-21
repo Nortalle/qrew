@@ -315,6 +315,10 @@ newcomer`) and the participant's (`sc-13-versions-participant`);
     transport tells why (`whyNotOpen`, from the permission `local-
 network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
     failure (SC-14, R-15).
+  - A link that does not open again after a role swap is explained as a
+    network that may not let devices reach each other
+    (`linkFailedAfterSwap`); a device still showing its answer keeps it
+    beside what to do (`answerExplained`) (SC-15).
 
 ### Changed
 

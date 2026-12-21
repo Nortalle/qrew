@@ -949,3 +949,83 @@ describe('SC-14, R-15: SessionLogic, a local network denied', () => {
     });
   });
 });
+
+/** Ana and Ben swapped roles after a link that did not open: Ben shows a fresh offer, Ana reads it. */
+async function swapped() {
+  const { world, ana, ben } = await twoDevices();
+  world.network.holdInChecks('Ben');
+  await answerShown(world, ana, ben);
+  await anaReadsTheAnswer(world, ana, ben);
+  await world.pass(LINK_OPEN_TIMEOUT);
+  ben.logic.swapRoles();
+  ana.logic.swapRoles();
+  await world.settle();
+  return { world, ana, ben };
+}
+
+describe('SC-15: SessionLogic, a link that does not open after swapping roles', () => {
+  it('explains linkFailedAfterSwap on each device whose checks time out', async () => {
+    const { world, ana, ben } = await swapped();
+    await read(world, ana, codeOf(ben));
+    ben.logic.readACode();
+    await read(world, ben, codeOf(ana));
+    expect(screens(ana, ben)).toEqual(['linking', 'linking']);
+    await world.pass(LINK_OPEN_TIMEOUT);
+    for (const [device, side] of [
+      [ana, 'participant'],
+      [ben, 'newcomer'],
+    ] as const) {
+      expect(device.shown()).toMatchObject({
+        screen: 'explained',
+        handshake: { side, rolesSwapped: true, failure: 'linkFailedAfterSwap' },
+      });
+    }
+    expect(world.network.openLinks('Ana')).toEqual([]);
+  });
+
+  it('keeps the answer of a device that no check reaches, beside the explanation (answerExplained)', async () => {
+    const { world, ana, ben } = await swapped();
+    await read(world, ana, codeOf(ben));
+    const answer = codeOf(ana);
+    await world.pass(LINK_OPEN_TIMEOUT);
+    expect(ana.shown()).toMatchObject({
+      screen: 'answerExplained',
+      code: answer,
+      handshake: { side: 'participant', rolesSwapped: true },
+    });
+    ana.logic.swapRoles();
+    expect(ana.shown()?.screen).toBe('answerExplained');
+  });
+
+  it('goes on to link when a check reaches the answer after the explanation', async () => {
+    const { world, ana, ben } = await swapped();
+    world.network.stopHolding('Ben');
+    await read(world, ana, codeOf(ben));
+    await world.pass(LINK_OPEN_TIMEOUT);
+    expect(ana.shown()?.screen).toBe('answerExplained');
+    ben.logic.readACode();
+    await read(world, ben, codeOf(ana));
+    expect(screens(ana, ben)).toEqual(['session', 'session']);
+  });
+
+  it('starts a new handshake from its first step on Start again', async () => {
+    const { world, ana, ben } = await swapped();
+    await read(world, ana, codeOf(ben));
+    ben.logic.readACode();
+    await read(world, ben, codeOf(ana));
+    await world.pass(LINK_OPEN_TIMEOUT);
+    world.network.stopHolding('Ben');
+    ana.logic.inviteSomeone();
+    ben.logic.cancelHandshake();
+    ben.logic.readACode();
+    await world.settle();
+    expect(ana.shown()).toMatchObject({
+      screen: 'offerShown',
+      handshake: { side: 'participant', rolesSwapped: false },
+    });
+    expect(ben.shown()).toMatchObject({
+      screen: 'scanning',
+      handshake: { side: 'newcomer', rolesSwapped: false },
+    });
+  });
+});

@@ -13,6 +13,8 @@ export type Screen =
   | 'scanning'
   | 'answerShown'
   | 'answerSwapOffered'
+  /** After a role swap, no check reached the answer shown: it stays, beside what to do (SC-15). */
+  | 'answerExplained'
   | 'linking'
   | 'swapOffered'
   | 'explained'
