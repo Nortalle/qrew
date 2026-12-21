@@ -43,12 +43,13 @@
     <text x="20" y="1034">width.</text>
     <text x="470" y="940"><tspan font-weight="700">5 img</tspan> alt &quot;QR code to join the session&quot;; 232 px, the</text>
     <text x="470" y="957">same as on the phone, shown only once the camera runs</text>
-    <text x="470" y="974">(SC-06, D-10).</text>
-    <text x="470" y="994"><tspan font-weight="700">6 p role=&quot;status&quot;</tspan> &quot;Camera on. Ready to read their</text>
-    <text x="470" y="1011">answer.&quot;</text>
-    <text x="470" y="1031"><tspan font-weight="700">7 Button</tspan> &quot;Read their answer&quot;: opens sc-07-scanning-</text>
-    <text x="470" y="1048">desktop. Placed right after the content (Proximity), since</text>
-    <text x="470" y="1065">the window is wider than tall.</text>
+    <text x="470" y="974">(SC-06, D-10). No time limit (DR-04); the screen stays</text>
+    <text x="470" y="991">on while it is shown (DR-06).</text>
+    <text x="470" y="1011"><tspan font-weight="700">6 p role=&quot;status&quot;</tspan> &quot;Camera on. Ready to read their</text>
+    <text x="470" y="1028">answer.&quot;</text>
+    <text x="470" y="1048"><tspan font-weight="700">7 Button</tspan> &quot;Read their answer&quot;: opens sc-07-scanning-</text>
+    <text x="470" y="1065">desktop. Placed right after the content (Proximity), since</text>
+    <text x="470" y="1082">the window is wider than tall.</text>
     <text x="920" y="916" font-size="15" font-weight="700">Focus order</text>
     <text x="920" y="940">1, 2, 7, the same order as on the phone. On arrival the</text>
     <text x="920" y="957">focus moves to the h1.</text>

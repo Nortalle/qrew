@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="780" height="720" viewBox="0 0 780 720" font-family="system-ui, sans-serif">
-  <title>The link did not open yet: the device showing its answer is offered to swap roles</title>
+  <title>No check reached the device showing its answer: it is offered to swap roles</title>
   <desc>No connectivity check from the other device reached Ben's device within 15 seconds of showing its answer: the answer stays on screen, and the device offers to swap roles beside it.</desc>
   <!-- Traces: SC-10, SC-11, SC-15 -->
   <defs>

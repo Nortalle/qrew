@@ -73,9 +73,9 @@
     <text x="414" y="505">screen becomes sc-07-linking. If no connectivity</text>
     <text x="414" y="522">check from the other device reaches this one</text>
     <text x="414" y="539">LINK_OPEN_TIMEOUT (15 s) after the answer is</text>
-    <text x="414" y="556">shown, the status changes and Swap roles</text>
-    <text x="414" y="573">appears: sc-10-swap-offered-answer-shown; after</text>
-    <text x="414" y="590">a role swap, sc-15-network-failure-answer-shown.</text>
+    <text x="414" y="556">shown, the status changes: sc-10-swap-offered-</text>
+    <text x="414" y="573">answer-shown, with Swap roles; after a role swap,</text>
+    <text x="414" y="590">sc-15-network-failure-answer-shown, with Start again.</text>
     <text x="414" y="620" font-size="15" font-weight="700">Notes</text>
     <text x="414" y="640">A person coming back sees the same screen</text>
     <text x="414" y="657">(SC-24). The other device guides its own</text>

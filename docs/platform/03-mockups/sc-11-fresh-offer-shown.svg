@@ -74,6 +74,8 @@
     <text x="414" y="473" font-size="15" font-weight="700">Notes</text>
     <text x="414" y="493">Same layout as sc-06-offer-shown; the text</text>
     <text x="414" y="510">tells the other person to use Qrew, since the</text>
-    <text x="414" y="527">participant already has it open.</text>
+    <text x="414" y="527">participant already has it open. No time limit</text>
+    <text x="414" y="544">(DR-04); the screen stays on while the code is</text>
+    <text x="414" y="561">shown (DR-06).</text>
   </g>
 </svg>

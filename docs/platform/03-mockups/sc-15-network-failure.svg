@@ -1,12 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="780" height="720" viewBox="0 0 780 720" font-family="system-ui, sans-serif">
   <title>The link failed again after a role swap</title>
-  <desc>After swapping roles also failed, both devices explain that the network may not let devices reach each other and propose another Wi-Fi network; the screen is the same on both.</desc>
+  <desc>After swapping roles also failed, a device whose connectivity checks timed out explains that the network may not let devices reach each other and proposes another Wi-Fi network.</desc>
   <!-- Traces: SC-15 -->
   <defs>
     <symbol id="warn" viewBox="0 0 20 20"><path d="M10 1 L19 18 H1 Z" fill="none" stroke="#1A1A1A" stroke-width="2" stroke-linejoin="round"/><line x1="10" y1="7" x2="10" y2="12" stroke="#1A1A1A" stroke-width="2"/><circle cx="10" cy="15" r="1.3" fill="#1A1A1A"/></symbol>
   </defs>
   <rect width="780" height="720" fill="#FFFFFF"/>
-  <text x="20" y="706" font-size="14" fill="#4D4D4D">SC-15 · Network failure (same on both devices) · 360 × 640 CSS px</text>
+  <text x="20" y="706" font-size="14" fill="#4D4D4D">SC-15 · Network failure (each device whose checks timed out) · 360 × 640 CSS px</text>
 
   <g transform="translate(20,40)">
     <rect x="0" y="0" width="360" height="640" fill="#FFFFFF" stroke="#6B6B6B" stroke-width="1"/>
@@ -69,7 +69,9 @@
     <text x="414" y="392">read first, then the text of 4; no separate</text>
     <text x="414" y="409">announcement.</text>
     <text x="414" y="439" font-size="15" font-weight="700">Notes</text>
-    <text x="414" y="459">The same screen on both devices, so it is</text>
-    <text x="414" y="476">drawn once.</text>
+    <text x="414" y="459">Each device whose checks timed out shows it,</text>
+    <text x="414" y="476">so it is drawn once. A device showing its</text>
+    <text x="414" y="493">answer that no check reached keeps the answer</text>
+    <text x="414" y="510">instead: sc-15-network-failure-answer-shown.</text>
   </g>
 </svg>

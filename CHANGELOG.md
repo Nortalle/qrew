@@ -116,6 +116,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Platform mockups, from slice 3's third review: the answer kept after a
+  role swap says what to do if the other device says that the devices
+  cannot reach each other; `sc-15-network-failure` and `sc-07-linking`
+  follow SC-15's path; DR-04 to DR-06 reach the offer screens and the
+  desktop camera view; the answer states' titles match their headings.
 - Design, from slice 3's third review: DR-04 says why the count from the
   answer shown reuses `LINK_OPEN_TIMEOUT`, and settles the mirror cases: an
   answer read where an offer is awaited is ignored, and after a role swap

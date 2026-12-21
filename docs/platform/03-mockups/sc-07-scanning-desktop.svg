@@ -52,24 +52,26 @@
     <text x="470" y="957">built-in camera faces the person, so the preview is</text>
     <text x="470" y="974">mirrored: moving the code to the left moves it to the left</text>
     <text x="470" y="991">on the screen. The code is read from the frame as filmed,</text>
-    <text x="470" y="1008">not mirrored.</text>
+    <text x="470" y="1008">not mirrored. The screen stays on while it reads (DR-06).</text>
     <text x="470" y="1028"><tspan font-weight="700">6 p role=&quot;status&quot;</tspan> the guidance of sc-07-scanning, word</text>
     <text x="470" y="1045">for word (SC-36, D-13): it speaks to whoever holds the</text>
     <text x="470" y="1062">code or the camera, so it holds when a computer cannot be</text>
     <text x="470" y="1079">moved.</text>
     <text x="470" y="1099"><tspan font-weight="700">7 Switch</tspan> &quot;Sound and vibration&quot;: a tone while a code is</text>
-    <text x="470" y="1116">in view; a device that cannot vibrate plays the tone only.</text>
-    <text x="470" y="1136"><tspan font-weight="700">8 Button</tspan> &quot;Show my code again&quot; (44 px, secondary).</text>
+    <text x="470" y="1116">in view, a higher tone and a vibration when it is read</text>
+    <text x="470" y="1133">(DR-05); a device that cannot vibrate plays the tones only.</text>
+    <text x="470" y="1153"><tspan font-weight="700">8 Button</tspan> &quot;Show my code again&quot; (44 px, secondary).</text>
     <text x="920" y="916" font-size="15" font-weight="700">Focus order</text>
     <text x="920" y="940">1, 2, 7, 8, the same order as on the phone. On arrival the</text>
     <text x="920" y="957">focus moves to the h1.</text>
     <text x="920" y="991" font-size="15" font-weight="700">Announcements</text>
     <text x="920" y="1015">The same as on the phone: the guidance of 6, at most every</text>
-    <text x="920" y="1032">2 s, without moving the focus.</text>
-    <text x="920" y="1066" font-size="15" font-weight="700">Notes</text>
-    <text x="920" y="1090">Wide screen rule (README). This mockup stands for every</text>
-    <text x="920" y="1107">camera view.</text>
-    <text x="920" y="1127">The person whose code is read holds it in front of the</text>
-    <text x="920" y="1144">camera; the computer does not move.</text>
+    <text x="920" y="1032">2 s, except &quot;Code read&quot;, at once (DR-05), without moving</text>
+    <text x="920" y="1049">the focus. No time limit (DR-04, WCAG 2.2.1).</text>
+    <text x="920" y="1083" font-size="15" font-weight="700">Notes</text>
+    <text x="920" y="1107">Wide screen rule (README). This mockup stands for every</text>
+    <text x="920" y="1124">camera view.</text>
+    <text x="920" y="1144">The person whose code is read holds it in front of the</text>
+    <text x="920" y="1161">camera; the computer does not move.</text>
   </g>
 </svg>

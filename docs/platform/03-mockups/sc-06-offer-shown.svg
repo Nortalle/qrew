@@ -82,8 +82,8 @@
     <text x="414" y="249">component), alt "QR code to join the</text>
     <text x="414" y="266">session". Shown only once the camera runs</text>
     <text x="414" y="283">(SC-06, D-10); 232 px with a quiet zone.</text>
-    <text x="414" y="300">No time limit here; one set in Step 4 is</text>
-    <text x="414" y="317">adjustable (WCAG 2.2.1).</text>
+    <text x="414" y="300">No time limit (DR-04, WCAG 2.2.1); the screen</text>
+    <text x="414" y="317">stays on while it is shown (DR-06).</text>
     <text x="414" y="337"><tspan font-weight="700">6 p role="status"</tspan> with a camera icon:</text>
     <text x="414" y="354">"Camera on. Ready to read their answer."</text>
     <text x="414" y="374"><tspan font-weight="700">7 Button</tspan> "Read their answer", the one</text>
