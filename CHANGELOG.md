@@ -113,6 +113,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   checks or cut it off (`cutOff`), and the handshake runner keeps the
   newcomer until Welcome (`Newcomer`). K2 now runs while Chromium's fake
   camera films a code.
+- Platform networked session (Step 6, slice 4): the Transport port's
+  `publishesRealAddress()`, learnt from a throwaway offer that opens no link
+  (DR-02), in the WebRTC transport and in the FakeNetwork, which sets it for
+  each device; the Transport contract checks that it opens no link.
 
 ### Changed
 

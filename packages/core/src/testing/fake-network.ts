@@ -52,8 +52,9 @@ export class FakeNetwork {
 
   constructor(private readonly clock: FakeClock) {}
 
-  addDevice(name: string): FakeTransport {
-    return new FakeTransport(name, this);
+  /** A device whose transport says whether it publishes a real address (DR-02). */
+  addDevice(name: string, publishesRealAddress = false): FakeTransport {
+    return new FakeTransport(name, this, publishesRealAddress);
   }
 
   /** The links of this device stay in their connectivity checks and never open (SC-10). */
@@ -162,6 +163,7 @@ export class FakeTransport implements Transport {
   constructor(
     readonly name: string,
     private readonly network: FakeNetwork,
+    private readonly realAddress: boolean,
   ) {}
 
   createOffer(): Promise<Opened> {
@@ -187,6 +189,10 @@ export class FakeTransport implements Transport {
 
   close(link: LinkId): void {
     this.network.close(this, link);
+  }
+
+  publishesRealAddress(): Promise<boolean> {
+    return Promise.resolve(this.realAddress);
   }
 
   listen(listener: TransportListener): void {

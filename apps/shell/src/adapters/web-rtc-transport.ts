@@ -1,4 +1,13 @@
-import type { LinkId, Opened, Transport, TransportListener } from '@qrew/core';
+import {
+  decodeConnectionData,
+  encodeConnectionData,
+  Impossible,
+  Invalid,
+  type LinkId,
+  type Opened,
+  type Transport,
+  type TransportListener,
+} from '@qrew/core';
 
 /** No STUN or TURN server: devices reach each other on the local network only (D-14). */
 const CONFIGURATION: RTCConfiguration = { iceServers: [] };
@@ -55,6 +64,22 @@ export class WebRtcTransport implements Transport {
 
   close(link: LinkId): void {
     this.links.get(link.value)?.channel.close();
+  }
+
+  /**
+   * From a throwaway offer, never from an answer: Firefox for Android puts
+   * local addresses in its answers but only `.local` names in its offers
+   * (spike H-03, DR-02). The offer opens no link and its connection closes.
+   */
+  async publishesRealAddress(): Promise<boolean> {
+    const connection = new RTCPeerConnection(CONFIGURATION);
+    try {
+      connection.createDataChannel('qrew', { negotiated: true, id: 0 });
+      await connection.setLocalDescription(await connection.createOffer());
+      return carriesRealAddress(await gathered(connection));
+    } finally {
+      connection.close();
+    }
   }
 
   private open(answered: boolean): { link: LinkId; connection: RTCPeerConnection } {
@@ -128,6 +153,18 @@ function checksReceived(stats: RTCStatsReport, connection: RTCPeerConnection): b
   });
   const state = connection.iceConnectionState;
   return received || (!counted && (state === 'connected' || state === 'completed'));
+}
+
+/**
+ * Whether the connection data of an offer, as a forwarded handshake carries
+ * them, hold a local address and not only `.local` names (DR-02).
+ */
+function carriesRealAddress(offer: string): boolean {
+  const text = encodeConnectionData(offer, 'offer');
+  // An offer without a UDP host candidate cannot be carried at all.
+  if (text instanceof Impossible) return false;
+  const data = decodeConnectionData(text);
+  return !(data instanceof Invalid) && data.candidates.some(({ family }) => family !== 'mdns');
 }
 
 /** The local description once ICE gathering is complete: candidates are never trickled (D-14). */

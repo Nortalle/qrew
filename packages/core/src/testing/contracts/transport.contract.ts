@@ -134,6 +134,18 @@ export function transportContract(name: string, makePair: () => TransportPair): 
       ]);
     });
 
+    it('DR-02: tells whether it publishes a real address from a throwaway offer that opens no link', async () => {
+      const pair = makePair();
+      current = pair;
+      const offererEvents = new Recorder();
+      const answererEvents = new Recorder();
+      pair.offerer.listen(offererEvents);
+      pair.answerer.listen(answererEvents);
+      expect(typeof (await pair.settle(pair.offerer.publishesRealAddress()))).toBe('boolean');
+      await pair.pause(CHECKS_WAIT);
+      expect([...offererEvents.events, ...answererEvents.events]).toEqual([]);
+    });
+
     it('closes the link on both ends when one end closes it', async () => {
       const { pair, offer, answer, offererEvents, answererEvents } = await linked();
       pair.answerer.close(answer.link);

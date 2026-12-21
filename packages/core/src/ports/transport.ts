@@ -28,5 +28,10 @@ export interface Transport {
   acceptAnswer(link: LinkId, description: string): void;
   send(link: LinkId, bytes: Uint8Array): void;
   close(link: LinkId): void;
+  /**
+   * Whether this device's offers carry a local address, not only `.local`
+   * names, learnt from a throwaway offer that opens no link (DR-02).
+   */
+  publishesRealAddress(): Promise<boolean>;
   listen(listener: TransportListener): void;
 }

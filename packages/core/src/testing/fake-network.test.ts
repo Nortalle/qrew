@@ -144,6 +144,15 @@ async function linkEvents(before: (network: FakeNetwork) => void): Promise<strin
   return events;
 }
 
+describe('FakeNetwork.addDevice', () => {
+  it('DR-02: sets whether each device publishes a real address, none by default', async () => {
+    const network = new FakeNetwork(new FakeClock());
+    expect(await network.addDevice('Ana', true).publishesRealAddress()).toBe(true);
+    expect(await network.addDevice('Ben', false).publishesRealAddress()).toBe(false);
+    expect(await network.addDevice('Chloe').publishesRealAddress()).toBe(false);
+  });
+});
+
 describe('FakeNetwork.holdInChecks and cutOff', () => {
   it('keeps the links of a device in their connectivity checks, so that they never open (SC-10)', async () => {
     expect(await linkEvents((network) => network.holdInChecks('Ben'))).toEqual([

@@ -27,8 +27,14 @@ export class FakeWorld {
   readonly clock = new FakeClock();
   readonly network = new FakeNetwork(this.clock);
 
-  device(name: string, seed: number, storage: Storage = new MemoryStorage()): FakeDevice {
-    const transport = this.network.addDevice(name);
+  /** publishesRealAddress: whether the device's offers carry a local address (DR-02). */
+  device(
+    name: string,
+    seed: number,
+    storage: Storage = new MemoryStorage(),
+    publishesRealAddress = false,
+  ): FakeDevice {
+    const transport = this.network.addDevice(name, publishesRealAddress);
     const camera = new FakeCamera(this.clock);
     const wakeLock = new FakeWakeLock();
     const visibility = new FakeVisibility();
