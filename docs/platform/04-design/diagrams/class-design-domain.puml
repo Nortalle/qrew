@@ -73,6 +73,7 @@ package "domain (depends on nothing)" {
   class Replica <<entity>> {
     + self : ParticipantId {readOnly}
     + nextCounter : number {readOnly}
+    + /pending : Action [0..1] {readOnly}
     + {static} welcome(self : ParticipantId, snapshot : Session) : Replica
     + propose(payload : AppJson) : Replica
     + record(applied : Applied) : Replica
@@ -82,12 +83,21 @@ package "domain (depends on nothing)" {
   note bottom of Replica
     One device's own wrapper around its copy of the
     aggregate, outside the aggregate: what the Storage
-    port saves, encoded. propose needs no pending action.
-    record keeps applied's session and clears pending when
-    applied's entry numbers it, or its events refuse or
-    discard it (DR-03, SC-18, SC-28). adoptAfterMerge gives
-    actionsDiscarded when the log holds an own action after
-    forkPoint, or a proposal is pending (SC-28).
+    port saves, encoded. proposals: this device's actions
+    not numbered yet, in the order proposed; pending is the
+    first, the one under way (DR-03). propose appends one
+    under nextCounter, and drops none. record keeps
+    applied's session and drops every kept proposal whose
+    counter is not above this device's lastCounter in that
+    session, whatever command numbered it (applyEntry,
+    adopt, an Entries page), and pending when its events
+    refuse it; the next becomes pending (DR-03, SC-18). It
+    drops them all when its events discard them (SC-28).
+    refused gives actionRefused only when counter is
+    pending's, and refuses an older epoch's (SC-20).
+    adoptAfterMerge gives actionsDiscarded when the log
+    holds an own action after forkPoint, or proposals are
+    kept (SC-28).
   end note
 
   class Entry <<value object>> {
@@ -173,7 +183,7 @@ Session "1" *-- "1..8" Participant : members\n{ordered: seniority} >
 Session "1" *-- "*" Entry : log\n{ordered by n} >
 Session "1" *-- "0..16" EpochStart : history\n{ordered} >
 Replica "0..1" --> "1" Session : copy >
-Replica "1" *-- "0..1" Action : pending >
+Replica "1" *-- "*" Action : proposals\n{ordered} >
 Entry "1" *-- "0..1" Action : action >
 Applied "0..1" --> "1" Session : session >
 Applied "0..1" --> "0..1" Entry : entry >

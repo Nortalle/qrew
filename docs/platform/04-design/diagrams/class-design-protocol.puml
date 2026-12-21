@@ -37,7 +37,8 @@ package "protocol (depends on domain)" {
     The limits of the domain come from AppLimits.MAX_PARTICIPANTS
     and DisplayName.MAX_LENGTH.
     encodeReplica gives the JSON that the Storage port saves: the
-    snapshot fields, the log, self, nextCounter and the pending action.
+    snapshot fields, the log, self, nextCounter and the proposals
+    not numbered yet, in order.
   end note
   class Invalid <<value object>>
   class Impossible <<value object>>

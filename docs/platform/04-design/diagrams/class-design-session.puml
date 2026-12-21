@@ -43,10 +43,17 @@ package "session (application service)" {
     Visibility events and dispatches them to the runners. offerPrefix:
     <origin>/qrew/#o=, from the composition root. The screens see only
     SessionApi and ViewState. It gives each runner its host.
-    A newcomer's JoinRequest tells the mesh runner who is at the
-    other end of its link (identify); the leader admits the
-    newcomer, any other participant forwards the request to the
-    leader it follows, the envelope's to naming that leader (SC-08).
+    A JoinRequest tells the mesh runner who is at the other end of
+    its link (identify). A participant that is not the leader
+    forwards it to the leader it follows, the envelope's to naming
+    that leader (SC-08). On the leader, one without group goes to
+    the action pipeline (admit); one with group, from a returning
+    participant, goes to the leadership runner's joinRequest, which
+    starts the merge (SC-24, SC-25, SC-28; slice 5). It passes
+    the mesh runner's routeChanged on to the pipeline's (DR-03).
+    It passes an Entry or an ActionRefused
+    to the action pipeline only from the leader that this device
+    follows.
   end note
   class Creating {
     + app : AppAdapter {readOnly}
@@ -193,16 +200,39 @@ package "session (application service)" {
     + epoch() : Epoch
     + seniority() : ParticipantId[0..8]
     + received(link : LinkId, envelope : Envelope) : void
+    + routeChanged(member : ParticipantId) : void
+  }
+  interface PipelineHost {
+    + replica() : Replica [0..1]
+    + app() : AppAdapter [0..1]
+    + catchingUp() : boolean
+    + keep(replica : Replica, events : DomainEvent[*]) : void
   }
   note bottom of MeshHost
-    HandshakeHost and MeshHost: what each runner
-    asks of the session logic, which gives it.
-    changed: the state to show changed; replica:
-    this device's, once it is a member. self: the
-    replica's identifier, or the newcomer's until
-    Welcome; epoch: the replica's, else the first;
-    seniority: the members' order, which ranks the
-    relays; received: a message for this device.
+    HandshakeHost, MeshHost and PipelineHost: what
+    each runner asks of the session logic, which
+    gives it. changed: the state to show changed;
+    replica: this device's, once it is a member.
+    self: the replica's identifier, or the
+    newcomer's until Welcome; epoch: the replica's,
+    else the first; seniority: the members' order,
+    which ranks the relays; received: a message for
+    this device; routeChanged: this device's route to
+    the member changed or appeared (a link of its own
+    opened or closed, or a LinkState changed the
+    mesh). app: the session's app, once there is a
+    session; catchingUp: this device leads an epoch
+    and has not caught up yet (the leadership
+    runner's role). keep: the replica that a command
+    gave becomes this device's and is saved. Of its
+    domain events, those that the screens show are
+    told there as status messages: participant
+    joined, is disconnected, is back or left, actions
+    discarded (a newcomer's joining also ends the QR
+    handshake that brought it). An action numbered
+    shows only as the new app state; a leader change
+    or a refused action is not shown (SC-18, SC-19).
+    Then the state is shown.
   end note
   class QrHandshakeFlow {
     + screen : Screen
@@ -319,6 +349,7 @@ package "session (application service)" {
     + epochStarted(sender : ParticipantId, body : MessageBody, e : Epoch) : void
     + epochAck(sender : ParticipantId, body : MessageBody) : void
     + groupSummary(body : MessageBody) : void
+    + joinRequest(link : LinkId, body : MessageBody) : void
   }
   enum Role {
     leader
@@ -328,12 +359,79 @@ package "session (application service)" {
     merging
   }
   class ActionPipeline {
+    - keptAside : Envelope[*] {ordered}
+    - lastRefusals : Map<ParticipantId, MessageBody>
     + propose(payload : AppJson) : void
     + proposal(sender : ParticipantId, body : MessageBody) : void
+    + admit(link : LinkId, body : MessageBody) : void
     + entry(body : MessageBody, e : Epoch) : void
     + refused(body : MessageBody, e : Epoch) : void
     + resync(body : MessageBody, e : Epoch) : void
+    + leaderChanged() : void
+    + routeChanged(member : ParticipantId) : void
   }
+  note bottom of ActionPipeline
+    Admission and the leader's order; each command's
+    replica and events go to the host's keep.
+    admit: on the leader, admits the newcomer of a
+    JoinRequest without group (Session.admit), sends
+    its participant-joined entry to the others and
+    Welcome by the link the request came on; a
+    repeated request from the same newcomer, whose
+    Welcome was lost, gets the same Welcome (SC-03
+    to SC-05, SC-07, SC-08); a full session answers
+    JoinRefused (SC-12).
+    propose: this device's action, under its next
+    counter, is kept after its earlier proposals, in
+    order (Replica.propose, DR-03); none is dropped.
+    Only the first, pending, is under way: the
+    leader numbers its own at once (kept aside while
+    it catches up), another participant sends
+    ProposeAction to the leader.
+    Once the pending one is numbered (its counter at
+    most this device's lastCounter in the session
+    recorded, by an entry or a Snapshot) or refused,
+    the next is proposed. The list has no bound:
+    sessions are short and actions come from taps.
+    proposal: the leader numbers it (Session.number)
+    and sends the entry to everyone it reaches, or
+    answers ActionRefused (SC-17, SC-18); a repeat is
+    dropped (DR-03). lastRefusals: per proposer, the
+    last counter refused and its reason, in memory on
+    the leader only; a repeat of it gets the same
+    ActionRefused without being validated again.
+    keptAside: while catchingUp, the leader keeps
+    aside the ProposeAction and JoinRequest that
+    reach it, resends included, and its own
+    proposals (message protocol, Catching up).
+    entry and refused: the session logic passes only
+    those of the leader that this device follows; e,
+    the envelope's epoch, goes to the domain as the
+    sender's epoch, which drops older epochs from
+    SC-20 (slice 4, the failover step). entry is
+    applied (applyEntry). refused: the replica
+    forgets its pending proposal if counter names it
+    (Replica.refused), then proposes the next; no
+    participant applies the refused action, and the
+    app is not told (SC-18).
+    leaderChanged: the leadership runner calls it
+    once this device follows a new leader, after
+    EpochStarted, or leads and has caught up. A
+    follower resends its pending proposal, same
+    counter, to the new leader. A new leader handles
+    what it kept aside in arrival order, its own kept
+    proposals first, the repeat check first (DR-03;
+    the failover step of slice 4).
+    routeChanged(member): this device's route to the
+    member changed or appeared. If the member is the
+    leader it follows, a follower resends its pending
+    proposal, same counter: one in flight on a link
+    that closed may be lost, and one that found no
+    route is sent now. The leader drops a repeat, and
+    answers a repeat of a refused one from
+    lastRefusals. No retry timer: a link that stays
+    open loses nothing (DR-03).
+  end note
   class AppAdapter {
     + limits() : AppLimits
     + toAppParticipant(member : Participant) : AppParticipant
@@ -430,12 +528,13 @@ HandshakeRunner "1" *-- "0..1" QrHandshakeFlow : qr
 SessionLogic "1" *-- "1" MeshRunner
 SessionLogic "1" *-- "1" LeadershipRunner
 SessionLogic "1" *-- "1" ActionPipeline
-SessionLogic "1" *-- "1" AppAdapter
+SessionLogic "1" *-- "0..1" AppAdapter
 HandshakeRunner "1" *-- "1" ScanGuidance
 MeshRunner "1" *-- "0..7" Link : links >
 HandshakeRunner "1" *-- "0..7" Forwarded : forwarded >
 HandshakeRunner --> "1" HandshakeHost : host
 MeshRunner --> "1" MeshHost : host
+ActionPipeline --> "1" PipelineHost : host
 StateListener ..> ViewState
 ViewState "1" *-- "0..8" ParticipantView : participants >
 ViewState "1" *-- "0..1" HandshakeView : handshake >

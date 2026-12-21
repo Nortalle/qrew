@@ -63,6 +63,11 @@ end note
 benTr ->> chloeTr : EpochStarted {members: [Ben, Chloe], lastSequence, lastEntryEpoch} (envelope e: 2)
 note over chloeLogic : Named in members, and Ana is silent, away or gone:\nfollows Ben in epoch 2.
 chloeTr ->> benTr : EpochAck {lastSequence, lastEntryEpoch}
+opt Chloe had proposals not yet numbered
+  chloeTr ->> benTr : ProposeAction {same counter} (DR-03)
+  note over chloeLogic : Its pending proposal, resent; the next\nones follow one at a time (DR-03).
+  note over benLogic : Kept aside until Ben has caught up,\nwith Ben's own proposals and any\nJoinRequest (Catching up).
+end
 
 opt Chloe's log is longer than Ben's (Catching up)
   benTr ->> chloeTr : EntriesRequest {from, to}
@@ -75,8 +80,15 @@ alt Ana left
 else Ana is silent, or away and her links closed
   benTr ->> chloeTr : Entry {participant-disconnected: Ana}
 end
-opt Chloe had a proposal not yet numbered
-  chloeTr ->> benTr : ProposeAction {same counter} (DR-03)
+opt proposals kept aside, or Ben's own kept proposals
+  note over benLogic
+    Caught up (leaderChanged): handles them in arrival
+    order, Ben's own kept proposals first, the repeat
+    check first (DR-03).
+  end note
+  benLogic -> benDomain : number(action, app)
+  benDomain --> benLogic : Applied: entry n, or refused
+  benTr ->> chloeTr : Entry {n, kind: action}
 end
 note over benLogic, chloeLogic
   Ben leads 4 to 6 s after Ana's last message (8 s if one candidate

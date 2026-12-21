@@ -37,7 +37,7 @@ note over benScreens, chloeLogic : Ben and Chloe propose at the same time (SC-17
 par
   Ben -> benScreens : plays in the app's view
   benScreens -> benLogic : proposeAction(action)
-  note over benLogic : One proposal in flight per participant;\ncounter + 1, saved in the record (DR-03).
+  note over benLogic : Kept after Ben's earlier proposals, in order,\nunder counter + 1, saved in the record; sent once\nthe ones before it are numbered or refused (DR-03).
   benLogic -> benTr : send(link, ProposeAction)
   benTr ->> anaTr : ProposeAction {counter, action}
 else
@@ -54,6 +54,7 @@ loop for each proposal, in the order it arrives; shown for Ben's, Chloe's goes t
     anaTr ->> benTr : ActionRefused {counter, reason: paused}
     benTr ->> benLogic : message ActionRefused
     benLogic ->> benScreens : state: more participants are needed (mockup sc-02-waiting)
+    note over benLogic : Forgets the proposal; the app is not told.\nIts next kept proposal, if any, is sent (DR-03).
   else the app runs
     anaDomain -> anaApp : validate(state, action, proposer)
     alt the app's rules refuse it (SC-18)
@@ -61,7 +62,7 @@ loop for each proposal, in the order it arrives; shown for Ben's, Chloe's goes t
       anaDomain --> anaLogic : refused: rules
       anaTr ->> benTr : ActionRefused {counter, reason: rules}
       benTr ->> benLogic : message ActionRefused
-      note over benLogic : Forgets the proposal; the app is told.\nNo participant applies it.
+      note over benLogic : Forgets the proposal; no participant applies it.\nThe app is not told: its view can check\nits own rules before proposing (SC-18).\nIts next kept proposal, if any, is sent (DR-03).
     else the app's rules accept it
       anaApp --> anaDomain : accepted
       anaDomain -> anaApp : apply(state, action)
@@ -75,6 +76,7 @@ loop for each proposal, in the order it arrives; shown for Ben's, Chloe's goes t
         benLogic -> benApp : apply(state, action)
         benApp --> benLogic : new state
         benLogic ->> benScreens : state: app state
+        note over benLogic : Its proposal is numbered: its next\nkept proposal, if any, is sent (DR-03).
       else
         anaTr ->> chloeTr : Entry {n, epoch, kind: action, ...}
         chloeTr ->> chloeLogic : message Entry

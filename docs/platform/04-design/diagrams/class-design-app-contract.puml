@@ -51,6 +51,14 @@ package "@qrew/sdk/view (view part: its only React types)" {
     + local : AppParticipant
     + propose(action : A) : void
   }
+  note bottom of AppViewProps
+    propose: the platform keeps this device's actions
+    in order and has the leader number them one at a
+    time, applied by every participant in the leader's
+    order. The view is never told of a refused action
+    (SC-18): it checks its own rules first if it wants
+    to avoid one.
+  end note
   interface "AppView<S, A>" as AppView {
     + View : ComponentType<AppViewProps<S, A>>
     + followLanguage(language : () => CatalogLanguage) : void

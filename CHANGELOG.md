@@ -160,6 +160,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Design, message protocol and test strategy, from the code of slice 4's
+  leader's order (SC-17, SC-18): the action pipeline admits a newcomer on
+  the leader (`admit`), which moves out of `SessionLogic` into the action
+  pipeline, and asks the session logic for what it needs through a new
+  `PipelineHost` (this device's replica, the session's app, and `keep`,
+  which makes a command's replica this device's, saves it, tells on screen
+  the domain events that the mockups show and shows the state). On the
+  leader, a `JoinRequest` without `group` goes to `admit`, one with `group`
+  to the leadership runner's `joinRequest` (slice 5); the session logic
+  passes an `Entry` or an `ActionRefused` to the pipeline only from the
+  leader it follows. A participant's replica keeps its proposals in order
+  and drops none: only the first is under way, and the next is proposed
+  once it is numbered (its counter at most the participant's `lastCounter`,
+  by an entry or a snapshot) or refused (DR-03, `ProposeAction`,
+  `Snapshot`, `class-design-domain`'s `Replica`). The pipeline resends the
+  pending proposal, with the same counter, when the mesh runner tells that
+  the route to the leader changed or appeared (`MeshHost.routeChanged`, no
+  retry timer) and, with failover, to a new leader (`leaderChanged`, called
+  by the leadership runner). A new leader keeps aside the proposals and join
+  requests that reach it, and its own proposals, until it has caught up,
+  then handles them in arrival order, the repeat check first (Catching up,
+  `EpochStarted`, Ordering, `sequence-failover`). The leader keeps in memory
+  the last counter it refused to each proposer and answers its resend with
+  the same `ActionRefused`; DR-03 states that a new leader validates a
+  resent refused proposal afresh. A refused action is forgotten by its
+  proposer's replica when the refusal names its counter, and applied by no
+  participant; the app is not told, so
+  the app contract gains no operation, and an app's view that wants to
+  avoid refused actions checks its own rules before proposing
+  (`sequence-action`, the message protocol's `ActionRefused`, the design
+  overview's domain events, the app contract's `propose`). The uses diagram
+  shows who uses the replica. The slice plan and the matrix plan the tests
+  of all this, record the criterion tests' own Playwright projects and
+  K3's 240 s, how the harness proposes and reads actions through the test
+  app, and run ADR-0017's test on the harness in Chromium. DR-03 is written
+  in slice 5, with the test of the record that encodes `nextCounter` and the
+  kept proposals, and what a reloaded participant does with its kept
+  proposals is left to settle before SC-25's code.
+- Design, message protocol and test strategy, from the code of slice 4's
   relays (SC-09): a forwarded handshake that ends relayed or refused keeps
   its entry, which forgets its link before the runner closes it, so that
   the pair is offered once (DR-02), until either participant comes back or

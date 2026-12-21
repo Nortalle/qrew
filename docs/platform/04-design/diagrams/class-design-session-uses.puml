@@ -1,6 +1,6 @@
 @startuml
 title Design classes: session logic, what each part uses (packages/core/src/session)
-' Traces: SC-01, SC-05, SC-06, SC-07, SC-08, SC-09, SC-17, SC-19, SC-20, SC-21, SC-22, SC-24, SC-25, SC-27, SC-28, SC-29, SC-35, SC-36
+' Traces: SC-01, SC-03, SC-04, SC-05, SC-06, SC-07, SC-08, SC-09, SC-12, SC-17, SC-18, SC-19, SC-20, SC-21, SC-22, SC-24, SC-25, SC-27, SC-28, SC-29, SC-35, SC-36
 skinparam classAttributeIconSize 0
 skinparam shadowing false
 skinparam defaultFontName sans-serif
@@ -15,9 +15,13 @@ package "session" {
   class LeadershipRunner
   class ActionPipeline
   class AppAdapter
+  interface HandshakeHost
+  interface MeshHost
+  interface PipelineHost
 }
 package "domain" {
   class Session <<aggregate root>>
+  class Replica <<entity>>
   class Leadership <<domain service>>
   class Branches <<domain service>>
   class DisplayNames <<domain service>>
@@ -57,6 +61,7 @@ SessionLogic ..> Storage
 SessionLogic ..> Visibility
 SessionLogic ..> Random
 SessionLogic ..> Codec : encodeReplica
+SessionLogic ..> Replica : welcome
 HandshakeRunner ..> Transport
 HandshakeRunner ..> Camera
 HandshakeRunner ..> WakeLock
@@ -64,20 +69,26 @@ HandshakeRunner ..> Clock
 HandshakeRunner ..> Codec
 HandshakeRunner ..> MeshRunner : send, sendTo, identify,\nlinkedWith, reaches, tellLinks
 HandshakeRunner ..> ForwardedHandshake : between,\nanswered, on
+HandshakeRunner ..> HandshakeHost : changed,\nfeedbackOn, replica
 ScanGuidance ..> Feedback
 ScanGuidance ..> Clock
 MeshRunner ..> Transport
 MeshRunner ..> Codec
 MeshRunner ..> Clock
 MeshRunner ..> Mesh : withLinks, routeTo
+MeshRunner ..> MeshHost : self, epoch, seniority,\nreceived, routeChanged
 LeadershipRunner ..> Session : startEpoch, follow,\nreadmit, remove
 LeadershipRunner ..> Leadership
 LeadershipRunner ..> Branches
 LeadershipRunner ..> Clock
 LeadershipRunner ..> MeshRunner : broadcast, sendTo
+LeadershipRunner ..> ActionPipeline : leaderChanged
+LeadershipRunner ..> Replica : adoptAfterMerge, record
 ActionPipeline ..> Session : admit, number,\napplyEntry, adopt
 ActionPipeline ..> MeshRunner : broadcast,\nsendTo, send
 ActionPipeline ..> AppAdapter : passes as AppStep
+ActionPipeline ..> Replica : propose, record, refused
+ActionPipeline ..> PipelineHost : replica, app,\ncatchingUp, keep
 AppAdapter ..> AppContract : adapts
 
 note top of SessionLogic
@@ -85,5 +96,12 @@ note top of SessionLogic
   events and dispatches them to the
   runners; on hidden and visible, the
   mesh runner sends Away and Back (DR-07).
+  A returning participant's JoinRequest
+  goes to the leadership runner
+  (joinRequest, slice 5).
+  It gives each runner its host, what the
+  runner asks of it (class-design-session);
+  the action pipeline's commands change
+  this device's replica through its keep.
 end note
 @enduml
