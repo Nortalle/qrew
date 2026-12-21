@@ -33,7 +33,7 @@ function pointCameraAt(scene: Scene) {
 
 let scanner: CameraScanner | undefined;
 
-describe('DR-12, ADR-0014: reads, locates or sees no code on recorded frames', () => {
+describe('SC-36, DR-12, ADR-0014: reads, locates or sees no code on recorded frames', () => {
   cameraContract('CameraScanner', (scene) => {
     const { stopDrawing } = pointCameraAt(scene);
     scanner = new CameraScanner();

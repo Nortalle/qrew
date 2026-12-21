@@ -93,9 +93,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   build, with a check that only English and French strings ship.
 - Reviewer reports of slice 2: implementation, test strategy, class
   diagrams, architecture.
+- Platform QR connection (Step 6, slice 3): a newcomer joins a session
+  through one QR handshake with a participant, by the phone's camera app
+  (the offer's URL) or the in-page scanner, under a display name or the
+  leader's default one, and an app starts once its minimum is reached
+  (SC-03 to SC-07); a link that does not open within 15 seconds of its
+  checks leads to a role swap (SC-10, SC-11); the camera view guides a scan
+  without sight, with announcements, tones and vibration that can be
+  switched off (SC-36, DR-05); no code has a time limit (DR-04) and the
+  screen stays on while a code is shown or read (DR-06); the texts follow
+  the device's language (SC-34). The Camera, WakeLock, Visibility and
+  Feedback ports with their fakes, contracts and browser adapters, the
+  camera scanner reading in a Web Worker, the SystemClock, the message
+  codec, the QR code image, and the UI kit's progress list, progress bar,
+  switch, camera view and header menu. K2 now runs while Chromium's fake
+  camera films a code.
 
 ### Changed
 
+- Design and mockups, from slice 3: the link-open time counts from
+  connectivity checks with the other end; the view state carries the
+  handshake's role, the role swap and the sound and vibration choice; DR-06
+  covers the camera view; both devices show the same step after a role swap;
+  the newcomer's display name screen says "Code read." after the in-page
+  scanner. The compact connection data and its prefix fit one QR code.
+- Platform test strategy, from slice 3: each end-to-end device's own focus;
+  the matrix marks slice 3's rows written; the slice plan records its
+  settled choices.
 - Design: the app contract's view part gains `followLanguage` and the SDK's
   own `CatalogLanguage`, through which an app's own message runtime reads the
   shell's language (ADR-0017); the app registry requires Localization; DR-13

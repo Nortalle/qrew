@@ -14,7 +14,7 @@ function guidance(vibrates = true) {
   return { clock, feedback, guidance: new ScanGuidance(feedback, clock) };
 }
 
-describe('DR-05: ScanGuidance', () => {
+describe('SC-36, DR-05: ScanGuidance', () => {
   it('gives the message of the first frame at once', () => {
     expect(guidance().guidance.frame(NO_CODE, true)).toBe('noCodeInView');
   });
