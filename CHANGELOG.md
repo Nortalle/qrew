@@ -110,9 +110,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reading in a Web Worker, the SystemClock, the message codec, the QR code
   image, and the UI kit's progress list, progress bar, switch, camera view
   and header menu. The FakeNetwork can hold a device's links in their
-  checks or cut it off (`cutOff`); the Transport reports a link failed with
-  `checksFailed`, and the handshake runner keeps the newcomer until Welcome
-  (`Newcomer`). K2 now runs while Chromium's fake camera films a code.
+  checks or cut it off (`cutOff`), and the handshake runner keeps the
+  newcomer until Welcome (`Newcomer`). K2 now runs while Chromium's fake
+  camera films a code.
 
 ### Changed
 
