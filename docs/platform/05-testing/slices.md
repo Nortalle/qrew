@@ -733,7 +733,14 @@ needs it.
   device's own says "Your last actions were lost in a connection problem.
   Do them again if needed." (`actionsLost`, the domain event and the
   message), not SC-28's text, and stays until dismissed: its Dismiss is
-  built with sc-28's in 5e; each entry carries the entry epoch of the one before it
+  built with sc-28's in 5e. For the producer, the French catalog after 5c's
+  first code, checked against the mockups README (French strings):
+  `participant_connected` "connecté" becomes "en ligne",
+  `participant_disconnected` "déconnecté" "hors ligne", and both forms of
+  `participants_disconnected` "{count} hors ligne", since a display name
+  tells no gender to agree with; "{name} a perdu la connexion" and sc-28's
+  sentence stay; sc-23's strings and "Vous êtes de retour" come from that
+  table. Each entry carries the entry epoch of the one before it
   (`previous`), and a follower whose entry before it has another entry
   epoch does not apply it and resyncs (message protocol, Choices). Existing tests that change: those
   that write `lastEntryEpoch`, an entry's `epoch` or a history item as a

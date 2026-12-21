@@ -374,6 +374,9 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Platform mockups: the French strings of a disconnection, a return and
+  `sc-23-disconnected`, with invariable status words ("en ligne", "hors
+  ligne"), since a display name tells no gender to agree with.
 - Platform design, mockups and slice plan, during step 5c's code: actions
   of a device's own that a resync's `Snapshot` replaces are told with a
   message of their own, "Your last actions were lost in a connection
