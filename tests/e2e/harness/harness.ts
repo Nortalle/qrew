@@ -1,15 +1,17 @@
-import { MemoryStorage, SeededRandom } from '@qrew/core/testing';
+import { type FakeDevice, FakeWorld, MemoryStorage } from '@qrew/core/testing';
 import type { DeviceLink } from './device-link.ts';
 import type { DeviceSetup, DeviceState, HarnessApi } from './harness-api.ts';
 
 const FRAME_SIZES = { phone: [360, 640], desktop: [1280, 800] } as const;
 const size = new URLSearchParams(location.search).get('size') === 'desktop' ? 'desktop' : 'phone';
 
+/** Delivers what is due on the shared clock; a step moves the time itself for a timeout. */
+const TICK = 20;
+
 interface Device {
   setup: DeviceSetup;
-  readonly random: SeededRandom;
-  /** In this page, so that a reload of the device's frame finds its record. */
-  readonly storage: MemoryStorage;
+  /** In this page, so that a reload of the device's frame finds its record and its links. */
+  readonly fakes: FakeDevice;
   readonly frame: HTMLIFrameElement;
   inspect?: () => DeviceState;
   /** Called when the device's frame registers, once after a reload. */
@@ -17,7 +19,9 @@ interface Device {
 }
 
 // The fakes live in this page so that every device shares them (strategy, End-to-end harness).
+const world = new FakeWorld();
 const devices = new Map<string, Device>();
+setInterval(() => world.clock.advance(0), TICK);
 
 function device(name: string): Device {
   const found = devices.get(name);
@@ -27,7 +31,7 @@ function device(name: string): Device {
 
 window.qrewDevices = {
   setup: (name) => device(name).setup,
-  ports: (name) => ({ random: device(name).random, storage: device(name).storage }),
+  ports: (name) => device(name).fakes.ports,
   register: (name, inspect) => {
     const found = device(name);
     found.inspect = inspect;
@@ -47,8 +51,7 @@ window.qrewHarness = {
     frame.src = `device.html?name=${encodeURIComponent(name)}`;
     devices.set(name, {
       setup,
-      random: new SeededRandom(devices.size + 1),
-      storage: new MemoryStorage(),
+      fakes: world.device(name, devices.size + 1, new MemoryStorage()),
       frame,
     });
     document.body.append(frame);

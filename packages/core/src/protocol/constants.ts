@@ -6,3 +6,7 @@ export const OLDEST_COMPATIBLE = 1;
 export const MAX_MESSAGE_SIZE = 64 * 1024;
 export const MAX_ACTION_SIZE = 4 * 1024;
 export const MAX_APP_STATE_SIZE = 32 * 1024;
+
+/** Timing, in milliseconds (message protocol, Constants). */
+export const LINK_OPEN_TIMEOUT = 15_000;
+export const JOIN_RETRY = 5000;

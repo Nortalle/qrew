@@ -12,6 +12,7 @@ export { FakeFeedback } from './fake-feedback.ts';
 export { FakeNetwork, FakeTransport } from './fake-network.ts';
 export { FakeVisibility } from './fake-visibility.ts';
 export { FakeWakeLock } from './fake-wake-lock.ts';
+export { type FakeDevice, FakeWorld, TEST_OFFER_PREFIX } from './fake-world.ts';
 export { MemoryStorage } from './memory-storage.ts';
 export { storageContract } from './contracts/storage.contract.ts';
 export { SeededRandom } from './seeded-random.ts';

@@ -60,6 +60,11 @@ export class FakeNetwork {
     this.held.add(device);
   }
 
+  /** The links of this device that complete from now on open again (SC-11). */
+  stopHolding(device: string): void {
+    this.held.delete(device);
+  }
+
   offer(device: FakeTransport, link: LinkId): string {
     const id = this.nextOffer++;
     this.links.set(id, { offerer: { device, link }, open: false });

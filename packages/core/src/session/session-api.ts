@@ -10,8 +10,19 @@ export type Unsubscribe = () => void;
 /** What the screens may ask of the session logic. */
 export interface SessionApi {
   createSession(appId: string): void;
+  /** The fragment of an offer's URL, opened by the phone's camera app (SC-07). */
+  joinFromOffer(fragment: string): void;
   setDisplayName(name: string): void;
+  /** Starts a QR handshake: the camera first, then the offer (SC-06). */
+  inviteSomeone(): void;
+  /** Opens the camera view: for an offer on the home screen, for the answer once the offer is shown. */
+  readACode(): void;
+  showMyCodeAgain(): void;
+  /** After a link that did not open (SC-10, SC-11). */
+  swapRoles(): void;
   cancelHandshake(): void;
+  /** Sound and vibration while reading a code, saved on the device (DR-05). */
+  setFeedback(on: boolean): void;
   /** Applies at once and is saved on the device (SC-33). */
   setLanguage(language: Language): void;
   /** Loads the device's saved record: the language chosen before (SC-33). */

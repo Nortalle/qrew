@@ -29,7 +29,8 @@ export interface ProposeActionBody {
   readonly action: AppJson;
 }
 
-interface Head {
+/** The envelope's fields around the message's type and body. */
+export interface Head {
   readonly v: number;
   readonly id: number;
   readonly from: ParticipantId;
@@ -37,13 +38,14 @@ interface Head {
   readonly e: Epoch;
 }
 
-/** A data channel message (message protocol, Envelope and Messages). */
-export type Envelope = Head &
-  (
-    | { readonly t: 'JoinRequest'; readonly body: JoinRequestBody }
-    | { readonly t: 'Welcome'; readonly body: Snapshot }
-    | { readonly t: 'ProposeAction'; readonly body: ProposeActionBody }
-  );
+/** A message type with its body (message protocol, Messages). */
+export type Message =
+  | { readonly t: 'JoinRequest'; readonly body: JoinRequestBody }
+  | { readonly t: 'Welcome'; readonly body: Snapshot }
+  | { readonly t: 'ProposeAction'; readonly body: ProposeActionBody };
+
+/** A data channel message (message protocol, Envelope). */
+export type Envelope = Head & Message;
 
 const MAX_INTEGER = 2 ** 31 - 1;
 const MAX_VERSION = 255;

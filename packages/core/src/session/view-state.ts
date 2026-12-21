@@ -1,8 +1,40 @@
 import type { AppJson } from '../domain/app-json.ts';
 import type { Language } from '../domain/language.ts';
+import type { PreviewHandle } from '../ports/camera.ts';
+import type { GuidanceMessage } from './scan-guidance.ts';
 
 /** The screen to show, one per state of the mockups that the session logic reaches. */
-export type Screen = 'shell' | 'displayName' | 'session';
+export type Screen =
+  | 'shell'
+  | 'displayName'
+  | 'startingCamera'
+  | 'offerShown'
+  | 'scanning'
+  | 'answerShown'
+  | 'linking'
+  | 'swapOffered'
+  | 'session';
+
+/** This device's part in a QR handshake: it shows the first code, or it joins. */
+export type HandshakeRole = 'participant' | 'newcomer';
+
+/** The QR handshake under way, for the texts of its screens. */
+export interface HandshakeView {
+  readonly role: HandshakeRole;
+  /** After a role swap, the newcomer shows the offer (SC-11). */
+  readonly rolesSwapped: boolean;
+}
+
+/** One status message of the mockups; the shell's catalogs give its text (SC-34). */
+export type MessageCode = 'youJoined' | 'participantJoined';
+
+export interface StatusMessage {
+  readonly id: number;
+  readonly code: MessageCode;
+  /** The values that its text names, such as a participant's display name. */
+  readonly values: Readonly<Record<string, string>>;
+  readonly dismissible: boolean;
+}
 
 /** A participant, as the screens show it. */
 export interface ParticipantView {
@@ -21,4 +53,16 @@ export interface ViewState {
   readonly participants: readonly ParticipantView[];
   /** The language chosen on this device; absent: the browser's (SC-32). */
   readonly language?: Language;
+  /** Sound and vibration while reading a code (DR-05). */
+  readonly feedback: boolean;
+  /** Present during a QR handshake. */
+  readonly handshake?: HandshakeView;
+  /** The text drawn as a QR code: the offer URL or the answer (SC-06, SC-07). */
+  readonly code?: string;
+  /** The camera's live image, while the camera view shows it. */
+  readonly cameraPreview?: PreviewHandle;
+  /** The scan guidance shown and announced in the camera view (DR-05). */
+  readonly scanGuidance?: GuidanceMessage;
+  /** At most one message, except those that stay until dismissed. */
+  readonly messages: readonly StatusMessage[];
 }

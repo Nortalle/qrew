@@ -1,4 +1,5 @@
 import { SessionLogic } from '@qrew/core';
+import { offerPrefix, takeOffer } from '@qrew/shell/adapters';
 import { registered } from '@qrew/shell/apps';
 import { QrewApp } from '@qrew/shell/screens';
 import '@qrew/shell/styles.css';
@@ -16,6 +17,7 @@ const apps = [registered(new TestAppLogic(minParticipants, maxParticipants), tes
 const logic = new SessionLogic(
   devices.ports(name),
   apps.map(({ contract }) => contract),
+  offerPrefix('/'),
 );
 
 const hex = (bytes: Uint8Array) =>
@@ -36,6 +38,9 @@ devices.register(name, () => {
 
 // The saved record first, so that the first screen is already in the saved language.
 await logic.resumeAfterReload();
+// An offer opened in this frame stands for the phone's camera app (SC-07).
+const offer = takeOffer();
+if (offer !== undefined) logic.joinFromOffer(offer);
 const root = document.getElementById('root');
 if (root !== null) {
   createRoot(root).render(

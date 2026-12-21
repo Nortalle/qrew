@@ -1,0 +1,372 @@
+import type { DisplayName } from '../domain/display-name.ts';
+import { Epoch } from '../domain/epoch.ts';
+import type { ParticipantId } from '../domain/participant-id.ts';
+import type { CameraListener, Frame, PreviewHandle } from '../ports/camera.ts';
+import type { TimerId } from '../ports/clock.ts';
+import type { LinkId } from '../ports/transport.ts';
+import {
+  type ConnectionData,
+  decodeConnectionData,
+  encodeConnectionData,
+  Impossible,
+  Invalid,
+  toDescription,
+} from '../protocol/connection-data.ts';
+import { JOIN_RETRY, LINK_OPEN_TIMEOUT } from '../protocol/constants.ts';
+import type { MeshRunner } from './mesh-runner.ts';
+import type { Ports } from './ports.ts';
+import { type GuidanceMessage, ScanGuidance } from './scan-guidance.ts';
+import type { HandshakeRole, Screen } from './view-state.ts';
+
+export type HandshakeScreen = Extract<
+  Screen,
+  | 'displayName'
+  | 'startingCamera'
+  | 'offerShown'
+  | 'scanning'
+  | 'answerShown'
+  | 'linking'
+  | 'swapOffered'
+>;
+
+/** The newcomer, until the leader's Welcome. */
+export interface Newcomer {
+  readonly self: ParticipantId;
+  /** Absent: the leader gives a default one (SC-05). */
+  readonly displayName?: DisplayName;
+}
+
+/** What the screens show of the QR handshake under way. */
+export interface HandshakeState {
+  readonly screen: HandshakeScreen;
+  readonly role: HandshakeRole;
+  readonly rolesSwapped: boolean;
+  readonly code?: string;
+  readonly cameraPreview?: PreviewHandle;
+  readonly scanGuidance?: GuidanceMessage;
+}
+
+/** What the handshake asks of the session logic. */
+export interface HandshakeHost {
+  changed(): void;
+  /** Sound and vibration are on (DR-05). */
+  feedbackOn(): boolean;
+}
+
+interface Flow {
+  screen: HandshakeScreen;
+  readonly role: HandshakeRole;
+  readonly rolesSwapped: boolean;
+  /** The link this handshake opens. */
+  link?: LinkId;
+  /** This device's code: the offer URL or the answer. */
+  code?: string;
+  preview?: PreviewHandle;
+  guidance?: GuidanceMessage;
+  /** The newcomer's offer read, until it chooses its display name. */
+  offer?: ConnectionData;
+  checking: boolean;
+  /** LINK_OPEN_TIMEOUT, then JOIN_RETRY. */
+  timer?: TimerId;
+}
+
+/** Marks an offer in its URL, `<origin>/qrew/#o=` (message protocol, Offer as a URL). */
+const OFFER_MARK = '#o=';
+
+/**
+ * Runs one device's part of a QR handshake (SC-06, SC-07, SC-10, SC-11):
+ * the camera before the offer (DR-01), no time limit on reading a code
+ * (DR-04), the screen kept on while a code is shown or read (DR-06), and the
+ * newcomer's JoinRequest, sent again after JOIN_RETRY until Welcome.
+ */
+export class HandshakeRunner implements CameraListener {
+  private flow: Flow | undefined;
+  private newcomer: Newcomer | undefined;
+  private screenKeptOn = false;
+  private readonly guidance: ScanGuidance;
+
+  constructor(
+    private readonly ports: Ports,
+    private readonly offerPrefix: string,
+    private readonly mesh: MeshRunner,
+    private readonly host: HandshakeHost,
+  ) {
+    this.guidance = new ScanGuidance(ports.feedback, ports.clock);
+    ports.camera.listen(this);
+  }
+
+  get state(): HandshakeState | undefined {
+    const flow = this.flow;
+    if (flow === undefined) return undefined;
+    const { screen, role, rolesSwapped, code, preview, guidance } = flow;
+    const showsCode = screen === 'offerShown' || screen === 'answerShown';
+    const scans = screen === 'scanning';
+    return {
+      screen,
+      role,
+      rolesSwapped,
+      ...(showsCode && code !== undefined ? { code } : {}),
+      ...(scans && preview !== undefined ? { cameraPreview: preview } : {}),
+      ...(scans && guidance !== undefined ? { scanGuidance: guidance } : {}),
+    };
+  }
+
+  /** The newcomer has read an offer and chooses its display name. */
+  get awaitsDisplayName(): boolean {
+    return this.flow?.screen === 'displayName';
+  }
+
+  /** A participant invites someone: its camera starts, then its offer shows (SC-06, DR-01). */
+  invite(): void {
+    void this.showOffer(this.begin('startingCamera', 'participant', false));
+  }
+
+  /** The newcomer opened an offer's URL with its phone's camera app (SC-07). */
+  joinFromOffer(fragment: string): void {
+    const offer = readOffer(fragment);
+    // A code that cannot be read is explained with SC-16.
+    if (offer === undefined) return;
+    this.begin('displayName', 'newcomer', false).offer = offer;
+    this.changed();
+  }
+
+  /** Opens the camera view: the newcomer's, for an offer, or the participant's, for the answer. */
+  readACode(): void {
+    const flow = this.flow;
+    if (flow === undefined) {
+      void this.startCamera(this.begin('scanning', 'newcomer', false));
+    } else if (flow.screen === 'offerShown') {
+      flow.screen = 'scanning';
+      flow.guidance = undefined;
+      this.guidance.restart();
+      this.changed();
+    }
+  }
+
+  showMyCodeAgain(): void {
+    const flow = this.flow;
+    if (flow?.screen !== 'scanning' || flow.code === undefined) return;
+    flow.screen = 'offerShown';
+    this.changed();
+  }
+
+  /** The newcomer answers the offer it read, under its display name (SC-04, SC-05). */
+  answerAs(newcomer: Newcomer): void {
+    const flow = this.flow;
+    if (flow?.screen !== 'displayName' || flow.offer === undefined) return;
+    this.newcomer = newcomer;
+    void this.answer(flow, flow.offer);
+  }
+
+  /** After a link that did not open: the newcomer shows a fresh offer, the participant reads it (SC-11). */
+  swapRoles(): void {
+    const flow = this.flow;
+    if (flow?.screen !== 'swapOffered') return;
+    if (flow.role === 'newcomer') {
+      void this.showOffer(this.begin('startingCamera', 'newcomer', true));
+    } else {
+      void this.startCamera(this.begin('scanning', 'participant', true));
+    }
+  }
+
+  cancel(): void {
+    this.end(true);
+    this.newcomer = undefined;
+    this.changed();
+  }
+
+  frame(frame: Frame): void {
+    const flow = this.flow;
+    if (flow?.screen !== 'scanning') return;
+    const message = this.guidance.frame(frame, this.host.feedbackOn());
+    if (message !== undefined) {
+      flow.guidance = message;
+      this.changed();
+    }
+    if (frame.kind === 'codeRead' && frame.text !== undefined) this.codeRead(flow, frame.text);
+  }
+
+  /** The checks with the other end started: the link has LINK_OPEN_TIMEOUT to open (SC-10). */
+  linkChecking(link: LinkId): void {
+    const flow = this.flowOf(link);
+    if (flow === undefined || flow.checking) return;
+    flow.checking = true;
+    flow.screen = 'linking';
+    flow.timer = this.ports.clock.setTimer(LINK_OPEN_TIMEOUT, () => this.linkDidNotOpen(flow));
+    this.changed();
+  }
+
+  linkOpen(link: LinkId): void {
+    const flow = this.flowOf(link);
+    if (flow === undefined) return;
+    this.cancelTimer(flow);
+    if (flow.role === 'newcomer') this.requestToJoin(flow, link);
+  }
+
+  /** The newcomer is welcomed on this link: the handshake ends, and gives who joined. */
+  welcomed(link: LinkId): Newcomer | undefined {
+    const newcomer = this.newcomer;
+    if (this.flowOf(link)?.role !== 'newcomer' || newcomer === undefined) return undefined;
+    this.end(false);
+    this.newcomer = undefined;
+    return newcomer;
+  }
+
+  /** The participant's newcomer on this link was admitted: the handshake ends. */
+  admitted(link: LinkId): void {
+    if (this.flowOf(link)?.role === 'participant') this.end(false);
+  }
+
+  /** The page is visible again: the browser released the screen lock when it was hidden (DR-06). */
+  visible(): void {
+    if (this.screenKeptOn) void this.ports.wakeLock.keepScreenOn();
+  }
+
+  /** Ends the flow under way, if any, and starts this one. */
+  private begin(screen: HandshakeScreen, role: HandshakeRole, rolesSwapped: boolean): Flow {
+    this.end(true);
+    const flow: Flow = { screen, role, rolesSwapped, checking: false };
+    this.flow = flow;
+    this.guidance.restart();
+    this.changed();
+    return flow;
+  }
+
+  /** Stops the flow's camera and timer, and closes its link unless the link serves the session. */
+  private end(closeLink: boolean): void {
+    const flow = this.flow;
+    if (flow === undefined) return;
+    this.flow = undefined;
+    this.cancelTimer(flow);
+    this.ports.camera.stop();
+    if (closeLink && flow.link !== undefined) this.ports.transport.close(flow.link);
+  }
+
+  /** Resolves whether the camera runs for this flow; a failure is explained with SC-14. */
+  private async startCamera(flow: Flow): Promise<boolean> {
+    const preview = await this.ports.camera.start();
+    if (this.flow !== flow || typeof preview === 'string') {
+      if (this.flow === flow) this.cancel();
+      return false;
+    }
+    flow.preview = preview;
+    this.changed();
+    return true;
+  }
+
+  private async showOffer(flow: Flow): Promise<void> {
+    if (!(await this.startCamera(flow))) return;
+    const { link, description } = await this.ports.transport.createOffer();
+    const code = encodeConnectionData(description, 'offer');
+    if (this.flow !== flow || code instanceof Impossible) {
+      this.ports.transport.close(link);
+      // An offer too large for one QR code is explained with SC-15.
+      if (this.flow === flow) this.cancel();
+      return;
+    }
+    flow.link = link;
+    flow.code = `${this.offerPrefix}${code}`;
+    flow.screen = 'offerShown';
+    this.changed();
+  }
+
+  private codeRead(flow: Flow, text: string): void {
+    const readsOffer = (flow.role === 'newcomer') !== flow.rolesSwapped;
+    if (readsOffer) {
+      const offer = readOffer(text);
+      if (offer === undefined) return;
+      this.ports.camera.stop();
+      flow.preview = undefined;
+      if (flow.role === 'participant') {
+        void this.answer(flow, offer);
+        return;
+      }
+      flow.offer = offer;
+      flow.screen = 'displayName';
+      this.changed();
+      return;
+    }
+    const answer = decodeConnectionData(text);
+    if (answer instanceof Invalid || answer.kind !== 'answer' || flow.link === undefined) return;
+    this.ports.camera.stop();
+    flow.preview = undefined;
+    this.ports.transport.acceptAnswer(flow.link, toDescription(answer));
+    flow.screen = 'linking';
+    this.changed();
+  }
+
+  private async answer(flow: Flow, offer: ConnectionData): Promise<void> {
+    const { link, description } = await this.ports.transport.acceptOffer(toDescription(offer));
+    const code = encodeConnectionData(description, 'answer');
+    if (this.flow !== flow || code instanceof Impossible) {
+      this.ports.transport.close(link);
+      if (this.flow === flow) this.cancel();
+      return;
+    }
+    flow.link = link;
+    flow.code = code;
+    flow.screen = 'answerShown';
+    this.changed();
+  }
+
+  /** The newcomer asks the leader to join, again after JOIN_RETRY until Welcome. */
+  private requestToJoin(flow: Flow, link: LinkId): void {
+    const newcomer = this.newcomer;
+    if (newcomer === undefined) return;
+    const { self, displayName } = newcomer;
+    this.mesh.send(link, self, Epoch.FIRST, {
+      t: 'JoinRequest',
+      // Whether it publishes its real address matters to forwarded handshakes (DR-02).
+      body: {
+        participant: self,
+        ...(displayName === undefined ? {} : { displayName }),
+        realAddress: false,
+      },
+    });
+    flow.timer = this.ports.clock.setTimer(JOIN_RETRY, () => this.requestToJoin(flow, link));
+  }
+
+  private linkDidNotOpen(flow: Flow): void {
+    flow.timer = undefined;
+    if (flow.link !== undefined) this.ports.transport.close(flow.link);
+    flow.link = undefined;
+    flow.code = undefined;
+    flow.checking = false;
+    flow.screen = 'swapOffered';
+    this.changed();
+  }
+
+  private flowOf(link: LinkId): Flow | undefined {
+    const flow = this.flow;
+    return flow?.link?.value === link.value ? flow : undefined;
+  }
+
+  private cancelTimer(flow: Flow): void {
+    if (flow.timer === undefined) return;
+    this.ports.clock.cancelTimer(flow.timer);
+    flow.timer = undefined;
+  }
+
+  private changed(): void {
+    this.keepScreenOn();
+    this.host.changed();
+  }
+
+  /** DR-06: the screen stays on while a code is shown or read, and no longer. */
+  private keepScreenOn(): void {
+    const screen = this.flow?.screen;
+    const wanted = screen === 'offerShown' || screen === 'answerShown' || screen === 'scanning';
+    if (wanted === this.screenKeptOn) return;
+    this.screenKeptOn = wanted;
+    if (wanted) void this.ports.wakeLock.keepScreenOn();
+    else this.ports.wakeLock.release();
+  }
+}
+
+/** The offer in a code: an offer's URL, its fragment, or the base64url text alone. */
+function readOffer(text: string): ConnectionData | undefined {
+  const mark = text.indexOf(OFFER_MARK);
+  const fragment = mark === -1 ? text.replace(/^o=/u, '') : text.slice(mark + OFFER_MARK.length);
+  const data = decodeConnectionData(fragment);
+  return data instanceof Invalid || data.kind !== 'offer' ? undefined : data;
+}

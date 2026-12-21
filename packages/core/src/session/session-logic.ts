@@ -8,12 +8,17 @@ import { Replica } from '../domain/replica.ts';
 import { Session } from '../domain/session.ts';
 import { SessionId } from '../domain/session-id.ts';
 import type { SavedRecord } from '../ports/storage.ts';
+import type { LinkId, TransportListener } from '../ports/transport.ts';
+import type { VisibilityListener } from '../ports/visibility.ts';
 import { toBase64Url } from '../protocol/base64url.ts';
+import type { Envelope, JoinRequestBody, Snapshot } from '../protocol/codec.ts';
 import { encodeReplica } from '../protocol/replica-encoding.ts';
 import { AppAdapter } from './app-adapter.ts';
+import { HandshakeRunner } from './handshake-runner.ts';
+import { MeshRunner } from './mesh-runner.ts';
 import type { Ports } from './ports.ts';
 import type { SessionApi, StateListener, Unsubscribe } from './session-api.ts';
-import type { ViewState } from './view-state.ts';
+import type { MessageCode, StatusMessage, ViewState } from './view-state.ts';
 
 const IDENTIFIER_BYTES = 16;
 
@@ -21,62 +26,116 @@ const IDENTIFIER_BYTES = 16;
 const ignore = () => undefined;
 
 /** Runs one device's part of a session through the ports. */
-export class SessionLogic implements SessionApi {
+export class SessionLogic implements SessionApi, TransportListener, VisibilityListener {
   private readonly listeners = new Set<StateListener>();
-  private state: ViewState = { screen: 'shell', participants: [] };
+  private state: ViewState = { screen: 'shell', participants: [], feedback: true, messages: [] };
   /** The device's saved record, as last loaded or saved; sound and vibration start on (sc-07-scanning). */
   private record: SavedRecord = { feedback: true };
-  private chosenApp: AppAdapter | undefined;
+  /** The app of the session being created, until the creator chooses a display name. */
+  private creating: AppAdapter | undefined;
+  /** The app of the session this device takes part in. */
+  private app: AppAdapter | undefined;
   private current: Replica | undefined;
+  private messages: readonly StatusMessage[] = [];
+  private nextMessage = 1;
+  private readonly mesh: MeshRunner;
+  private readonly handshake: HandshakeRunner;
 
   constructor(
     private readonly ports: Ports,
     private readonly apps: readonly AppContract<Json>[],
-  ) {}
+    offerPrefix: string,
+  ) {
+    this.mesh = new MeshRunner(ports.transport, (link, envelope) => this.received(link, envelope));
+    this.handshake = new HandshakeRunner(ports, offerPrefix, this.mesh, {
+      changed: () => this.show(),
+      feedbackOn: () => this.record.feedback,
+    });
+    ports.transport.listen(this);
+    ports.visibility.listen(this);
+  }
 
   /** This device's copy of the session, for the tests' steps; the screens see only the view state. */
   get replica(): Replica | undefined {
     return this.current;
   }
 
+  /** Messages that failed validation and were dropped, for the tests (message protocol). */
+  get droppedMessages(): number {
+    return this.mesh.droppedMessages;
+  }
+
   createSession(appId: string): void {
     const app = this.apps.find((candidate) => candidate.id === appId);
     if (app === undefined) return;
-    this.chosenApp = new AppAdapter(app);
-    this.show({ screen: 'displayName', participants: [] });
+    this.creating = new AppAdapter(app);
+    this.show();
+  }
+
+  joinFromOffer(fragment: string): void {
+    // A participant who opens an offer is already in a session.
+    if (this.current !== undefined) return;
+    this.handshake.joinFromOffer(fragment);
   }
 
   setDisplayName(name: string): void {
-    const app = this.chosenApp;
+    const chosen = DisplayName.of(name);
+    if (this.handshake.awaitsDisplayName) {
+      const self = this.newIdentifier();
+      this.handshake.answerAs(chosen === undefined ? { self } : { self, displayName: chosen });
+      return;
+    }
+    const app = this.creating;
     if (app === undefined) return;
-    const self = new ParticipantId(this.ports.random.bytes(IDENTIFIER_BYTES));
+    this.creating = undefined;
+    const self = this.newIdentifier();
     const creator = new Participant(
       self,
-      DisplayName.of(name) ?? DisplayNames.defaultDisplayName([]),
+      chosen ?? DisplayNames.defaultDisplayName([]),
       'connected',
     );
     const sessionId = new SessionId(this.ports.random.bytes(IDENTIFIER_BYTES));
     const { session } = Session.create(sessionId, app.app.id, app.limits(), creator, app);
-    this.current = Replica.welcome(self, session);
-    this.ports.storage.requestPersistence().catch(ignore);
-    this.save({ ...this.record, session: encodeReplica(this.current) });
-    this.show(this.sessionView(this.current));
+    this.join(app, Replica.welcome(self, session));
+  }
+
+  inviteSomeone(): void {
+    if (this.current !== undefined) this.handshake.invite();
+  }
+
+  readACode(): void {
+    // In a session, "Read a code" links the groups of a network split again (SC-28).
+    if (this.current !== undefined && this.handshake.state === undefined) return;
+    this.handshake.readACode();
+  }
+
+  showMyCodeAgain(): void {
+    this.handshake.showMyCodeAgain();
+  }
+
+  swapRoles(): void {
+    this.handshake.swapRoles();
   }
 
   cancelHandshake(): void {
-    this.chosenApp = undefined;
-    this.show({ screen: 'shell', participants: [] });
+    this.creating = undefined;
+    this.handshake.cancel();
+  }
+
+  setFeedback(on: boolean): void {
+    this.save({ ...this.record, feedback: on });
+    this.show();
   }
 
   setLanguage(language: Language): void {
     this.save({ ...this.record, language });
-    this.show(this.state);
+    this.show();
   }
 
   async resumeAfterReload(): Promise<void> {
     const record = await this.ports.storage.load().catch(ignore);
     if (record !== undefined) this.record = record;
-    this.show(this.state);
+    this.show();
   }
 
   subscribe(listener: StateListener): Unsubscribe {
@@ -85,19 +144,93 @@ export class SessionLogic implements SessionApi {
     return () => this.listeners.delete(listener);
   }
 
-  private sessionView(replica: Replica): ViewState {
-    const { session, self } = replica;
-    return {
-      screen: 'session',
-      appId: session.appId,
-      ...(session.appState === undefined ? {} : { appState: session.appState }),
-      participants: session.members.map((member) => ({
-        id: toBase64Url(member.id.bytes),
-        displayName: member.displayName.text,
-        connected: member.status === 'connected',
-        isLocal: member.id.compare(self) === 0,
-      })),
-    };
+  linkChecking(link: LinkId): void {
+    this.handshake.linkChecking(link);
+  }
+
+  linkOpen(link: LinkId): void {
+    this.handshake.linkOpen(link);
+  }
+
+  message(link: LinkId, bytes: Uint8Array): void {
+    this.mesh.message(link, bytes);
+  }
+
+  linkClosed(): void {
+    // Closed links matter once a session runs over several devices (SC-22).
+  }
+
+  hidden(): void {
+    // The away notice comes with the networked session (DR-07).
+  }
+
+  visible(): void {
+    this.handshake.visible();
+  }
+
+  private received(link: LinkId, envelope: Envelope): void {
+    if (envelope.t === 'JoinRequest') this.admit(link, envelope.body);
+    else if (envelope.t === 'Welcome') this.welcomed(link, envelope.body);
+  }
+
+  /**
+   * The leader admits the newcomer on this link and welcomes it with the
+   * session (SC-03, SC-04, SC-05, SC-07). A repeated request, whose Welcome
+   * was lost, gets the same answer.
+   */
+  private admit(link: LinkId, body: JoinRequestBody): void {
+    const replica = this.current;
+    const app = this.app;
+    if (replica === undefined || app === undefined) return;
+    const known = replica.session.members.some(({ id }) => id.compare(body.participant) === 0);
+    if (!known) {
+      const applied = replica.session.admit(
+        body.participant,
+        body.displayName,
+        body.realAddress,
+        app,
+      );
+      // A full session refuses with SC-12.
+      if (typeof applied === 'string') return;
+      this.current = replica.record(applied);
+      this.save({ ...this.record, session: encodeReplica(this.current) });
+      this.tell('participantJoined', { name: applied.entry?.displayName.text ?? '' });
+    }
+    const { self, session } = this.current ?? replica;
+    this.mesh.send(link, self, session.epoch, { t: 'Welcome', body: session });
+    this.handshake.admitted(link);
+    this.show();
+  }
+
+  /** The newcomer is welcomed: the snapshot becomes its replica (SC-07). */
+  private welcomed(link: LinkId, snapshot: Snapshot): void {
+    const contract = this.apps.find((candidate) => candidate.id === snapshot.appId);
+    if (contract === undefined) return;
+    const newcomer = this.handshake.welcomed(link);
+    if (newcomer === undefined) return;
+    const app = new AppAdapter(contract);
+    const session = Session.restore({ ...snapshot, limits: app.limits() });
+    this.tell('youJoined', {});
+    this.join(app, Replica.welcome(newcomer.self, session));
+  }
+
+  private join(app: AppAdapter, replica: Replica): void {
+    this.app = app;
+    this.current = replica;
+    this.ports.storage.requestPersistence().catch(ignore);
+    this.save({ ...this.record, session: encodeReplica(replica) });
+    this.show();
+  }
+
+  private newIdentifier(): ParticipantId {
+    return new ParticipantId(this.ports.random.bytes(IDENTIFIER_BYTES));
+  }
+
+  /** A new message replaces the last one, except those that stay until dismissed. */
+  private tell(code: MessageCode, values: Readonly<Record<string, string>>): void {
+    const id = this.nextMessage++;
+    const kept = this.messages.filter(({ dismissible }) => dismissible);
+    this.messages = [...kept, { id, code, values, dismissible: false }];
   }
 
   private save(record: SavedRecord): void {
@@ -105,10 +238,43 @@ export class SessionLogic implements SessionApi {
     this.ports.storage.save(record).catch(ignore);
   }
 
-  /** Shows a screen's state in the language chosen on this device, if any. */
-  private show({ language: _shown, ...state }: ViewState): void {
-    const { language } = this.record;
-    this.state = language === undefined ? state : { ...state, language };
+  /** Shows the current screen, in the language chosen on this device, if any. */
+  private show(): void {
+    const { language, feedback } = this.record;
+    const replica = this.current;
+    const flow = this.handshake.state;
+    const base: ViewState = {
+      screen: 'shell',
+      participants: replica === undefined ? [] : participants(replica),
+      feedback,
+      messages: this.messages,
+      ...(language === undefined ? {} : { language }),
+      ...(replica === undefined ? {} : sessionFields(replica)),
+    };
+    if (flow !== undefined) {
+      const { role, rolesSwapped, ...shown } = flow;
+      this.state = { ...base, ...shown, handshake: { role, rolesSwapped } };
+    } else if (this.creating !== undefined) {
+      this.state = { ...base, screen: 'displayName' };
+    } else {
+      this.state = { ...base, screen: replica === undefined ? 'shell' : 'session' };
+    }
     for (const listener of this.listeners) listener.changed(this.state);
   }
+}
+
+function sessionFields({ session }: Replica): Pick<ViewState, 'appId' | 'appState'> {
+  return {
+    appId: session.appId,
+    ...(session.appState === undefined ? {} : { appState: session.appState }),
+  };
+}
+
+function participants({ session, self }: Replica): ViewState['participants'] {
+  return session.members.map((member) => ({
+    id: toBase64Url(member.id.bytes),
+    displayName: member.displayName.text,
+    connected: member.status === 'connected',
+    isLocal: member.id.compare(self) === 0,
+  }));
 }

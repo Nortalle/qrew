@@ -1,14 +1,16 @@
 import { SessionLogic, type ViewState } from '@qrew/core';
-import { MemoryStorage, SeededRandom } from '@qrew/core/testing';
+import { FakeWorld, TEST_OFFER_PREFIX } from '@qrew/core/testing';
 import { TestAppLogic } from '@qrew/test-app';
 import { describe, expect, it } from 'vitest';
 
 describe('Create a session', () => {
   it('SC-01: The creator of a session is its first leader', () => {
     // Given Ana has opened Qrew
-    const ana = new SessionLogic({ random: new SeededRandom(1), storage: new MemoryStorage() }, [
-      new TestAppLogic(1, 8),
-    ]);
+    const ana = new SessionLogic(
+      new FakeWorld().device('Ana', 1).ports,
+      [new TestAppLogic(1, 8)],
+      TEST_OFFER_PREFIX,
+    );
     let shown: ViewState | undefined;
     ana.subscribe({ changed: (state) => (shown = state) });
 
@@ -32,9 +34,7 @@ describe('Create a session', () => {
   it('SC-02: An app waits for its minimum number of participants', () => {
     // Given Ana has opened Qrew
     const app = new TestAppLogic(2, 4);
-    const ana = new SessionLogic({ random: new SeededRandom(1), storage: new MemoryStorage() }, [
-      app,
-    ]);
+    const ana = new SessionLogic(new FakeWorld().device('Ana', 1).ports, [app], TEST_OFFER_PREFIX);
     let shown: ViewState | undefined;
     ana.subscribe({ changed: (state) => (shown = state) });
 

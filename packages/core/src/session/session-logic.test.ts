@@ -1,13 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import type { Storage } from '../ports/storage.ts';
 import { MemoryStorage } from '../testing/memory-storage.ts';
-import { SeededRandom } from '../testing/seeded-random.ts';
+import { FakeWorld, TEST_OFFER_PREFIX } from '../testing/fake-world.ts';
 import { SessionLogic } from './session-logic.ts';
 import { listApp as app, testDevice as device } from '../testing/test-device.ts';
 
 describe('SessionLogic, creating a session', () => {
   it('shows the home screen first', () => {
-    expect(device().shown()).toEqual({ screen: 'shell', participants: [] });
+    expect(device().shown()).toEqual({
+      screen: 'shell',
+      participants: [],
+      feedback: true,
+      messages: [],
+    });
   });
 
   it('I-03: asks the creator for a display name once an app is chosen', () => {
@@ -53,9 +58,11 @@ describe('SessionLogic, creating a session', () => {
   });
 
   it('stops telling a listener that unsubscribed', () => {
-    const logic = new SessionLogic({ random: new SeededRandom(7), storage: new MemoryStorage() }, [
-      app,
-    ]);
+    const logic = new SessionLogic(
+      new FakeWorld().device('Ana', 7).ports,
+      [app],
+      TEST_OFFER_PREFIX,
+    );
     const screens: string[] = [];
     const unsubscribe = logic.subscribe({ changed: (state) => screens.push(state.screen) });
     unsubscribe();
@@ -68,14 +75,14 @@ describe('SessionLogic, the language', () => {
   it('SC-32: gives no language until one is chosen, so that the browser is followed', async () => {
     const { logic, shown } = device();
     await logic.resumeAfterReload();
-    expect(shown()).toEqual({ screen: 'shell', participants: [] });
+    expect(shown()).toEqual({ screen: 'shell', participants: [], feedback: true, messages: [] });
   });
 
   it('SC-33: the chosen language saved, and given again by the Session API after a reload', async () => {
     const storage = new MemoryStorage();
     const before = device(storage);
     before.logic.setLanguage('fr');
-    expect(before.shown()).toEqual({ screen: 'shell', participants: [], language: 'fr' });
+    expect(before.shown()).toMatchObject({ screen: 'shell', language: 'fr' });
     expect(await storage.load()).toEqual({ language: 'fr', feedback: true });
 
     const after = device(storage);
@@ -118,6 +125,6 @@ describe('SessionLogic, the language', () => {
     };
     const { logic, shown } = device(unreadable);
     await logic.resumeAfterReload();
-    expect(shown()).toEqual({ screen: 'shell', participants: [] });
+    expect(shown()).toEqual({ screen: 'shell', participants: [], feedback: true, messages: [] });
   });
 });
