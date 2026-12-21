@@ -407,6 +407,9 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
   - A JoinRequest carries a returning participant's rejoin (session and
     last entry) and the summary of its group, lastAction included;
     rejoin without group is refused (SC-24, SC-28).
+  - A follower drops a late resync Snapshot, one whose last entry its log
+    holds with only the sender's own entries after it, and adopts one
+    that cuts back entries numbered by a former leader (DR-03).
 
 ### Changed
 

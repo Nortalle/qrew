@@ -3,6 +3,7 @@ import { Branches } from '../domain/branches.ts';
 import type { AppJson } from '../domain/app-json.ts';
 import type { DomainEvent, EntryRefusal, Refusal } from '../domain/applied.ts';
 import type { Entry } from '../domain/entry.ts';
+import { EntryEpoch } from '../domain/entry-epoch.ts';
 import type { Epoch } from '../domain/epoch.ts';
 import { LogPoint } from '../domain/log-point.ts';
 import type { ParticipantId } from '../domain/participant-id.ts';
@@ -279,12 +280,16 @@ export class ActionPipeline {
    * its replica, at the fork point of the two epoch histories: its own
    * actions in the entries replaced are told discarded, and its kept
    * proposals follow the snapshot, the pending one sent again (DR-03);
-   * then the entries kept aside that come after it are applied.
+   * then the entries kept aside that come after it are applied. A late
+   * answer is dropped: one whose last entry its log holds, every entry of
+   * its log after it numbered in the sender's own entry epoch, which would
+   * cut its log back for nothing (message protocol, Ordering).
    */
   resync(snapshot: Snapshot, e: Epoch): void {
     const replica = this.host.replica();
     const app = this.host.app();
     if (replica === undefined || app === undefined) return;
+    if (isLate(replica.session, snapshot)) return;
     const session = Session.restore({ ...snapshot, limits: app.limits() });
     const adopted = replica.adoptAfterResync(session, e, forkPointOf(replica.session, session));
     if (typeof adopted === 'string') return;
@@ -447,4 +452,17 @@ export class ActionPipeline {
 /** The fork point of a log and the snapshot that replaces it (message protocol, Snapshot). */
 export function forkPointOf(log: Session, snapshot: Session): number {
   return Branches.forkPoint(log.history, log.last.n, snapshot.history, snapshot.last.n);
+}
+
+/**
+ * Whether a resync Snapshot comes late: the log holds its last entry, and
+ * every entry of the log after it was numbered in the sender's own entry
+ * epoch; one numbered by a former leader makes it needed (DR-03).
+ */
+function isLate(log: Session, snapshot: Snapshot): boolean {
+  const own = new EntryEpoch(snapshot.epoch, snapshot.leader);
+  return (
+    log.holds(snapshot.last) &&
+    log.log.every(({ n, entryEpoch }) => n <= snapshot.last.n || entryEpoch.equals(own))
+  );
 }

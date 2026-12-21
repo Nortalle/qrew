@@ -158,10 +158,11 @@ describe('SessionLogic, a follower whose log is repaired', () => {
     expect(lastOf(ben)).toEqual(lastOf(ana));
   });
 
-  it("DR-03: a leader's `Heartbeat` whose last entry comes before the follower's own sends `ResyncRequest`, and the leader's `Snapshot` cuts the follower's log back", async () => {
-    const { world, ana, ben } = await session();
+  it("DR-03: a leader's `Heartbeat` whose last entry comes before the follower's own sends `ResyncRequest`, and the leader's `Snapshot` cuts the follower's log back, the entry after it numbered by a former leader", async () => {
+    const { world, ana, ben, chloe } = await session();
     const before = lastOf(ben);
-    entryFromAna(world, ben, ana, bensAction(ben, before.n + 1, ana));
+    // Only a source given up on holds such an entry: a former leader, Chloe, numbered it.
+    entryFromAna(world, ben, ana, bensAction(ben, before.n + 1, chloe));
     expect(lastOf(ben).n).toBe(before.n + 1);
     const requests = sentBy(ben, 'ResyncRequest');
     await world.pass(HEARTBEAT_INTERVAL);
@@ -173,12 +174,12 @@ describe('SessionLogic, a follower whose log is repaired', () => {
   it("SC-28, DR-03: a `Snapshot` that replaces entries holding an action of the follower's own tells it that its last actions were lost (`actionsLost`, dismissible), and one that replaces none does not", async () => {
     const { world, ana, ben, chloe } = await session();
     const before = lastOf(ben).n;
-    entryFromAna(world, ben, ana, bensAction(ben, before + 1, ana));
+    entryFromAna(world, ben, ana, bensAction(ben, before + 1, chloe));
     await world.pass(HEARTBEAT_INTERVAL);
     expect(ben.shown()?.messages.at(-1)).toMatchObject({ code: 'actionsLost', dismissible: true });
     // Chloe's log went further with another participant's action only: nothing to tell.
     const anas = {
-      ...bensAction(ben, before + 1, ana),
+      ...bensAction(ben, before + 1, ben),
       action: { proposer: idOf(ana), counter: 9, payload: 'x' },
     };
     const [link] = world.network.openLinks('Chloe');
@@ -262,5 +263,20 @@ describe('SessionLogic, a follower whose log is repaired', () => {
     ana.logic.proposeAction('two');
     await world.settle();
     expect(entriesAfter(ben, before.n)).toEqual(['one', 'two']);
+  });
+
+  it("DR-03: a `Snapshot` from its leader whose last entry the follower's log holds is dropped when every entry after it was numbered in the leader's own entry epoch (a late answer)", async () => {
+    const { world, ana, ben } = await session();
+    const [link] = world.network.openLinks('Ben');
+    const late = ana.logic.replica?.session ?? fail('expected a replica');
+    ana.logic.proposeAction('kept');
+    await world.settle();
+    const after = lastOf(ben);
+    if (link === undefined) fail("expected a link of Ben's");
+    nextId += 1;
+    const envelope = { v: PROTOCOL_VERSION, id: nextId, from: idOf(ana), e: Epoch.FIRST };
+    ben.logic.message(link, encodeMessage({ ...envelope, t: 'Snapshot', body: late }));
+    expect(lastOf(ben)).toEqual(after);
+    expect(entriesAfter(ben, late.last.n)).toEqual(['kept']);
   });
 });
