@@ -62,7 +62,7 @@ HandshakeRunner ..> Camera
 HandshakeRunner ..> WakeLock
 HandshakeRunner ..> Clock
 HandshakeRunner ..> Codec
-HandshakeRunner ..> MeshRunner : send, sendTo, identify,\nlinkedWith, reaches
+HandshakeRunner ..> MeshRunner : send, sendTo, identify,\nlinkedWith, reaches, tellLinks
 HandshakeRunner ..> ForwardedHandshake : between,\nanswered, on
 ScanGuidance ..> Feedback
 ScanGuidance ..> Clock

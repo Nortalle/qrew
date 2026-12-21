@@ -87,7 +87,7 @@ if (Session full or Qrew versions incompatible?) then (yes)
 else (no)
 endif
 |Other participants' devices|
-while (Another participant not yet linked\nwith the newcomer?) is (yes)
+while (Another participant without a link\nor a forwarded handshake with the newcomer?) is (yes)
   :Exchange a forwarded handshake with the newcomer;
   if (Link opens?) then (no)
     |Participant's device|
