@@ -1,9 +1,22 @@
+import { resolve } from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
 import { defineBddConfig } from 'playwright-bdd';
 import { DESKTOP, WRITTEN } from './tests/e2e/selection.ts';
 import type { HarnessOptions } from './tests/e2e/steps/fixtures.ts';
 
 const tags = (ids: readonly string[]) => ids.map((id) => `@${id}`).join(' or ');
+
+/** Chromium's fake camera films a QR code, for the shipped build's tests (K2, ADR-0014). */
+const CAMERA_FILMING_A_CODE = {
+  permissions: ['camera'],
+  launchOptions: {
+    args: [
+      '--use-fake-ui-for-media-stream',
+      '--use-fake-device-for-media-stream',
+      `--use-file-for-fake-video-capture=${resolve('tests/e2e/shipped/fixtures/code.mjpeg')}`,
+    ],
+  },
+};
 
 const HARNESS = 'http://localhost:4174';
 const SHIPPED = 'http://localhost:4173/qrew/';
@@ -51,6 +64,9 @@ export default defineConfig<HarnessOptions>({
     ...(['chromium', 'firefox', 'webkit'] as const).map((engine) => ({
       name: `harness-${engine}`,
       testDir: scenarios,
+      // A QR handshake crosses a dozen screens on two devices, each checked by
+      // axe-core: about 12 s in Firefox alone, past 30 s beside other projects.
+      timeout: 60_000,
       use: {
         ...devices[
           { chromium: 'Desktop Chrome', firefox: 'Desktop Firefox', webkit: 'Desktop Safari' }[
@@ -63,6 +79,7 @@ export default defineConfig<HarnessOptions>({
     {
       name: 'desktop',
       testDir: scenarios,
+      timeout: 60_000,
       grep: new RegExp(DESKTOP.map((id) => `@${id}\\b`).join('|')),
       use: {
         ...devices['Desktop Chrome'],
@@ -76,13 +93,13 @@ export default defineConfig<HarnessOptions>({
       name: 'shipped',
       testDir: 'tests/e2e/shipped',
       testMatch: ['k2-own-origin.spec.ts', 'offline.spec.ts'],
-      use: { ...devices['Desktop Chrome'], baseURL: SHIPPED },
+      use: { ...devices['Desktop Chrome'], ...CAMERA_FILMING_A_CODE, baseURL: SHIPPED },
     },
     {
       // The rules checked on the shipped screens; their computed styles come from the shared CSS.
       name: 'rules-chromium',
       testDir: 'tests/e2e/rules',
-      use: { ...devices['Desktop Chrome'], baseURL: SHIPPED },
+      use: { ...devices['Desktop Chrome'], ...CAMERA_FILMING_A_CODE, baseURL: SHIPPED },
     },
     {
       // Chromium only: Firefox and WebKit open no link on the test machines (strategy, Browser adapters).
@@ -98,7 +115,7 @@ export default defineConfig<HarnessOptions>({
             name: 'deployed',
             testDir: 'tests/e2e/shipped',
             testMatch: ['k2-own-origin.spec.ts', 'deployed-https.spec.ts'],
-            use: { ...devices['Desktop Chrome'], baseURL: DEPLOYED },
+            use: { ...devices['Desktop Chrome'], ...CAMERA_FILMING_A_CODE, baseURL: DEPLOYED },
           },
         ]),
   ],

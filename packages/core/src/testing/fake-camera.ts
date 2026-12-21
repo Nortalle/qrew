@@ -13,6 +13,7 @@ export class FakeCamera implements Camera {
   private running = false;
   private failure: CameraFailure | undefined;
   private scripted: readonly Frame[] = [];
+  private startDelay = 0;
 
   constructor(private readonly clock: FakeClock) {}
 
@@ -25,10 +26,17 @@ export class FakeCamera implements Camera {
   }
 
   start(): Promise<PreviewHandle | CameraFailure> {
-    if (this.failure !== undefined) return Promise.resolve(this.failure);
-    this.running = true;
-    this.playLater(this.scripted);
-    return Promise.resolve({ source: 'fake camera' });
+    const failure = this.failure;
+    if (failure !== undefined) return Promise.resolve(failure);
+    if (this.startDelay === 0) return Promise.resolve(this.run());
+    return new Promise((resolve) =>
+      this.clock.setTimer(this.startDelay, () => resolve(this.run())),
+    );
+  }
+
+  /** The next starts take this long on the FakeClock, so that a test sees the camera starting (SC-06). */
+  slowStart(delay: number): void {
+    this.startDelay = delay;
   }
 
   stop(): void {
@@ -48,6 +56,12 @@ export class FakeCamera implements Camera {
   /** The next starts fail with this reason. */
   fail(reason: CameraFailure): void {
     this.failure = reason;
+  }
+
+  private run(): PreviewHandle {
+    this.running = true;
+    this.playLater(this.scripted);
+    return { source: 'fake camera' };
   }
 
   private playLater(frames: readonly Frame[]): void {

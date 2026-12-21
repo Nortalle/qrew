@@ -15,7 +15,10 @@ const seen = new WeakMap<Page, Map<string, Seen>>();
 
 function look(frame: Frame): Promise<Seen> {
   return frame.evaluate(() => {
-    const active = document.activeElement;
+    // A frame that lost the focus to another device's frame: the element it last focused, if still there.
+    const last = window.qrewLastFocused;
+    const active =
+      document.hasFocus() || last?.isConnected !== true ? document.activeElement : last;
     return {
       screen: document.querySelector('[data-screen]')?.getAttribute('data-screen') ?? null,
       // Every status of the screen: its message and the language switch's (I-14).

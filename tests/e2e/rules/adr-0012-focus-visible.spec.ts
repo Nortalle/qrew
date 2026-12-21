@@ -25,8 +25,13 @@ test('ADR-0012: every control focused by keyboard shows the 3 px focus indicator
 }) => {
   await page.goto('./');
   await page.locator('[data-screen="sc-32-home"]').waitFor();
-  // The radio card, then "Create a session".
-  const reached = [await press(page, 'Tab'), await press(page, 'Tab')];
+  // The radio card, "Create a session" and "Join a session", then back to "Create a session".
+  const reached = [
+    await press(page, 'Tab'),
+    await press(page, 'Tab'),
+    await press(page, 'Tab'),
+    await press(page, 'Shift+Tab'),
+  ];
   await page.keyboard.press('Enter');
 
   await page.locator('[data-screen="sc-04-display-name"]').waitFor();
@@ -43,8 +48,24 @@ test('ADR-0012: every control focused by keyboard shows the 3 px focus indicator
   await page.keyboard.press('Enter');
 
   await page.locator('[data-screen="sc-17-session-running"]').waitFor();
-  // The "Participants" disclosure.
-  reached.push(await press(page, 'Tab'));
+  // The "Participants" disclosure; back to the language switch and the "Session" menu.
+  reached.push(
+    await press(page, 'Tab'),
+    await press(page, 'Shift+Tab'),
+    await press(page, 'Shift+Tab'),
+  );
+  // "Invite someone", the menu's first item; the fake camera films a code.
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
 
-  expect(reached).toEqual(Array.from({ length: 9 }, () => ({ style: 'solid', width: '3px' })));
+  await page.locator('[data-screen="sc-06-offer-shown"]').waitFor();
+  // "Read their answer".
+  reached.push(await press(page, 'Tab'));
+  await page.keyboard.press('Enter');
+
+  await page.locator('[data-screen="sc-07-scanning"]').waitFor();
+  // The "Sound and vibration" switch, then "Show my code again".
+  reached.push(await press(page, 'Tab'), await press(page, 'Tab'));
+
+  expect(reached).toEqual(Array.from({ length: 16 }, () => ({ style: 'solid', width: '3px' })));
 });

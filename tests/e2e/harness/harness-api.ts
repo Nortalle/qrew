@@ -1,3 +1,5 @@
+import type { Frame } from '@qrew/core';
+
 /** What a scenario sets for a device's app registry: the test app's limits. */
 export interface DeviceSetup {
   readonly minParticipants: number;
@@ -10,14 +12,29 @@ export interface DeviceState {
   readonly self?: string;
   readonly leader?: string;
   readonly participants: readonly { readonly id: string; readonly displayName: string }[];
+  /** The connection data that the device shows as a QR code, which a step gives to the reading device's camera. */
+  readonly code?: string;
 }
 
 /** The parent page's object, which the steps call through page.evaluate. */
 export interface HarnessApi {
-  addDevice(name: string, setup: DeviceSetup): void;
+  /** Adds the device's frame, on the home screen or at an offer's URL (the phone's camera app, SC-07). */
+  addDevice(name: string, setup: DeviceSetup, url?: string): void;
   /** Gives a device's registry another test app, then reloads its frame; resolves once the frame is back. */
   setApp(name: string, setup: DeviceSetup): Promise<void>;
   state(name: string): DeviceState;
+  /** The device's FakeCamera sees these frames now. */
+  play(name: string, frames: readonly Frame[]): void;
+  /** The device's camera takes this long to start, on the FakeClock. */
+  slowCameraStart(name: string, delay: number): void;
+  cameraRunning(name: string): boolean;
+  /** The tones and vibrations the device gave (DR-05). */
+  feedback(name: string): readonly string[];
+  /** The device's links stay in their checks and never open (SC-10). */
+  holdInChecks(name: string): void;
+  openLinks(name: string): number;
+  /** Moves the shared FakeClock ("15 seconds pass"). */
+  pass(delay: number): void;
 }
 
 declare global {

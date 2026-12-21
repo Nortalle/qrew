@@ -41,14 +41,15 @@ window.qrewDevices = {
 } satisfies DeviceLink;
 
 window.qrewHarness = {
-  addDevice(name, setup) {
+  addDevice(name, setup, url) {
     const [width, height] = FRAME_SIZES[size];
     const frame = document.createElement('iframe');
     frame.name = name;
     frame.title = name;
     frame.width = String(width);
     frame.height = String(height);
-    frame.src = `device.html?name=${encodeURIComponent(name)}`;
+    // The frame's name is the device's: a frame opened at an offer's URL finds its name there.
+    frame.src = url ?? 'device.html';
     devices.set(name, {
       setup,
       fakes: world.device(name, devices.size + 1, new MemoryStorage()),
@@ -65,4 +66,11 @@ window.qrewHarness = {
     });
   },
   state: (name) => device(name).inspect?.() ?? { participants: [] },
+  play: (name, frames) => device(name).fakes.camera.play(frames),
+  slowCameraStart: (name, delay) => device(name).fakes.camera.slowStart(delay),
+  cameraRunning: (name) => device(name).fakes.camera.isRunning,
+  feedback: (name) => [...device(name).fakes.feedback.given],
+  holdInChecks: (name) => world.network.holdInChecks(name),
+  openLinks: (name) => world.network.openLinks(name).length,
+  pass: (delay) => world.clock.advance(delay),
 } satisfies HarnessApi;

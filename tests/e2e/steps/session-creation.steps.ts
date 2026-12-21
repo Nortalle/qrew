@@ -1,5 +1,6 @@
 import { expect } from '@playwright/test';
 import { Given, Then, When } from './fixtures.ts';
+import { createSession, join, reach } from './handshake.ts';
 import { checkChangedFrames } from './screen-checks.ts';
 
 Given('{word} has opened Qrew', async ({ harness }, name: string) => {
@@ -64,3 +65,33 @@ Then('the app does not run yet', async ({ harness }) => {
     await expect(app).not.toContainText('No action yet.');
   }
 });
+
+Given(
+  '{word} has created a session with an app that accepts from {int} to {int} participants',
+  async ({ page, harness }, name: string, min: number, max: number) => {
+    // Every device's registry holds the same app (ADR-0029).
+    harness.setup = { minParticipants: min, maxParticipants: max };
+    await createSession(page, harness, name);
+    await reach(page, harness, name, 'sc-02-waiting');
+  },
+);
+
+When('{word} joins the session', async ({ page, harness }, name: string) => {
+  await join(page, harness, 'Ana', name, name);
+});
+
+Then(
+  "the app runs on {word}'s and {word}'s devices",
+  async ({ harness }, one: string, other: string) => {
+    for (const name of [one, other]) {
+      const device = harness.device(name);
+      await expect(device.locator('[data-screen]')).toHaveAttribute(
+        'data-screen',
+        'sc-17-session-running',
+      );
+      await expect(device.getByRole('region', { name: 'Test app' })).toContainText(
+        'No action yet.',
+      );
+    }
+  },
+);

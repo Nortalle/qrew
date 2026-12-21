@@ -1,5 +1,6 @@
 import { expect } from '@playwright/test';
 import { Given, Then, When } from './fixtures.ts';
+import { createSession, join } from './handshake.ts';
 import { checkChangedFrames } from './screen-checks.ts';
 
 /** A browser's preferred languages, as navigator.languages gives them. */
@@ -92,3 +93,54 @@ Then('the shell and the apps are shown in {word}', async ({ harness }, language:
     await expect(device.locator('header')).toContainText(`${expected.label}${expected.value}`);
   }
 });
+
+Given(
+  '{word} uses Qrew in {word} and {word} uses it in {word}',
+  async ({ page, harness }, one: string, first: string, other: string, second: string) => {
+    for (const [name, language] of [
+      [one, first],
+      [other, second],
+    ] as const) {
+      const preferred = BROWSER_LANGUAGES[language];
+      if (preferred === undefined) throw new Error(`Unknown browser language: ${language}`);
+      await harness.setBrowserLanguages(name, preferred);
+    }
+    await createSession(page, harness, one);
+  },
+);
+
+When(
+  "{word} joins {word}'s session",
+  async ({ page, harness }, newcomer: string, owner: string) => {
+    await join(page, harness, owner, newcomer, newcomer);
+  },
+);
+
+/** What a session screen shows in each language: the app's own texts and the joining message (SC-34). */
+const IN_SESSION = {
+  English: {
+    lang: 'en',
+    app: 'Test app',
+    empty: 'No action yet.',
+    joined: /^(You joined the session|\S+ joined)$/u,
+  },
+  French: {
+    lang: 'fr',
+    app: 'App de test',
+    empty: 'Aucune action pour l’instant.',
+    joined: /^(Vous avez rejoint la session|\S+ a rejoint la session)$/u,
+  },
+} as const;
+
+Then(
+  "{word}'s device shows the app in {word}",
+  async ({ harness }, name: string, language: string) => {
+    if (language !== 'English' && language !== 'French') throw new Error(`No catalog: ${language}`);
+    const expected = IN_SESSION[language];
+    const device = harness.device(name);
+    await expect(device.locator('html')).toHaveAttribute('lang', expected.lang);
+    await expect(device.getByRole('region', { name: expected.app })).toContainText(expected.empty);
+    // The shell's message about the join, in this device's language.
+    await expect(device.getByRole('status').filter({ hasText: /\S/u })).toHaveText(expected.joined);
+  },
+);

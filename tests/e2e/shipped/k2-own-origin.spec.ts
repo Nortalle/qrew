@@ -1,16 +1,29 @@
 import { expect, test } from '@playwright/test';
-import { createSession, recordRequests } from './shipped.ts';
+import { createSession, recordPeerConnections, recordRequests } from './shipped.ts';
 
-test('K2: every request of opening Qrew and creating a session goes to its origin', async ({
+test('K2, D-14, ADR-0014: every request goes to its origin and no link has an ICE server, while the camera scans', async ({
   page,
   baseURL,
 }) => {
   const requests = recordRequests(page);
+  await recordPeerConnections(page);
   await page.goto('./');
   await createSession(page);
+  // A QR handshake: the camera starts, the offer is shown, then the camera view scans (code.mjpeg).
+  await page.getByRole('button', { name: 'Session' }).click();
+  await page.getByRole('menuitem', { name: 'Invite someone' }).click();
+  await page.locator('[data-screen="sc-06-offer-shown"]').waitFor();
+  await page.getByRole('button', { name: 'Read their answer' }).click();
+  await page.locator('[data-screen="sc-07-scanning"]').waitFor();
+  // The scanner's Web Worker and zxing-wasm read the filmed code (fixtures/README.md).
+  await expect(page.getByRole('status').filter({ hasText: /\S/u })).toHaveText('Code read.');
+
   const origin = new URL(baseURL ?? '').origin;
   expect(requests.length).toBeGreaterThan(0);
   expect(requests.map((request) => new URL(request.url()).origin)).toEqual(
     requests.map(() => origin),
   );
+  const iceServers = await page.evaluate(() => window.qrewIceServers);
+  expect(iceServers.length).toBeGreaterThan(0);
+  expect(iceServers).toEqual(iceServers.map(() => []));
 });

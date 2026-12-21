@@ -11,5 +11,7 @@ export interface DeviceLink {
 declare global {
   interface Window {
     qrewDevices: DeviceLink;
+    /** The element this device's frame last focused: the page's focus is in one frame only (strategy, End-to-end harness). */
+    qrewLastFocused?: Element;
   }
 }
