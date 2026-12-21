@@ -228,7 +228,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   election at once: a member that sent `Leave` is neither ranked nor named,
   and the new leader removes it as its first entry once it has caught up; a
   forwarded handshake with a participant that is no longer a member ends
-  (SC-19, SC-29).
+  (SC-19, SC-29). The "Session" menu gains "Leave", and the status line
+  shows that a participant left beside a broken-link icon, in English and
+  French.
 
 ### Changed
 

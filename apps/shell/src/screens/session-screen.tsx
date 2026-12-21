@@ -13,6 +13,7 @@ import {
   HeaderMenuItem,
   ScreenHeading,
   ScreenLayout,
+  type StatusIcon,
   StatusMessage,
 } from '@qrew/ui-kit';
 import { useId } from 'react';
@@ -35,6 +36,13 @@ const messageTexts: Record<MessageCode, (values: Message['values']) => string> =
 };
 
 const textOf = ({ code, values }: Message) => messageTexts[code](values);
+
+/** The icon beside each status message: a broken link for a participant who left (sc-17-session-running). */
+const messageIcons: Record<MessageCode, StatusIcon> = {
+  youJoined: 'info',
+  participantJoined: 'info',
+  participantLeft: 'brokenLink',
+};
 
 /** A participant as the app contract gives it to the app's view: its opaque id, name and status. */
 const toAppParticipant = ({ id, displayName, connected }: ParticipantView): AppParticipant => ({
@@ -62,10 +70,11 @@ export function SessionScreen({ api, state, app }: SessionScreenProps) {
   return (
     <ScreenLayout
       screen={waiting ? 'sc-02-waiting' : 'sc-17-session-running'}
-      // The shell's actions during a session; "Leave" comes with SC-29 (slice 4).
+      // The shell's actions during a session; "Read a code" comes with SC-28 (slice 5).
       start={
         <HeaderMenu label={m.session_menu()}>
           <HeaderMenuItem onAction={() => api.inviteSomeone()}>{m.invite_someone()}</HeaderMenuItem>
+          <HeaderMenuItem onAction={() => api.leave()}>{m.leave()}</HeaderMenuItem>
         </HeaderMenu>
       }
       end={<LanguageSelect api={api} />}
@@ -77,7 +86,7 @@ export function SessionScreen({ api, state, app }: SessionScreenProps) {
       }
     >
       <ScreenHeading id={heading}>{name}</ScreenHeading>
-      <StatusMessage>
+      <StatusMessage {...(latest === undefined ? {} : { icon: messageIcons[latest.code] })}>
         {latest === undefined
           ? waiting
             ? m.waiting_needed({ count: missing })

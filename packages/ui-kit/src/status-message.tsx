@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 
 /** The icon beside a status text; the text alone carries the message (mockups, Status messages). */
-export type StatusIcon = 'info' | 'camera' | 'busy' | 'warning';
+export type StatusIcon = 'info' | 'camera' | 'busy' | 'warning' | 'brokenLink';
 
 export interface StatusMessageProps {
   readonly children?: ReactNode;
@@ -45,6 +45,14 @@ const icons: Record<StatusIcon, ReactNode> = {
       <path d="M10 8v4" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
       <circle cx="10" cy="14.5" r="1.1" fill="currentColor" />
     </>
+  ),
+  // A participant who is disconnected or left (mockups, sc-17-session-running).
+  brokenLink: (
+    <g fill="none" stroke="currentColor" strokeWidth="2">
+      <rect x="1" y="7" width="8" height="6" rx="3" />
+      <rect x="11" y="7" width="8" height="6" rx="3" />
+      <path d="M10 1v4M10 15v4" />
+    </g>
   ),
 };
 
