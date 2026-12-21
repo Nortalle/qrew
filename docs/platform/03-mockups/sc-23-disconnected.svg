@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="780" height="720" viewBox="0 0 780 720" font-family="system-ui, sans-serif">
   <title>This participant is disconnected and can come back</title>
-  <desc>Ben's device tells him that he is disconnected, that the others keep his place, and how to come back through a QR handshake with any participant.</desc>
+  <desc>Ben's device hears no other participant: it says that Ben is disconnected, that the others keep Ben's place, and how to come back through a QR handshake with any participant.</desc>
   <!-- Traces: SC-23, SC-24, SC-25, SC-37 -->
   <defs>
     <symbol id="broken" viewBox="0 0 20 20"><rect x="1" y="7" width="8" height="6" rx="3" fill="none" stroke="#1A1A1A" stroke-width="2"/><rect x="11" y="7" width="8" height="6" rx="3" fill="none" stroke="#1A1A1A" stroke-width="2"/><line x1="10" y1="1" x2="10" y2="5" stroke="#1A1A1A" stroke-width="2"/><line x1="10" y1="15" x2="10" y2="19" stroke="#1A1A1A" stroke-width="2"/></symbol>
@@ -27,7 +27,7 @@
     <text x="190" y="274" font-size="15" fill="#4D4D4D">· 1 disconnected</text>
     <rect x="16" y="304" width="328" height="254" fill="#FFFFFF" stroke="#6B6B6B" stroke-dasharray="6 4"/>
     <text x="180" y="421.0" font-size="15" text-anchor="middle" fill="#4D4D4D">Last app state</text>
-    <text x="180" y="441.0" font-size="14" text-anchor="middle" fill="#4D4D4D">paused until you come back</text>
+    <text x="180" y="441.0" font-size="14" text-anchor="middle" fill="#4D4D4D">Paused until you come back</text>
     <rect x="16" y="578" width="328" height="52" rx="6" fill="#1A1A1A"/>
     <text x="180.0" y="610.0" font-size="17" font-weight="700" text-anchor="middle" fill="#FFFFFF">Read a code</text>
   </g>
@@ -66,22 +66,26 @@
     <text x="414" y="232"><tspan font-weight="700">5 p</tspan> how to come back, in words; the place is</text>
     <text x="414" y="249">kept (I-02).</text>
     <text x="414" y="269"><tspan font-weight="700">6 Disclosure</tspan> "Participants (3)", summary "1</text>
-    <text x="414" y="286">disconnected"; open, it shows "Ben (you):</text>
-    <text x="414" y="303">disconnected".</text>
-    <text x="414" y="323"><tspan font-weight="700">7 section</tspan> the last app state, paused: no</text>
-    <text x="414" y="340">action can be sent (text #4D4D4D, 8.5:1).</text>
-    <text x="414" y="360"><tspan font-weight="700">8 Button</tspan> "Read a code": opens sc-07-scanning</text>
-    <text x="414" y="377">("Read the offer") for a reconnection (SC-24).</text>
-    <text x="414" y="410" font-size="15" font-weight="700">Focus order</text>
-    <text x="414" y="430">1, 2, 6, 8. On arrival the focus stays where</text>
-    <text x="414" y="447">it was; the status is announced.</text>
-    <text x="414" y="477" font-size="15" font-weight="700">Announcements</text>
-    <text x="414" y="497">"You are disconnected", without moving the</text>
-    <text x="414" y="514">focus. After the reconnection: "You are back"</text>
-    <text x="414" y="531">and sc-17-session-running with the current app</text>
-    <text x="414" y="548">state (SC-24, SC-25).</text>
-    <text x="414" y="578" font-size="15" font-weight="700">Notes</text>
-    <text x="414" y="598">After a page reload the device shows this</text>
-    <text x="414" y="615">screen (SC-25, I-12).</text>
+    <text x="414" y="286">disconnected"; open: "Ben (you): disconnected",</text>
+    <text x="414" y="303">the others as last heard.</text>
+    <text x="414" y="323"><tspan font-weight="700">7 section</tspan> the app's view, last app state,</text>
+    <text x="414" y="340">inert: no action can be sent; then p "Paused</text>
+    <text x="414" y="357">until you come back" (#4D4D4D, 8.5:1).</text>
+    <text x="414" y="377"><tspan font-weight="700">8 Button</tspan> "Read a code": opens sc-07-scanning</text>
+    <text x="414" y="394">("Read the offer") for a reconnection (SC-24).</text>
+    <text x="414" y="424" font-size="15" font-weight="700">Focus order</text>
+    <text x="414" y="444">1, 2, 6, 8. On arrival the focus stays where</text>
+    <text x="414" y="461">it was; the status is announced.</text>
+    <text x="414" y="488" font-size="15" font-weight="700">Announcements</text>
+    <text x="414" y="508">"You are disconnected", without moving the</text>
+    <text x="414" y="525">focus. Another participant heard again: "You</text>
+    <text x="414" y="542">are back", then sc-17-session-running, the</text>
+    <text x="414" y="559">current app state after the merge (SC-24, SC-25).</text>
+    <text x="414" y="586" font-size="15" font-weight="700">Notes</text>
+    <text x="414" y="606">Shown while this device hears no other</text>
+    <text x="414" y="623">participant, whatever its replica holds; after</text>
+    <text x="414" y="640">a page reload too (SC-25, I-12). In a session</text>
+    <text x="414" y="657">of two, both devices show it: neither can tell</text>
+    <text x="414" y="674">which one lost the network.</text>
   </g>
 </svg>

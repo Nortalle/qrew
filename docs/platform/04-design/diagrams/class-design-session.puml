@@ -763,6 +763,7 @@ package "session (application service)" {
     + scanGuidance : GuidanceMessage [0..1]
     + code : string [0..1]
     + paused : boolean
+    + disconnected : boolean
     + cameraPreview : PreviewHandle [0..1]
     + language : Language [0..1]
     + feedback : boolean
@@ -774,6 +775,19 @@ package "session (application service)" {
     the answer or a refusal code (SC-06, SC-07, SC-13).
     language absent: the browser's (SC-32).
     feedback: sound and vibration on (DR-05).
+    disconnected: this device is a member, the
+    session has another member, and it hears none of
+    them (MeshRunner.isHeard): the session screen is
+    sc-23-disconnected, whatever paused says (SC-23).
+    The session logic sets it when its host's silent
+    leaves no other member heard, with the status
+    youAreDisconnected, and keeps the participants as
+    they were then, its own disconnected: the
+    participant-disconnected entries that its group of
+    one numbers change neither them nor the messages.
+    A message received from another member ends it,
+    with the status youAreBack; the participants then
+    follow the replica again (SC-24, SC-25).
   end note
   class HandshakeView <<value object>> {
     + side : HandshakeSide
@@ -835,7 +849,9 @@ package "session (application service)" {
     count in a plural form (newcomerRefusedFull,
     SC-12): max as decimal text in values, which
     the shell's catalog call converts to a number
-    for the plural form.
+    for the plural form. youAreDisconnected
+    and youAreBack: this device's own
+    disconnection and return (SC-23).
   end note
   enum GuidanceMessage {
     noCodeInView

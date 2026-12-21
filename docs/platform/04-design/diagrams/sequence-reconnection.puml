@@ -31,7 +31,7 @@ end note
 
 note over benTr, anaTr : Nothing from Ben reaches anyone, by any route, for SILENCE_TIMEOUT (4 s).
 anaTr ->> chloeTr : Entry {participant-disconnected: Ben}
-note over anaLogic, chloeLogic : Status disconnected; Ben keeps his place (SC-26).\nAna's and Chloe's devices show it (SC-22).
+note over anaLogic, chloeLogic : Status disconnected; Ben keeps a place (SC-26).\nAna's and Chloe's devices show it (SC-22).
 note over benLogic
   Nothing from anyone for SILENCE_TIMEOUT: Ben leads
   a group of one in epoch 2. Once caught up, Ben's
@@ -41,16 +41,21 @@ note over benLogic
   is numbered, and Ben's pending proposal stays pending
   (D-16, DR-17).
 end note
-benLogic ->> benScreens : state: you are disconnected (SC-23)
+benLogic ->> benScreens : state: disconnected, status "You are disconnected" (SC-23)
+note over benScreens, benLogic
+  Ben's device hears no other member: sc-23-disconnected, the others
+  as last heard. Its own participant-disconnected entries change
+  neither the list nor the messages; the app's view is inert.
+end note
 
 == A newcomer while Ben is disconnected, in a full session (SC-26) ==
 
 note over chloeLogic, anaLogic
   The app accepts at most 3 participants; Ben is disconnected.
-  Dan's JoinRequest reaches Ana through his QR handshake participant.
+  Dan's JoinRequest reaches Ana through Dan's QR handshake participant.
 end note
 anaLogic -> anaDomain : admit(Dan, displayName, realAddress, app)
-anaDomain --> anaLogic : refused: full, Ben keeps his place
+anaDomain --> anaLogic : refused: full, Ben keeps a place
 note over anaLogic : JoinRefused {reason: full, max} to Dan, by the same route\n(sequence-admission, SC-12); Ben stays a participant.
 
 == Ben comes back ==
@@ -67,9 +72,10 @@ ref over benScreens, chloeLogic
   (sequence-qr-handshake): with any participant (SC-24)
 end ref
 
+benLogic ->> benScreens : state: not disconnected, status "You are back" (Chloe heard)
 benTr ->> chloeTr : JoinRequest {participant, rejoin: {session, lastSequence, lastEntryEpoch}, group: {size: 1, epoch: 2, ...}}
 chloeTr ->> anaTr : JoinRequest (forwarded to the leader)
-note over anaLogic : A return is a merge of a group of one\n(Linking groups again in the protocol);\nBen keeps his place: no place check.
+note over anaLogic : A return is a merge of a group of one\n(Linking groups again in the protocol);\nBen keeps a place: no place check.
 ref over benScreens, anaDomain
   Merging two groups (sequence-merge), with Ana's group (Ana, Chloe) and Ben's group of one in epoch 2:
   D-15 keeps Ana's group by size; Ana starts epoch 3, numbers participant-rejoined for Ben, who moves to the end

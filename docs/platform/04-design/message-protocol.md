@@ -541,8 +541,10 @@ as a newcomer, its language and sound choice kept (DR-10).
   proposals without telling, which would lose the person's actions without
   a word (G3); dropping them with SC-28's "actions discarded" after a plain
   disconnection or reload, which would tell of actions lost when none were;
-  a group of one that numbers no entry at all, which would leave its screen
-  without the others' disconnections (SC-23).
+  a group of one that numbers no entry at all, which would need a catching
+  up of its own for a group of one, whose pause (DR-17) follows from those
+  entries. SC-23's screen does not come from them: it follows what the
+  device hears (design, `ViewState.disconnected`).
 - **A quiet link is left out of the mesh and kept open.** A link that stops
   carrying messages without closing would hide its sender from the
   participant behind it until the transport closes it: WebRTC stops sending

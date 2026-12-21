@@ -318,7 +318,9 @@ up.
 
 - Components: Menu "Session", Select "Language", p role="status" "You are disconnected", p, Disclosure "Participants (3)", section, Button "Read a code".
 - Focus order: 1, 2, 6, 8. On arrival the focus stays where it was; the status is announced.
-- Announcements: "You are disconnected", without moving the focus. After the reconnection: "You are back" and sc-17-session-running with the current app state (SC-24, SC-25).
+- Announcements: "You are disconnected", without moving the focus. When another participant is heard again: "You are back", then sc-17-session-running, with the current app state once the merge is done (SC-24, SC-25).
+- When: the device is a participant, the session has another member, and the device hears none of them: it follows what the device hears, not its replica's entries. The `participant-disconnected` entries that its group of one numbers change neither this screen nor its status: the list shows "Ben (you): disconnected" and the others as last heard, and the summary counts the disconnected participants of that list ("1 disconnected"). After a page reload the device shows it too (SC-25, I-12). In a session of two, both devices show it, since neither can tell which one lost the network; either can show its code to the other.
+- The app's view keeps the last app state, inert, so that no action can be sent, and the p "Paused until you come back" follows it. This screen replaces the waiting state of `sc-02-waiting` while it lasts, even when the app is paused (DR-17): inviting someone is disabled, and the way back is "Read a code".
 
 ### After a network split, this participant's actions were discarded
 

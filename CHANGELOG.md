@@ -374,6 +374,11 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Platform design, mockups and slice plan, during step 5c's code: SC-23's
+  screen follows what the device hears, not its replica's entries: a
+  member that hears no other member shows `sc-23-disconnected`, the others
+  as last heard, the app's view inert, whatever the pause says, and says
+  "You are back" once another member is heard (`ViewState.disconnected`).
 - Platform design, mockups and test plan, after step 5b's code: a screen
   taller than 360 × 640 scrolls vertically, the primary action reachable by
   scrolling and the keyboard; a camera that fails at a role swap leaves the
