@@ -69,7 +69,7 @@
   "answer_alt": "QR code with your answer",
   "answer_waiting": "Waiting for their camera to read it.",
   "answer_waiting_code_read": "Code read. Waiting for their camera to read it.",
-  "answer_not_linked": "Not linked yet. When the other device offers it, swap roles.",
+  "answer_not_linked": "Not linked yet. If the other device says the link did not open, both of you tap Swap roles.",
   "scan_answer_title": "Read the answer",
   "scan_offer_heading": "Read the code",
   "scan_their_code": "Read their code",

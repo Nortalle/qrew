@@ -138,7 +138,7 @@ Then(
       [
         newcomer,
         'sc-07-answer-shown',
-        'Not linked yet. When the other device offers it, swap roles.',
+        'Not linked yet. If the other device says the link did not open, both of you tap Swap roles.',
       ],
     ] as const) {
       const device = harness.device(name);

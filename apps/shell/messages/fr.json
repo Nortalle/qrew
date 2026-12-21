@@ -69,7 +69,7 @@
   "answer_alt": "Code QR avec votre réponse",
   "answer_waiting": "En attente de la lecture par sa caméra.",
   "answer_waiting_code_read": "Code lu. En attente de la lecture par sa caméra.",
-  "answer_not_linked": "Pas encore reliés. Quand l’autre appareil le propose, échangez les rôles.",
+  "answer_not_linked": "Pas encore reliés. Si l’autre appareil indique que la liaison ne s’est pas ouverte, touchez tous les deux Échanger les rôles.",
   "scan_answer_title": "Lire la réponse",
   "scan_offer_heading": "Lire le code",
   "scan_their_code": "Lire son code",
