@@ -10,7 +10,11 @@ export interface Opened {
 }
 
 export interface TransportListener {
-  /** Connectivity checks started (ICE state "checking"): LINK_OPEN_TIMEOUT counts from here. */
+  /**
+   * Connectivity checks with the other end started, from which LINK_OPEN_TIMEOUT
+   * counts: on the offerer once it has the answer, on the answerer at the first
+   * check it receives, so that a device showing its answer waits (DR-04).
+   */
   linkChecking(link: LinkId): void;
   linkOpen(link: LinkId): void;
   message(link: LinkId, bytes: Uint8Array): void;

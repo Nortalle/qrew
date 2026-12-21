@@ -7,6 +7,8 @@ export interface TransportPair {
   readonly answerer: Transport;
   /** Resolves once until resolves: the fake moves its clock, the browser just waits. */
   readonly settle: <T>(until: Promise<T>) => Promise<T>;
+  /** Lets delay milliseconds pass: the fake moves its clock, the browser waits. */
+  readonly pause: (delay: number) => Promise<void>;
   readonly dispose: () => void;
 }
 
@@ -54,6 +56,9 @@ class Recorder implements TransportListener {
   }
 }
 
+/** Long enough for a browser's answerer to start its ICE checks and get answers. */
+const CHECKS_WAIT = 2000;
+
 // ASCII only: the core has no text codec, and these texts need none.
 const bytes = (text: string) => Uint8Array.from(text, (character) => character.charCodeAt(0));
 const kinds = (kind: Event['kind']) => (events: readonly Event[]) =>
@@ -95,6 +100,18 @@ export function transportContract(name: string, makePair: () => TransportPair): 
         { kind: 'linkChecking', link: answer.link.value },
         { kind: 'linkOpen', link: answer.link.value },
       ]);
+    });
+
+    it('DR-04: reports no checks on the answerer before the offerer accepts its answer', async () => {
+      const pair = makePair();
+      current = pair;
+      const answererEvents = new Recorder();
+      pair.offerer.listen(new Recorder());
+      pair.answerer.listen(answererEvents);
+      const offer = await pair.settle(pair.offerer.createOffer());
+      await pair.settle(pair.answerer.acceptOffer(offer.description));
+      await pair.pause(CHECKS_WAIT);
+      expect(answererEvents.events).toEqual([]);
     });
 
     it('delivers the bytes sent, in order, both ways', async () => {

@@ -25,6 +25,10 @@ transportContract('FakeTransport', () => {
       }
       return result;
     },
+    pause: (delay) => {
+      clock.advance(delay);
+      return Promise.resolve();
+    },
     dispose: () => undefined,
   };
 });
@@ -87,9 +91,11 @@ describe('FakeNetwork descriptions', () => {
     }
     const offer = await ana.createOffer();
     const answer = await ben.acceptOffer(carried(offer.description, 'offer'));
+    clock.advance(0);
+    expect(events).toEqual([]);
     ana.acceptAnswer(offer.link, carried(answer.description, 'answer'));
     clock.advance(0);
-    expect(events).toEqual(['Ben checking', 'Ana checking', 'Ana open', 'Ben open']);
+    expect(events).toEqual(['Ana checking', 'Ben checking', 'Ana open', 'Ben open']);
   });
 });
 
@@ -100,18 +106,23 @@ describe('FakeNetwork.holdInChecks', () => {
     const ana = network.addDevice('Ana');
     const ben = network.addDevice('Ben');
     const events: string[] = [];
-    ana.listen({
-      linkChecking: () => events.push('checking'),
-      linkOpen: () => events.push('open'),
-      message: () => undefined,
-      linkClosed: () => undefined,
-    });
+    for (const [name, device] of [
+      ['Ana', ana],
+      ['Ben', ben],
+    ] as const) {
+      device.listen({
+        linkChecking: () => events.push(`${name} checking`),
+        linkOpen: () => events.push(`${name} open`),
+        message: () => undefined,
+        linkClosed: () => undefined,
+      });
+    }
     network.holdInChecks('Ben');
     const offer = await ana.createOffer();
     const answer = await ben.acceptOffer(offer.description);
     ana.acceptAnswer(offer.link, answer.description);
     clock.advance(60_000);
-    expect(events).toEqual(['checking']);
+    expect(events).toEqual(['Ana checking', 'Ben checking']);
   });
 });
 

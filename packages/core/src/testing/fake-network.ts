@@ -73,8 +73,6 @@ export class FakeNetwork {
       throw new Error(`Not an offer that can be answered: ${offer}`);
     }
     found.answerer = { device, link };
-    // The answerer has the offer's candidates: its checks start at once.
-    this.clock.setTimer(0, () => device.listener?.linkChecking(link));
     return fakeDescription('answer', id);
   }
 
@@ -85,8 +83,11 @@ export class FakeNetwork {
     if (found === undefined || offerer === undefined || answerer === undefined) {
       throw new Error(`Not an answer: ${answer}`);
     }
+    // Checks start on both ends once each knows the other: the answerer's
+    // device keeps showing its answer until then (DR-04).
     this.clock.setTimer(0, () => {
       offerer.device.listener?.linkChecking(offerer.link);
+      answerer.device.listener?.linkChecking(answerer.link);
       if (this.held.has(offerer.device.name) || this.held.has(answerer.device.name)) return;
       found.open = true;
       offerer.device.listener?.linkOpen(offerer.link);

@@ -26,6 +26,10 @@ describe.runIf(server.browser === 'chromium')('in Chromium', () => {
     offerer: new WebRtcTransport(),
     answerer: new WebRtcTransport(),
     settle: (until) => until,
+    pause: (delay) =>
+      new Promise((resolve) => {
+        setTimeout(resolve, delay);
+      }),
     dispose: () => undefined,
   }));
 });

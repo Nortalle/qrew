@@ -3,9 +3,16 @@ import type { LinkId, Opened, Transport, TransportListener } from '@qrew/core';
 /** No STUN or TURN server: devices reach each other on the local network only (D-14). */
 const CONFIGURATION: RTCConfiguration = { iceServers: [] };
 
+/** How often the answerer looks for the other end's first connectivity check, in milliseconds. */
+const CHECKS_POLL = 200;
+
 interface Link {
   readonly connection: RTCPeerConnection;
   readonly channel: RTCDataChannel;
+  /** The offerer has the answer, or this end is the answerer. */
+  answered: boolean;
+  checking: boolean;
+  poll?: ReturnType<typeof setInterval>;
 }
 
 /** Transport port over native WebRTC: one data channel per link, non-trickle ICE. */
@@ -19,22 +26,27 @@ export class WebRtcTransport implements Transport {
   }
 
   async createOffer(): Promise<Opened> {
-    const { link, connection } = this.open();
+    const { link, connection } = this.open(false);
     await connection.setLocalDescription(await connection.createOffer());
     return { link, description: await gathered(connection) };
   }
 
   async acceptOffer(description: string): Promise<Opened> {
-    const { link, connection } = this.open();
+    const { link, connection } = this.open(true);
     await connection.setRemoteDescription({ type: 'offer', sdp: description });
     await connection.setLocalDescription(await connection.createAnswer());
+    this.watchChecks(link);
     return { link, description: await gathered(connection) };
   }
 
   acceptAnswer(link: LinkId, description: string): void {
-    void this.links
-      .get(link.value)
-      ?.connection.setRemoteDescription({ type: 'answer', sdp: description });
+    const found = this.links.get(link.value);
+    if (found === undefined) return;
+    found.answered = true;
+    void found.connection.setRemoteDescription({ type: 'answer', sdp: description }).then(() => {
+      this.checkingIfStarted(link);
+      return undefined;
+    });
   }
 
   send(link: LinkId, bytes: Uint8Array): void {
@@ -45,27 +57,77 @@ export class WebRtcTransport implements Transport {
     this.links.get(link.value)?.channel.close();
   }
 
-  private open(): { link: LinkId; connection: RTCPeerConnection } {
+  private open(answered: boolean): { link: LinkId; connection: RTCPeerConnection } {
     const link = { value: this.nextLink++ };
     const connection = new RTCPeerConnection(CONFIGURATION);
     // Both ends create the same negotiated channel, so neither waits for the other's.
     const channel = connection.createDataChannel('qrew', { negotiated: true, id: 0 });
     channel.binaryType = 'arraybuffer';
-    connection.addEventListener('iceconnectionstatechange', () => {
-      if (connection.iceConnectionState === 'checking') this.listener?.linkChecking(link);
+    connection.addEventListener('iceconnectionstatechange', () => this.checkingIfStarted(link));
+    channel.addEventListener('open', () => {
+      this.checking(link);
+      this.listener?.linkOpen(link);
     });
-    channel.addEventListener('open', () => this.listener?.linkOpen(link));
     channel.addEventListener('message', ({ data }: MessageEvent<ArrayBuffer>) =>
       this.listener?.message(link, new Uint8Array(data)),
     );
     channel.addEventListener('close', () => {
+      clearInterval(this.links.get(link.value)?.poll);
       this.links.delete(link.value);
       connection.close();
       this.listener?.linkClosed(link);
     });
-    this.links.set(link.value, { connection, channel });
+    this.links.set(link.value, { connection, channel, answered, checking: false });
     return { link, connection };
   }
+
+  /** The offerer's checks with the answerer start once it has the answer: its ICE state "checking". */
+  private checkingIfStarted(link: LinkId): void {
+    const found = this.links.get(link.value);
+    if (found === undefined || found.poll !== undefined || !found.answered) return;
+    const state = found.connection.iceConnectionState;
+    if (state !== 'new' && state !== 'closed') this.checking(link);
+  }
+
+  /**
+   * The answerer's ICE state is "checking" as soon as it answers, long before
+   * the other end reads its answer: its checks with the other end start with
+   * the first check that it receives from it (DR-04).
+   */
+  private watchChecks(link: LinkId): void {
+    const found = this.links.get(link.value);
+    if (found === undefined) return;
+    found.poll = setInterval(() => void this.lookForChecks(link, found.connection), CHECKS_POLL);
+  }
+
+  private async lookForChecks(link: LinkId, connection: RTCPeerConnection): Promise<void> {
+    if (checksReceived(await connection.getStats(), connection)) this.checking(link);
+  }
+
+  /** Reports the link's checks once, before it opens. */
+  private checking(link: LinkId): void {
+    const found = this.links.get(link.value);
+    if (found === undefined || found.checking) return;
+    found.checking = true;
+    clearInterval(found.poll);
+    this.listener?.linkChecking(link);
+  }
+}
+
+/**
+ * A connectivity check received from the other end. A browser that counts no
+ * requests received gives its ICE state "connected" as the first sign.
+ */
+function checksReceived(stats: RTCStatsReport, connection: RTCPeerConnection): boolean {
+  let counted = false;
+  let received = false;
+  stats.forEach((report: Partial<RTCIceCandidatePairStats>) => {
+    if (report.type !== 'candidate-pair' || report.requestsReceived === undefined) return;
+    counted = true;
+    if (report.requestsReceived > 0) received = true;
+  });
+  const state = connection.iceConnectionState;
+  return received || (!counted && (state === 'connected' || state === 'completed'));
 }
 
 /** The local description once ICE gathering is complete: candidates are never trickled (D-14). */
