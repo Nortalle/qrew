@@ -410,6 +410,10 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Message protocol, design and slice plan: a resync `Snapshot` whose last
+  entry the follower holds is dropped only when every entry after it was
+  numbered in the sender's own entry epoch (a late answer); otherwise, some
+  numbered by a former leader, it is adopted and cuts the log back (DR-03).
 - Platform design, mockups and slice plan, after the second review of step
   5c's design: a disconnected device that admits a newcomer leaves
   `sc-23` with the newcomer's "joined" status; the disconnections its group

@@ -742,7 +742,12 @@ package "session (application service)" {
     otherwise with Snapshot. entry also takes each
     entry of Entries from its leader, then the
     entries kept aside that follow. resync: a
-    Snapshot from its leader replaces its replica
+    Snapshot from its leader whose last entry its
+    log holds is dropped when every entry after it
+    there was numbered in the sender's own entry
+    epoch (a late answer); otherwise, a former
+    leader having numbered some, it cuts the log
+    back. An adopted one replaces its replica
     (Replica.adoptAfterResync, at the fork point
     that Branches.forkPoint finds in the two epoch
     histories): actionsLost if the entries it
