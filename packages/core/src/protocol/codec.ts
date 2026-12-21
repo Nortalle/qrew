@@ -193,6 +193,14 @@ function encodeEntry(entry: Entry): unknown {
     const subject = toBase64Url(proposer.bytes);
     return { n, epoch: epoch.number, kind: 'action', subject, counter, action: payload };
   }
+  if (entry.kind === 'participantLeft') {
+    return {
+      n,
+      epoch: epoch.number,
+      kind: 'participant-left',
+      subject: toBase64Url(entry.subject.bytes),
+    };
+  }
   const { subject, displayName, realAddress } = entry;
   return {
     n,
@@ -349,6 +357,7 @@ function readEntry(body: Readonly<Record<string, unknown>>): Entry {
     const payload = readAppJson(body.action, 'an entry action', MAX_ACTION_SIZE);
     return { n, epoch, kind: 'action', action: { proposer: subject, counter, payload } };
   }
+  if (body.kind === 'participant-left') return { n, epoch, kind: 'participantLeft', subject };
   if (body.kind !== 'participant-joined') throw new Refused('an entry kind');
   return {
     n,

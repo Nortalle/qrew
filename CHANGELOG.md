@@ -217,6 +217,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   within `ENTRIES_WAIT`, then numbers its own kept proposals and what it
   kept aside; each follower resends its pending proposal to the new leader
   (DR-03).
+  The leader numbers that a member left in a `participant-left` entry,
+  which removes it from the list on every replica (SC-29).
 
 ### Changed
 

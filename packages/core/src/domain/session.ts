@@ -140,6 +140,16 @@ export class Session {
   }
 
   /**
+   * The leader numbers that a member left, in a participant-left entry,
+   * which removes it from the list (SC-29): on its Leave, or for a leader
+   * that left, as the new leader's first entry (SC-19).
+   */
+  remove(id: ParticipantId, app: AppStep): Applied {
+    const { epoch } = this.parts;
+    return this.withEntry({ n: this.last.n + 1, epoch, kind: 'participantLeft', subject: id }, app);
+  }
+
+  /**
    * The leader numbers an action (SC-17): refused as a repeat when its
    * proposer's counter is not above the last one numbered for it (DR-03);
    * refused with paused while the app does not run, since the leader numbers
@@ -252,7 +262,11 @@ export class Session {
     const { history } = this.parts;
     const { epoch } = entry;
     const applied =
-      entry.kind === 'action' ? this.withAction(entry.action, app) : this.withMember(entry, app);
+      entry.kind === 'action'
+        ? this.withAction(entry.action, app)
+        : entry.kind === 'participantJoined'
+          ? this.withMember(entry, app)
+          : this.without(entry.subject);
     const session = new Session(
       {
         ...this.parts,
@@ -277,6 +291,14 @@ export class Session {
     return {
       parts: { members: joined, appState: starts ? app.initialState(joined) : this.parts.appState },
       event: { kind: 'participantJoined', participant: subject },
+    };
+  }
+
+  /** A participant-left entry removes the member from the list (SC-29). */
+  private without(subject: ParticipantId): Change {
+    return {
+      parts: { members: this.members.filter(({ id }) => id.compare(subject) !== 0) },
+      event: { kind: 'participantLeft', participant: subject },
     };
   }
 
@@ -310,6 +332,6 @@ export class Session {
 
 /** What an entry changes in the session, and the domain event it raises. */
 interface Change {
-  readonly parts: Pick<SessionParts, 'members' | 'appState'>;
+  readonly parts: Partial<Pick<SessionParts, 'members' | 'appState'>>;
   readonly event: DomainEvent;
 }

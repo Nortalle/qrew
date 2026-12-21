@@ -90,6 +90,13 @@ const ENTRY = {
   },
 };
 
+const LEFT_ENTRY = {
+  ...ENVELOPE,
+  from: ANA,
+  t: 'Entry',
+  body: { n: 3, epoch: 1, kind: 'participant-left', subject: BEN },
+};
+
 const ACTION_ENTRY = {
   ...ENVELOPE,
   from: ANA,
@@ -207,6 +214,7 @@ describe('encodeMessage and decodeMessage', () => {
     ['ActionRefused while the app does not run', changed(ACTION_REFUSED, 'body.reason', 'paused')],
     ['Entry', ENTRY],
     ['Entry of an action', ACTION_ENTRY],
+    ['Entry of a member that left', LEFT_ENTRY],
     ['LinkState', LINK_STATE],
     ['ForwardedOffer', FORWARDED_OFFER],
     ['ForwardedAnswer', FORWARDED_ANSWER],
@@ -281,7 +289,11 @@ describe('encodeMessage and decodeMessage', () => {
 
   it('gives the entry as a domain value', () => {
     const message = decoded(ENTRY);
-    if (message instanceof Invalid || message.t !== 'Entry' || message.body.kind === 'action')
+    if (
+      message instanceof Invalid ||
+      message.t !== 'Entry' ||
+      message.body.kind !== 'participantJoined'
+    )
       throw new Error('expected a participant-joined Entry');
     expect(message.body.kind).toBe('participantJoined');
     expect(message.body.subject.compare(ben)).toBe(0);
@@ -310,6 +322,28 @@ describe('encodeMessage and decodeMessage', () => {
     expect(message.body.action.proposer.compare(ben)).toBe(0);
     expect(message.body.action.counter).toBe(3);
     expect(message.body.action.payload).toEqual({ cell: 4 });
+  });
+
+  it("SC-29: encodes the leader's participant-left entry, and gives it as a domain value", () => {
+    const left = anaAndBen().remove(ben, app);
+    if (left.entry === undefined) throw new Error('expected an entry');
+    const envelope: Envelope = {
+      v: 1,
+      id: 7,
+      from: ana,
+      e: Epoch.FIRST,
+      t: 'Entry',
+      body: left.entry,
+    };
+    expect(json(encodeMessage(envelope))).toEqual(changed(LEFT_ENTRY, 'body.n', 2));
+    const message = decoded(LEFT_ENTRY);
+    if (message instanceof Invalid || message.t !== 'Entry') throw new Error('expected an Entry');
+    expect(message.body).toEqual({
+      n: 3,
+      epoch: Epoch.FIRST,
+      kind: 'participantLeft',
+      subject: ben,
+    });
   });
 
   it('ignores fields it does not know (message protocol, Versioning)', () => {

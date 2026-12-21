@@ -30,5 +30,13 @@ export interface ParticipantJoinedEntry {
   readonly realAddress: boolean;
 }
 
+/** A member that left the session (SC-29). */
+export interface ParticipantLeftEntry {
+  readonly n: number;
+  readonly epoch: Epoch;
+  readonly kind: 'participantLeft';
+  readonly subject: ParticipantId;
+}
+
 /** A numbered element of the leader's log (message protocol, Entries). */
-export type Entry = ActionEntry | ParticipantJoinedEntry;
+export type Entry = ActionEntry | ParticipantJoinedEntry | ParticipantLeftEntry;

@@ -271,6 +271,34 @@ function numbered(session: Session, proposed: Action) {
   return result;
 }
 
+describe('Session.remove', () => {
+  it('SC-29: numbers a participant-left entry after the last one, in the current epoch, which removes the member and tells that it left', () => {
+    const joined = admitted(
+      admitted(created(1, 8), ben, name('Ben')).session,
+      chloe,
+      name('Chloe'),
+    );
+    const { session, entry, events } = joined.session.remove(ben, app);
+    expect(entry).toEqual({ n: 3, epoch: Epoch.FIRST, kind: 'participantLeft', subject: ben });
+    expect(session.members.map((member) => member.displayName.text)).toEqual(['Ana', 'Chloe']);
+    expect(session.last).toEqual(new LogPoint(3, Epoch.FIRST));
+    expect(session.appState).toEqual(joined.session.appState);
+    expect(events).toEqual([{ kind: 'participantLeft', participant: ben }]);
+  });
+
+  it("SC-29: a follower applies the leader's participant-left entry as the leader did", () => {
+    const leader = admitted(created(1, 8), ben, name('Ben')).session;
+    const follower = followerOf(leader);
+    const removed = leader.remove(ben, app);
+    if (removed.entry === undefined) throw new Error('expected an entry');
+    const applied = follower.applyEntry(removed.entry, Epoch.FIRST, app);
+    if (typeof applied === 'string') throw new Error(`refused: ${applied}`);
+    expect(applied.session.members).toEqual(removed.session.members);
+    expect(applied.session.last).toEqual(removed.session.last);
+    expect(applied.events).toEqual(removed.events);
+  });
+});
+
 describe('Session.number', () => {
   it('SC-17: numbers an action after the last entry, in the current epoch, and applies it', () => {
     const session = anaBenChloe();
