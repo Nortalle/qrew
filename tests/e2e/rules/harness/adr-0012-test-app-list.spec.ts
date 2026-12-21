@@ -1,7 +1,7 @@
 import { expect, type Page, test as base } from '@playwright/test';
 import { appArea, proposeAtOnce } from '../../steps/actions.ts';
 import { Harness } from '../../steps/fixtures.ts';
-import { createSession, join } from '../../steps/handshake.ts';
+import { CONTROLS, createSession, join, reach } from '../../steps/handshake.ts';
 import { checkChangedFrames } from '../../steps/screen-checks.ts';
 
 const test = base.extend<{ harness: Harness }>({
@@ -27,6 +27,23 @@ test("ADR-0012: the test app's list announces each action applied, politely, wit
   await expect(log).toHaveText('No action yet.');
   await proposeAtOnce(page, harness, ['Ben']);
   await expect(log.getByRole('listitem')).toHaveText(['Action by Ben']);
+  await checkChangedFrames(page, harness);
+});
+
+test("ADR-0012: the test app's list still names a proposer who left", async ({ page, harness }) => {
+  await linked(page, harness);
+  await proposeAtOnce(page, harness, ['Ben']);
+  const ana = appArea(harness.device('Ana'));
+  await expect(ana.getByRole('listitem')).toHaveText(['Action by Ben']);
+  const ben = harness.device('Ben');
+  await ben.getByRole('button', { name: CONTROLS.session }).click();
+  await ben.getByRole('menuitem', { name: CONTROLS.leave }).click();
+  await reach(page, harness, 'Ben', 'sc-32-home');
+  await expect(harness.device('Ana').getByRole('status').filter({ hasText: /\S/u })).toHaveText(
+    'Ben left',
+  );
+  // The action carries the display name taken when it was proposed (SC-29).
+  await expect(ana.getByRole('listitem')).toHaveText(['Action by Ben']);
   await checkChangedFrames(page, harness);
 });
 
