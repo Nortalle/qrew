@@ -812,14 +812,21 @@ package "session (application service)" {
     The participantDisconnected events of its own
     group of one's entries tell nothing: the list is
     enough, and no text names the side that lost the
-    network. It ends when the device follows again a
-    leader that it hears: at once if it started no
-    epoch of its own, else at the merge's outcome, its
-    merge Snapshot or its own EpochStarted when its
-    branch is kept, which also ends a returner's QR
-    handshake screens, with the status connectedAgain
-    (SC-24); or when it leads a group in which it
-    hears another member, a newcomer admitted, whose
+    network; nor does its own participant's: a
+    device is never told its own disconnection, which
+    its leader numbered while its page was hidden,
+    for example. A device that started no epoch of
+    its own meanwhile (a leader, or a hidden page)
+    ends the state once it hears its leader again
+    and another member: for a leader, which hears
+    itself, another member. One that started an
+    epoch of its own ends it only at the merge's
+    outcome, its merge Snapshot or its own
+    EpochStarted when its branch is kept, which also
+    ends a returner's QR handshake screens. Either
+    way with the status connectedAgain (SC-24); or
+    when it leads a group in which it hears another
+    member, a newcomer admitted, whose
     participantJoined status is told instead.
   end note
   class HandshakeView <<value object>> {

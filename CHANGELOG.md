@@ -410,6 +410,11 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Design and slice plan, SC-23: a device that started no epoch of its own
+  while disconnected (a leader, or a hidden page) leaves `sc-23` once it
+  hears its leader and another member again; one that started an epoch
+  leaves it only at the merge's outcome; a device is never told its own
+  disconnection.
 - Design and slice plan: `Session.entriesAfter(n, fits)` cuts a page where
   the caller's `fits` says, the leader and a source passing the codec's
   `fitsInMessage`, since the domain cannot know the encoded size.
