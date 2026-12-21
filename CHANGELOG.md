@@ -113,129 +113,147 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   checks or cut it off (`cutOff`), and the handshake runner keeps the
   newcomer until Welcome (`Newcomer`). K2 now runs while Chromium's fake
   camera films a code.
-- Platform networked session (Step 6, slice 4): the Transport port's
-  `publishesRealAddress()`, learnt from a throwaway offer that opens no link
-  (DR-02), in the WebRTC transport and in the FakeNetwork, which sets it for
-  each device; the Transport contract checks that it opens no link. When the
-  throwaway offer's ICE gathering does not complete within 2 s, as with no
-  network at all, the candidates gathered by then decide. The creator learns
-  it when it creates the session, a newcomer when it joins, and the session
-  keeps it for each member. The leader sends each participant-joined entry to
-  the other members, which apply it, so that every participant sees a
-  newcomer, not only the leader. Each device tells the others its links
-  (LinkState) once it knows who is at their other end, routes a message to a
-  participant it has no link with through the links that the others told, and
-  relays unchanged a message that names another participant. A message to
-  everyone (LinkState, the leader's entries) is relayed to the participants
-  that its sender has no link with, and each device drops the copies that come
-  by another route. A newcomer may join through a QR handshake with any
-  participant: one that is not the leader forwards the newcomer's request to
-  the leader, the envelope's `to` naming the leader so that the relays on its
-  route pass it on, and the leader's Welcome comes back by the same route. The
-  newcomer then links with every other participant through forwarded
-  handshakes (`ForwardedOffer`, `ForwardedAnswer`) that go through its QR
-  handshake participant, with no other QR handshake (SC-08), and whose
-  connection data are carried whole, never trimmed to a QR code's capacity:
-  the device that publishes a local address offers, else the smaller
-  participant identifier (DR-02). A device forgets a link that closes and, if
-  it knew who was at its other end, tells the others its links again. Each
-  end of a forwarded handshake counts `LINK_OPEN_TIMEOUT` from sending its
-  offer or its answer: past it, or with connection data that no message can
-  carry, the handshake ends relayed, its link closed, and the device tells
-  its links, so that a relay carries the pair's messages (SC-09); its entry
-  stays, so that the pair is offered once (DR-02). A forwarded link that
-  opened and then closes ends its entry, and the pair is offered again.
-  An app's contract gives its rules, `validate(state, action, proposer)` and
-  `apply(state, action)`; the test app appends each action it applies to its
-  list and refuses the actions it was given (SC-18). The session numbers an
-  action after its last entry, once the app's rules accept it, and applies
-  it; it refuses an action whose counter its proposer already had numbered
-  (DR-03), and any action while the app does not run. Every replica applies
-  the leader's action entries in the order of their numbers, and the
-  protocol's `Entry` carries them, their subject and counter the proposer's.
-  A replica proposes under its next counter and keeps its proposals in
-  order, dropping none: the first is pending until an entry or a snapshot
-  shows it numbered (its counter at most the participant's last numbered
-  one) or the leader refuses it, which the protocol's `ActionRefused`
-  carries with its reason, `rules` or `paused`; the next is then pending.
-  The session logic's action pipeline admits newcomers on the leader, in
-  place of the session logic, and carries the leader's order: the screens
-  propose an action (`SessionApi.proposeAction`), which a follower sends to
-  the leader (`ProposeAction`) and the leader numbers at once if it is its
-  own; the leader numbers each action that the app's rules accept and sends
-  its entry to everyone, or answers `ActionRefused`; once a participant's
-  pending proposal is numbered or refused, its next one goes. An `Entry` or
-  an `ActionRefused` counts only from the leader that the device follows. A
-  refused action is applied by no participant and shows nothing (SC-17,
-  SC-18, DR-03). The mesh runner tells the session logic when its route to
-  a member changes or appears (a link opens to a known peer or closes, or a
-  `LinkState` changes the mesh); if that member is the leader, a follower
-  resends its pending proposal with the same counter, so that one lost on a
-  link that closed, or one that found no route, is numbered once; the
-  leader answers a resend of the last action it refused to that proposer
-  with the same `ActionRefused`, without asking the app's rules again
-  (DR-03). An app's view is given the participants, the local participant
-  and `propose(action)`; the test app's view proposes an action that names
-  its participant ("Add an action") and lists the applied actions with
-  their proposers, in English and French. End to end, SC-17 runs in the
-  harness, and K3's criterion test, eight devices proposing at once, in
-  Playwright projects of its own on the three engines. Epochs compare by
-  number, and log points by entry epoch, then number, so that the longest
-  log of a group is found; among the participants present, the leader is the
-  first by seniority (SC-19, SC-21). The session aggregate leads, follows
-  and adopts epochs: a new leader starts an epoch one higher than any it
-  knows (`startEpoch`); a participant follows a later epoch, or the same
-  epoch from a leader ranked first (`follow`), and takes its leader's
-  snapshot (`adopt`); its log gives its entries after a number, 16 at most
-  (`entriesAfter`). An entry, a refusal, an epoch or a snapshot sent in an
-  older epoch is refused (SC-20), and an entry already applied with another
-  entry epoch shows a diverged log. The protocol encodes and checks
-  `Heartbeat`, `Away`, `Back`, `EpochStarted`, `EpochAck`, `EntriesRequest`,
-  `Entries` (up to 16 consecutive entries), `ResyncRequest` and `Snapshot`,
-  and gives the timing constants of heartbeats, silence and elections.
-  `EntriesRequest` carries the new leader's last entry, after which its
-  source gives the next page, and each page is awaited `ENTRIES_WAIT` (1 s).
-  A session knows its base, the snapshot point its log starts after, and
-  whether it holds a point, so that the entries after it extend its log.
-  Every member sends a `Heartbeat` each second, with the leader it follows
-  and its last entry, and `Away` or `Back` when its page is hidden or
-  visible again; a member from which nothing arrives, by any route, for
-  `SILENCE_TIMEOUT` is silent, and one away only once no route reaches it
-  (DR-07).
-  When the leader it follows is silent or away, a participant follows the
-  new leader's `EpochStarted` that it kept aside, or ranks by seniority the
-  members it hears that are not away: the first starts an epoch one higher
-  than any it knows and names every member it hears, away ones included;
-  the others wait `ELECTION_WAIT` for it, then skip it. An `EpochStarted`
-  that comes while the leader is still heard is kept aside, with the entries
-  of its sender, and an election ends when the leader is heard again; a
-  participant whose page is hidden ranks nobody and follows at once an epoch
-  that names it (SC-19, DR-07). A new leader numbers nothing before it has
-  caught up: it waits for the `EpochAck` of the members it named, fetches
-  the longest log acknowledged, page after page, from a source it still
-  hears, giving up a source that no route reaches or that does not answer
-  within `ENTRIES_WAIT`, then numbers its own kept proposals and what it
-  kept aside; each follower resends its pending proposal to the new leader
-  (DR-03).
-  The leader numbers that a member left in a `participant-left` entry,
-  which removes it from the list on every replica (SC-29). The protocol
-  encodes and checks `Leave`, which has no body, and gives `LEAVE_GRACE`
-  (1 s).
-  A participant leaves at once: it sends `Leave` to everyone it reaches,
-  closes its links `LEAVE_GRACE` later and shows the home screen, its record
-  keeping only the language and the sound and vibration choice; the leader
-  removes it, and the others show that it left. A leader's `Leave` starts an
-  election at once: a member that sent `Leave` is neither ranked nor named,
-  and the new leader removes it as its first entry once it has caught up; a
-  forwarded handshake with a participant that is no longer a member ends
-  (SC-19, SC-29). The "Session" menu gains "Leave", and the status line
-  shows that a participant left beside a broken-link icon, in English and
-  French. A device that leaves forgets the session: its leadership runner,
-  action pipeline and handshake runner drop what they kept (its role,
-  election and catching up, the proposals kept aside, the forwarded
-  handshakes with their timers and links under way, a QR flow under way),
-  and `LEAVE_GRACE` later its mesh runner closes every link and forgets the
-  session's members, so that a session joined next starts afresh.
+- Platform networked session (Step 6, slice 4), forwarded handshakes:
+  - The Transport port's `publishesRealAddress()`, learnt from a throwaway
+    offer that opens no link (DR-02), in the WebRTC transport and in the
+    FakeNetwork, which sets it for each device; the Transport contract checks
+    that it opens no link. When the throwaway offer's ICE gathering does not
+    complete within 2 s, as with no network at all, the candidates gathered
+    by then decide.
+  - The creator learns it when it creates the session, a newcomer when it
+    joins, and the session keeps it for each member.
+  - The leader sends each participant-joined entry to the other members,
+    which apply it, so that every participant sees a newcomer, not only the
+    leader.
+  - The newcomer links with every other participant through forwarded
+    handshakes (`ForwardedOffer`, `ForwardedAnswer`) that go through its QR
+    handshake participant, with no other QR handshake (SC-08), and whose
+    connection data are carried whole, never trimmed to a QR code's
+    capacity: the device that publishes a local address offers, else the
+    smaller participant identifier (DR-02).
+  - Each end of a forwarded handshake counts `LINK_OPEN_TIMEOUT` from
+    sending its offer or its answer: past it, or with connection data that
+    no message can carry, the handshake ends relayed, its link closed, and
+    the device tells its links, so that a relay carries the pair's messages
+    (SC-09); its entry stays, so that the pair is offered once (DR-02). A
+    forwarded link that opened and then closes ends its entry, and the pair
+    is offered again.
+- Platform networked session (Step 6, slice 4), relays:
+  - Each device tells the others its links (LinkState) once it knows who is
+    at their other end, routes a message to a participant it has no link
+    with through the links that the others told, and relays unchanged a
+    message that names another participant.
+  - A message to everyone (LinkState, the leader's entries) is relayed to
+    the participants that its sender has no link with, and each device drops
+    the copies that come by another route.
+  - A newcomer may join through a QR handshake with any participant: one
+    that is not the leader forwards the newcomer's request to the leader,
+    the envelope's `to` naming the leader so that the relays on its route
+    pass it on, and the leader's Welcome comes back by the same route.
+  - A device forgets a link that closes and, if it knew who was at its other
+    end, tells the others its links again.
+- Platform networked session (Step 6, slice 4), the leader's order:
+  - An app's contract gives its rules, `validate(state, action, proposer)`
+    and `apply(state, action)`; the test app appends each action it applies
+    to its list and refuses the actions it was given (SC-18).
+  - The session numbers an action after its last entry, once the app's
+    rules accept it, and applies it; it refuses an action whose counter its
+    proposer already had numbered (DR-03), and any action while the app does
+    not run. Every replica applies the leader's action entries in the order
+    of their numbers, and the protocol's `Entry` carries them, their subject
+    and counter the proposer's.
+  - A replica proposes under its next counter and keeps its proposals in
+    order, dropping none: the first is pending until an entry or a snapshot
+    shows it numbered (its counter at most the participant's last numbered
+    one) or the leader refuses it, which the protocol's `ActionRefused`
+    carries with its reason, `rules` or `paused`; the next is then pending.
+  - The session logic's action pipeline admits newcomers on the leader, in
+    place of the session logic, and carries the leader's order: the screens
+    propose an action (`SessionApi.proposeAction`), which a follower sends
+    to the leader (`ProposeAction`) and the leader numbers at once if it is
+    its own; the leader numbers each action that the app's rules accept and
+    sends its entry to everyone, or answers `ActionRefused`; once a
+    participant's pending proposal is numbered or refused, its next one
+    goes. An `Entry` or an `ActionRefused` counts only from the leader that
+    the device follows. A refused action is applied by no participant and
+    shows nothing (SC-17, SC-18, DR-03).
+  - The mesh runner tells the session logic when its route to a member
+    changes or appears (a link opens to a known peer or closes, or a
+    `LinkState` changes the mesh); if that member is the leader, a follower
+    resends its pending proposal with the same counter, so that one lost on
+    a link that closed, or one that found no route, is numbered once; the
+    leader answers a resend of the last action it refused to that proposer
+    with the same `ActionRefused`, without asking the app's rules again
+    (DR-03).
+  - An app's view is given the participants, the local participant and
+    `propose(action)`; the test app's view proposes an action that names its
+    participant ("Add an action") and lists the applied actions with their
+    proposers, in English and French.
+  - End to end, SC-17 runs in the harness, and K3's criterion test, eight
+    devices proposing at once, in Playwright projects of its own on the
+    three engines.
+- Platform networked session (Step 6, slice 4), failover:
+  - Epochs compare by number, and log points by entry epoch, then number,
+    so that the longest log of a group is found; among the participants
+    present, the leader is the first by seniority (SC-19, SC-21).
+  - The session aggregate leads, follows and adopts epochs: a new leader
+    starts an epoch one higher than any it knows (`startEpoch`); a
+    participant follows a later epoch, or the same epoch from a leader
+    ranked first (`follow`), and takes its leader's snapshot (`adopt`); its
+    log gives its entries after a number, 16 at most (`entriesAfter`). An
+    entry, a refusal, an epoch or a snapshot sent in an older epoch is
+    refused (SC-20), and an entry already applied with another entry epoch
+    shows a diverged log.
+  - The protocol encodes and checks `Heartbeat`, `Away`, `Back`,
+    `EpochStarted`, `EpochAck`, `EntriesRequest`, `Entries` (up to 16
+    consecutive entries), `ResyncRequest` and `Snapshot`, and gives the
+    timing constants of heartbeats, silence and elections. `EntriesRequest`
+    carries the new leader's last entry, after which its source gives the
+    next page, and each page is awaited `ENTRIES_WAIT` (1 s).
+  - A session knows its base, the snapshot point its log starts after, and
+    whether it holds a point, so that the entries after it extend its log.
+  - Every member sends a `Heartbeat` each second, with the leader it follows
+    and its last entry, and `Away` or `Back` when its page is hidden or
+    visible again; a member from which nothing arrives, by any route, for
+    `SILENCE_TIMEOUT` is silent, and one away only once no route reaches it
+    (DR-07).
+  - When the leader it follows is silent or away, a participant follows the
+    new leader's `EpochStarted` that it kept aside, or ranks by seniority
+    the members it hears that are not away: the first starts an epoch one
+    higher than any it knows and names every member it hears, away ones
+    included; the others wait `ELECTION_WAIT` for it, then skip it.
+  - An `EpochStarted` that comes while the leader is still heard is kept
+    aside, with the entries of its sender, and an election ends when the
+    leader is heard again; a participant whose page is hidden ranks nobody
+    and follows at once an epoch that names it (SC-19, DR-07).
+  - A new leader numbers nothing before it has caught up: it waits for the
+    `EpochAck` of the members it named, fetches the longest log
+    acknowledged, page after page, from a source it still hears, giving up a
+    source that no route reaches or that does not answer within
+    `ENTRIES_WAIT`, then numbers its own kept proposals and what it kept
+    aside; each follower resends its pending proposal to the new leader
+    (DR-03).
+- Platform networked session (Step 6, slice 4), leaving:
+  - The leader numbers that a member left in a `participant-left` entry,
+    which removes it from the list on every replica (SC-29). The protocol
+    encodes and checks `Leave`, which has no body, and gives `LEAVE_GRACE`
+    (1 s).
+  - A participant leaves at once: it sends `Leave` to everyone it reaches,
+    closes its links `LEAVE_GRACE` later and shows the home screen, its
+    record keeping only the language and the sound and vibration choice;
+    the leader removes it, and the others show that it left.
+  - A leader's `Leave` starts an election at once: a member that sent
+    `Leave` is neither ranked nor named, and the new leader removes it as
+    its first entry once it has caught up; a forwarded handshake with a
+    participant that is no longer a member ends (SC-19, SC-29).
+  - The "Session" menu gains "Leave", and the status line shows that a
+    participant left beside a broken-link icon, in English and French.
+  - A device that leaves forgets the session: its leadership runner, action
+    pipeline and handshake runner drop what they kept (its role, election
+    and catching up, the proposals kept aside, the forwarded handshakes with
+    their timers and links under way, a QR flow under way), and
+    `LEAVE_GRACE` later its mesh runner closes every link and forgets the
+    session's members, so that a session joined next starts afresh.
 
 ### Changed
 
