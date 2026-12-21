@@ -21,16 +21,22 @@ const app: AppStep = {
   apply: (state, { payload }) => (Array.isArray(state) ? [...state, payload] : state),
 };
 
-/** Ana's session, once Ben is admitted, and Ben's replica of it. */
-function bensReplica(): { leader: Session; replica: Replica } {
-  const name = (text: string) => DisplayName.of(text) ?? fail('a name');
-  const created = Session.create(
+const name = (text: string) => DisplayName.of(text) ?? fail('a name');
+
+/** What Session.create takes for Ana's session of the test app, alone. */
+function anaAlone(): Parameters<typeof Session.create> {
+  return [
     new SessionId(new Uint8Array(16).fill(9)),
     'test-app',
     new AppLimits(1, 8),
     new Participant(ana, name('Ana'), 'connected'),
     app,
-  ).session;
+  ];
+}
+
+/** Ana's session, once Ben is admitted, and Ben's replica of it. */
+function bensReplica(): { leader: Session; replica: Replica } {
+  const created = Session.create(...anaAlone()).session;
   const admitted = created.admit(ben, name('Ben'), false, app);
   if (typeof admitted === 'string') return fail('an admission');
   return { leader: admitted.session, replica: Replica.welcome(ben, admitted.session) };
@@ -41,49 +47,70 @@ function numbered(session: Session, proposer: ParticipantId, counter: number) {
   return typeof result === 'string' ? fail(`a numbered action, not ${result}`) : result;
 }
 
+/** The counters of the proposals that the replica keeps, in order. */
+function kept(replica: Replica): number[] {
+  return replica.proposals.map(({ counter }) => counter);
+}
+
 describe('Replica, proposals', () => {
-  it('DR-03: proposes under its next counter, one more for each proposal', () => {
+  it('SC-17, DR-03: proposes under its next counter, one more for each, and keeps them in order', () => {
     const { replica } = bensReplica();
     expect(replica.nextCounter).toBe(1);
     expect(replica.pending).toBeUndefined();
-    const proposed = replica.propose('first');
-    expect(proposed.pending).toEqual({ proposer: ben, counter: 1, payload: 'first' });
-    expect(proposed.nextCounter).toBe(2);
+    const proposed = replica.propose('first').propose('second');
+    expect(proposed.proposals).toEqual([
+      { proposer: ben, counter: 1, payload: 'first' },
+      { proposer: ben, counter: 2, payload: 'second' },
+    ]);
+    expect(proposed.pending).toEqual(proposed.proposals[0]);
+    expect(proposed.nextCounter).toBe(3);
     expect(proposed.session).toBe(replica.session);
   });
 
-  it('DR-03: keeps its proposal until the entry that numbers it, then forgets it', () => {
+  it('SC-17, DR-03: keeps its proposals until an entry numbers the pending one, the next one then pending', () => {
     const { leader, replica } = bensReplica();
-    const proposed = replica.propose(1);
-    // Another proposer's action leaves Ben's proposal pending.
+    const proposed = replica.propose(1).propose(2);
+    // Another proposer's action leaves Ben's proposals kept.
     const anas = numbered(leader, ana, 1);
     const afterAnas = proposed.record(anas);
-    expect(afterAnas.pending).toEqual(proposed.pending);
+    expect(kept(afterAnas)).toEqual([1, 2]);
     expect(afterAnas.session).toBe(anas.session);
     // So does a newcomer's entry.
     const chloe = new ParticipantId(new Uint8Array(16).fill(3));
     const joined = anas.session.admit(chloe, undefined, false, app);
     if (typeof joined === 'string') fail('an admission');
     const afterChloe = afterAnas.record(joined);
-    expect(afterChloe.pending).toEqual(proposed.pending);
-    const bens = numbered(joined.session, ben, 1);
-    expect(afterChloe.record(bens).pending).toBeUndefined();
-    expect(afterChloe.record(bens).nextCounter).toBe(2);
-    // Nothing pending, nothing to forget.
-    expect(replica.record(anas).pending).toBeUndefined();
+    expect(kept(afterChloe)).toEqual([1, 2]);
+    const bens = afterChloe.record(numbered(joined.session, ben, 1));
+    expect(kept(bens)).toEqual([2]);
+    expect(bens.pending?.counter).toBe(2);
+    expect(bens.nextCounter).toBe(3);
+    // Nothing kept, nothing to drop.
+    expect(kept(replica.record(anas))).toEqual([]);
   });
 
-  it('DR-03: keeps its proposal through an entry that numbers an older action of its own', () => {
+  it('SC-17, DR-03: drops every kept proposal that its last numbered counter shows numbered', () => {
+    const { leader, replica } = bensReplica();
+    const proposed = replica.propose(1).propose(2).propose(3);
+    // A session in which the leader numbered Ben's first two, as a snapshot gives it.
+    const both = numbered(numbered(leader, ben, 1).session, ben, 2);
+    expect(kept(proposed.record(both))).toEqual([3]);
+    // A session that does not name it, such as one it has left, numbered none of them.
+    const without = numbered(Session.create(...anaAlone()).session, ana, 1);
+    expect(kept(proposed.record(without))).toEqual([1, 2, 3]);
+  });
+
+  it('SC-17, DR-03: keeps its proposals through an entry that numbers an older action of its own', () => {
     const { leader, replica } = bensReplica();
     const proposed = replica
       .propose(1)
       .record(numbered(leader, ben, 1))
       .propose(2);
     const older = numbered(leader, ben, 1);
-    expect(proposed.record(older).pending).toEqual({ proposer: ben, counter: 2, payload: 2 });
+    expect(proposed.record(older).proposals).toEqual([{ proposer: ben, counter: 2, payload: 2 }]);
   });
 
-  it('SC-18: forgets its proposal when the leader refuses it, and tells it', () => {
+  it('SC-18: forgets its proposal when the leader refuses it, and raises actionRefused', () => {
     const { replica } = bensReplica();
     const proposed = replica.propose('refused');
     const refused = proposed.refused(1, 'rules');
@@ -91,15 +118,25 @@ describe('Replica, proposals', () => {
     expect(refused.events).toHaveLength(1);
     expect(refused.events[0]).toMatchObject({ kind: 'actionRefused', reason: 'rules' });
     expect(refused.events[0]?.participant.compare(ben)).toBe(0);
-    expect(proposed.record(refused).pending).toBeUndefined();
+    expect(kept(proposed.record(refused))).toEqual([]);
+  });
+
+  it('SC-17, DR-03: once the leader refuses the pending proposal, the next one is pending', () => {
+    const { replica } = bensReplica();
+    const proposed = replica.propose('refused').propose('next');
+    const afterRefusal = proposed.record(proposed.refused(1, 'rules'));
+    expect(afterRefusal.pending).toEqual({ proposer: ben, counter: 2, payload: 'next' });
   });
 
   it('SC-18: keeps its proposal when the refusal names another counter', () => {
     const { replica } = bensReplica();
-    const proposed = replica.propose('second');
-    const stale = proposed.refused(7, 'rules');
-    expect(stale.events).toEqual([]);
-    expect(proposed.record(stale).pending).toEqual(proposed.pending);
+    const proposed = replica.propose('first').propose('second');
+    // A refusal of a kept proposal that is not under way, or of none, refuses nothing.
+    for (const counter of [2, 7]) {
+      const stale = proposed.refused(counter, 'rules');
+      expect(stale.events).toEqual([]);
+      expect(kept(proposed.record(stale))).toEqual([1, 2]);
+    }
     expect(replica.refused(1, 'rules').events).toEqual([]);
   });
 });

@@ -6,40 +6,46 @@ import type { Session } from './session.ts';
 
 /**
  * One device's own wrapper around its copy of the session aggregate: its
- * participant identifier, its next proposal counter and the proposal that
- * awaits its entry or its refusal (DR-03).
+ * participant identifier, its next proposal counter and its proposals not
+ * numbered yet, in the order proposed (DR-03).
  */
 export class Replica {
   private constructor(
     readonly self: ParticipantId,
     readonly session: Session,
     readonly nextCounter: number,
-    /** The proposal not numbered yet: one at a time keeps the proposer's order. */
-    readonly pending: Action | undefined,
+    /** This device's actions not numbered yet, in order; none is dropped (DR-03). */
+    readonly proposals: readonly Action[],
   ) {}
 
   static welcome(self: ParticipantId, snapshot: Session): Replica {
-    return new Replica(self, snapshot, 1, undefined);
+    return new Replica(self, snapshot, 1, []);
   }
 
-  /** A proposal of this device, under its next counter; there is no other proposal pending. */
+  /** The first kept proposal, the one under way: the next is proposed once it is numbered or refused. */
+  get pending(): Action | undefined {
+    return this.proposals[0];
+  }
+
+  /** A proposal of this device, under its next counter, kept after the earlier ones. */
   propose(payload: AppJson): Replica {
     const action = { proposer: this.self, counter: this.nextCounter, payload };
-    return new Replica(this.self, this.session, this.nextCounter + 1, action);
+    return new Replica(this.self, this.session, this.nextCounter + 1, [...this.proposals, action]);
   }
 
   /**
-   * Keeps the session that a command gave, and forgets the pending proposal
-   * once its entry numbers it, or once it is refused (DR-03, SC-18).
+   * Keeps the session that a command gave, and drops every kept proposal
+   * that it shows numbered, whatever command numbered it: its counter is not
+   * above this device's last numbered one (DR-03). Drops the pending one
+   * when the command refused it (SC-18).
    */
   record(applied: Applied): Replica {
-    const settled = this.settles(applied);
-    return new Replica(
-      this.self,
-      applied.session,
-      this.nextCounter,
-      settled ? undefined : this.pending,
-    );
+    const self = applied.session.members.find(({ id }) => id.compare(this.self) === 0);
+    const numbered = self?.lastCounter ?? 0;
+    // Only refused gives an actionRefused event, and only for the pending proposal.
+    const refused = applied.events.some(({ kind }) => kind === 'actionRefused');
+    const kept = this.proposals.slice(refused ? 1 : 0).filter(({ counter }) => counter > numbered);
+    return new Replica(this.self, applied.session, this.nextCounter, kept);
   }
 
   /** The leader refused a proposal of this device: refused, if it is the pending one (SC-18). */
@@ -49,15 +55,5 @@ export class Replica {
       session: this.session,
       events: pending ? [{ kind: 'actionRefused', participant: this.self, reason }] : [],
     };
-  }
-
-  private settles({ entry, events }: Applied): boolean {
-    const { pending, self } = this;
-    if (pending === undefined) return false;
-    if (entry?.kind === 'action') {
-      return entry.action.proposer.compare(self) === 0 && entry.action.counter === pending.counter;
-    }
-    // Only refused gives an actionRefused event, and only for this device's pending proposal.
-    return events.some(({ kind }) => kind === 'actionRefused');
   }
 }
