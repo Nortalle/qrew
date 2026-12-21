@@ -182,7 +182,11 @@ and ADR-0010 for K4 and K5. The harness is how:
   A step whose own action moves the focus and changes the status at once
   (choosing a language) checks itself that the focus stays on the control it
   used, then runs the same checks without the focus comparison for that
-  device only.
+  device only. Only one frame of the page holds the focus, while each real
+  device has its own: in every engine, a frame whose device's screen changed
+  after another's reports its body as focused. Each frame therefore records
+  the element it last focused, and the checks read it for a frame that does
+  not hold the focus, as long as it is still in the page.
   axe-core's "incomplete" results are attached to the Playwright report, kept
   as an artifact of the CI run.
 
