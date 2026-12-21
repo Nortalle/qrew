@@ -404,6 +404,9 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
     it keeps proposals, it tells actionsDiscarded and drops them all;
     otherwise, membership entries discarded silently, its proposals
     follow the snapshot as after a resync (SC-24, SC-25, SC-28, DR-03).
+  - A JoinRequest carries a returning participant's rejoin (session and
+    last entry) and the summary of its group, lastAction included;
+    rejoin without group is refused (SC-24, SC-28).
 
 ### Changed
 

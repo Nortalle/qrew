@@ -785,3 +785,52 @@ describe('SC-22, SC-24: entries of a member disconnected and of a member that ca
     expect(disconnected.body.kind).toBe('participantDisconnected');
   });
 });
+
+describe('SC-24, SC-28: a returning participant and its group summary', () => {
+  const GROUP = {
+    size: 1,
+    epoch: 2,
+    leader: BEN,
+    lastSequence: 4,
+    history: [
+      { ...FIRST, from: 1 },
+      { epoch: 2, leader: BEN, from: 4 },
+    ],
+    lastAction: { n: 3, epoch: FIRST },
+    left: [ANA],
+  };
+  const REJOIN = changed(
+    changed(JOIN_REQUEST, 'body.rejoin', {
+      session: SESSION,
+      lastSequence: 4,
+      lastEntryEpoch: { epoch: 2, leader: BEN },
+    }),
+    'body.group',
+    GROUP,
+  );
+
+  it("round trips a JoinRequest's rejoin and group, a group summary's lastAction present or none", () => {
+    expect(reEncoded(REJOIN)).toEqual(REJOIN);
+    const none = changed(REJOIN, 'body.group.lastAction', undefined);
+    expect(reEncoded(none)).toEqual(none);
+    const message = decoded(REJOIN);
+    if (message instanceof Invalid || message.t !== 'JoinRequest')
+      throw new Error('expected a JoinRequest');
+    expect(message.body.group?.lastAction?.n).toBe(3);
+    expect(message.body.group?.lastAction?.entryEpoch.leader.compare(ana)).toBe(0);
+    expect(message.body.rejoin?.lastSequence).toBe(4);
+    expect(message.body.group?.left.map((member) => member.compare(ana))).toEqual([0]);
+  });
+
+  it.each([
+    ['a rejoin without group', changed(REJOIN, 'body.group', undefined)],
+    ['a group size of 0', changed(REJOIN, 'body.group.size', 0)],
+    [
+      'a lastAction without its entry epoch',
+      changed(REJOIN, 'body.group.lastAction.epoch', undefined),
+    ],
+    ['a rejoin without its session', changed(REJOIN, 'body.rejoin.session', undefined)],
+  ])('refuses %s', (_, message) => {
+    expect(decoded(message)).toBeInstanceOf(Invalid);
+  });
+});

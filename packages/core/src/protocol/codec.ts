@@ -4,6 +4,7 @@ import { DisplayName } from '../domain/display-name.ts';
 import type { Entry, EpochStart } from '../domain/entry.ts';
 import { EntryEpoch } from '../domain/entry-epoch.ts';
 import { Epoch } from '../domain/epoch.ts';
+import type { GroupSummary } from '../domain/group-summary.ts';
 import { LogPoint } from '../domain/log-point.ts';
 import { Participant } from '../domain/participant.ts';
 import { ParticipantId } from '../domain/participant-id.ts';
@@ -23,6 +24,17 @@ export interface JoinRequestBody {
   readonly displayName?: DisplayName;
   /** Whether the newcomer publishes its real address (DR-02). */
   readonly realAddress: boolean;
+  /** A returning participant's session and last entry (SC-24, SC-25). */
+  readonly rejoin?: RejoinBody;
+  /** The summary of the group it comes from, present whenever rejoin is: a group of one alone (SC-24). */
+  readonly group?: GroupSummary;
+}
+
+/** What a returning participant tells of its session in its JoinRequest (message protocol, Messages). */
+export interface RejoinBody {
+  readonly session: SessionId;
+  readonly lastSequence: number;
+  readonly lastEntryEpoch: EntryEpoch;
 }
 
 export interface LinkStateBody {
@@ -191,11 +203,20 @@ function encodeBody(message: Message): unknown {
       return encodeLastEntry(message.body);
     default: {
       // JoinRequest, the only type left.
-      const { participant, displayName, realAddress } = message.body;
+      const { participant, displayName, realAddress, rejoin, group } = message.body;
       return {
         participant: toBase64Url(participant.bytes),
         ...(displayName === undefined ? {} : { displayName: displayName.text }),
         realAddress,
+        ...(rejoin === undefined
+          ? {}
+          : {
+              rejoin: {
+                session: toBase64Url(rejoin.session.bytes),
+                ...encodeLastEntry(rejoin),
+              },
+            }),
+        ...(group === undefined ? {} : { group: encodeGroupSummary(group) }),
       };
     }
   }
@@ -216,6 +237,22 @@ interface EncodedEntryEpoch {
 
 function encodeEntryEpoch({ epoch, leader }: EntryEpoch): EncodedEntryEpoch {
   return { epoch: epoch.number, leader: toBase64Url(leader.bytes) };
+}
+
+/** The message protocol's group summary (Group summary). */
+function encodeGroupSummary(group: GroupSummary): unknown {
+  const { size, epoch, leader, lastSequence, history, lastAction, left } = group;
+  return {
+    size,
+    epoch: epoch.number,
+    leader: toBase64Url(leader.bytes),
+    lastSequence,
+    history: history.map(({ entryEpoch, from }) => ({ ...encodeEntryEpoch(entryEpoch), from })),
+    ...(lastAction === undefined
+      ? {}
+      : { lastAction: { n: lastAction.n, epoch: encodeEntryEpoch(lastAction.entryEpoch) } }),
+    left: left.map((member) => toBase64Url(member.bytes)),
+  };
 }
 
 /** The message protocol's entry: an action's subject and counter are its proposer's (Entries). */
@@ -393,12 +430,48 @@ function decodeEnvelope(json: unknown): Envelope {
 }
 
 function readJoinRequest(body: Readonly<Record<string, unknown>>): JoinRequestBody {
+  if (body.rejoin !== undefined && body.group === undefined)
+    throw new Refused('rejoin without group');
   return {
     participant: readParticipant(body.participant, 'participant'),
     ...(body.displayName === undefined
       ? {}
       : { displayName: readDisplayName(body.displayName, 'displayName') }),
     realAddress: readBoolean(body.realAddress, 'realAddress'),
+    ...(body.rejoin === undefined ? {} : { rejoin: readRejoin(body.rejoin) }),
+    ...(body.group === undefined ? {} : { group: readGroupSummary(body.group) }),
+  };
+}
+
+function readRejoin(value: unknown): RejoinBody {
+  const rejoin = readRecord(value, 'rejoin');
+  return {
+    session: new SessionId(readIdentifier(rejoin.session, 'a rejoin session')),
+    ...readLastEntry(rejoin),
+  };
+}
+
+function readGroupSummary(value: unknown): GroupSummary {
+  const group = readRecord(value, 'group');
+  const action =
+    group.lastAction === undefined ? undefined : readRecord(group.lastAction, 'lastAction');
+  return {
+    size: readInteger(group.size, 'a group size', 1, AppLimits.MAX_PARTICIPANTS),
+    epoch: readEpoch(group.epoch, 'a group epoch'),
+    leader: readParticipant(group.leader, 'a group leader'),
+    lastSequence: readInteger(group.lastSequence, 'a group lastSequence', 0, MAX_INTEGER),
+    history: readList(group.history, 'a group history', 0, MAX_HISTORY).map(readEpochStart),
+    ...(action === undefined
+      ? {}
+      : {
+          lastAction: new LogPoint(
+            readInteger(action.n, 'a lastAction sequence number', 1, MAX_INTEGER),
+            readEntryEpoch(action.epoch, 'a lastAction entry epoch'),
+          ),
+        }),
+    left: readList(group.left, 'a group left', 0, AppLimits.MAX_PARTICIPANTS).map((member) =>
+      readParticipant(member, 'a member that left'),
+    ),
   };
 }
 
