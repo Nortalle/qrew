@@ -548,6 +548,11 @@ links), ADR-0012 and ADR-0013 for the new components.
   leader's last entry answers with a `Snapshot`, which the new leader adopts;
   and the member whose log went further than the new leader's resyncs from a
   `Snapshot`, which tells it when its own actions were discarded (DR-03).
+- Known, untested: the leader's action pipeline refuses an action as
+  `paused` when the session logic gives it no app (`PipelineHost.app()`
+  empty, as before a `Welcome` or after leaving), a path that no test of
+  this slice reaches; the app's own `paused` refusal, while it does not run,
+  is tested.
 - The codec's `ResyncRequest` and `Snapshot` and the domain's `Session.adopt`
   come with the failover step as groundwork for slice 5: no code of this
   slice sends, receives or calls them, and their codec and domain tests are

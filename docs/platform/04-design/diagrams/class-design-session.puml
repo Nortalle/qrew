@@ -34,6 +34,7 @@ package "session (application service)" {
   class SessionLogic <<application service>> {
     - language : Language [0..1]
     - feedback : boolean
+    - graceTimer : TimerId [0..1]
     + SessionLogic(ports : Ports, apps : AppContract[1..*], offerPrefix : string)
   }
   note top of SessionLogic
@@ -72,7 +73,10 @@ package "session (application service)" {
     the mesh runner closes every open link and forgets the
     session's members (closeLinks), since Leave and the relays of
     the grace still need them. So a session joined next, the same
-    one included, starts afresh (SC-29).
+    one included, starts afresh (SC-29). graceTimer: that
+    LEAVE_GRACE; creating a session, opening an offer or reading a
+    code from the home screen ends the grace at once (closeLinks),
+    so that the timer never closes the new session's links.
   end note
   class Creating {
     + app : AppAdapter {readOnly}
@@ -101,6 +105,7 @@ package "session (application service)" {
   class HandshakeRunner {
     - newcomer : Newcomer [0..1] {until Welcome}
     - realAddress : Promise<boolean> [0..1] {until Welcome}
+    - members : ParticipantId [0..*]
     + /newcomerSelf : ParticipantId [0..1]
     + invite() : void
     + joinFromOffer(fragment : string) : void
@@ -167,7 +172,8 @@ package "session (application service)" {
     closes), and dropping its entry, so that no link
     opens afterwards and a session joined next offers
     to every member again; it also ends a QR flow
-    under way (cancel).
+    under way (cancel), and clears members.
+    members: the members at the last reconcile.
   end note
   class Forwarded {
     + handshake : ForwardedHandshake
@@ -198,7 +204,10 @@ package "session (application service)" {
     reconcile also drops the entry of a participant
     that is no longer a member (SC-29), closing its
     link and cancelling its timer if its handshake was
-    under way. HandshakeRunner.forget drops them all
+    under way; the entry of a newcomer whose offer
+    came before the entry that admits it stays, since
+    it is not a member yet (SC-08).
+    HandshakeRunner.forget drops them all
     when this device leaves (SC-29).
     offered answers an offer by the link it came on;
     answered gives the answer to the transport. Connection
