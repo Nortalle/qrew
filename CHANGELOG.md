@@ -113,6 +113,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Platform mockups, from slice 3's second review: the new state
+  `sc-15-network-failure-answer-shown`; a clearer status beside the offer to
+  swap roles; the camera view drawn at real sizes, its 40 % rule worded by
+  window; DR-04 to DR-06 in the camera view's notes; screens that may
+  scroll at 360 × 640 with longer translations (Short windows).
 - Design, from slice 3's second review: after a role swap, the device
   showing its answer keeps it beside SC-15's explanation; a participant
   whose camera reads an offer where it awaits the answer takes it as the
@@ -138,9 +143,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Design and mockups, from slice 3: the link-open time counts from
   connectivity checks with the other end; the view state carries the
   handshake's role, the role swap and the sound and vibration choice; DR-06
-  covers the camera view; both devices show the same step after a role swap;
-  the newcomer's display name screen says "Code read." after the in-page
-  scanner. The compact connection data and its prefix fit one QR code.
+  covers the camera view; both devices number the steps alike after a role
+  swap; the newcomer's display name screen says "Code read." after the
+  in-page scanner. The compact connection data and its prefix fit one QR code.
 - Platform test strategy, from slice 3: each end-to-end device's own focus;
   the matrix marks slice 3's rows written; the slice plan records its
   settled choices.

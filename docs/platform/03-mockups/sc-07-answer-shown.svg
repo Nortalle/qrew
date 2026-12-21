@@ -57,22 +57,28 @@
     <text x="414" y="195">answer – Qrew".</text>
     <text x="414" y="215"><tspan font-weight="700">5 img</tspan> alt "QR code with your answer"; 232 px</text>
     <text x="414" y="232">with a quiet zone. The screen stays on while</text>
-    <text x="414" y="249">it is shown (designed in Step 4).</text>
+    <text x="414" y="249">it is shown (DR-06).</text>
     <text x="414" y="269"><tspan font-weight="700">6 p role="status"</tspan> "Waiting for their camera to</text>
     <text x="414" y="286">read it.", with a busy icon. Reached straight</text>
     <text x="414" y="303">from a camera view (after a role swap, or for a</text>
-    <text x="414" y="320">person coming back), it starts with "Code</text>
-    <text x="414" y="337">read." (SC-36).</text>
-    <text x="414" y="367" font-size="15" font-weight="700">Focus order</text>
-    <text x="414" y="387">1, 2. On arrival the focus moves to the h1.</text>
-    <text x="414" y="417" font-size="15" font-weight="700">Announcements</text>
-    <text x="414" y="437">On arrival the focus moves to the h1, which is</text>
-    <text x="414" y="454">read first, then the text of 6; no separate</text>
-    <text x="414" y="471">announcement. When the link starts opening,</text>
-    <text x="414" y="488">the screen becomes sc-07-linking.</text>
-    <text x="414" y="518" font-size="15" font-weight="700">Notes</text>
-    <text x="414" y="538">A person coming back sees the same screen</text>
-    <text x="414" y="555">(SC-24). The other device guides its own</text>
-    <text x="414" y="572">camera (SC-36).</text>
+    <text x="414" y="320">person coming back who read the offer with</text>
+    <text x="414" y="337">Qrew's in-page scanner), it starts with "Code</text>
+    <text x="414" y="354">read." (SC-36).</text>
+    <text x="414" y="384" font-size="15" font-weight="700">Focus order</text>
+    <text x="414" y="404">1, 2. On arrival the focus moves to the h1.</text>
+    <text x="414" y="434" font-size="15" font-weight="700">Announcements</text>
+    <text x="414" y="454">On arrival the focus moves to the h1, which is</text>
+    <text x="414" y="471">read first, then the text of 6; no separate</text>
+    <text x="414" y="488">announcement. When the link starts opening, the</text>
+    <text x="414" y="505">screen becomes sc-07-linking. If no connectivity</text>
+    <text x="414" y="522">check from the other device reaches this one</text>
+    <text x="414" y="539">LINK_OPEN_TIMEOUT (15 s) after the answer is</text>
+    <text x="414" y="556">shown, the status changes and Swap roles</text>
+    <text x="414" y="573">appears: sc-10-swap-offered-answer-shown; after</text>
+    <text x="414" y="590">a role swap, sc-15-network-failure-answer-shown.</text>
+    <text x="414" y="620" font-size="15" font-weight="700">Notes</text>
+    <text x="414" y="640">A person coming back sees the same screen</text>
+    <text x="414" y="657">(SC-24). The other device guides its own</text>
+    <text x="414" y="674">camera (SC-36).</text>
   </g>
 </svg>
