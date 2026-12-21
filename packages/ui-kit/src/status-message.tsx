@@ -97,7 +97,8 @@ export function StatusMessage({ children, icon = 'info' }: StatusMessageProps) {
           <svg aria-hidden="true" viewBox="0 0 20 20" className="mt-0.5 size-5 shrink-0">
             {icons[icon]}
           </svg>
-          <span>{children}</span>
+          {/* A name without spaces wraps anywhere rather than run past the box (WCAG 1.4.10). */}
+          <span className="min-w-0 wrap-anywhere">{children}</span>
         </>
       )}
     </p>

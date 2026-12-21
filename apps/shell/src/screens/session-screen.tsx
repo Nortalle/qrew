@@ -105,7 +105,8 @@ export function SessionScreen({ api, state, app }: SessionScreenProps) {
         <ul className="m-0 flex list-none flex-col gap-1 p-0">
           {state.participants.map((participant) => (
             <li key={participant.id} className="flex flex-wrap gap-x-2">
-              <span>
+              {/* A name without spaces wraps anywhere rather than run past the list (WCAG 1.4.10). */}
+              <span className="min-w-0 wrap-anywhere">
                 {participant.isLocal
                   ? m.participant_you({ name: participant.displayName })
                   : participant.displayName}

@@ -579,3 +579,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The test app's French action text reads "Action proposée par {name}", which needs no elision before a name that starts with a vowel ("Action de Ana" before).
 - The test app's list of applied actions sits in a polite live region (`role="log"`), so that each action applied, its own or another participant's, is announced without moving the focus (WCAG 4.1.3).
 - The test app's ordered list shows its numbers (`list-decimal`), each action's place in the leader's order; Tailwind's preflight had removed them, and WebKit drops the list semantics of a list without markers (WCAG 1.3.1).
+- A 32-character display name without spaces wraps anywhere at 320 CSS px (`wrap-anywhere`) in a status message, the participants list and the test app's list, where it ran past its box and made the page scroll sideways (WCAG 1.4.10).

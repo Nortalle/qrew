@@ -44,3 +44,37 @@ test("ADR-0012: the test app's list numbers each action, its place in the leader
   expect(await first.evaluate((li) => getComputedStyle(li).display)).toBe('list-item');
   await checkChangedFrames(page, harness);
 });
+
+/** A display name of the domain's maximum length, 32 characters, with no space to wrap at. */
+const LONGEST_NAME = 'W'.repeat(32);
+
+test('ADR-0012: a 32-character display name without spaces wraps at 320 CSS px, in the status line and the lists', async ({
+  page,
+  harness,
+}) => {
+  await linked(page, harness, LONGEST_NAME);
+  await proposeAtOnce(page, harness, ['Ben']);
+  const ana = harness.device('Ana');
+  await expect(ana.getByRole('status').filter({ hasText: /\S/u })).toHaveText(
+    `${LONGEST_NAME} joined`,
+  );
+  await expect(appArea(ana).getByRole('listitem')).toHaveText([`Action by ${LONGEST_NAME}`]);
+  // Ana's frame at 320 CSS px: nothing runs past its box or makes the page scroll sideways (WCAG 1.4.10).
+  await page.evaluate(() => {
+    const frame = document.querySelector<HTMLIFrameElement>('iframe[name="Ana"]');
+    if (frame !== null) frame.width = '320';
+  });
+  await expect.poll(() => ana.locator('html').evaluate((html) => html.clientWidth)).toBe(320);
+  const overflowing = await ana
+    .locator('html')
+    .evaluate((html) =>
+      [html, ...html.querySelectorAll('[role="status"], li')].flatMap((element) =>
+        element.scrollWidth > element.clientWidth
+          ? [
+              `${element.tagName} "${element.textContent?.slice(0, 12)}": ${element.scrollWidth} > ${element.clientWidth}`,
+            ]
+          : [],
+      ),
+    );
+  expect(overflowing).toEqual([]);
+});

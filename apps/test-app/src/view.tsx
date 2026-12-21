@@ -31,7 +31,9 @@ function TestAppView({ state, participants, local, propose }: AppViewProps<TestA
           <ol className="m-0 flex list-decimal flex-col gap-1 pl-6">
             {state.actions.map((action, at) => (
               // The list only grows at its end: its position names each action.
-              <li key={at}>{named(proposerName(action, participants))}</li>
+              <li key={at} className="wrap-anywhere">
+                {named(proposerName(action, participants))}
+              </li>
             ))}
           </ol>
         )}
