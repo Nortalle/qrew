@@ -1,6 +1,7 @@
 import type { Action } from './action.ts';
 import type { AppJson } from './app-json.ts';
-import type { Applied, Refusal } from './applied.ts';
+import type { Applied, EntryRefusal, Refusal } from './applied.ts';
+import type { Epoch } from './epoch.ts';
 import type { ParticipantId } from './participant-id.ts';
 import type { Session } from './session.ts';
 
@@ -48,8 +49,13 @@ export class Replica {
     return new Replica(this.self, applied.session, this.nextCounter, kept);
   }
 
-  /** The leader refused a proposal of this device: refused, if it is the pending one (SC-18). */
-  refused(counter: number, reason: Refusal): Applied {
+  /**
+   * The leader refused a proposal of this device: refused, if it is the
+   * pending one (SC-18). A refusal whose sender's epoch is older than the
+   * session's is itself refused (SC-20).
+   */
+  refused(counter: number, reason: Refusal, sender: Epoch): Applied | EntryRefusal {
+    if (sender.isOlderThan(this.session.epoch)) return 'olderEpoch';
     const pending = this.pending?.counter === counter;
     return {
       session: this.session,

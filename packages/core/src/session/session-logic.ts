@@ -212,9 +212,9 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
     } else if (envelope.t === 'ProposeAction') {
       this.pipeline.proposal(envelope.from, envelope.body);
     } else if (envelope.t === 'Entry') {
-      if (this.fromLeader(envelope)) this.pipeline.entry(envelope.body);
+      if (this.fromLeader(envelope)) this.pipeline.entry(envelope.body, envelope.e);
     } else if (envelope.t === 'ActionRefused') {
-      if (this.fromLeader(envelope)) this.pipeline.refused(envelope.body);
+      if (this.fromLeader(envelope)) this.pipeline.refused(envelope.body, envelope.e);
     } else if (envelope.t === 'ForwardedOffer') {
       void this.handshake.offered(envelope.from, link, envelope.body.data);
     } else if (envelope.t === 'ForwardedAnswer') {

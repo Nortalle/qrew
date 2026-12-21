@@ -182,7 +182,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Playwright projects of its own on the three engines. Epochs compare by
   number, and log points by entry epoch, then number, so that the longest
   log of a group is found; among the participants present, the leader is the
-  first by seniority (SC-19, SC-21).
+  first by seniority (SC-19, SC-21). The session aggregate leads, follows
+  and adopts epochs: a new leader starts an epoch one higher than any it
+  knows (`startEpoch`); a participant follows a later epoch, or the same
+  epoch from a leader ranked first (`follow`), and takes its leader's
+  snapshot (`adopt`); its log gives its entries after a number, 16 at most
+  (`entriesAfter`). An entry, a refusal, an epoch or a snapshot sent in an
+  older epoch is refused (SC-20), and an entry already applied with another
+  entry epoch shows a diverged log.
 
 ### Changed
 

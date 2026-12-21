@@ -4,6 +4,7 @@ import type { AppJson } from './app-json.ts';
 import { AppLimits } from './app-limits.ts';
 import type { AppStep } from './app-step.ts';
 import { DisplayName } from './display-name.ts';
+import { Epoch } from './epoch.ts';
 import { Participant } from './participant.ts';
 import { ParticipantId } from './participant-id.ts';
 import { Session } from './session.ts';
@@ -207,7 +208,7 @@ describe('Session.applyEntry', () => {
     const follower = followerOf(leader);
     const { entry, session: expected } = admitted(leader, chloe, name('Chloe'));
     if (entry === undefined) throw new Error('expected an entry');
-    const applied = follower.applyEntry({ ...entry, realAddress: true }, app);
+    const applied = follower.applyEntry({ ...entry, realAddress: true }, Epoch.FIRST, app);
     if (typeof applied === 'string') throw new Error(`refused: ${applied}`);
     expect(applied.session.members.map((member) => member.displayName.text)).toEqual(
       expected.members.map((member) => member.displayName.text),
@@ -222,7 +223,7 @@ describe('Session.applyEntry', () => {
     const waiting = created(2, 4);
     const { entry } = admitted(waiting, ben, name('Ben'));
     if (entry === undefined) throw new Error('expected an entry');
-    const applied = followerOf(waiting).applyEntry(entry, app);
+    const applied = followerOf(waiting).applyEntry(entry, Epoch.FIRST, app);
     if (typeof applied === 'string') throw new Error(`refused: ${applied}`);
     expect(applied.session.appState).toEqual({ members: ['Ana', 'Ben'] });
   });
@@ -232,8 +233,8 @@ describe('Session.applyEntry', () => {
     const second = admitted(first.session, chloe, name('Chloe'));
     if (first.entry === undefined || second.entry === undefined)
       throw new Error('expected entries');
-    expect(followerOf(first.session).applyEntry(first.entry, app)).toBe('duplicate');
-    expect(followerOf(created(1, 8)).applyEntry(second.entry, app)).toBe('gap');
+    expect(followerOf(first.session).applyEntry(first.entry, Epoch.FIRST, app)).toBe('duplicate');
+    expect(followerOf(created(1, 8)).applyEntry(second.entry, Epoch.FIRST, app)).toBe('gap');
   });
 });
 
@@ -325,7 +326,7 @@ describe('Session.number', () => {
     const follower = followerOf(leader);
     const { entry } = numbered(leader, action(ben, 1, 'first'));
     if (entry === undefined) throw new Error('expected an entry');
-    const applied = follower.applyEntry(entry, listApp);
+    const applied = follower.applyEntry(entry, Epoch.FIRST, listApp);
     if (typeof applied === 'string') throw new Error(`refused: ${applied}`);
     expect(applied.session.members[1]?.lastCounter).toBe(1);
     expect(applied.session.number(action(ben, 1, 'first'), listApp)).toBe('repeat');
@@ -346,15 +347,15 @@ describe('Session.applyEntry of action entries', () => {
       throw new Error('expected entries');
     const follower = followerOf(leader);
     // An entry that comes after a gap is refused: the order is the leader's.
-    expect(follower.applyEntry(second.entry, listApp)).toBe('gap');
-    const once = follower.applyEntry(first.entry, listApp);
+    expect(follower.applyEntry(second.entry, Epoch.FIRST, listApp)).toBe('gap');
+    const once = follower.applyEntry(first.entry, Epoch.FIRST, listApp);
     if (typeof once === 'string') throw new Error(`refused: ${once}`);
     expect(once.events.map(({ kind }) => kind)).toEqual(['actionNumbered']);
-    const twice = once.session.applyEntry(second.entry, listApp);
+    const twice = once.session.applyEntry(second.entry, Epoch.FIRST, listApp);
     if (typeof twice === 'string') throw new Error(`refused: ${twice}`);
     expect(twice.session.appState).toEqual(second.session.appState);
     expect(twice.session.last).toEqual(second.session.last);
-    expect(twice.session.applyEntry(first.entry, listApp)).toBe('duplicate');
+    expect(twice.session.applyEntry(first.entry, Epoch.FIRST, listApp)).toBe('duplicate');
   });
 
   it('leaves the app state as it is for an action entry that comes before the app starts', () => {
@@ -365,9 +366,135 @@ describe('Session.applyEntry of action entries', () => {
       kind: 'action',
       action: action(ana.id, 1, 'x'),
     } as const;
-    const applied = waiting.applyEntry(entry, listApp);
+    const applied = waiting.applyEntry(entry, Epoch.FIRST, listApp);
     if (typeof applied === 'string') throw new Error(`refused: ${applied}`);
     expect(applied.session.started).toBe(false);
     expect(applied.session.members[0]?.lastCounter).toBe(1);
+  });
+});
+
+const epoch = (number: number) => Epoch.of(number) ?? fail(`epoch ${number}`);
+
+/** The session once this leader leads it, as startEpoch gives it. */
+function ledBy(session: Session, leader: ParticipantId, above = session.epoch): Session {
+  return session.startEpoch(leader, above).session;
+}
+
+describe('Session.applyEntry across epochs', () => {
+  it('SC-20: applyEntry refuses an entry of an older epoch', () => {
+    const leader = anaBenChloe();
+    const { entry } = numbered(leader, action(ben, 1, 'first'));
+    if (entry === undefined) throw new Error('expected an entry');
+    // Chloe follows Ben in epoch 2: an entry that Ana sent in epoch 1 is refused.
+    const follower = ledBy(followerOf(leader), ben);
+    expect(follower.applyEntry(entry, Epoch.FIRST, listApp)).toBe('olderEpoch');
+    // The same entry that Ben, leader of epoch 2, sends again with its entry epoch kept is applied.
+    const resent = follower.applyEntry(entry, epoch(2), listApp);
+    if (typeof resent === 'string') throw new Error(`refused: ${resent}`);
+    expect(listed(resent.session.appState)).toEqual(['first']);
+    expect(resent.session.last).toMatchObject({ n: entry.n, epoch: Epoch.FIRST });
+  });
+
+  it('refuses as diverged an entry whose number is applied with another entry epoch', () => {
+    const leader = anaBenChloe();
+    const { entry: anas, session: chloes } = numbered(leader, action(chloe, 1, 'from Ana'));
+    // Ben leads epoch 2 without Ana's last entry, and numbers another at its number.
+    const { entry: bens } = numbered(ledBy(leader, ben), action(ben, 1, 'from Ben'));
+    if (anas === undefined || bens === undefined) throw new Error('expected entries');
+    expect(bens.n).toBe(anas.n);
+    const following = ledBy(chloes, ben);
+    expect(following.applyEntry(bens, epoch(2), listApp)).toBe('diverged');
+    expect(following.applyEntry(anas, epoch(2), listApp)).toBe('duplicate');
+  });
+});
+
+describe('Session.startEpoch', () => {
+  it('SC-19: leads an epoch one higher than any it knows, and tells that the leader changed', () => {
+    const session = anaBenChloe();
+    const { session: led, events } = session.startEpoch(ben, Epoch.FIRST);
+    expect(led.epoch.number).toBe(2);
+    expect(led.leader.compare(ben)).toBe(0);
+    expect(led.last).toEqual(session.last);
+    expect(led.members).toEqual(session.members);
+    expect(events).toHaveLength(1);
+    expect(events[0]?.kind).toBe('leaderChanged');
+    expect(events[0]?.participant.compare(ben)).toBe(0);
+    // An epoch seen elsewhere, higher than its own, counts too; a lower one does not.
+    expect(session.startEpoch(ben, epoch(4)).session.epoch.number).toBe(5);
+    expect(ledBy(led, chloe, Epoch.FIRST).epoch.number).toBe(3);
+  });
+
+  it('SC-19: the new leader numbers in its epoch, which starts a new part of the epoch history', () => {
+    const led = ledBy(anaBenChloe(), ben);
+    const { entry, session } = numbered(led, action(chloe, 1, 'next'));
+    expect(entry?.epoch.number).toBe(2);
+    expect(session.history.map(({ epoch: { number }, from }) => [number, from])).toEqual([
+      [1, 1],
+      [2, 3],
+    ]);
+  });
+});
+
+describe('Session.follow', () => {
+  it('SC-19: follows the leader of a higher epoch', () => {
+    const session = anaBenChloe();
+    const followed = session.follow(ben, epoch(2), epoch(2));
+    if (typeof followed === 'string') throw new Error(`refused: ${followed}`);
+    expect(followed.session.leader.compare(ben)).toBe(0);
+    expect(followed.session.epoch.number).toBe(2);
+    expect(followed.events.map(({ kind }) => kind)).toEqual(['leaderChanged']);
+  });
+
+  it('follows, in the same epoch, a leader ranked before its own leader only', () => {
+    // Ben and Chloe each started epoch 2: Chloe gives way to Ben, who ranks first.
+    const chloes = ledBy(anaBenChloe(), chloe);
+    const followed = chloes.follow(ben, epoch(2), epoch(2));
+    if (typeof followed === 'string') throw new Error(`refused: ${followed}`);
+    expect(followed.session.leader.compare(ben)).toBe(0);
+    const bens = ledBy(anaBenChloe(), ben);
+    expect(bens.follow(chloe, epoch(2), epoch(2))).toBe('olderEpoch');
+    expect(bens.follow(ben, epoch(2), epoch(2))).toBe('olderEpoch');
+    // A leader that is not a member ranks after every member.
+    const stranger = new ParticipantId(new Uint8Array(16).fill(7));
+    expect(chloes.follow(stranger, epoch(2), epoch(2))).toBe('olderEpoch');
+  });
+
+  it('SC-20: refuses an older epoch, and a sender of an older epoch', () => {
+    const bens = ledBy(anaBenChloe(), ben);
+    expect(bens.follow(ana.id, Epoch.FIRST, Epoch.FIRST)).toBe('olderEpoch');
+    expect(bens.follow(chloe, epoch(3), Epoch.FIRST)).toBe('olderEpoch');
+    expect(bens.follow(ana.id, Epoch.FIRST, epoch(2))).toBe('olderEpoch');
+  });
+});
+
+describe('Session.adopt', () => {
+  it("replaces the session with the leader's snapshot (Snapshot)", () => {
+    const leader = numbered(ledBy(anaBenChloe(), ben), action(ben, 1, 'next')).session;
+    const follower = ledBy(followerOf(anaBenChloe()), ben);
+    const adopted = follower.adopt(followerOf(leader), epoch(2));
+    if (typeof adopted === 'string') throw new Error(`refused: ${adopted}`);
+    expect(adopted.session.last).toEqual(leader.last);
+    expect(adopted.session.appState).toEqual(leader.appState);
+    expect(adopted.events).toEqual([]);
+  });
+
+  it('SC-20: refuses a snapshot from a sender of an older epoch', () => {
+    const follower = ledBy(followerOf(anaBenChloe()), ben);
+    expect(follower.adopt(anaBenChloe(), Epoch.FIRST)).toBe('olderEpoch');
+  });
+});
+
+describe('Session.entriesAfter', () => {
+  it('gives the entries of its log after a number, 16 at most, and none it does not hold', () => {
+    let session = anaBenChloe();
+    for (let counter = 1; counter <= 20; counter += 1) {
+      session = numbered(session, action(ben, counter, counter)).session;
+    }
+    const page = session.entriesAfter(2);
+    expect(page.map(({ n }) => n)).toEqual(Array.from({ length: 16 }, (_, at) => at + 3));
+    expect(session.entriesAfter(18).map(({ n }) => n)).toEqual([19, 20, 21, 22]);
+    expect(session.entriesAfter(22)).toEqual([]);
+    // A follower's log starts after its snapshot point.
+    expect(followerOf(session).entriesAfter(2)).toEqual([]);
   });
 });

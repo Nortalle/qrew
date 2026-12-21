@@ -25,6 +25,9 @@ export interface SessionParts {
   readonly appState: AppJson | undefined;
 }
 
+/** The most entries that one Entries message carries (message protocol, Messages). */
+const ENTRIES_PAGE = 16;
+
 /** The session aggregate. Every command returns a new Session; nothing changes in place. */
 export class Session {
   private constructor(
@@ -154,14 +157,81 @@ export class Session {
   }
 
   /**
-   * A follower applies the leader's next entry (SC-04, SC-08, SC-17): one
-   * whose number is already applied is a duplicate, one beyond the next
-   * comes after a gap, and both are refused.
+   * A follower applies the leader's next entry (SC-04, SC-08, SC-17). The
+   * sender's epoch, the envelope's, is refused when older than the
+   * session's (SC-20). An entry whose number is already applied is a
+   * duplicate with the same entry epoch, and shows a diverged log with
+   * another; one beyond the next comes after a gap; each is refused.
    */
-  applyEntry(entry: Entry, app: AppStep): Applied | EntryRefusal {
-    if (entry.n <= this.last.n) return 'duplicate';
+  applyEntry(entry: Entry, sender: Epoch, app: AppStep): Applied | EntryRefusal {
+    if (sender.isOlderThan(this.epoch)) return 'olderEpoch';
+    if (entry.n <= this.last.n) {
+      return this.epochAt(entry.n) === entry.epoch.number ? 'duplicate' : 'diverged';
+    }
     if (entry.n > this.last.n + 1) return 'gap';
     return this.withEntry(entry, app);
+  }
+
+  /**
+   * The participant that wins an election leads an epoch one higher than
+   * any it knows, the session's own and `above` (SC-19); it numbers nothing
+   * in it before it has caught up, which the session logic decides.
+   */
+  startEpoch(leader: ParticipantId, above: Epoch): Applied {
+    const known = above.isOlderThan(this.epoch) ? this.epoch : above;
+    return this.led(leader, known.next());
+  }
+
+  /**
+   * A participant follows a new leader: one whose epoch comes after its own,
+   * by number, then by the leader's seniority for the same number, since two
+   * leaders that started one epoch from views that differed for an instant
+   * give way to the one ranked first (message protocol, Epochs and leaders).
+   * Any other epoch, and a sender of an older epoch, are refused (SC-20).
+   */
+  follow(leader: ParticipantId, epoch: Epoch, sender: Epoch): Applied | EntryRefusal {
+    if (sender.isOlderThan(this.epoch) || epoch.isOlderThan(this.epoch)) return 'olderEpoch';
+    if (epoch.number === this.epoch.number && !this.ranksBefore(leader, this.leader)) {
+      return 'olderEpoch';
+    }
+    return this.led(leader, epoch);
+  }
+
+  /**
+   * A snapshot from the leader replaces the session (Snapshot), unless its
+   * sender's epoch is older than the session's (SC-20).
+   */
+  adopt(snapshot: Session, sender: Epoch): Applied | EntryRefusal {
+    if (sender.isOlderThan(this.epoch)) return 'olderEpoch';
+    return { session: snapshot, events: [] };
+  }
+
+  /**
+   * The entries of the log after number n, at most a page of 16 (message
+   * protocol, Entries); none when the log does not hold the next one, for
+   * example before the snapshot point.
+   */
+  entriesAfter(n: number): readonly Entry[] {
+    const next = this.log.findIndex((entry) => entry.n === n + 1);
+    return next === -1 ? [] : this.log.slice(next, next + ENTRIES_PAGE);
+  }
+
+  /** The session under this leader in this epoch. */
+  private led(leader: ParticipantId, epoch: Epoch): Applied {
+    const session = new Session({ ...this.parts, leader, epoch }, this.log);
+    return { session, events: [{ kind: 'leaderChanged', participant: leader }] };
+  }
+
+  /** Whether one member ranks before another by seniority, the members' order (glossary). */
+  private ranksBefore(one: ParticipantId, other: ParticipantId): boolean {
+    const rank = (id: ParticipantId) =>
+      this.members.findIndex((member) => member.id.compare(id) === 0);
+    return rank(one) !== -1 && rank(one) < rank(other);
+  }
+
+  /** The epoch that numbered entry n, from the epoch history of the log (message protocol, Snapshot). */
+  private epochAt(n: number): number | undefined {
+    return this.history.findLast(({ from }) => from <= n)?.epoch.number;
   }
 
   /** The session once the entry is applied, the last one of its log. */

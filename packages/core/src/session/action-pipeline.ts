@@ -2,6 +2,7 @@ import type { Action } from '../domain/action.ts';
 import type { AppJson } from '../domain/app-json.ts';
 import type { DomainEvent, Refusal } from '../domain/applied.ts';
 import type { Entry } from '../domain/entry.ts';
+import type { Epoch } from '../domain/epoch.ts';
 import type { ParticipantId } from '../domain/participant-id.ts';
 import type { Replica } from '../domain/replica.ts';
 import type { LinkId } from '../ports/transport.ts';
@@ -121,29 +122,32 @@ export class ActionPipeline {
   }
 
   /**
-   * A follower applies an entry of the leader it follows; an entry already
-   * applied, or one that comes after a gap, is dropped until SC-19 brings
-   * EntriesRequest (message protocol, Ordering, duplicates and loss). Once
-   * its pending proposal is numbered, the next one goes.
+   * A follower applies an entry of the leader it follows, sent in epoch e;
+   * an entry already applied, one that comes after a gap, and one sent in
+   * an older epoch than its own (SC-20) are dropped (message protocol,
+   * Ordering, duplicates and loss). Once its pending proposal is numbered,
+   * the next one goes.
    */
-  entry(entry: Entry): void {
+  entry(entry: Entry, e: Epoch): void {
     const replica = this.host.replica();
     const app = this.host.app();
     if (replica === undefined || app === undefined) return;
-    const applied = replica.session.applyEntry(entry, app);
+    const applied = replica.session.applyEntry(entry, e, app);
     if (typeof applied === 'string') return;
     this.settled(replica, replica.record(applied), applied.events);
   }
 
   /**
-   * The leader refused this device's pending proposal: forgotten when the
-   * refusal names its counter, applied by no participant, and the app is
-   * not told (SC-18); the next one goes.
+   * The leader refused this device's pending proposal, in epoch e: forgotten
+   * when the refusal names its counter, applied by no participant, and the
+   * app is not told (SC-18); the next one goes. A refusal sent in an older
+   * epoch than its own is dropped (SC-20).
    */
-  refused({ counter, reason }: ActionRefusedBody): void {
+  refused({ counter, reason }: ActionRefusedBody, e: Epoch): void {
     const replica = this.host.replica();
     if (replica === undefined) return;
-    const applied = replica.refused(counter, reason);
+    const applied = replica.refused(counter, reason, e);
+    if (typeof applied === 'string') return;
     this.settled(replica, replica.record(applied), applied.events);
   }
 
@@ -171,8 +175,9 @@ export class ActionPipeline {
       }
       const refusal = this.number(replica, pending);
       if (refusal !== undefined) {
-        const refused = replica.refused(pending.counter, refusal);
-        this.host.keep(replica.record(refused), refused.events);
+        const refused = replica.refused(pending.counter, refusal, replica.session.epoch);
+        // Its own epoch is never older than itself.
+        if (typeof refused !== 'string') this.host.keep(replica.record(refused), refused.events);
       }
     }
   }

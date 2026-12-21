@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { AppLimits } from './app-limits.ts';
 import type { AppStep } from './app-step.ts';
+import type { Applied, Refusal } from './applied.ts';
 import { DisplayName } from './display-name.ts';
+import { Epoch } from './epoch.ts';
 import { Participant } from './participant.ts';
 import { ParticipantId } from './participant-id.ts';
 import { Replica } from './replica.ts';
@@ -45,6 +47,12 @@ function bensReplica(): { leader: Session; replica: Replica } {
 function numbered(session: Session, proposer: ParticipantId, counter: number) {
   const result = session.number({ proposer, counter, payload: counter }, app);
   return typeof result === 'string' ? fail(`a numbered action, not ${result}`) : result;
+}
+
+/** The leader's refusal of a counter of the replica, sent in the replica's epoch. */
+function refusal(replica: Replica, counter: number, reason: Refusal = 'rules'): Applied {
+  const result = replica.refused(counter, reason, replica.session.epoch);
+  return typeof result === 'string' ? fail(`a refusal taken, not ${result}`) : result;
 }
 
 /** The counters of the proposals that the replica keeps, in order. */
@@ -113,7 +121,7 @@ describe('Replica, proposals', () => {
   it('SC-18: forgets its proposal when the leader refuses it, and raises actionRefused', () => {
     const { replica } = bensReplica();
     const proposed = replica.propose('refused');
-    const refused = proposed.refused(1, 'rules');
+    const refused = refusal(proposed, 1);
     expect(refused.session).toBe(proposed.session);
     expect(refused.events).toHaveLength(1);
     expect(refused.events[0]).toMatchObject({ kind: 'actionRefused', reason: 'rules' });
@@ -124,7 +132,7 @@ describe('Replica, proposals', () => {
   it('SC-17, DR-03: once the leader refuses the pending proposal, the next one is pending', () => {
     const { replica } = bensReplica();
     const proposed = replica.propose('refused').propose('next');
-    const afterRefusal = proposed.record(proposed.refused(1, 'rules'));
+    const afterRefusal = proposed.record(refusal(proposed, 1));
     expect(afterRefusal.pending).toEqual({ proposer: ben, counter: 2, payload: 'next' });
   });
 
@@ -133,10 +141,36 @@ describe('Replica, proposals', () => {
     const proposed = replica.propose('first').propose('second');
     // A refusal of a kept proposal that is not under way, or of none, refuses nothing.
     for (const counter of [2, 7]) {
-      const stale = proposed.refused(counter, 'rules');
+      const stale = refusal(proposed, counter);
       expect(stale.events).toEqual([]);
       expect(kept(proposed.record(stale))).toEqual([1, 2]);
     }
-    expect(replica.refused(1, 'rules').events).toEqual([]);
+    expect(refusal(replica, 1).events).toEqual([]);
+  });
+});
+
+describe('Replica, with failover', () => {
+  it('SC-20: a refusal from an older epoch is dropped', () => {
+    const { leader } = bensReplica();
+    // Ben follows Chloe's epoch 2 (as startEpoch gives it); Ana's refusal from epoch 1 refuses nothing.
+    const chloe = new ParticipantId(new Uint8Array(16).fill(3));
+    const following = Replica.welcome(ben, leader.startEpoch(chloe, Epoch.FIRST).session).propose(
+      'first',
+    );
+    expect(following.refused(1, 'rules', Epoch.FIRST)).toBe('olderEpoch');
+    expect(kept(following)).toEqual([1]);
+  });
+
+  it('DR-03: a snapshot (adopt) that shows a kept proposal numbered drops it', () => {
+    const { leader, replica } = bensReplica();
+    const proposed = replica.propose(1).propose(2);
+    // The leader numbered Ben's first proposal; its entry did not reach Ben, its snapshot does.
+    const snapshot = numbered(leader, ben, 1).session;
+    const adopted = proposed.session.adopt(snapshot, snapshot.epoch);
+    if (typeof adopted === 'string') throw new Error(`refused: ${adopted}`);
+    const after = proposed.record(adopted);
+    expect(after.session).toBe(snapshot);
+    expect(kept(after)).toEqual([2]);
+    expect(after.pending?.counter).toBe(2);
   });
 });

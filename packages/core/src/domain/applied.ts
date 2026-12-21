@@ -2,12 +2,13 @@ import type { Entry } from './entry.ts';
 import type { ParticipantId } from './participant-id.ts';
 import type { Session } from './session.ts';
 
-export type DomainEventKind = 'participantJoined' | 'actionNumbered' | 'actionRefused';
+export type DomainEventKind =
+  'participantJoined' | 'leaderChanged' | 'actionNumbered' | 'actionRefused';
 
 /** A domain event, as the commands that change the session tell it. */
 export interface DomainEvent {
   readonly kind: DomainEventKind;
-  /** The member who joined, or the proposer of the action. */
+  /** The member who joined, the new leader, or the proposer of the action. */
   readonly participant: ParticipantId;
   /** Why an action was refused. */
   readonly reason?: Refusal;
@@ -27,5 +28,10 @@ export interface Applied {
  */
 export type Refusal = 'full' | 'repeat' | 'paused' | 'rules';
 
-/** Why a replica refuses an entry: its number is already applied, or comes after a gap. */
-export type EntryRefusal = 'duplicate' | 'gap';
+/**
+ * Why a replica refuses an entry, an epoch or a snapshot: an entry whose
+ * number is already applied with the same entry epoch (duplicate) or with
+ * another (diverged), or that comes after a gap; or a sender of an older
+ * epoch than its own (SC-20).
+ */
+export type EntryRefusal = 'duplicate' | 'diverged' | 'gap' | 'olderEpoch';
