@@ -86,8 +86,28 @@ jobs:
       - run: npm run build
 
   e2e:
-    name: End-to-end tests
+    name: End-to-end tests (${{ matrix.engine }})
     runs-on: ubuntu-24.04
+    # One job per engine, in parallel, before the time budget is raised (strategy, End-to-end harness, Time).
+    # The image of the lockfile's Playwright holds its browsers and their system libraries, so nothing is installed.
+    container:
+      image: mcr.microsoft.com/playwright:v1.66.1-noble
+      # The runner's user owns the workspace; Firefox refuses to run as root in another user's home.
+      options: --user 1001 --ipc=host
+    strategy:
+      # Each engine reports on its own, whatever the others give.
+      fail-fast: false
+      matrix:
+        include:
+          - engine: chromium
+            projects: >-
+              --project=harness-chromium --project=desktop --project=criteria-chromium
+              --project=rules-chromium --project=rules-harness-chromium
+              --project=shipped --project=real-link-chromium
+          - engine: firefox
+            projects: --project=harness-firefox --project=criteria-firefox
+          - engine: webkit
+            projects: --project=harness-webkit --project=criteria-webkit
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: actions/setup-node@v7.2.0
@@ -95,13 +115,16 @@ jobs:
           node-version-file: .node-version
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium firefox webkit
-      - run: npm run e2e
+      - run: npx bddgen
+      - run: npx playwright test ${{ matrix.projects }}
+      # The matrix and the tests agree once, beside Chromium's run (ADR-0027).
+      - if: ${{ matrix.engine == 'chromium' }}
+        run: node scripts/check-traceability.mjs
       # The report holds axe-core's incomplete results, which M-11 reads (strategy, K10).
       - uses: actions/upload-artifact@v7.0.2
         if: ${{ !cancelled() }}
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.engine }}
           path: playwright-report/
           retention-days: 30
 
