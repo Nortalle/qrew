@@ -7,6 +7,7 @@ export const CONTROLS = {
   create: /^(Create a session|Créer une session)$/u,
   session: /^Session$/u,
   invite: /^(Invite someone|Inviter quelqu’un)$/u,
+  leave: /^(Leave|Quitter)$/u,
   join: /^(Join a session|Rejoindre une session)$/u,
   name: /^(Display name \(optional\)|Nom affiché \(facultatif\))/u,
   continue: /^(Continue|Continuer)$/u,

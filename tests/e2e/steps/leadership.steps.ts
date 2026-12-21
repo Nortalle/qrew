@@ -53,6 +53,7 @@ Then(
 );
 
 When('{word} goes silent', async ({ harness }, name: string) => {
+  harness.epochBefore = (await harness.state(name)).epoch;
   // The device's links stay open, but nothing passes either way (strategy, Determinism).
   await harness.silence(name);
 });
@@ -60,7 +61,8 @@ When('{word} goes silent', async ({ harness }, name: string) => {
 Then(
   'within {int} seconds {word} is the leader of a new epoch',
   async ({ harness }, seconds: number, name: string) => {
-    const before = (await harness.state(name)).epoch ?? 0;
+    // A leader that leaves is replaced at once: the epoch before its Leave is the one to pass.
+    const before = harness.epochBefore ?? (await harness.state(name)).epoch ?? 0;
     // The FakeClock moves by the time that K4 allows, at once.
     await harness.pass(seconds * 1000);
     const { self } = await harness.state(name);

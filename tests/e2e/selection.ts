@@ -12,6 +12,8 @@ export const WRITTEN = [
   'SC-10',
   'SC-11',
   'SC-17',
+  'SC-19',
+  'SC-29',
   'SC-32',
   'SC-33',
   'SC-34',

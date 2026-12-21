@@ -11,6 +11,10 @@ export class Harness {
   readonly names: string[] = [];
   /** The devices that a step silenced: nothing passes between them and the others (SC-19). */
   readonly silenced: string[] = [];
+  /** The devices whose participant left the session (SC-19, SC-29). */
+  readonly left: string[] = [];
+  /** The epoch of the device that a step silenced or made leave, just before (SC-19). */
+  epochBefore?: number;
   /** The registry of the devices opened from now on: the same app as the session's (ADR-0029). */
   setup: DeviceSetup = DEFAULT_SETUP;
   /** Every code that a step gave to a camera, to tell a fresh offer (SC-11). */
@@ -105,9 +109,9 @@ export class Harness {
     this.silenced.push(name);
   }
 
-  /** The devices that hear each other, the silenced ones left out. */
+  /** The devices of the session that hear each other, the silenced ones and those that left left out. */
   get heard(): string[] {
-    return this.names.filter((name) => !this.silenced.includes(name));
+    return this.names.filter((name) => !this.silenced.includes(name) && !this.left.includes(name));
   }
 
   openLinks(name: string): Promise<number> {
