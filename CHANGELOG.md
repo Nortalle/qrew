@@ -270,6 +270,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Platform design, mockups and slice plan, for slice 5's refusals:
+  `JoinRefused` carries the app's maximum (`max`) with `full`, shown as "8 of
+  8 participants", a plural form (SC-12), which `HandshakeRunner.refused`
+  brings to the flow; a newcomer that reads an incompatible offer shows the
+  refusal code on the `explained` screen, its status asking to show it to
+  the other camera, in a mockup of its own (`sc-13-versions-newcomer`,
+  SC-13); both SC-13 screens say how to update (close Qrew in every tab,
+  open it again) and to try again; `HandshakeView` carries the failure its
+  explained screen tells and the maximum, and `HandshakeFailure` gains
+  `sessionFull`; K2's camera fixture is made at version 2 in step 5a, with
+  the version check that would refuse its former code.
 - Platform design, glossary and slice plan, before slice 5's code: the first
   message identifier is drawn at random at each page load; a participant that
   comes back with no action entry after the merge's fork point keeps its

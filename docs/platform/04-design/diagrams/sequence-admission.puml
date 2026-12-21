@@ -45,10 +45,12 @@ anaLogic -> anaDomain : admit(Ben, displayName, realAddress, app)
 alt no place left (SC-12)
   anaDomain --> anaLogic : refused: full
   anaLogic -> anaTr : send(link, JoinRefused)
-  anaTr ->> benTr : JoinRefused {reason: full}
+  note right of anaLogic : max: the app's maximum\n(AppLimits.max, 1 to MAX_PARTICIPANTS)
+  anaTr ->> benTr : JoinRefused {reason: full, max}
   benTr ->> benLogic : message JoinRefused
+  benLogic -> benLogic : HandshakeRunner.refused(link, max)
   benLogic -> benTr : close(link)
-  benLogic ->> benScreens : state: the session is full
+  benLogic ->> benScreens : state: explained, failure sessionFull, max
 else a place is left
   opt Ben chose no display name (SC-05)
     anaDomain -> anaDomain : defaultDisplayName(participants)

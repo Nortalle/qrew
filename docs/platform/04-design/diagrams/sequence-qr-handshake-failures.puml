@@ -56,17 +56,20 @@ else the versions are incompatible (SC-13)
     whoMustUpdate names the device to update,
     and encodeRefusal gives the refusal code.
   end note
-  benLogic ->> benScreens : state: versions incompatible, which device must update,\nrefusal code shown (its two version bytes, kind refusal)
+  benLogic ->> benScreens : state: explained, failure ownMustUpdate or otherMustUpdate,\ncode: the refusal code (its two version bytes, kind refusal)
+  note right of benScreens : sc-13-versions-newcomer: the status\nasks to show the code to the other camera
   benScreens ->> anaCamera : refusal code, through Ana's camera
   anaCamera ->> anaLogic : code read (text)
   note over anaLogic
     decodeConnectionData gives a refusal;
     an incompatible answer is handled the same.
   end note
-  anaLogic ->> anaScreens : state: versions incompatible, which device must update
+  anaLogic ->> anaScreens : state: explained, failure ownMustUpdate or otherMustUpdate
   note over anaScreens, benScreens
     The device to update is the one whose version is below the
     other's OLDEST_COMPATIBLE; it updates at its next start (DR-09).
+    The two devices name the same device: one says
+    ownMustUpdate, the other otherMustUpdate.
   end note
 else the browser denies local network access (SC-14)
   benTr ->> benLogic : link failed {local network denied}

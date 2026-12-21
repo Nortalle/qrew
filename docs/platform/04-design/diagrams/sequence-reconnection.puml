@@ -51,7 +51,7 @@ note over chloeLogic, anaLogic
 end note
 anaLogic -> anaDomain : admit(Dan, displayName, realAddress, app)
 anaDomain --> anaLogic : refused: full, Ben keeps his place
-note over anaLogic : JoinRefused {reason: full} to Dan, by the same route\n(sequence-admission, SC-12); Ben stays a participant.
+note over anaLogic : JoinRefused {reason: full, max} to Dan, by the same route\n(sequence-admission, SC-12); Ben stays a participant.
 
 == Ben comes back ==
 
