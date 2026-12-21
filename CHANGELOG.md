@@ -399,6 +399,11 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
     last) between the size and the epoch, so that a group of one that
     numbered no action never discards the other group's actions (SC-25,
     SC-28, DR-15).
+  - Replica.adoptAfterMerge adopts a merge's Snapshot: when the entries
+    it replaces hold an action of the device's own, or any action while
+    it keeps proposals, it tells actionsDiscarded and drops them all;
+    otherwise, membership entries discarded silently, its proposals
+    follow the snapshot as after a resync (SC-24, SC-25, SC-28, DR-03).
 
 ### Changed
 

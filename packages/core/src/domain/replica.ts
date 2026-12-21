@@ -6,6 +6,12 @@ import type { Epoch } from './epoch.ts';
 import type { ParticipantId } from './participant-id.ts';
 import type { Session } from './session.ts';
 
+/** A merge's Snapshot adopted: the replica, its proposals already settled, and what the command tells (SC-28). */
+export interface Adopted {
+  readonly replica: Replica;
+  readonly applied: Applied;
+}
+
 /**
  * One device's own wrapper around its copy of the session aggregate: its
  * participant identifier, its next proposal counter and its proposals not
@@ -67,6 +73,32 @@ export class Replica {
       session: snapshot,
       events: own ? [{ kind: 'actionsLost', participant: this.self }] : [],
     };
+  }
+
+  /**
+   * The kept leader's Snapshot after a merge replaces the session, unless
+   * its sender's epoch is older than the session's (SC-20). When the
+   * entries it replaces, after the fork point, hold an action of this
+   * device's own, or any action entry while it keeps proposals, its actions
+   * are discarded: it tells actionsDiscarded and drops every kept proposal,
+   * proposed on a state that the merge discards (SC-28). Otherwise, with
+   * only membership entries after the fork point, discarded silently, or
+   * none, its kept proposals follow the snapshot as after a resync (SC-24,
+   * SC-25, DR-03). The replica given is the one to keep, without record.
+   */
+  adoptAfterMerge(snapshot: Session, sender: Epoch, forkPoint: number): Adopted | EntryRefusal {
+    if (sender.isOlderThan(this.session.epoch)) return 'olderEpoch';
+    const actions = this.replaced(forkPoint).flatMap((entry) =>
+      entry.kind === 'action' ? [entry.action] : [],
+    );
+    const own = actions.some(({ proposer }) => proposer.compare(this.self) === 0);
+    if (own || (actions.length > 0 && this.proposals.length > 0)) {
+      const events = [{ kind: 'actionsDiscarded', participant: this.self }] as const;
+      const replica = new Replica(this.self, snapshot, this.nextCounter, []);
+      return { replica, applied: { session: snapshot, events } };
+    }
+    const applied = { session: snapshot, events: [] };
+    return { replica: this.record(applied), applied };
   }
 
   /** The entries of its log after the fork point, which a snapshot replaces. */
