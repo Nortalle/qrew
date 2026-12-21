@@ -23,16 +23,19 @@ function TestAppView({ state, participants, local, propose }: AppViewProps<TestA
       >
         {m.add_action()}
       </Button>
-      {state.actions.length === 0 ? (
-        <p className="m-0">{m.no_action_yet()}</p>
-      ) : (
-        <ol className="m-0 flex flex-col gap-1 pl-6">
-          {state.actions.map((action, at) => (
-            // The list only grows at its end: its position names each action.
-            <li key={at}>{named(proposerName(action, participants))}</li>
-          ))}
-        </ol>
-      )}
+      {/* A polite live region, in the page before the first action: each action applied is announced (WCAG 4.1.3). */}
+      <div role="log">
+        {state.actions.length === 0 ? (
+          <p className="m-0">{m.no_action_yet()}</p>
+        ) : (
+          <ol className="m-0 flex flex-col gap-1 pl-6">
+            {state.actions.map((action, at) => (
+              // The list only grows at its end: its position names each action.
+              <li key={at}>{named(proposerName(action, participants))}</li>
+            ))}
+          </ol>
+        )}
+      </div>
     </div>
   );
 }
