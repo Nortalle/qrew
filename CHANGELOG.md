@@ -339,6 +339,10 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
     longer make their entries look alike; a new log starts at sequence
     number 0 with epoch 1 and the creator (SC-28, message protocol
     version 2).
+  - Branches give the kept branch of two groups (more participants, then
+    the higher epoch, then the smaller leader identifier) and the fork
+    point of their epoch histories, which stops before an entry epoch
+    whose number the two give different leaders (D-15, SC-28).
 
 ### Changed
 
