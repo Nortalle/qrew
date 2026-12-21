@@ -352,6 +352,11 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
     is paused while fewer members than its minimum are connected, and
     the leader refuses actions with paused meanwhile (SC-21, SC-22,
     SC-24, SC-26, DR-17).
+  - The leader numbers participant-disconnected for a member silent for
+    4 s, and a new leader, once caught up, for the members already
+    silent before its own kept proposals; every device says "Chloe is
+    disconnected", and the participants list gives each status in words
+    with how many are disconnected (SC-22, DR-17).
 
 ### Changed
 

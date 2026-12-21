@@ -17,6 +17,7 @@
   "participants_summary": "Participants ({count})",
   "participant_you": "{name} (you)",
   "participant_connected": "connected",
+  "participant_disconnected": "disconnected",
   "waiting_needed": [
     {
       "declarations": ["input count", "local countPlural = count: plural"],
@@ -42,6 +43,16 @@
   "language_fr": "French",
   "language_changed": "Language: {language}",
   "participants_only_you": "you",
+  "participants_disconnected": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} disconnected",
+        "countPlural=other": "{count} disconnected"
+      }
+    }
+  ],
   "home_join_session": "Join a session",
   "session_menu": "Session",
   "invite_someone": "Invite someone",
@@ -94,6 +105,7 @@
   "swap_roles": "Swap roles",
   "message_you_joined": "You joined the session",
   "message_participant_joined": "{name} joined",
+  "message_participant_disconnected": "{name} is disconnected",
   "message_participant_left": "{name} left",
   "refused_title": "Cannot join",
   "refused_heading": "You cannot join this session",

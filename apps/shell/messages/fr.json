@@ -17,6 +17,7 @@
   "participants_summary": "Participants ({count})",
   "participant_you": "{name} (vous)",
   "participant_connected": "connecté",
+  "participant_disconnected": "déconnecté",
   "waiting_needed": [
     {
       "declarations": ["input count", "local countPlural = count: plural"],
@@ -42,6 +43,16 @@
   "language_fr": "français",
   "language_changed": "Langue : {language}",
   "participants_only_you": "vous",
+  "participants_disconnected": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} déconnecté",
+        "countPlural=other": "{count} déconnectés"
+      }
+    }
+  ],
   "home_join_session": "Rejoindre une session",
   "session_menu": "Session",
   "invite_someone": "Inviter quelqu’un",
@@ -94,6 +105,7 @@
   "swap_roles": "Échanger les rôles",
   "message_you_joined": "Vous avez rejoint la session",
   "message_participant_joined": "{name} a rejoint la session",
+  "message_participant_disconnected": "{name} a perdu la connexion",
   "message_participant_left": "{name} a quitté la session",
   "refused_title": "Impossible de rejoindre",
   "refused_heading": "Vous ne pouvez pas rejoindre cette session",

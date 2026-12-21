@@ -32,6 +32,7 @@ export interface SessionScreenProps {
 const messageTexts: Record<MessageCode, (values: Message['values']) => string> = {
   youJoined: () => m.message_you_joined(),
   participantJoined: ({ name = '' }) => m.message_participant_joined({ name }),
+  participantDisconnected: ({ name = '' }) => m.message_participant_disconnected({ name }),
   participantLeft: ({ name = '' }) => m.message_participant_left({ name }),
   // The maximum comes as decimal text; the catalog's plural form takes a number (SC-12).
   newcomerRefusedFull: ({ max = '0' }) => m.message_newcomer_refused_full({ max: Number(max) }),
@@ -40,10 +41,11 @@ const messageTexts: Record<MessageCode, (values: Message['values']) => string> =
 
 const textOf = ({ code, values }: Message) => messageTexts[code](values);
 
-/** The icon beside each status message: a broken link for a participant who left (sc-17-session-running). */
+/** The icon beside each status message: a broken link for a participant disconnected or who left (sc-17-session-running). */
 const messageIcons: Record<MessageCode, StatusIcon> = {
   youJoined: 'info',
   participantJoined: 'info',
+  participantDisconnected: 'brokenLink',
   participantLeft: 'brokenLink',
   newcomerRefusedFull: 'warning',
   newcomerLinkClosed: 'warning',
@@ -71,6 +73,7 @@ export function SessionScreen({ api, state, app }: SessionScreenProps) {
   const name = appMessage(app.contract.messages, app.contract.name);
   const connected = state.participants.filter((participant) => participant.connected).length;
   const missing = Math.max(app.contract.minParticipants - connected, 0);
+  const disconnected = state.participants.length - connected;
   const waiting = state.appState === undefined;
   const participants = state.participants.map(toAppParticipant);
   const own = state.participants.find(({ isLocal }) => isLocal);
@@ -105,11 +108,13 @@ export function SessionScreen({ api, state, app }: SessionScreenProps) {
       </StatusMessage>
       <Disclosure
         title={m.participants_summary({ count: state.participants.length })}
-        // Alone in the session: "you" (sc-02-waiting); the summary of statuses comes with disconnections (slice 5).
+        // Alone in the session: "you" (sc-02-waiting); else how many are disconnected, if any (sc-17-session-running).
         summary={
           state.participants.length === 1 && state.participants[0]?.isLocal === true
             ? m.participants_only_you()
-            : undefined
+            : disconnected > 0
+              ? m.participants_disconnected({ count: disconnected })
+              : undefined
         }
       >
         <ul className="m-0 flex list-none flex-col gap-1 p-0">
@@ -121,7 +126,9 @@ export function SessionScreen({ api, state, app }: SessionScreenProps) {
                   ? m.participant_you({ name: participant.displayName })
                   : participant.displayName}
               </span>
-              <span className="text-muted">{m.participant_connected()}</span>
+              <span className="text-muted">
+                {participant.connected ? m.participant_connected() : m.participant_disconnected()}
+              </span>
             </li>
           ))}
         </ul>

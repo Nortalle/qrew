@@ -103,9 +103,17 @@ export class LeadershipRunner {
     return this.role === 'catchingUp';
   }
 
-  /** Nothing arrived from the member for SILENCE_TIMEOUT: if it is the leader, an election starts (SC-19). */
+  /**
+   * Nothing arrived from the member for SILENCE_TIMEOUT: if it is the
+   * leader, an election starts (SC-19); on the leader, once caught up, the
+   * member is disconnected (SC-22).
+   */
   silenceOf(member: ParticipantId): void {
+    const replica = this.host.replica();
     if (this.follows(member)) this.elect();
+    else if (replica !== undefined && this.isLeader(replica.self) && this.role !== 'catchingUp') {
+      this.disconnectSilent();
+    }
   }
 
   /** The member's page is hidden: if it is the leader, an election starts at once (DR-07). */
@@ -445,13 +453,36 @@ export class LeadershipRunner {
 
   /**
    * This device has the longest log of its group: it removes the members
-   * that left, a leader that left included, then numbers what it kept aside
-   * (SC-19, SC-29, DR-03).
+   * that left, a leader that left included, numbers participant-disconnected
+   * for the members already silent, then numbers what it kept aside, its
+   * own kept proposals first (SC-19, SC-22, SC-29, DR-03, DR-17).
    */
   private caughtUp(): void {
     this.settle('leader');
     this.removeLeaving();
+    this.disconnectSilent();
     this.pipeline.leaderChanged();
+  }
+
+  /**
+   * As the leader, it numbers a participant-disconnected entry for each
+   * connected member, itself and those leaving aside, from which nothing
+   * arrived for SILENCE_TIMEOUT: the member keeps its place (SC-22, SC-26).
+   */
+  private disconnectSilent(): void {
+    for (const { id, status } of this.host.replica()?.session.members ?? []) {
+      const replica = this.host.replica();
+      const app = this.host.app();
+      if (replica === undefined || app === undefined || status !== 'connected') continue;
+      if (id.compare(replica.self) === 0 || this.leaving.has(key(id)) || this.mesh.isHeard(id)) {
+        continue;
+      }
+      const disconnected = replica.session.disconnect(id, app);
+      this.host.keep(replica.record(disconnected), disconnected.events);
+      if (disconnected.entry !== undefined) {
+        this.mesh.broadcast({ t: 'Entry', body: disconnected.entry });
+      }
+    }
   }
 
   /** As the leader, it numbers a participant-left entry for each member that sent Leave (SC-29). */

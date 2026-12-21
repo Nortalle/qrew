@@ -38,6 +38,8 @@ export interface HandshakeView {
 export type MessageCode =
   | 'youJoined'
   | 'participantJoined'
+  /** A member is disconnected: values.name (SC-22). */
+  | 'participantDisconnected'
   | 'participantLeft'
   /** The newcomer could not join, the session full: values.max, the app's maximum (SC-12). */
   | 'newcomerRefusedFull'

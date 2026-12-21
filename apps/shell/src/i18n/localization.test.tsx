@@ -47,9 +47,10 @@ afterEach(() => {
 });
 
 /** A session screen's status line for a newcomer who could not join (SC-12). */
-const status = (code: 'newcomerRefusedFull' | 'newcomerLinkClosed', values = {}) => (
-  <SessionStatus message={{ id: 1, code, values, dismissible: false }} />
-);
+const status = (
+  code: 'newcomerRefusedFull' | 'newcomerLinkClosed' | 'participantDisconnected',
+  values = {},
+) => <SessionStatus message={{ id: 1, code, values, dismissible: false }} />;
 
 /** The camera view's advice, rendered in the language active at render time. */
 function Advice() {
@@ -151,6 +152,19 @@ describe('Localization', () => {
       expect(into.textContent).toBe(single);
       show(language, into, status('newcomerLinkClosed'));
       expect(into.textContent).toBe(closed);
+    },
+  );
+
+  it.each([
+    ['en', 'Chloe is disconnected'],
+    ['fr', 'Chloe a perdu la connexion'],
+  ] as const)(
+    'SC-22: gives the session screen the status of a disconnected participant, in %s, with the broken-link icon',
+    (language, disconnected) => {
+      const into = container();
+      show(language, into, status('participantDisconnected', { name: 'Chloe' }));
+      expect(into.textContent).toBe(disconnected);
+      expect(into.querySelector('[role="status"] svg rect')).not.toBeNull();
     },
   );
 

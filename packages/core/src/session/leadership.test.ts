@@ -367,6 +367,49 @@ function closeAll(device: TestDevice, name: string, world: FakeWorld): void {
   for (const link of world.network.openLinks(name)) device.transport.close(link);
 }
 
+describe('SessionLogic, disconnections', () => {
+  it('SC-22: the leader numbers `participant-disconnected` for a member silent for `SILENCE_TIMEOUT`, which keeps its place, and every member that applies it says so', async () => {
+    const { world, ana, chloe } = await sessionWith(3);
+    const own = ana.logic.replica?.session.last.n ?? fail('expected a replica');
+    world.network.silence('Ben');
+    await world.pass(SILENCE_TIMEOUT + HEARTBEAT_INTERVAL);
+    for (const member of [ana, chloe]) {
+      expect(entriesAfter(member, own)).toEqual(['participantDisconnected']);
+      expect(
+        member.logic.replica?.session.members.map(({ displayName, status }) => [
+          displayName.text,
+          status,
+        ]),
+      ).toEqual([
+        ['Ana', 'connected'],
+        ['Ben', 'disconnected'],
+        ['Chloe', 'connected'],
+      ]);
+      expect(member.shown()?.messages.at(-1)).toMatchObject({
+        code: 'participantDisconnected',
+        values: { name: 'Ben' },
+      });
+    }
+    // Numbered once: a member already disconnected is not numbered again.
+    await world.pass(SILENCE_TIMEOUT * 2);
+    expect(entriesAfter(ana, own)).toEqual(['participantDisconnected']);
+  });
+
+  it('DR-17: a new leader that has caught up numbers `participant-disconnected` for the members already silent before its own kept proposals', async () => {
+    const { world, ben, chloe } = await sessionWith(3);
+    const own = ben.logic.replica?.session.last.n ?? fail('expected a replica');
+    world.network.silence('Ana');
+    // Sent to Ana, lost: Ben keeps it pending and numbers it once he leads.
+    ben.logic.proposeAction('mine');
+    await world.pass(SILENCE_TIMEOUT + ELECTION_WAIT + HEARTBEAT_INTERVAL);
+    expect(follows(chloe, ben)).toBe(true);
+    for (const member of [ben, chloe]) {
+      expect(entriesAfter(member, own)).toEqual(['participantDisconnected', 'mine']);
+    }
+    expect(ben.logic.replica?.proposals).toEqual([]);
+  });
+});
+
 describe('SessionLogic, the entries held with a kept `EpochStarted`', () => {
   it('SC-28: the entries held with a kept `EpochStarted` are 16 at most, later ones dropped', async () => {
     const { world, ana, ben, chloe } = await sessionWith(3);
@@ -444,13 +487,13 @@ describe('SessionLogic, a new leader catching up', () => {
     await world.pass(ENTRIES_WAIT - 1);
     expect(requests(dan)).toHaveLength(0);
     await world.pass(1);
-    // Chloe given up, Ben fetches Dan's shorter log, then leads.
+    // Chloe given up, Ben fetches Dan's shorter log, then leads, Ana disconnected.
     expect(requests(dan)).toHaveLength(1);
-    expect(ben.logic.replica?.session.last.n).toBe(own + 1);
+    expect(ben.logic.replica?.session.last.n).toBe(own + 2);
     expect(follows(dan, ben)).toBe(true);
     ben.logic.proposeAction('third');
     await world.settle();
-    expect(ben.logic.replica?.session.last.n).toBe(own + 2);
+    expect(ben.logic.replica?.session.last.n).toBe(own + 3);
   });
 
   it('SC-19: a new leader gives up at once a source that no route reaches, as it chooses its source or once the route to it is gone', async () => {
@@ -469,7 +512,7 @@ describe('SessionLogic, a new leader catching up', () => {
     expect(sent().filter(({ t }) => t === 'EntriesRequest')).toEqual([]);
     chosen.ben.logic.proposeAction('third');
     await chosen.world.settle();
-    expect(chosen.ben.logic.replica?.session.last.n).toBe(own + 1);
+    expect(chosen.ben.logic.replica?.session.last.n).toBe(own + 2);
 
     const gone = await longerLogs();
     const { world, ana, ben, chloe, dan } = gone;
@@ -488,7 +531,7 @@ describe('SessionLogic, a new leader catching up', () => {
     await world.settle();
     // No route reaches Chloe: Ben gives her up at once, and fetches Dan's log.
     expect(to(dan)).toHaveLength(1);
-    expect(ben.logic.replica?.session.last.n).toBe(own + 1);
+    expect(ben.logic.replica?.session.last.n).toBe(own + 2);
     expect(follows(dan, ben)).toBe(true);
   });
 
@@ -510,7 +553,7 @@ describe('SessionLogic, a new leader catching up', () => {
     arrives(world, ben, 'Ben', chloe, epoch(2), { t: 'Entries', body: { entries: [own] } });
     await world.settle();
     expect(to(dan)).toHaveLength(1);
-    expect(ben.logic.replica?.session.last.n).toBe(own.n + 1);
+    expect(ben.logic.replica?.session.last.n).toBe(own.n + 2);
   });
 });
 
@@ -534,7 +577,13 @@ describe("SessionLogic, the leader's own proposals and kept join requests", () =
     expect(eve.logic.replica).toBeUndefined();
 
     await world.pass(ENTRIES_WAIT);
-    expect(entriesAfter(ben, own)).toEqual(['first', 'by Ben', 'by Dan', 'participantJoined']);
+    expect(entriesAfter(ben, own)).toEqual([
+      'first',
+      'participantDisconnected',
+      'by Ben',
+      'by Dan',
+      'participantJoined',
+    ]);
     expect(eve.logic.replica?.session.members).toHaveLength(5);
     expect(entriesAfter(dan, own)).toEqual(entriesAfter(ben, own));
   });
@@ -602,17 +651,21 @@ describe('SessionLogic, leaving', () => {
       encodedId(chloe),
       encodedId(dan),
     ]);
-    // Her first entry in epoch 2 removes Ben, on every replica.
+    // Her first entry in epoch 2 removes Ben, on every replica; the next disconnects Ana.
     for (const member of [chloe, dan]) {
-      const last = member.logic.replica?.session.log.at(-1);
+      const last = member.logic.replica?.session.log.at(-2);
       expect(last).toMatchObject({ kind: 'participantLeft', subject: leaving });
+      expect(member.logic.replica?.session.log.at(-1)).toMatchObject({
+        kind: 'participantDisconnected',
+        subject: idOf(ana),
+      });
       expect(last?.entryEpoch.epoch).toEqual(epoch(2));
       expect(
         member.logic.replica?.session.members.map(({ displayName }) => displayName.text),
       ).toEqual(['Ana', 'Chloe', 'Dan']);
       expect(member.shown()?.messages.at(-1)).toMatchObject({
-        code: 'participantLeft',
-        values: { name: 'Ben' },
+        code: 'participantDisconnected',
+        values: { name: 'Ana' },
       });
     }
     expect(follows(ana, ana)).toBe(true);
