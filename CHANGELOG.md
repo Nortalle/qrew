@@ -576,3 +576,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Keyboard focus on a header menu item ("Invite someone", "Leave") shows the mockups' 3 px indicator inside the item, which the menu's scrolling box would clip outside; only a grey background showed it before (1.12:1, WCAG 1.4.11), and the ADR-0012 rule test now arrows through the Session menu.
 - The test app names the proposer of an action whose proposer left by the display name that the action carries, taken when it was proposed, and an action that carries none by a catalog text, where it showed the action's JSON with a participant identifier (SC-29).
+- The test app's French action text reads "Action proposée par {name}", which needs no elision before a name that starts with a vowel ("Action de Ana" before).

@@ -49,9 +49,12 @@ test('ADR-0017: a language change during a session keeps the links open, without
   for (const name of ['Ana', 'Ben']) {
     await expect(appArea(harness.device(name)).getByRole('listitem')).toHaveCount(2);
   }
-  expect((await listedActions(ben)).toSorted()).toEqual(['Action de Ana', 'Action de Ben']);
+  expect((await listedActions(ben)).toSorted()).toEqual([
+    'Action proposée par Ana',
+    'Action proposée par Ben',
+  ]);
   const order = (await listedActions(harness.device('Ana'))).map((text) =>
-    text.replace('Action by', 'Action de'),
+    text.replace('Action by', 'Action proposée par'),
   );
   expect(await listedActions(ben)).toEqual(order);
   await checkChangedFrames(page, harness);
