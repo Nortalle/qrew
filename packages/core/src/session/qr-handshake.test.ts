@@ -235,6 +235,29 @@ describe('SessionLogic, the QR handshake', () => {
     expect(screens(ana, ben)).toEqual(['linking', 'linking']);
   });
 
+  it("DR-04, SC-11: takes the other device's fresh offer, read where its answer is awaited, as its role swap", async () => {
+    const { world, ana, ben } = await twoDevices();
+    await answerShown(world, ana, ben);
+    await world.pass(LINK_OPEN_TIMEOUT);
+    expect(screens(ana, ben)).toEqual(['offerShown', 'answerSwapOffered']);
+    ana.logic.readACode();
+    ben.logic.swapRoles();
+    await world.settle();
+    const close = vi.spyOn(ana.transport, 'close');
+    await read(world, ana, codeOf(ben));
+    expect(close).toHaveBeenCalledOnce();
+    expect(ana.camera.isRunning).toBe(false);
+    expect(ana.shown()).toMatchObject({
+      screen: 'answerShown',
+      scanGuidance: 'codeRead',
+      handshake: { side: 'participant', rolesSwapped: true },
+    });
+    ben.logic.readACode();
+    await read(world, ben, codeOf(ana));
+    expect(screens(ana, ben)).toEqual(['session', 'session']);
+    expect(names(ben)).toEqual(['Ana', 'Ben']);
+  });
+
   it('SC-10: offers to swap roles on both devices when the link does not open within LINK_OPEN_TIMEOUT', async () => {
     const { world, ana, ben } = await twoDevices();
     world.network.holdInChecks('Ben');
@@ -331,7 +354,7 @@ describe('SessionLogic, the QR handshake', () => {
     expect(ana.shown()?.code).toBeUndefined();
   });
 
-  it('goes back to the offer from the camera view, and ignores what is not an answer', async () => {
+  it('goes back to the offer from the camera view, and ignores its own offer and what is not a code', async () => {
     const { world, ana, ben } = await twoDevices();
     await answerShown(world, ana, ben);
     const offer = codeOf(ana);

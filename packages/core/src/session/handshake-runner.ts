@@ -297,6 +297,12 @@ export class HandshakeRunner implements CameraListener {
       this.changed();
       return;
     }
+    // The participant's own offer, in view again, is not the other device's.
+    const fresh = flow.side === 'participant' && text !== flow.code ? readOffer(text) : undefined;
+    if (fresh !== undefined) {
+      this.takeTheirSwap(fresh);
+      return;
+    }
     const answer = decodeConnectionData(text);
     if (answer instanceof Invalid || answer.kind !== 'answer' || flow.link === undefined) return;
     this.ports.camera.stop();
@@ -304,6 +310,18 @@ export class HandshakeRunner implements CameraListener {
     this.ports.transport.acceptAnswer(flow.link, toDescription(answer));
     flow.screen = 'linking';
     this.changed();
+  }
+
+  /**
+   * The other device swapped roles alone: its fresh offer, read where its
+   * answer was awaited, stands for the swap (DR-04, SC-11).
+   */
+  private takeTheirSwap(offer: ConnectionData): void {
+    const swapped = this.begin('scanning', 'participant', true);
+    // The answer screen that follows tells that the fresh offer was read (SC-36).
+    swapped.offerJustRead = true;
+    swapped.guidance = 'codeRead';
+    void this.answer(swapped, offer);
   }
 
   private async answer(flow: Flow, offer: ConnectionData): Promise<void> {

@@ -103,13 +103,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   switched off (SC-36, DR-05); no code has a time limit (DR-04) and the
   screen stays on while a code is shown or read (DR-06); the texts follow
   the device's language (SC-34); a device showing its answer that no check
-  reaches keeps it beside the offer to swap roles (DR-04). The Camera,
-  WakeLock, Visibility and
-  Feedback ports with their fakes, contracts and browser adapters, the
-  camera scanner reading in a Web Worker, the SystemClock, the message
-  codec, the QR code image, and the UI kit's progress list, progress bar,
-  switch, camera view and header menu. K2 now runs while Chromium's fake
-  camera films a code.
+  reaches keeps it beside the offer to swap roles (DR-04), and a participant
+  whose camera reads an offer where it awaits the answer takes it as the
+  other device's role swap. The Camera, WakeLock, Visibility and Feedback
+  ports with their fakes, contracts and browser adapters, the camera scanner
+  reading in a Web Worker, the SystemClock, the message codec, the QR code
+  image, and the UI kit's progress list, progress bar, switch, camera view
+  and header menu. The FakeNetwork can hold a device's links in their
+  checks or cut it off (`cutOff`); the Transport reports a link failed with
+  `checksFailed`, and the handshake runner keeps the newcomer until Welcome
+  (`Newcomer`). K2 now runs while Chromium's fake camera films a code.
 
 ### Changed
 
