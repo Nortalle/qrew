@@ -22,7 +22,11 @@ export interface DeviceState {
 export interface HarnessApi {
   /** Adds the device's frame, on the home screen or at an offer's URL (the phone's camera app, SC-07). */
   addDevice(name: string, setup: DeviceSetup, url?: string): void;
-  /** Gives a device's registry another test app, then reloads its frame; resolves once the frame is back. */
+  /**
+   * Gives a device's registry another test app, then opens its frame again at
+   * the same URL; resolves once the frame registers, and rejects, naming the
+   * device, if it does not within a bound.
+   */
   setApp(name: string, setup: DeviceSetup): Promise<void>;
   state(name: string): DeviceState;
   /** The device's FakeCamera sees these frames now. */

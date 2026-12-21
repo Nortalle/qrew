@@ -7,14 +7,16 @@ const size = new URLSearchParams(location.search).get('size') === 'desktop' ? 'd
 
 /** Delivers what is due on the shared clock; a step moves the time itself for a timeout. */
 const TICK = 20;
+/** How long a device's frame has to register again once it reopens, in real time: well under a second when all goes well. */
+const REGISTER_TIMEOUT = 15_000;
 
 interface Device {
   setup: DeviceSetup;
-  /** In this page, so that a reload of the device's frame finds its record and its links. */
+  /** In this page, so that the device's frame, reopened, finds its record and its links. */
   readonly fakes: FakeDevice;
-  readonly frame: HTMLIFrameElement;
+  frame: HTMLIFrameElement;
   inspect?: () => DeviceState;
-  /** Called when the device's frame registers, once after a reload. */
+  /** Called when the device's frame registers, once after it reopens. */
   registered?: () => void;
 }
 
@@ -22,6 +24,18 @@ interface Device {
 const world = new FakeWorld();
 const devices = new Map<string, Device>();
 setInterval(() => world.clock.advance(0), TICK);
+
+/** A device's frame at this URL: its name is the device's, so that a frame opened at an offer's URL finds its name there. */
+function frameOf(name: string, url: string): HTMLIFrameElement {
+  const [width, height] = FRAME_SIZES[size];
+  const frame = document.createElement('iframe');
+  frame.name = name;
+  frame.title = name;
+  frame.width = String(width);
+  frame.height = String(height);
+  frame.src = url;
+  return frame;
+}
 
 function device(name: string): Device {
   const found = devices.get(name);
@@ -42,14 +56,7 @@ window.qrewDevices = {
 
 window.qrewHarness = {
   addDevice(name, setup, url) {
-    const [width, height] = FRAME_SIZES[size];
-    const frame = document.createElement('iframe');
-    frame.name = name;
-    frame.title = name;
-    frame.width = String(width);
-    frame.height = String(height);
-    // The frame's name is the device's: a frame opened at an offer's URL finds its name there.
-    frame.src = url ?? 'device.html';
+    const frame = frameOf(name, url ?? 'device.html');
     devices.set(name, {
       setup,
       fakes: world.device(name, devices.size + 1, new MemoryStorage()),
@@ -60,9 +67,28 @@ window.qrewHarness = {
   setApp(name, setup) {
     const found = device(name);
     found.setup = setup;
-    return new Promise((resolve) => {
-      found.registered = resolve;
-      found.frame.contentWindow?.location.reload();
+    // A new frame at the same URL, rather than a reload asked from this page,
+    // after which WebKit once never registered the frame (implementation
+    // review of slice 4, F2): inserting a frame always loads it.
+    const reopened = frameOf(name, found.frame.contentWindow?.location.href ?? 'device.html');
+    let loaded = false;
+    reopened.addEventListener('load', () => (loaded = true), { once: true });
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        delete found.registered;
+        const page = loaded ? 'its page loaded' : 'its page did not load';
+        reject(
+          new Error(
+            `${name}'s device did not register within ${REGISTER_TIMEOUT} ms of reopening: ${page}`,
+          ),
+        );
+      }, REGISTER_TIMEOUT);
+      found.registered = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+      found.frame.replaceWith(reopened);
+      found.frame = reopened;
     });
   },
   state: (name) => device(name).inspect?.() ?? { participants: [] },
