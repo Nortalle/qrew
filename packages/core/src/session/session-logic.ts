@@ -1,7 +1,8 @@
 import type { AppContract, Json } from '@qrew/sdk';
+import type { AppJson } from '../domain/app-json.ts';
+import type { DomainEvent } from '../domain/applied.ts';
 import { DisplayName } from '../domain/display-name.ts';
 import { DisplayNames } from '../domain/display-names.ts';
-import type { Entry } from '../domain/entry.ts';
 import { Epoch } from '../domain/epoch.ts';
 import type { Language } from '../domain/language.ts';
 import { Participant } from '../domain/participant.ts';
@@ -13,8 +14,9 @@ import type { SavedRecord } from '../ports/storage.ts';
 import type { LinkId, TransportListener } from '../ports/transport.ts';
 import type { VisibilityListener } from '../ports/visibility.ts';
 import { toBase64Url } from '../protocol/base64url.ts';
-import type { Envelope, JoinRequestBody, Snapshot } from '../protocol/codec.ts';
+import type { Envelope, Snapshot } from '../protocol/codec.ts';
 import { encodeReplica } from '../protocol/replica-encoding.ts';
+import { ActionPipeline } from './action-pipeline.ts';
 import { AppAdapter } from './app-adapter.ts';
 import { HandshakeRunner } from './handshake-runner.ts';
 import { MeshRunner } from './mesh-runner.ts';
@@ -59,6 +61,7 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
   private nextMessage = 1;
   private readonly mesh: MeshRunner;
   private readonly handshake: HandshakeRunner;
+  private readonly pipeline: ActionPipeline;
 
   constructor(
     private readonly ports: Ports,
@@ -75,6 +78,11 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
       changed: () => this.show(),
       feedbackOn: () => this.record.feedback,
       replica: () => this.current,
+    });
+    this.pipeline = new ActionPipeline(this.mesh, {
+      replica: () => this.current,
+      app: () => this.app,
+      keep: (replica, events) => this.keep(replica, events),
     });
     ports.transport.listen(this);
     ports.visibility.listen(this);
@@ -141,6 +149,10 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
     this.handshake.cancel();
   }
 
+  proposeAction(action: AppJson): void {
+    this.pipeline.propose(action);
+  }
+
   setFeedback(on: boolean): void {
     this.save({ ...this.record, feedback: on });
     this.show();
@@ -196,8 +208,12 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
       this.joinRequest(link, envelope);
     } else if (envelope.t === 'Welcome') {
       this.welcomed(link, envelope.body);
+    } else if (envelope.t === 'ProposeAction') {
+      this.pipeline.proposal(envelope.from, envelope.body);
     } else if (envelope.t === 'Entry') {
-      this.follow(envelope.from, envelope.body);
+      if (this.fromLeader(envelope)) this.pipeline.entry(envelope.body);
+    } else if (envelope.t === 'ActionRefused') {
+      if (this.fromLeader(envelope)) this.pipeline.refused(envelope.body);
     } else if (envelope.t === 'ForwardedOffer') {
       void this.handshake.offered(envelope.from, link, envelope.body.data);
     } else if (envelope.t === 'ForwardedAnswer') {
@@ -205,6 +221,11 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
     }
     // A new member, or a new route to one, may start a forwarded handshake (SC-08).
     if (CHANGE_MEMBERS_OR_ROUTES.has(envelope.t)) this.handshake.reconcile();
+  }
+
+  /** Whether a message comes from the leader that this device follows: only its entries and refusals count. */
+  private fromLeader({ from }: Envelope): boolean {
+    return this.current?.session.leader.compare(from) === 0;
   }
 
   /**
@@ -216,60 +237,26 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
     const replica = this.current;
     if (replica === undefined) return;
     const { leader } = replica.session;
-    if (leader.compare(replica.self) === 0) this.admit(link, envelope.body);
+    if (leader.compare(replica.self) === 0) this.pipeline.admit(link, envelope.body);
     else this.mesh.forward(leader, envelope);
   }
 
   /**
-   * The leader admits the newcomer and welcomes it with the session, by the
-   * route its request came (SC-03, SC-04, SC-05, SC-07, SC-08). A repeated
-   * request, whose Welcome was lost, gets the same answer.
+   * The replica that a command gave becomes this device's and is saved. Of
+   * its domain events, a newcomer's joining is told on the screen and ends
+   * the QR handshake that brought it, on the leader as on any other
+   * participant (SC-04, SC-08); an action numbered shows only as the new app
+   * state, and a refused action is not shown (SC-18). Then the state is shown.
    */
-  private admit(link: LinkId, body: JoinRequestBody): void {
-    const replica = this.current;
-    const app = this.app;
-    if (replica === undefined || app === undefined) return;
-    const known = replica.session.members.some(({ id }) => id.compare(body.participant) === 0);
-    if (!known) {
-      const applied = replica.session.admit(
-        body.participant,
-        body.displayName,
-        body.realAddress,
-        app,
-      );
-      // A full session refuses with SC-12.
-      if (typeof applied === 'string' || applied.entry?.kind !== 'participantJoined') return;
-      this.current = replica.record(applied);
-      this.save({ ...this.record, session: encodeReplica(this.current) });
-      this.tell('participantJoined', { name: applied.entry.displayName.text });
-      // The newcomer learns it from Welcome's snapshot; every other member, from the entry.
-      this.mesh.broadcast({ t: 'Entry', body: applied.entry }, body.participant);
-    }
-    const { session } = this.current ?? replica;
-    this.mesh.send(link, { t: 'Welcome', body: session }, body.participant);
-    this.admitted(body.participant);
-    this.show();
-  }
-
-  /** A QR handshake whose newcomer is now a member ends, on the leader or another participant. */
-  private admitted(newcomer: ParticipantId): void {
-    const link = this.mesh.linkTo(newcomer);
-    if (link !== undefined) this.handshake.admitted(link);
-  }
-
-  /** A follower applies the entry that its leader numbered (SC-04, SC-08). */
-  private follow(sender: ParticipantId, entry: Entry): void {
-    const replica = this.current;
-    const app = this.app;
-    if (replica === undefined || app === undefined) return;
-    if (sender.compare(replica.session.leader) !== 0) return;
-    const applied = replica.session.applyEntry(entry, app);
-    if (typeof applied === 'string') return;
-    this.current = replica.record(applied);
-    this.save({ ...this.record, session: encodeReplica(this.current) });
-    if (entry.kind === 'participantJoined') {
-      this.tell('participantJoined', { name: entry.displayName.text });
-      this.admitted(entry.subject);
+  private keep(replica: Replica, events: readonly DomainEvent[]): void {
+    this.current = replica;
+    this.save({ ...this.record, session: encodeReplica(replica) });
+    for (const { kind, participant } of events) {
+      if (kind !== 'participantJoined') continue;
+      const member = replica.session.members.find(({ id }) => id.compare(participant) === 0);
+      if (member !== undefined) this.tell('participantJoined', { name: member.displayName.text });
+      const link = this.mesh.linkTo(participant);
+      if (link !== undefined) this.handshake.admitted(link);
     }
     this.show();
   }

@@ -5,18 +5,22 @@ import {
   MemoryStorage,
   TEST_OFFER_PREFIX,
 } from '@qrew/core/testing';
+import type { Json } from '@qrew/sdk';
 import { TestAppLogic } from '@qrew/test-app';
 import { vi } from 'vitest';
 
 /** One device of an integration test: the session logic on the world's fakes, with what it shows. */
 export interface Device extends FakeDevice {
   readonly logic: SessionLogic;
+  /** The test app of the device's registry, whose rules a test can watch. */
+  readonly app: TestAppLogic;
   readonly shown: () => ViewState;
 }
 
 /**
- * A device whose registry holds the test app with these limits;
- * publishesRealAddress: whether its offers carry a local address (DR-02).
+ * A device whose registry holds the test app with these limits and refused
+ * actions (SC-18); publishesRealAddress: whether its offers carry a local
+ * address (DR-02).
  */
 export function device(
   world: FakeWorld,
@@ -25,14 +29,17 @@ export function device(
   min = 1,
   max = 8,
   publishesRealAddress = false,
+  refused: readonly Json[] = [],
 ): Device {
   const fakes = world.device(name, seed, new MemoryStorage(), publishesRealAddress);
-  const logic = new SessionLogic(fakes.ports, [new TestAppLogic(min, max)], TEST_OFFER_PREFIX);
+  const app = new TestAppLogic(min, max, refused);
+  const logic = new SessionLogic(fakes.ports, [app], TEST_OFFER_PREFIX);
   let shown: ViewState | undefined;
   logic.subscribe({ changed: (state) => (shown = state) });
   return {
     ...fakes,
     logic,
+    app,
     shown: () => {
       if (shown === undefined) throw new Error(`${name} shows nothing`);
       return shown;

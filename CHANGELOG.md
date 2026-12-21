@@ -158,6 +158,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   shows it numbered (its counter at most the participant's last numbered
   one) or the leader refuses it, which the protocol's `ActionRefused`
   carries with its reason, `rules` or `paused`; the next is then pending.
+  The session logic's action pipeline admits newcomers on the leader, in
+  place of the session logic, and carries the leader's order: the screens
+  propose an action (`SessionApi.proposeAction`), which a follower sends to
+  the leader (`ProposeAction`) and the leader numbers at once if it is its
+  own; the leader numbers each action that the app's rules accept and sends
+  its entry to everyone, or answers `ActionRefused`; once a participant's
+  pending proposal is numbered or refused, its next one goes. An `Entry` or
+  an `ActionRefused` counts only from the leader that the device follows. A
+  refused action is applied by no participant and shows nothing (SC-17,
+  SC-18, DR-03).
 
 ### Changed
 

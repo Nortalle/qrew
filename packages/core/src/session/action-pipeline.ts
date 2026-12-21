@@ -1,0 +1,157 @@
+import type { Action } from '../domain/action.ts';
+import type { AppJson } from '../domain/app-json.ts';
+import type { DomainEvent, Refusal } from '../domain/applied.ts';
+import type { Entry } from '../domain/entry.ts';
+import type { ParticipantId } from '../domain/participant-id.ts';
+import type { Replica } from '../domain/replica.ts';
+import type { LinkId } from '../ports/transport.ts';
+import type { ActionRefusedBody, JoinRequestBody, ProposeActionBody } from '../protocol/codec.ts';
+import type { AppAdapter } from './app-adapter.ts';
+import type { MeshRunner } from './mesh-runner.ts';
+
+/** What the action pipeline asks of the session logic. */
+export interface PipelineHost {
+  /** This device's replica, once it is a member. */
+  replica(): Replica | undefined;
+  /** The session's app, once there is a session. */
+  app(): AppAdapter | undefined;
+  /**
+   * The replica that a command gave becomes this device's and is saved; the
+   * domain events that the screens show are told there, then the state is shown.
+   */
+  keep(replica: Replica, events: readonly DomainEvent[]): void;
+}
+
+/**
+ * Admission and the leader's order: the leader admits newcomers and numbers
+ * the actions that the app's rules accept, and sends each entry to everyone
+ * it reaches; every follower applies the leader's entries in order. A
+ * participant keeps its proposals in order and has them numbered one at a
+ * time (SC-03 to SC-05, SC-07, SC-08, SC-17, SC-18, DR-03).
+ */
+export class ActionPipeline {
+  constructor(
+    private readonly mesh: MeshRunner,
+    private readonly host: PipelineHost,
+  ) {}
+
+  /**
+   * This device's app proposes an action: kept after its earlier
+   * proposals, under its next counter, and dropped by none (DR-03). Only the
+   * first is under way: it goes now if there was none before it.
+   */
+  propose(payload: AppJson): void {
+    const replica = this.host.replica();
+    if (replica === undefined) return;
+    const proposed = replica.propose(payload);
+    this.host.keep(proposed, []);
+    if (replica.pending === undefined) this.underWay();
+  }
+
+  /**
+   * The leader takes a participant's proposal: a repeat of a counter already
+   * numbered is dropped (DR-03); a refused one is answered with ActionRefused
+   * (SC-18); an accepted one is numbered and sent to everyone (SC-17).
+   */
+  proposal(sender: ParticipantId, { counter, action }: ProposeActionBody): void {
+    const replica = this.host.replica();
+    if (replica?.session.leader.compare(replica.self) !== 0) return;
+    const refusal = this.number(replica, { proposer: sender, counter, payload: action });
+    if (refusal === 'rules' || refusal === 'paused') {
+      this.mesh.sendTo(sender, { t: 'ActionRefused', body: { counter, reason: refusal } });
+    }
+  }
+
+  /**
+   * The leader admits a newcomer, sends its participant-joined entry to the
+   * other members, and welcomes it with the session by the link its request
+   * came on; a repeated request, whose Welcome was lost, gets the same
+   * Welcome (SC-03 to SC-05, SC-07, SC-08).
+   */
+  admit(link: LinkId, body: JoinRequestBody): void {
+    const replica = this.host.replica();
+    const app = this.host.app();
+    if (replica === undefined || app === undefined) return;
+    const { participant, displayName, realAddress } = body;
+    let welcomed = replica;
+    if (!replica.session.members.some(({ id }) => id.compare(participant) === 0)) {
+      const applied = replica.session.admit(participant, displayName, realAddress, app);
+      // A full session refuses with SC-12.
+      if (typeof applied === 'string' || applied.entry === undefined) return;
+      welcomed = replica.record(applied);
+      this.host.keep(welcomed, applied.events);
+      // The newcomer learns it from Welcome's snapshot; every other member, from the entry.
+      this.mesh.broadcast({ t: 'Entry', body: applied.entry }, participant);
+    }
+    this.mesh.send(link, { t: 'Welcome', body: welcomed.session }, participant);
+  }
+
+  /**
+   * A follower applies an entry of the leader it follows; an entry already
+   * applied, or one that comes after a gap, is dropped until SC-19 brings
+   * EntriesRequest (message protocol, Ordering, duplicates and loss). Once
+   * its pending proposal is numbered, the next one goes.
+   */
+  entry(entry: Entry): void {
+    const replica = this.host.replica();
+    const app = this.host.app();
+    if (replica === undefined || app === undefined) return;
+    const applied = replica.session.applyEntry(entry, app);
+    if (typeof applied === 'string') return;
+    this.settled(replica, replica.record(applied), applied.events);
+  }
+
+  /**
+   * The leader refused this device's pending proposal: forgotten when the
+   * refusal names its counter, applied by no participant, and the app is
+   * not told (SC-18); the next one goes.
+   */
+  refused({ counter, reason }: ActionRefusedBody): void {
+    const replica = this.host.replica();
+    if (replica === undefined) return;
+    const applied = replica.refused(counter, reason);
+    this.settled(replica, replica.record(applied), applied.events);
+  }
+
+  /** Keeps the replica that a command gave; if its pending proposal changed, the new one goes. */
+  private settled(before: Replica, after: Replica, events: readonly DomainEvent[]): void {
+    this.host.keep(after, events);
+    const { pending } = after;
+    if (pending !== undefined && pending.counter !== before.pending?.counter) this.underWay();
+  }
+
+  /**
+   * The pending proposal goes: the leader numbers its own at once, each kept
+   * one in turn; another participant sends ProposeAction to the leader it
+   * follows, through the relays of its route.
+   */
+  private underWay(): void {
+    for (;;) {
+      const replica = this.host.replica();
+      const pending = replica?.pending;
+      if (replica === undefined || pending === undefined) return;
+      const { leader } = replica.session;
+      if (leader.compare(replica.self) !== 0) {
+        const body = { counter: pending.counter, action: pending.payload };
+        this.mesh.sendTo(leader, { t: 'ProposeAction', body });
+        return;
+      }
+      const refusal = this.number(replica, pending);
+      if (refusal !== undefined) {
+        const refused = replica.refused(pending.counter, refusal);
+        this.host.keep(replica.record(refused), refused.events);
+      }
+    }
+  }
+
+  /** The leader numbers an action: kept and sent to everyone it reaches, or the reason it refuses it. */
+  private number(replica: Replica, action: Action): Refusal | undefined {
+    const app = this.host.app();
+    if (app === undefined) return 'paused';
+    const applied = replica.session.number(action, app);
+    if (typeof applied === 'string') return applied;
+    this.host.keep(replica.record(applied), applied.events);
+    if (applied.entry !== undefined) this.mesh.broadcast({ t: 'Entry', body: applied.entry });
+    return undefined;
+  }
+}

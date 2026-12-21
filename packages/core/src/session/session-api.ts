@@ -1,3 +1,4 @@
+import type { AppJson } from '../domain/app-json.ts';
 import type { Language } from '../domain/language.ts';
 import type { ViewState } from './view-state.ts';
 
@@ -21,6 +22,12 @@ export interface SessionApi {
   /** After a link that did not open (SC-10, SC-11). */
   swapRoles(): void;
   cancelHandshake(): void;
+  /**
+   * The app's view proposes an action: kept after this device's earlier
+   * ones, in order, and numbered by the leader if the app's rules accept it
+   * (SC-17, SC-18, DR-03).
+   */
+  proposeAction(action: AppJson): void;
   /** Sound and vibration while reading a code, saved on the device (DR-05). */
   setFeedback(on: boolean): void;
   /** Applies at once and is saved on the device (SC-33). */
