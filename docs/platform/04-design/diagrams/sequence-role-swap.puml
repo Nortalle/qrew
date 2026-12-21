@@ -10,34 +10,42 @@ actor Ana
 box "Ana's device"
   participant "anaScreens : Screens" as anaScreens
   participant "anaLogic : Session logic" as anaLogic
+  participant "anaClock : Clock" as anaClock
   participant "anaTransport : Transport" as anaTr
 end box
 box "Ben's device (newcomer)"
   participant "benTransport : Transport" as benTr
   participant "benCamera : Camera" as benCamera
+  participant "benClock : Clock" as benClock
   participant "benLogic : Session logic" as benLogic
   participant "benScreens : Screens" as benScreens
 end box
 actor Ben
 
 note over anaScreens, benScreens
-  Follows a QR handshake whose codes were read (sequence-qr-handshake). Port events reach the session logic
-  through callbacks that the port declares; the screens are told through the subscribe() listener.
+  Follows a QR handshake whose answer Ana's camera read (sequence-qr-handshake). Port events reach the session logic
+  through callbacks that the port declares; the screens are told through the subscribe() listener. Each session logic
+  set its timer with setTimer when its link checking started, or, on Ben's device, when it showed its answer (DR-04).
 end note
 
-... no link open LINK_OPEN_TIMEOUT (15 s) after each device's link checking ...
-
-anaLogic -> anaLogic : LINK_OPEN_TIMEOUT expires
-benLogic -> benLogic : LINK_OPEN_TIMEOUT expires
+alt the checks with the other end started on both devices
+  anaClock ->> anaLogic : LINK_OPEN_TIMEOUT (15 s) since link checking
+  anaLogic -> anaTr : close(link)
+  anaLogic ->> anaScreens : state: the link did not open; offer to swap roles
+  benClock ->> benLogic : LINK_OPEN_TIMEOUT (15 s) since link checking
+  benLogic -> benTr : close(link)
+  benLogic ->> benScreens : state: the link did not open; offer to swap roles
+else no check reaches Ben's device (nothing passes between the devices, R-03)
+  anaClock ->> anaLogic : LINK_OPEN_TIMEOUT (15 s) since link checking
+  anaLogic -> anaTr : close(link)
+  anaLogic ->> anaScreens : state: the link did not open; offer to swap roles
+  benClock ->> benLogic : LINK_OPEN_TIMEOUT (15 s) since the answer was shown,\nno check received (DR-04)
+  benLogic ->> benScreens : state: the answer still shown; offer to swap roles beside it
+end
 note over anaLogic, benLogic
-  Each device closes its end of the link. A transport that reports
-  link failed {timeout} sooner (ICE failed) ends the wait the same way.
-end note
-anaLogic ->> anaScreens : state: the link did not open; offer to swap roles
-benLogic ->> benScreens : state: the link did not open; offer to swap roles
-note over anaLogic, benLogic
-  No link exists: each person chooses the swap on their
-  own device, and the roles are reversed (D-10).
+  A transport that reports link failed {checksFailed} on Ana's device ends her
+  wait the same way, sooner; on a device showing its answer it changes nothing (DR-04).
+  No link exists: each person chooses the swap on their own device, and the roles are reversed (D-10).
 end note
 par
   Ana -> anaScreens : Swap roles
@@ -46,6 +54,9 @@ par
 else
   Ben -> benScreens : Swap roles
   benScreens -> benLogic : swapRoles()
+  opt Ben's link is still open
+    benLogic -> benTr : close(link)
+  end
   benLogic -> benCamera : start()
   benCamera --> benLogic : preview handle
   benLogic -> benTr : createOffer()
@@ -57,8 +68,8 @@ ref over anaScreens, benScreens
   Qrew's in-page scanner and shows the answer; if the link opens, the admission follows
 end ref
 opt the link does not open again (SC-15)
-  anaLogic -> anaLogic : LINK_OPEN_TIMEOUT expires
-  benLogic -> benLogic : LINK_OPEN_TIMEOUT expires
+  anaClock ->> anaLogic : LINK_OPEN_TIMEOUT since link checking,\nor since the answer was shown with no check received
+  benClock ->> benLogic : LINK_OPEN_TIMEOUT since link checking
   anaLogic ->> anaScreens : state: this network may not let devices\nreach each other; join another Wi-Fi
   benLogic ->> benScreens : state: this network may not let devices\nreach each other; join another Wi-Fi
 end

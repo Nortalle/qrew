@@ -58,17 +58,18 @@ package "session (application service)" {
   class HandshakeRunner {
     - qr : QrHandshake [0..1]
     - forwarded : ForwardedHandshake[0..7]
-    - newcomer : Participant [0..1] {until Welcome}
+    - newcomer : Newcomer [0..1] {until Welcome}
     + invite() : void
     + joinFromOffer(fragment : string) : void
     + readACode() : void
     + showMyCodeAgain() : void
-    + answerAs(newcomer : Participant) : void
+    + answerAs(newcomer : Newcomer) : void
     + swapRoles() : void
     + cancel() : void
     + linkChecking(link : LinkId) : void
     + linkOpen(link : LinkId) : void
-    + welcomed(link : LinkId) : Participant [0..1]
+    + linkFailed(link : LinkId, reason : LinkFailure) : void
+    + welcomed(link : LinkId) : Newcomer [0..1]
     + admitted(link : LinkId) : void
     + visible() : void
     + joinRequest(link : LinkId, body : MessageBody) : void
@@ -76,11 +77,32 @@ package "session (application service)" {
   }
   note bottom of HandshakeRunner
     Holds the screen on while a code is shown or read
-    (DR-06); counts LINK_OPEN_TIMEOUT from linkChecking
-    (SC-10); sends JoinRequest again after JOIN_RETRY
-    until Welcome, JoinRefused or GroupSummary.
-    answerAs: the newcomer's identifier and chosen
-    display name, once it has read the offer.
+    (DR-06). Counts LINK_OPEN_TIMEOUT with the Clock
+    from linkChecking; past it, the link did not open
+    (SC-10). A device showing its answer that no check
+    reaches keeps it on screen and, LINK_OPEN_TIMEOUT
+    after showing it, adds the offer to swap roles
+    (answerSwapOffered, DR-04); a forwarded answerer
+    counts from sending ForwardedAnswer. linkFailed:
+    the offerer offers the swap at once (SC-10), a
+    denied local network is explained (SC-14); a
+    device showing its answer keeps waiting.
+    Sends JoinRequest again after JOIN_RETRY until
+    Welcome, JoinRefused or GroupSummary.
+    answerAs: once it has read the offer. welcomed:
+    the handshake ends and gives who joined; admitted:
+    the participant's newcomer was admitted, the
+    handshake ends; visible: takes the screen lock
+    again. The session logic gives feedbackOn from
+    its saved choice.
+  end note
+  class Newcomer <<value object>> {
+    + self : ParticipantId
+    + displayName : DisplayName [0..1]
+  }
+  note bottom of Newcomer
+    The newcomer until Welcome; no display
+    name: the leader gives a default (SC-05).
   end note
   class ScanGuidance {
     + restart() : void
@@ -172,14 +194,16 @@ package "session (application service)" {
     feedback: sound and vibration on (DR-05).
   end note
   class HandshakeView <<value object>> {
-    + role : HandshakeRole
+    + side : HandshakeSide
     + rolesSwapped : boolean
   }
-  note bottom of HandshakeView
-    Present during a QR handshake, for
-    the texts of its screens (SC-11).
+  note right of HandshakeView
+    Present during a QR handshake, for the
+    texts of its screens (SC-10, SC-11).
+    side: the participant shows the first
+    code; the newcomer joins.
   end note
-  enum HandshakeRole {
+  enum HandshakeSide {
     participant
     newcomer
   }
@@ -190,6 +214,7 @@ package "session (application service)" {
     offerShown
     scanning
     answerShown
+    answerSwapOffered
     linking
     swapOffered
     explained
@@ -244,4 +269,5 @@ ViewState "1" *-- "0..1" HandshakeView : handshake >
 ViewState "1" *-- "*" StatusMessage : messages >
 
 ScanGuidance -[hidden]right- Connection
+HandshakeView -[hidden]down- HandshakeSide
 @enduml

@@ -7,6 +7,7 @@ skinparam sequenceMessageAlign center
 hide footbox
 
 box "Dan's device (newcomer)"
+  participant "danClock : Clock" as danClock
   participant "danLogic : Session logic" as danLogic
   participant "danTransport : Transport" as danTr
 end box
@@ -22,6 +23,7 @@ end box
 box "Ben's device"
   participant "benTransport : Transport" as benTr
   participant "benLogic : Session logic" as benLogic
+  participant "benClock : Clock" as benClock
 end box
 
 ref over danLogic, chloeLogic
@@ -77,7 +79,7 @@ loop for each participant P without a link with Dan (Ana, then Ben)
   danTr ->> danLogic : message ForwardedAnswer
   danLogic -> danTr : acceptAnswer(link, description)
 
-  ... connectivity checks, at most LINK_OPEN_TIMEOUT (15 s) from each device's link checking ...
+  ... connectivity checks; Dan counts LINK_OPEN_TIMEOUT (15 s) from its link checking, Ben from sending ForwardedAnswer (DR-04) ...
 
   alt the link opens
     danTr ->> danLogic : link open
@@ -85,12 +87,12 @@ loop for each participant P without a link with Dan (Ana, then Ben)
     danTr ->> chloeTr : LinkState {links: [Chloe, Ana, Ben]} (to everyone it reaches)
     benTr ->> anaTr : LinkState {links: [Ana, Chloe, Dan]} (to everyone it reaches)
   else the network does not let the two devices reach each other (SC-09)
-    danTr ->> danLogic : link failed {timeout}
-    benTr ->> benLogic : link failed {timeout}
+    danClock ->> danLogic : LINK_OPEN_TIMEOUT since link checking
+    benClock ->> benLogic : LINK_OPEN_TIMEOUT since ForwardedAnswer
     danTr ->> chloeTr : LinkState {links: [Chloe, Ana]} (to everyone it reaches)
     benTr ->> anaTr : LinkState {links: [Ana, Chloe]} (to everyone it reaches)
     note over danLogic, benLogic
-      No offer to swap roles: neither link list has the pair,
+      Each closes its end of the link. No offer to swap roles: neither link list has the pair,
       and every device computes the same route (Relays in the protocol):
       the shortest path, then the relay with the highest seniority.
     end note

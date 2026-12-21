@@ -111,6 +111,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Design, from slice 3's review: a device showing its answer that no check
+  reaches keeps it, and is offered to swap roles beside it
+  `LINK_OPEN_TIMEOUT` after showing it (DR-04); the handshake runner counts
+  that time with the Clock port, and a forwarded answerer from sending
+  ForwardedAnswer; the view state names the handshake's side; DR-05 and
+  DR-06 follow the scan guidance and the wake lock as built.
 - Platform mockups, from slice 3's review: the new state
   `sc-10-swap-offered-answer-shown` (the answer kept beside the offer to swap
   roles); "Code read." on the display name and answer screens that follow a

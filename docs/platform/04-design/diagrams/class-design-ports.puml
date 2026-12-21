@@ -30,7 +30,7 @@ hide empty members
     + value : number
   }
   enum LinkFailure {
-    timeout
+    checksFailed
     localNetworkDenied
   }
 
@@ -107,6 +107,7 @@ class FakeNetwork <<fake>> {
   + cut(link : LinkId) : void
   + failNext(device : string, reason : LinkFailure) : void
   + holdInChecks(device : string) : void
+  + cutOff(device : string) : void
   + stopHolding(device : string) : void
   + silence(device : string) : void
   + restore(device : string) : void
@@ -175,18 +176,32 @@ note right of FakeNetwork
   device's messages both ways while its links
   stay open (SC-19, SC-20); reload closes all
   its links (SC-25, SC-30); split cuts every
-  link between two groups (SC-27).
+  link between two groups (SC-27). Once the
+  offerer accepts the answer, both ends start
+  their checks at the clock's next move, then the
+  link opens, unless a device is held or cut off.
+  holdInChecks: the device's links that complete
+  from then on stay in their checks (SC-10).
+  cutOff: nothing passes between the device and
+  the others: its links never open and no check
+  reaches their answerer, while the offerer's
+  checks start (R-03, DR-04). stopHolding ends
+  both for the links that complete after it.
 end note
 note bottom of Opened
   createOffer and acceptOffer return the link
   handle with the description; acceptAnswer,
   send and close use it; the listener's events
-  name it. linkChecking: the checks with the other
-  end started, from which LINK_OPEN_TIMEOUT counts
-  (SC-07): the offerer's ICE state "checking" once
-  it has the answer; on the answerer, the first
-  check received, so that a device showing its
-  answer waits (DR-04).
+  name it.
+end note
+note right of TransportListener
+  linkChecking: the checks with the other end
+  started, from which the session logic counts
+  LINK_OPEN_TIMEOUT (SC-10): the offerer's ICE
+  state "checking" once it has the answer; on the
+  answerer, the first check received from the
+  offerer, so that a device showing its answer
+  waits (DR-04). checksFailed: ICE failed.
 end note
 note bottom of SavedRecord
   session: absent when no session is under way; else

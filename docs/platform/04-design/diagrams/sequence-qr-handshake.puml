@@ -73,16 +73,16 @@ anaLogic -> anaCamera : stop()
 anaLogic -> anaTr : acceptAnswer(link, description)
 anaLogic ->> anaScreens : state: linking
 anaTr ->> anaLogic : link checking
-benTr ->> benLogic : link checking (first check received from Ana)
+benTr ->> benLogic : link checking (first check received from Ana, DR-04)
 benLogic ->> benScreens : state: linking
 
-... connectivity checks; each device counts LINK_OPEN_TIMEOUT (15 s) from its link checking ...
+... connectivity checks; each device counts LINK_OPEN_TIMEOUT (15 s) from its link checking (DR-04) ...
 
 anaTr ->> anaLogic : link open
 benTr ->> benLogic : link open
 note over anaTr, benTr
-  A link that does not open within 15 s:
-  sequence-role-swap (SC-10).
+  A link that does not open within 15 s, or an
+  answer that no check reaches: sequence-role-swap (SC-10).
 end note
 ref over anaScreens, benScreens
   Admission of the newcomer (sequence-admission)
