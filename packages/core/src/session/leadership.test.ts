@@ -256,6 +256,7 @@ describe('SessionLogic, an election', () => {
     const entry = (n: number, payload: string, leader: TestDevice): Entry => ({
       n,
       entryEpoch: new EntryEpoch(epoch(2), idOf(leader)),
+      previous: n === last.n + 1 ? last.entryEpoch : new EntryEpoch(epoch(2), idOf(leader)),
       kind: 'action',
       action: { proposer: idOf(chloe), counter: 1, payload },
     });
@@ -658,6 +659,7 @@ describe("SessionLogic, a source's `Snapshot`", () => {
       body: {
         n: before + 1,
         entryEpoch: new EntryEpoch(epoch(1), idOf(chloe)),
+        previous: (ben.logic.replica?.session.last ?? fail('expected a replica')).entryEpoch,
         kind: 'action',
         action: { proposer: idOf(ben), counter: 1, payload: 'lost' },
       },

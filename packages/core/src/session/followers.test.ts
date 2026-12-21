@@ -78,6 +78,7 @@ describe('SessionLogic, a follower', () => {
       body: {
         n: session.last.n + 1,
         entryEpoch: new EntryEpoch(session.epoch, session.leader),
+        previous: session.last.entryEpoch,
         kind: 'action',
         action,
       },

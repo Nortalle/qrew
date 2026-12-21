@@ -377,6 +377,12 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
     French catalog says "joignable" and "injoignable" for a participant's
     status and "{name} est injoignable" for a disconnection (DR-03,
     SC-22).
+  - Each entry carries the entry epoch of the entry before it
+    (previous), and a follower applies the next entry only when it
+    follows its last one, else keeps it aside and resyncs (Raft's log
+    matching); Entries that answer clear a divergence and drop a kept
+    entry that still does not follow; an Entries page is cut to fit
+    MAX_MESSAGE_SIZE (DR-03, SC-22).
 
 ### Changed
 

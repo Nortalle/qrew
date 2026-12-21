@@ -8,12 +8,13 @@ import type { Replica } from '../domain/replica.ts';
 import { ENTRIES_PAGE, Session } from '../domain/session.ts';
 import type { Clock, TimerId } from '../ports/clock.ts';
 import { toBase64Url } from '../protocol/base64url.ts';
-import type {
-  EntriesBody,
-  EpochStartedBody,
-  HeartbeatBody,
-  LastEntryBody,
-  Snapshot,
+import {
+  type EntriesBody,
+  type EpochStartedBody,
+  fitsInMessage,
+  type HeartbeatBody,
+  type LastEntryBody,
+  type Snapshot,
 } from '../protocol/codec.ts';
 import { ELECTION_WAIT, ENTRIES_WAIT } from '../protocol/constants.ts';
 import { type ActionPipeline, forkPointOf } from './action-pipeline.ts';
@@ -247,7 +248,7 @@ export class LeadershipRunner {
       this.mesh.sendTo(sender, { t: 'Snapshot', body: session });
       return;
     }
-    const entries = session.entriesAfter(lastSequence);
+    const entries = session.entriesAfter(lastSequence, fitsInMessage);
     if (entries.length > 0) this.mesh.sendTo(sender, { t: 'Entries', body: { entries } });
   }
 

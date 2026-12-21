@@ -303,7 +303,13 @@ describe('Session.remove', () => {
     );
     const { session, entry, events } = joined.session.remove(ben, app);
     const first = new EntryEpoch(Epoch.FIRST, ana.id);
-    expect(entry).toEqual({ n: 3, entryEpoch: first, kind: 'participantLeft', subject: ben });
+    expect(entry).toEqual({
+      n: 3,
+      entryEpoch: first,
+      previous: first,
+      kind: 'participantLeft',
+      subject: ben,
+    });
     expect(session.members.map((member) => member.displayName.text)).toEqual(['Ana', 'Chloe']);
     expect(session.last).toEqual(new LogPoint(3, first));
     expect(session.appState).toEqual(joined.session.appState);
@@ -416,6 +422,7 @@ describe('Session.applyEntry of action entries', () => {
     const entry = {
       n: 1,
       entryEpoch: new EntryEpoch(waiting.epoch, ana.id),
+      previous: waiting.last.entryEpoch,
       kind: 'action',
       action: action(ana.id, 1, 'x'),
     } as const;
@@ -549,6 +556,42 @@ describe('Session.entriesAfter', () => {
     expect(session.entriesAfter(22)).toEqual([]);
     // A follower's log starts after its snapshot point.
     expect(followerOf(session).entriesAfter(2)).toEqual([]);
+  });
+});
+
+describe('Session, each entry following the one before it', () => {
+  it("DR-03: the leader's commands give each entry the entry epoch of the one before it, the base's for the first", () => {
+    const session = anaBenChloe();
+    const [first, second] = session.log;
+    expect(first?.previous.equals(session.base.entryEpoch)).toBe(true);
+    expect(second?.previous.equals(first?.entryEpoch ?? fail('expected an entry'))).toBe(true);
+    const { entry } = numbered(ledBy(session, ben), action(ben, 1, 'Ben'));
+    // The first entry of a new epoch follows the last one of the former leader.
+    expect(entry?.previous.equals(session.last.entryEpoch)).toBe(true);
+    expect(entry?.entryEpoch.equals(session.last.entryEpoch)).toBe(false);
+  });
+
+  it('DR-03: `applyEntry` refuses `diverged` the next entry whose `previous` is not the entry epoch of the last one, and applies it when it is', () => {
+    const session = anaBenChloe();
+    const { entry } = numbered(session, action(ben, 1, 'one'));
+    if (entry === undefined) throw new Error('expected an entry');
+    const follower = followerOf(session);
+    const other = { ...entry, previous: new EntryEpoch(epoch(2), chloe) };
+    expect(follower.applyEntry(other, Epoch.FIRST, listApp)).toBe('diverged');
+    const applied = follower.applyEntry(entry, Epoch.FIRST, listApp);
+    if (typeof applied === 'string') throw new Error(`refused: ${applied}`);
+    expect(applied.session.last.n).toBe(entry.n);
+  });
+
+  it('DR-03: `entriesAfter` cuts a page to fit `MAX_MESSAGE_SIZE`, which the caller tells, the first entry always kept', () => {
+    let session = anaBenChloe();
+    for (let counter = 1; counter <= 6; counter += 1) {
+      session = numbered(session, action(ben, counter, counter)).session;
+    }
+    expect(session.entriesAfter(2, (page) => page.length <= 3).map(({ n }) => n)).toEqual([
+      3, 4, 5,
+    ]);
+    expect(session.entriesAfter(2, () => false).map(({ n }) => n)).toEqual([3]);
   });
 });
 

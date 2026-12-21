@@ -127,6 +127,19 @@ const IDENTIFIER_BYTES = 16;
 /** ForwardedOffer's and ForwardedAnswer's data (message protocol, Messages). */
 const MAX_FORWARDED_DATA = 256;
 
+/** Room left for an envelope's fields around its body: two identifiers, numbers and names, well within. */
+const HEAD_ROOM = 256;
+
+/**
+ * Whether an Entries page fits in one message of MAX_MESSAGE_SIZE, with room
+ * for the envelope's fields (message protocol, Entries; Ordering,
+ * duplicates and loss).
+ */
+export function fitsInMessage(entries: readonly Entry[]): boolean {
+  const body = encodeUtf8(JSON.stringify({ entries: entries.map(encodeEntry) }));
+  return body.length + HEAD_ROOM <= MAX_MESSAGE_SIZE;
+}
+
 export function encodeMessage(envelope: Envelope): Uint8Array {
   const { v, id, from, to, e } = envelope;
   return encodeUtf8(
@@ -209,23 +222,33 @@ function encodeEntryEpoch({ epoch, leader }: EntryEpoch): EncodedEntryEpoch {
 function encodeEntry(entry: Entry): unknown {
   const { n } = entry;
   const epoch = encodeEntryEpoch(entry.entryEpoch);
+  const previous = encodeEntryEpoch(entry.previous);
   if (entry.kind === 'action') {
     const { proposer, counter, payload } = entry.action;
     const subject = toBase64Url(proposer.bytes);
-    return { n, epoch, kind: 'action', subject, counter, action: payload };
+    return { n, epoch, previous, kind: 'action', subject, counter, action: payload };
   }
   const subject = toBase64Url(entry.subject.bytes);
-  if (entry.kind === 'participantLeft') return { n, epoch, kind: 'participant-left', subject };
+  if (entry.kind === 'participantLeft')
+    return { n, epoch, previous, kind: 'participant-left', subject };
   if (entry.kind === 'participantDisconnected') {
-    return { n, epoch, kind: 'participant-disconnected', subject };
+    return { n, epoch, previous, kind: 'participant-disconnected', subject };
   }
   if (entry.kind === 'participantRejoined') {
-    return { n, epoch, kind: 'participant-rejoined', subject, realAddress: entry.realAddress };
+    return {
+      n,
+      epoch,
+      previous,
+      kind: 'participant-rejoined',
+      subject,
+      realAddress: entry.realAddress,
+    };
   }
   const { displayName, realAddress } = entry;
   return {
     n,
     epoch,
+    previous,
     kind: 'participant-joined',
     subject,
     displayName: displayName.text,
@@ -382,26 +405,34 @@ function readJoinRequest(body: Readonly<Record<string, unknown>>): JoinRequestBo
 function readEntry(body: Readonly<Record<string, unknown>>): Entry {
   const n = readInteger(body.n, 'n', 1, MAX_INTEGER);
   const entryEpoch = readEntryEpoch(body.epoch, 'an entry epoch');
+  const previous = readEntryEpoch(body.previous, 'an entry previous');
   const subject = readParticipant(body.subject, 'subject');
   if (body.kind === 'action') {
     const counter = readInteger(body.counter, 'an entry counter', 1, MAX_INTEGER);
     const payload = readAppJson(body.action, 'an entry action', MAX_ACTION_SIZE);
-    return { n, entryEpoch, kind: 'action', action: { proposer: subject, counter, payload } };
+    return {
+      n,
+      entryEpoch,
+      previous,
+      kind: 'action',
+      action: { proposer: subject, counter, payload },
+    };
   }
   if (body.kind === 'participant-left') {
-    return { n, entryEpoch, kind: 'participantLeft', subject };
+    return { n, entryEpoch, previous, kind: 'participantLeft', subject };
   }
   if (body.kind === 'participant-disconnected') {
-    return { n, entryEpoch, kind: 'participantDisconnected', subject };
+    return { n, entryEpoch, previous, kind: 'participantDisconnected', subject };
   }
   if (body.kind === 'participant-rejoined') {
     const realAddress = readBoolean(body.realAddress, 'an entry realAddress');
-    return { n, entryEpoch, kind: 'participantRejoined', subject, realAddress };
+    return { n, entryEpoch, previous, kind: 'participantRejoined', subject, realAddress };
   }
   if (body.kind !== 'participant-joined') throw new Refused('an entry kind');
   return {
     n,
     entryEpoch,
+    previous,
     kind: 'participantJoined',
     subject,
     displayName: readDisplayName(body.displayName, 'an entry display name'),

@@ -1,7 +1,7 @@
 import type { Action } from '../domain/action.ts';
 import { Branches } from '../domain/branches.ts';
 import type { AppJson } from '../domain/app-json.ts';
-import type { DomainEvent, Refusal } from '../domain/applied.ts';
+import type { DomainEvent, EntryRefusal, Refusal } from '../domain/applied.ts';
 import type { Entry } from '../domain/entry.ts';
 import type { Epoch } from '../domain/epoch.ts';
 import { LogPoint } from '../domain/log-point.ts';
@@ -10,14 +10,15 @@ import type { Replica } from '../domain/replica.ts';
 import { Session } from '../domain/session.ts';
 import type { LinkId } from '../ports/transport.ts';
 import { toBase64Url } from '../protocol/base64url.ts';
-import type {
-  ActionRefusedBody,
-  EntriesBody,
-  HeartbeatBody,
-  JoinRequestBody,
-  LastEntryBody,
-  ProposeActionBody,
-  Snapshot,
+import {
+  type ActionRefusedBody,
+  type EntriesBody,
+  fitsInMessage,
+  type HeartbeatBody,
+  type JoinRequestBody,
+  type LastEntryBody,
+  type ProposeActionBody,
+  type Snapshot,
 } from '../protocol/codec.ts';
 import type { AppAdapter } from './app-adapter.ts';
 import type { MeshRunner } from './mesh-runner.ts';
@@ -191,37 +192,53 @@ export class ActionPipeline {
   /**
    * A follower applies an entry of the leader it follows, sent in epoch e;
    * a duplicate and one sent in an older epoch than its own (SC-20) are
-   * dropped. One after a gap is kept aside, and so is every entry once its
-   * log diverged, and the device sends ResyncRequest (message protocol,
-   * Ordering, duplicates and loss). Once its pending proposal is numbered,
-   * the next one goes; then the entries kept aside that follow are applied.
+   * dropped. One after a gap is kept aside, and so is the next one that
+   * does not follow its last entry, and every entry once its log diverged,
+   * and the device sends ResyncRequest (message protocol, Ordering,
+   * duplicates and loss). Once its pending proposal is numbered, the next
+   * one goes; then the entries kept aside that follow are applied.
    */
   entry(entry: Entry, e: Epoch): void {
-    const replica = this.host.replica();
-    const app = this.host.app();
-    if (replica === undefined || app === undefined) return;
     if (this.diverged) {
       this.keepAside(entry, e);
       return;
     }
-    const applied = replica.session.applyEntry(entry, e, app);
-    if (applied === 'gap') this.keepAside(entry, e);
+    const applied = this.apply(entry, e);
     if (applied === 'diverged') this.diverged = true;
     if (applied === 'gap' || applied === 'diverged') this.requestResync();
-    if (typeof applied === 'string') return;
-    this.settled(replica, replica.record(applied), applied.events);
-    this.applyKeptAside();
   }
 
   /**
    * A page that its leader sent in reply to its ResyncRequest: its entries
-   * are applied as entries, then those kept aside; still behind its leader,
-   * it sends ResyncRequest again (SC-22).
+   * are applied, which clears a divergence, the leader's log holding its
+   * last entry; then those kept aside, a kept entry that still does not
+   * follow dropped; still behind its leader, it sends ResyncRequest again
+   * (SC-22, message protocol, Ordering, duplicates and loss).
    */
   entries({ entries }: EntriesBody, e: Epoch): void {
     this.resyncing = false;
-    for (const entry of entries) this.entry(entry, e);
+    this.diverged = false;
+    for (const entry of entries) this.apply(entry, e);
+    this.applyKeptAside();
     if (this.afterGap.length > 0) this.requestResync();
+  }
+
+  /**
+   * Applies an entry of its leader, or keeps it aside after a gap or when,
+   * the next one, it does not follow its last entry; gives the refusal.
+   */
+  private apply(entry: Entry, e: Epoch): EntryRefusal | undefined {
+    const replica = this.host.replica();
+    const app = this.host.app();
+    if (replica === undefined || app === undefined) return undefined;
+    const applied = replica.session.applyEntry(entry, e, app);
+    if (applied === 'gap' || (applied === 'diverged' && entry.n > replica.session.last.n)) {
+      this.keepAside(entry, e);
+    }
+    if (typeof applied === 'string') return applied;
+    this.settled(replica, replica.record(applied), applied.events);
+    this.applyKeptAside();
+    return undefined;
   }
 
   /**
@@ -253,7 +270,7 @@ export class ActionPipeline {
       this.mesh.sendTo(sender, { t: 'Snapshot', body: session });
       return;
     }
-    const entries = session.entriesAfter(lastSequence);
+    const entries = session.entriesAfter(lastSequence, fitsInMessage);
     if (entries.length > 0) this.mesh.sendTo(sender, { t: 'Entries', body: { entries } });
   }
 
@@ -380,14 +397,20 @@ export class ActionPipeline {
     this.afterGap = [...this.afterGap, { entry, e }].toSorted((a, b) => a.entry.n - b.entry.n);
   }
 
-  /** Applies the entries kept aside that now follow its log, in order; drops those it holds. */
+  /**
+   * Applies the entries kept aside that now follow its log, in order; drops
+   * those it holds, and the next one that still does not follow it.
+   */
   private applyKeptAside(): void {
+    if (this.diverged) return;
     for (;;) {
       const last = this.host.replica()?.session.last.n;
       const [next] = this.afterGap;
       if (last === undefined || next === undefined || next.entry.n > last + 1) return;
       this.afterGap = this.afterGap.slice(1);
-      if (next.entry.n === last + 1) this.entry(next.entry, next.e);
+      if (next.entry.n === last + 1 && this.apply(next.entry, next.e) === 'diverged') {
+        this.afterGap = this.afterGap.filter(({ entry }) => entry !== next.entry);
+      }
     }
   }
 

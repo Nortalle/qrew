@@ -9,7 +9,7 @@ import { ParticipantId } from '../domain/participant-id.ts';
 import { Session } from '../domain/session.ts';
 import { SessionId } from '../domain/session-id.ts';
 import { toBase64Url } from './base64url.ts';
-import { decodeMessage, type Envelope, encodeMessage } from './codec.ts';
+import { decodeMessage, type Envelope, encodeMessage, fitsInMessage } from './codec.ts';
 import { encodeConnectionData, encodeRefusal, Impossible, Invalid } from './connection-data.ts';
 import {
   MAX_ACTION_SIZE,
@@ -91,6 +91,7 @@ const ENTRY = {
   body: {
     n: 2,
     epoch: FIRST,
+    previous: FIRST,
     kind: 'participant-joined',
     subject: BEN,
     displayName: 'Ben',
@@ -102,14 +103,22 @@ const LEFT_ENTRY = {
   ...ENVELOPE,
   from: ANA,
   t: 'Entry',
-  body: { n: 3, epoch: FIRST, kind: 'participant-left', subject: BEN },
+  body: { n: 3, epoch: FIRST, previous: FIRST, kind: 'participant-left', subject: BEN },
 };
 
 const ACTION_ENTRY = {
   ...ENVELOPE,
   from: ANA,
   t: 'Entry',
-  body: { n: 2, epoch: FIRST, kind: 'action', subject: BEN, counter: 3, action: { cell: 4 } },
+  body: {
+    n: 2,
+    epoch: FIRST,
+    previous: FIRST,
+    kind: 'action',
+    subject: BEN,
+    counter: 3,
+    action: { cell: 4 },
+  },
 };
 
 const ACTION_REFUSED = {
@@ -380,6 +389,7 @@ describe('encodeMessage and decodeMessage', () => {
     expect(message.body).toEqual({
       n: 3,
       entryEpoch: new EntryEpoch(Epoch.FIRST, ana),
+      previous: new EntryEpoch(Epoch.FIRST, ana),
       kind: 'participantLeft',
       subject: ben,
     });
@@ -693,12 +703,22 @@ describe('Protocol: Constants: decodeMessage refuses what is above its limit', (
   });
 });
 
+/** An action entry numbered n whose payload is as large as an action may be. */
+function largest(n: number) {
+  const entry = decoded(changed(ACTION_ENTRY, 'body.n', n));
+  if (entry instanceof Invalid || entry.t !== 'Entry') throw new Error('expected an Entry');
+  const payload = 'x'.repeat(MAX_ACTION_SIZE - 2);
+  return entry.body.kind === 'action'
+    ? { ...entry.body, action: { ...entry.body.action, payload } }
+    : entry.body;
+}
+
 describe('SC-28: entry epochs that name their leader', () => {
   /** Epoch 2 led by Ben: another leader than Ana's epoch 1. */
   const BENS = { epoch: 2, leader: BEN };
 
-  it('round trips the entry epoch of an entry, of a last entry and of an epoch history, its leader included', () => {
-    const entry = changed(ACTION_ENTRY, 'body.epoch', BENS);
+  it('round trips the entry epoch of an entry, its previous, of a last entry and of an epoch history, its leader included', () => {
+    const entry = changed(changed(ACTION_ENTRY, 'body.epoch', BENS), 'body.previous', BENS);
     const ack = changed(EPOCH_ACK, 'body.lastEntryEpoch', BENS);
     const welcome = changed(changed(WELCOME, 'body.lastEntryEpoch', BENS), 'body.history', [
       { ...FIRST, from: 1 },
@@ -709,6 +729,7 @@ describe('SC-28: entry epochs that name their leader', () => {
     if (decodedEntry instanceof Invalid || decodedEntry.t !== 'Entry')
       throw new Error('expected an Entry');
     expect(decodedEntry.body.entryEpoch.leader.compare(ben)).toBe(0);
+    expect(decodedEntry.body.previous.equals(new EntryEpoch(Epoch.FIRST.next(), ben))).toBe(true);
     const decodedWelcome = decoded(welcome);
     if (decodedWelcome instanceof Invalid || decodedWelcome.t !== 'Welcome')
       throw new Error('expected a Welcome');
@@ -722,10 +743,32 @@ describe('SC-28: entry epochs that name their leader', () => {
 
   it.each([
     ['an entry', ACTION_ENTRY, 'body.epoch'],
+    ["an entry's previous", ACTION_ENTRY, 'body.previous'],
     ['a last entry', EPOCH_ACK, 'body.lastEntryEpoch'],
     ['an epoch history', WELCOME, 'body.history.0'],
   ])('refuses the entry epoch of %s without its leader', (_, message, path) => {
     expect(decoded(changed(message, `${path}.leader`, undefined))).toBeInstanceOf(Invalid);
+  });
+
+  it('DR-03: tells whether an Entries page fits in MAX_MESSAGE_SIZE, the envelope included', () => {
+    const page = Array.from({ length: 16 }, (_, i) => largest(i + 1));
+    expect(fitsInMessage(page)).toBe(false);
+    const fitting = page.slice(0, 15);
+    expect(fitsInMessage(fitting)).toBe(true);
+    const envelope: Envelope = {
+      v: PROTOCOL_VERSION,
+      id: 2 ** 30,
+      from: ana,
+      to: ben,
+      e: Epoch.FIRST,
+      t: 'Entries',
+      body: { entries: fitting },
+    };
+    expect(encodeMessage(envelope).length).toBeLessThanOrEqual(MAX_MESSAGE_SIZE);
+  });
+
+  it('DR-03: refuses an entry without its previous', () => {
+    expect(decoded(changed(ACTION_ENTRY, 'body.previous', undefined))).toBeInstanceOf(Invalid);
   });
 });
 

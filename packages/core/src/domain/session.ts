@@ -7,6 +7,7 @@ import type { DisplayName } from './display-name.ts';
 import { DisplayNames } from './display-names.ts';
 import type {
   Entry,
+  EntryHead,
   EpochStart,
   ParticipantJoinedEntry,
   ParticipantRejoinedEntry,
@@ -135,8 +136,7 @@ export class Session {
     const displayName = name ?? DisplayNames.defaultDisplayName(members);
     return this.withEntry(
       {
-        n: this.last.n + 1,
-        entryEpoch: this.entryEpoch,
+        ...this.next,
         kind: 'participantJoined',
         subject: id,
         displayName,
@@ -154,8 +154,7 @@ export class Session {
   readmit(id: ParticipantId, realAddress: boolean, app: AppStep): Applied {
     return this.withEntry(
       {
-        n: this.last.n + 1,
-        entryEpoch: this.entryEpoch,
+        ...this.next,
         kind: 'participantRejoined',
         subject: id,
         realAddress,
@@ -172,8 +171,7 @@ export class Session {
   disconnect(id: ParticipantId, app: AppStep): Applied {
     return this.withEntry(
       {
-        n: this.last.n + 1,
-        entryEpoch: this.entryEpoch,
+        ...this.next,
         kind: 'participantDisconnected',
         subject: id,
       },
@@ -196,10 +194,7 @@ export class Session {
    * that left, as the new leader's first entry (SC-19).
    */
   remove(id: ParticipantId, app: AppStep): Applied {
-    return this.withEntry(
-      { n: this.last.n + 1, entryEpoch: this.entryEpoch, kind: 'participantLeft', subject: id },
-      app,
-    );
+    return this.withEntry({ ...this.next, kind: 'participantLeft', subject: id }, app);
   }
 
   /**
@@ -218,10 +213,7 @@ export class Session {
     if (repeat) return 'repeat';
     if (appState === undefined || this.isPaused()) return 'paused';
     if (!app.validate(appState, action, members)) return 'rules';
-    return this.withEntry(
-      { n: this.last.n + 1, entryEpoch: this.entryEpoch, kind: 'action', action },
-      app,
-    );
+    return this.withEntry({ ...this.next, kind: 'action', action }, app);
   }
 
   /**
@@ -229,7 +221,9 @@ export class Session {
    * sender's epoch, the envelope's, is refused when older than the
    * session's (SC-20). An entry whose number is already applied is a
    * duplicate with the same entry epoch, and shows a diverged log with
-   * another; one beyond the next comes after a gap; each is refused.
+   * another; so does the next one whose previous is not the entry epoch of
+   * the last one (message protocol, Ordering, duplicates and loss); one
+   * beyond the next comes after a gap; each is refused.
    */
   applyEntry(entry: Entry, sender: Epoch, app: AppStep): Applied | EntryRefusal {
     if (sender.isOlderThan(this.epoch)) return 'olderEpoch';
@@ -239,6 +233,8 @@ export class Session {
         : 'diverged';
     }
     if (entry.n > this.last.n + 1) return 'gap';
+    // Log matching: the next entry extends this log only if it follows its last entry (DR-03).
+    if (!entry.previous.equals(this.last.entryEpoch)) return 'diverged';
     return this.withEntry(entry, app);
   }
 
@@ -278,12 +274,20 @@ export class Session {
 
   /**
    * The entries of the log after number n, at most a page of 16 (message
-   * protocol, Entries); none when the log does not hold the next one, for
-   * example before the snapshot point.
+   * protocol, Entries), cut before the first entry that the page does not
+   * fit with, the first one always kept: the caller tells what fits, from
+   * the encoded size, MAX_MESSAGE_SIZE; none when the log does not hold the
+   * next one, for example before the snapshot point.
    */
-  entriesAfter(n: number): readonly Entry[] {
+  entriesAfter(
+    n: number,
+    fits: (page: readonly Entry[]) => boolean = () => true,
+  ): readonly Entry[] {
     const next = this.log.findIndex((entry) => entry.n === n + 1);
-    return next === -1 ? [] : this.log.slice(next, next + ENTRIES_PAGE);
+    if (next === -1) return [];
+    const page = this.log.slice(next, next + ENTRIES_PAGE);
+    const size = page.findIndex((_, i) => i > 0 && !fits(page.slice(0, i + 1)));
+    return size === -1 ? page : page.slice(0, size);
   }
 
   /**
@@ -296,6 +300,15 @@ export class Session {
       point.equals(this.base) ||
       this.log.some(({ n, entryEpoch }) => point.equals(new LogPoint(n, entryEpoch)))
     );
+  }
+
+  /**
+   * The head of the next entry that the leader numbers: after the last one,
+   * in its own entry epoch, following the last one's (message protocol,
+   * Entries).
+   */
+  private get next(): EntryHead {
+    return { n: this.last.n + 1, entryEpoch: this.entryEpoch, previous: this.last.entryEpoch };
   }
 
   /** The entry epoch that the leader numbers in: its epoch and itself. */

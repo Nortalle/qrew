@@ -75,7 +75,8 @@ function entryFromAna(world: FakeWorld, ben: TestDevice, ana: TestDevice, entry:
 /** Ben's own action, numbered at n with this entry epoch, which Ana's log does not hold. */
 function bensAction(ben: TestDevice, n: number, leader: TestDevice): Entry {
   const action = { proposer: idOf(ben), counter: 99, payload: 'lost' };
-  return { n, entryEpoch: new EntryEpoch(Epoch.FIRST, idOf(leader)), kind: 'action', action };
+  const entryEpoch = new EntryEpoch(Epoch.FIRST, idOf(leader));
+  return { n, entryEpoch, previous: lastOf(ben).entryEpoch, kind: 'action', action };
 }
 
 describe('SessionLogic, a follower whose log is repaired', () => {
@@ -169,12 +170,12 @@ describe('SessionLogic, a follower whose log is repaired', () => {
     expect(lastOf(ben)).toEqual(lastOf(ana));
   });
 
-  it("SC-28, DR-03: a `Snapshot` that replaces entries holding an action of the follower's own tells it that its actions were discarded, and one that replaces none does not", async () => {
+  it("SC-28, DR-03: a `Snapshot` that replaces entries holding an action of the follower's own tells it that its last actions were lost (`actionsLost`, dismissible), and one that replaces none does not", async () => {
     const { world, ana, ben, chloe } = await session();
     const before = lastOf(ben).n;
     entryFromAna(world, ben, ana, bensAction(ben, before + 1, ana));
     await world.pass(HEARTBEAT_INTERVAL);
-    expect(ben.shown()?.messages.at(-1)).toMatchObject({ code: 'actionsLost' });
+    expect(ben.shown()?.messages.at(-1)).toMatchObject({ code: 'actionsLost', dismissible: true });
     // Chloe's log went further with another participant's action only: nothing to tell.
     const anas = {
       ...bensAction(ben, before + 1, ana),
@@ -206,5 +207,60 @@ describe('SessionLogic, a follower whose log is repaired', () => {
     expect(entriesAfter(ben, before)).toEqual([]);
     expect(lastOf(ben)).toEqual(lastOf(ana));
     expect(ben.logic.replica?.session.appState).toEqual(ana.logic.replica?.session.appState);
+  });
+
+  it("DR-03: a follower whose last entry `n` came from a former leader, and that missed the new leader's entry `n`, does not apply the new leader's entry `n` + 1, whose `previous` differs, keeps it aside and sends `ResyncRequest`; the leader's `Snapshot` replaces its log, then the entries kept aside that follow it are applied", async () => {
+    const { world, ana, ben, chloe } = await session();
+    const before = lastOf(ben).n;
+    // Ben's last entry n came from a former leader, Chloe; Ana's entry n is lost on its way.
+    entryFromAna(world, ben, ana, bensAction(ben, before + 1, chloe));
+    world.network.drop('Ana', 'Ben', ['Entry']);
+    ana.logic.proposeAction('first');
+    await world.settle();
+    world.network.restore('Ana');
+    world.network.drop('Ana', 'Ben', ['Snapshot']);
+    const requests = sentBy(ben, 'ResyncRequest');
+    ana.logic.proposeAction('second');
+    await world.settle();
+    // Entry n + 1 follows Ana's entry n, not Ben's: kept aside, not applied.
+    expect(lastOf(ben).n).toBe(before + 1);
+    expect(entriesAfter(ben, before)).toEqual(['lost']);
+    expect(requests()).toHaveLength(1);
+    world.network.restore('Ana');
+    await world.pass(HEARTBEAT_INTERVAL);
+    expect(lastOf(ben)).toEqual(lastOf(ana));
+    expect(ben.logic.replica?.session.appState).toEqual(ana.logic.replica?.session.appState);
+  });
+
+  it('DR-03: `Entries` that answer a `ResyncRequest` sent for a foreign entry are applied and clear the divergence, a kept entry that still does not follow dropped, with no endless exchange', async () => {
+    const { world, ana, ben, chloe } = await session();
+    const before = lastOf(ben);
+    world.network.drop('Ana', 'Ben', ['Entry']);
+    ana.logic.proposeAction('one');
+    await world.settle();
+    // Two entries of another leader reach Ben: the next number, not following its last entry, then the one after it.
+    const foreign = new EntryEpoch(Epoch.FIRST.next(), idOf(chloe));
+    const action = { proposer: idOf(chloe), counter: 5, payload: 'foreign' };
+    const first: Entry = {
+      n: before.n + 1,
+      entryEpoch: foreign,
+      previous: foreign,
+      kind: 'action',
+      action,
+    };
+    const requests = sentBy(ben, 'ResyncRequest');
+    const answers = sentBy(ana, 'Entries');
+    entryFromAna(world, ben, ana, first);
+    entryFromAna(world, ben, ana, { ...first, n: before.n + 2, action: { ...action, counter: 6 } });
+    await world.settle();
+    expect(answers()).toHaveLength(1);
+    expect(entriesAfter(ben, before.n)).toEqual(['one']);
+    expect(lastOf(ben)).toEqual(lastOf(ana));
+    world.network.restore('Ana');
+    await world.pass(3 * HEARTBEAT_INTERVAL);
+    expect(requests()).toHaveLength(1);
+    ana.logic.proposeAction('two');
+    await world.settle();
+    expect(entriesAfter(ben, before.n)).toEqual(['one', 'two']);
   });
 });

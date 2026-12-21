@@ -11,18 +11,25 @@ export interface EpochStart {
 
 export type EntryKind = Entry['kind'];
 
-/** An app action that the leader numbered (SC-17). */
-export interface ActionEntry {
+/**
+ * What every entry carries: its sequence number, its entry epoch, and the
+ * entry epoch of the entry before it in the leader's log, or of the log's
+ * base (message protocol, Entries; Raft's log matching).
+ */
+export interface EntryHead {
   readonly n: number;
   readonly entryEpoch: EntryEpoch;
+  readonly previous: EntryEpoch;
+}
+
+/** An app action that the leader numbered (SC-17). */
+export interface ActionEntry extends EntryHead {
   readonly kind: 'action';
   readonly action: Action;
 }
 
 /** A newcomer that the leader admitted (SC-04, SC-08). */
-export interface ParticipantJoinedEntry {
-  readonly n: number;
-  readonly entryEpoch: EntryEpoch;
+export interface ParticipantJoinedEntry extends EntryHead {
   readonly kind: 'participantJoined';
   readonly subject: ParticipantId;
   readonly displayName: DisplayName;
@@ -31,17 +38,13 @@ export interface ParticipantJoinedEntry {
 }
 
 /** A member from whom nothing arrived, by any route, for SILENCE_TIMEOUT (SC-22). */
-export interface ParticipantDisconnectedEntry {
-  readonly n: number;
-  readonly entryEpoch: EntryEpoch;
+export interface ParticipantDisconnectedEntry extends EntryHead {
   readonly kind: 'participantDisconnected';
   readonly subject: ParticipantId;
 }
 
 /** A known member that came back (SC-24, SC-25), or joined the kept branch after a merge (SC-28). */
-export interface ParticipantRejoinedEntry {
-  readonly n: number;
-  readonly entryEpoch: EntryEpoch;
+export interface ParticipantRejoinedEntry extends EntryHead {
   readonly kind: 'participantRejoined';
   readonly subject: ParticipantId;
   /** Whether the member publishes its real address (DR-02). */
@@ -49,9 +52,7 @@ export interface ParticipantRejoinedEntry {
 }
 
 /** A member that left the session (SC-29). */
-export interface ParticipantLeftEntry {
-  readonly n: number;
-  readonly entryEpoch: EntryEpoch;
+export interface ParticipantLeftEntry extends EntryHead {
   readonly kind: 'participantLeft';
   readonly subject: ParticipantId;
 }

@@ -81,6 +81,7 @@ function bensEntry() {
   const body = {
     n: 2,
     entryEpoch: new EntryEpoch(Epoch.FIRST, ana),
+    previous: new EntryEpoch(Epoch.FIRST, ana),
     kind: 'participantJoined',
     subject: dan,
     displayName,
