@@ -346,6 +346,11 @@ async function longerLogs() {
   return session;
 }
 
+/** The device closes every link it has. */
+function closeAll(device: TestDevice, name: string, world: FakeWorld): void {
+  for (const link of world.network.openLinks(name)) device.transport.close(link);
+}
+
 describe('SessionLogic, a new leader catching up', () => {
   it("SC-19: a source answers `EntriesRequest` with the `Entries` after the new leader's last entry when its log holds that entry", async () => {
     const { world, ben, chloe } = await longerLogs();
@@ -405,5 +410,65 @@ describe('SessionLogic, a new leader catching up', () => {
     ben.logic.proposeAction('third');
     await world.settle();
     expect(ben.logic.replica?.session.last.n).toBe(own + 2);
+  });
+
+  it('SC-19: a new leader gives up at once a source that no route reaches, as it chooses its source or once the route to it is gone', async () => {
+    // Ana's and then Chloe's links all close: no route reaches Chloe, whom Ben still hears.
+    const chosen = await longerLogs();
+    const own = chosen.ben.logic.replica?.session.last.n ?? fail('expected a replica');
+    // Dan's EpochAck is lost: Ben waits ELECTION_WAIT for it, Chloe's in.
+    chosen.world.network.drop('Dan', 'Ben', ['EpochAck']);
+    const sent = sentBy(chosen.ben);
+    closeAll(chosen.ana, 'Ana', chosen.world);
+    await chosen.world.pass(SILENCE_TIMEOUT);
+    expect([follows(chosen.ben, chosen.ben), epochOf(chosen.ben)]).toEqual([true, 2]);
+    closeAll(chosen.chloe, 'Chloe', chosen.world);
+    await chosen.world.pass(ELECTION_WAIT);
+    // Chloe given up as Ben chose her, and no other log acknowledged: Ben numbers at once.
+    expect(sent().filter(({ t }) => t === 'EntriesRequest')).toEqual([]);
+    chosen.ben.logic.proposeAction('third');
+    await chosen.world.settle();
+    expect(chosen.ben.logic.replica?.session.last.n).toBe(own + 1);
+
+    const gone = await longerLogs();
+    const { world, ana, ben, chloe, dan } = gone;
+    // Chloe's answers never reach Ben, on their link or through Dan.
+    world.network.drop('Chloe', 'Ben', ['Entries']);
+    world.network.drop('Chloe', 'Dan', ['Entries']);
+    const requests = sentBy(ben);
+    const to = (device: TestDevice) =>
+      requests().filter(
+        ({ t, to: receiver }) => t === 'EntriesRequest' && receiver === encodedId(device),
+      );
+    closeAll(ana, 'Ana', world);
+    await world.pass(SILENCE_TIMEOUT);
+    expect(to(chloe).length).toBeGreaterThan(0);
+    closeAll(chloe, 'Chloe', world);
+    await world.settle();
+    // No route reaches Chloe: Ben gives her up at once, and fetches Dan's log.
+    expect(to(dan)).toHaveLength(1);
+    expect(ben.logic.replica?.session.last.n).toBe(own + 1);
+    expect(follows(dan, ben)).toBe(true);
+  });
+
+  it('SC-19: a new leader gives up a source whose page brings no new entry, for the next longest log acknowledged', async () => {
+    const { world, ben, chloe, dan } = await longerLogs();
+    const own = ben.logic.replica?.session.log.at(-1) ?? fail('expected an entry');
+    // Chloe's answers never reach Ben, on their link or through Dan.
+    world.network.drop('Chloe', 'Ben', ['Entries']);
+    world.network.drop('Chloe', 'Dan', ['Entries']);
+    const requests = sentBy(ben);
+    const to = (device: TestDevice) =>
+      requests().filter(
+        ({ t, to: receiver }) => t === 'EntriesRequest' && receiver === encodedId(device),
+      );
+    world.network.silence('Ana');
+    await world.pass(SILENCE_TIMEOUT);
+    expect(to(chloe)).toHaveLength(1);
+    // A page from Chloe that holds only an entry Ben has: Ben gives her up at once for Dan.
+    arrives(world, ben, 'Ben', chloe, epoch(2), { t: 'Entries', body: { entries: [own] } });
+    await world.settle();
+    expect(to(dan)).toHaveLength(1);
+    expect(ben.logic.replica?.session.last.n).toBe(own.n + 1);
   });
 });
