@@ -100,7 +100,8 @@ package "domain (depends on nothing)" {
     session, whatever command numbered it (applyEntry,
     adopt, an Entries page), and pending when its events
     refuse it; the next becomes pending (DR-03, SC-18).
-    An actionsDiscarded event drops nothing more in record,
+    An actionsLost or actionsDiscarded event drops nothing
+    more in record,
     so that adoptAfterResync's proposals follow the
     snapshot as after any command; adoptAfterMerge drops
     them itself.
@@ -119,7 +120,7 @@ package "domain (depends on nothing)" {
     adoptAfterResync does (SC-24, SC-25, DR-03).
     adoptAfterResync, for a Snapshot that
     answers a ResyncRequest or an EntriesRequest, gives
-    actionsDiscarded only when the log holds an own action
+    actionsLost only when the log holds an own action
     after forkPoint, and keeps the proposals as record
     does (DR-03).
   end note
@@ -205,6 +206,7 @@ package "domain (depends on nothing)" {
     actionNumbered
     actionRefused
     actionsDiscarded
+    actionsLost
   }
 }
 

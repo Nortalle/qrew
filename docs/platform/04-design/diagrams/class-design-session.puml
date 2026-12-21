@@ -336,7 +336,8 @@ package "session (application service)" {
     domain events, those that the screens show are
     told there as status messages: participant
     joined, is disconnected, is back or left, actions
-    discarded (a newcomer's joining also ends the QR
+    discarded after a merge (actionsDiscarded) or lost
+    after a resync (actionsLost) (a newcomer's joining also ends the QR
     handshake that brought it). An action numbered
     shows only as the new app state; a leader change
     or a refused action is not shown (SC-18, SC-19).
@@ -740,7 +741,7 @@ package "session (application service)" {
     Snapshot from its leader replaces its replica
     (Replica.adoptAfterResync, at the fork point
     that Branches.forkPoint finds in the two epoch
-    histories): actionsDiscarded if the entries it
+    histories): actionsLost if the entries it
     replaces hold an own action, and its kept
     proposals follow the snapshot (DR-03); a pending
     one still kept goes again to its leader, same
@@ -858,6 +859,10 @@ package "session (application service)" {
     for the plural form. youAreDisconnected
     and youAreBack: this device's own
     disconnection and return (SC-23).
+    actionsLost: a resync's Snapshot replaced
+    actions of this device's own; a text of
+    its own, not sc-28's, dismissible as
+    actionsDiscarded is (DR-03).
   end note
   enum GuidanceMessage {
     noCodeInView

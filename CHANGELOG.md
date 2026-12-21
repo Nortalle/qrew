@@ -374,6 +374,11 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Platform design, mockups and slice plan, during step 5c's code: actions
+  of a device's own that a resync's `Snapshot` replaces are told with a
+  message of their own, "Your last actions were lost in a connection
+  problem. Do them again if needed." (`actionsLost`), in English and
+  French, dismissible like SC-28's, whose Dismiss comes in 5e.
 - Platform message protocol and design, after step 5c's code: a follower
   sends its pending proposal again after adopting a resync's `Snapshot`;
   the leader keeps only a refusal by the app's rules to answer a repeat,

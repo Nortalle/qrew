@@ -36,7 +36,8 @@ mockups.
 - **Status messages** are a `p role="status"` with an icon and text: they are
   announced without moving the focus (I-14). Their box grows with the text.
   A new message replaces the last one, except a message that stays until
-  dismissed (`sc-28-actions-discarded`): a new message then shows below it.
+  dismissed (`sc-28-actions-discarded`, and the lost actions after a
+  resync, drawn the same way): a new message then shows below it.
   Such a message has an X button named "Dismiss message", 44 px, drawn at
   the right of its box but placed after the `p` in the page, so that it is
   not read as part of the message; dismissing moves the focus to the `h1`.
@@ -329,6 +330,7 @@ up.
 - Components: Menu "Session", Select "Language", p role="status", Button "Dismiss message" (an X), Disclosure "Participants (4)", section.
 - Focus order: 1, 2, 5, 6, then the app's controls. On arrival the focus does not move.
 - Announcements: The text of 4, without moving the focus. Participants whose actions were kept are not told anything.
+- The same layout, with the same warning icon and Dismiss button, tells a participant whose own actions a resync replaced, after a failover whose new leader did not hold them (DR-03), with a text of its own, since no network split took place: "Your last actions were lost in a connection problem. Do them again if needed." It stays until dismissed, and is announced the same way.
 
 ### A session runs its app: on a computer
 
@@ -470,6 +472,7 @@ line.
 | `sc-07-scanning` guidance after 6 s         | Code in view but not read: move the devices closer and hold still.                                                                                                    | Code en vue mais pas lu : rapprochez les appareils et ne bougez plus.                                                                                                              | on two lines                                                                           |
 | `sc-07-scanning` switch                     | Sound and vibration                                                                                                                                                   | Son et vibration                                                                                                                                                                   | on one line                                                                            |
 | `sc-28` status                              | The groups are linked again. Your actions during the network split were discarded.                                                                                    | Les groupes sont de nouveau reliés. Vos actions pendant la coupure du réseau ont été écartées.                                                                                     | on six lines; the box grows                                                            |
+| `sc-28` layout, lost actions status         | Your last actions were lost in a connection problem. Do them again if needed.                                                                                         | Vos dernières actions ont été perdues lors d’un problème de connexion. Refaites-les si besoin.                                                                                     | about as long as `sc-28`'s status; the box grows                                       |
 | Header                                      | Language: English                                                                                                                                                     | Langue : français                                                                                                                                                                  | on one line                                                                            |
 
 ## Scenario coverage
