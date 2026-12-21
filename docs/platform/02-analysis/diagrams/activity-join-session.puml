@@ -108,6 +108,7 @@ note right
   exchange (camera, local network) are handled in the
   same way, and a code not read gets the same advice;
   a camera that fails there ends that device's
-  handshake, and the other device sees the link close.
+  handshake; the other device stays on its swap step
+  until its person cancels or starts again.
 end note
 @enduml

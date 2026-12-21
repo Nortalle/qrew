@@ -333,6 +333,13 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Platform design, mockups and test plan, after step 5b's code: a screen
+  taller than 360 × 640 scrolls vertically, the primary action reachable by
+  scrolling and the keyboard; a camera that fails at a role swap leaves the
+  other device on its swap screen, the links being already closed; the
+  newcomer's name kept for Try again is the shell's UI state; R-15's
+  `localNetworkDenied` is tested by the adapter and end to end; the French
+  texts of `sc-15-network-failure` and the shared labels are listed.
 - Platform requirements, design, mockups and slice plan, before step 5b's
   screens: every failure of the handshake failure screen has its h1,
   status, page title and where its primary action leads, in English and

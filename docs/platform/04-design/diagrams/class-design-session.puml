@@ -163,10 +163,10 @@ package "session (application service)" {
     a new invitation, the session kept); cameraMissing
     on a participant gives SC-16's texts. A camera that
     fails at a role swap shows that failure and ends
-    this device's handshake, closing its QR link: the
-    other device then gets newcomerLinkClosed (a
-    participant) or linkClosedBeforeJoining (a
-    newcomer).
+    this device's handshake; the QR links closed at
+    LINK_OPEN_TIMEOUT, so the other device stays on
+    its swap screen until its person cancels or
+    starts again (accepted, mockups README).
     linkFailed: a denied local network is explained on
     either device (SC-14); otherwise as past
     LINK_OPEN_TIMEOUT, except that a device showing

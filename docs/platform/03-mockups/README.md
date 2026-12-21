@@ -65,10 +65,13 @@ mockups.
   bottom, in the thumb zone; when the window is wider than tall, it follows
   the content (Proximity).
 - **Short windows:** at 360 × 640 every screen fits with its English texts.
-  A longer translation may push the last control below the window: the page
-  then scrolls vertically, never sideways (WCAG 1.4.10), and the QR code and
-  the camera view stay whole in the first view, since the other device needs
-  them.
+  A longer translation or a long status may push the last control below the
+  window: vertical scrolling is then accepted. What must hold: no sideways
+  scrolling (WCAG 1.4.10), the primary action reachable by scrolling and by
+  the keyboard (focusing it scrolls it into view), and the QR code and the
+  camera view whole in the first view, since the other device needs them.
+  `sc-15-network-failure-answer-shown` is such a screen: in French, with its
+  status and Start again, it is 19 px taller than 640 px in Chromium.
 - **Same texts everywhere:** the texts, the element order, the focus order
   and the announcements never depend on the width, since the width does not
   tell which device is used. A camera's guidance speaks to whoever holds the
@@ -264,7 +267,7 @@ up.
 ![After a role swap, no check reached the device showing its answer: it says what to do beside it](sc-15-network-failure-answer-shown.svg)
 
 - Components: those of `sc-07-answer-shown` after a role swap, whose status becomes "Not linked yet. If the other device says these devices cannot reach each other, join another Wi-Fi network on both, then start again." with a warning icon, and Button "Start again", as in `sc-15-network-failure`.
-- Focus order: 1, 2, 7. The screen does not change (its `data-screen` stays `sc-07-answer-shown`), so the focus stays where it was.
+- Focus order: 1, 2, 7. The screen does not change (its `data-screen` stays `sc-07-answer-shown`), so the focus stays where it was. At 360 × 640 the page may scroll vertically to reach Start again (Short windows), never sideways.
 - Announcements: The new text of 6, without moving the focus (I-14). It comes once no connectivity check from the other device has reached this one `LINK_OPEN_TIMEOUT` after the answer was shown, after a role swap (DR-04, SC-15); the answer stays readable, and a check that arrives later still leads to `sc-07-linking`. The other camera may not have read the answer yet: the status waits for the other device's verdict. Once that camera has read it, on a network that carries nothing between the devices (R-03), the other device's checks time out and it shows `sc-15-network-failure`.
 
 ### The newcomer is refused: the session is full
@@ -393,16 +396,20 @@ after 6 s, and the camera view keeps reading (DR-04, DR-05, `sc-07-scanning`).
 
 "As \"Join a session\" on the home screen" means: the camera view reading the
 offer (`sc-07-scanning`), then the display name, filled with the one already
-chosen.
+chosen. That name is the shell's own UI state, kept in `QrewApp` while the
+page lives, not a field of the Session API's state (design README, Screens).
 
 At a role swap, the camera starts again on both devices: the newcomer's to
 show its fresh offer, the participant's to read it. A camera that fails there
 shows that device's camera failure (`cameraDenied`, `cameraMissing` or
 `inAppBrowser`, with the same texts) and ends its handshake; its Try again
 leads where that device's handshake starts again (the newcomer: as "Join a
-session"; a participant: a new invitation). The other device then sees its QR
-link close: a participant gets the status `newcomerLinkClosed` on the session
-screen, a newcomer `linkClosedBeforeJoining`.
+session"; a participant: a new invitation). The QR links closed at
+`LINK_OPEN_TIMEOUT`, so nothing reaches the other device: it stays on its
+role swap screen, reading with no time limit (DR-04) or showing its fresh
+offer, until its person cancels or starts again. This is accepted: the two
+people stand together, and the failure screen on one device tells both what
+happened; no link exists that could carry a message, and none is planned.
 
 The layout has no fixed height: the h1, the status and the texts wrap, and the
 button stays at the bottom of the content, scrolled into view when needed. The
@@ -421,15 +428,21 @@ button stays at the bottom of the content, scrolled into view when needed. The
 French, with the typographic apostrophe and a narrow no-break space (U+202F)
 before the colon, as in the catalogs:
 
-| Failure                   | h1                                          | Page title                          | Status                                                            | Explanation                                                                  | What to do                                                                                      | Primary action             |
-| ------------------------- | ------------------------------------------- | ----------------------------------- | ----------------------------------------------------------------- | ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | -------------------------- |
-| `cameraDenied`            | La caméra est nécessaire                    | Caméra nécessaire – Qrew            | L’accès à la caméra a été refusé.                                 | Qrew lit les codes avec la caméra.                                           | Autorisez la caméra pour ce site dans les réglages du navigateur, puis réessayez.               | Réessayer                  |
-| `cameraMissing`           | Une caméra est nécessaire pour rejoindre    | Caméra absente – Qrew               | Aucune caméra utilisable n’a été trouvée sur cet appareil.        | Un appareil sans caméra utilisable ne peut pas rejoindre.                    | Rejoignez depuis un appareil avec une caméra utilisable.                                        | Retour à l’écran d’accueil |
-| `inAppBrowser`            | Ouvrez Qrew dans votre navigateur           | Ouvrir dans votre navigateur – Qrew | Le navigateur de cette app ne laisse pas Qrew utiliser la caméra. | Qrew a besoin du navigateur de votre appareil pour utiliser la caméra.       | Ouvrez Qrew dans le navigateur de votre appareil, par exemple depuis le menu de cette app.      | Retour                     |
-| `localNetworkDenied`      | L’accès au réseau local est nécessaire      | Réseau local nécessaire – Qrew      | L’accès au réseau local a été refusé.                             | Qrew a besoin d’accéder au réseau local pour relier les appareils.           | Autorisez l’accès au réseau local pour ce site dans les réglages du navigateur, puis réessayez. | Réessayer                  |
-| `linkClosedBeforeJoining` | La liaison s’est fermée                     | Liaison fermée – Qrew               | La liaison s’est fermée avant que vous ayez rejoint la session.   | L’autre personne a peut-être annulé ou fermé Qrew, ou le réseau a été coupé. | Demandez à l’autre personne de montrer à nouveau le code, puis réessayez.                       | Réessayer                  |
-| SC-16, only participant   | Personne ne peut rejoindre par cet appareil | Invitation impossible – Qrew        | Cet appareil n’a pas de caméra utilisable.                        | Personne ne peut rejoindre par un appareil sans caméra utilisable.           | Recréez la session depuis un appareil avec une caméra utilisable.                               | Retour à l’écran d’accueil |
-| SC-16, others present     | Personne ne peut rejoindre par cet appareil | Invitation impossible – Qrew        | Cet appareil n’a pas de caméra utilisable.                        | Personne ne peut rejoindre par un appareil sans caméra utilisable.           | Laissez le nouveau venu rejoindre par un autre participant.                                     | Retour à la session        |
+| Failure                         | h1                                          | Page title                          | Status                                                            | Explanation                                                                  | What to do                                                                                      | Primary action             |
+| ------------------------------- | ------------------------------------------- | ----------------------------------- | ----------------------------------------------------------------- | ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | -------------------------- |
+| `cameraDenied`                  | La caméra est nécessaire                    | Caméra nécessaire – Qrew            | L’accès à la caméra a été refusé.                                 | Qrew lit les codes avec la caméra.                                           | Autorisez la caméra pour ce site dans les réglages du navigateur, puis réessayez.               | Réessayer                  |
+| `cameraMissing`                 | Une caméra est nécessaire pour rejoindre    | Caméra absente – Qrew               | Aucune caméra utilisable n’a été trouvée sur cet appareil.        | Un appareil sans caméra utilisable ne peut pas rejoindre.                    | Rejoignez depuis un appareil avec une caméra utilisable.                                        | Retour à l’écran d’accueil |
+| `inAppBrowser`                  | Ouvrez Qrew dans votre navigateur           | Ouvrir dans votre navigateur – Qrew | Le navigateur de cette app ne laisse pas Qrew utiliser la caméra. | Qrew a besoin du navigateur de votre appareil pour utiliser la caméra.       | Ouvrez Qrew dans le navigateur de votre appareil, par exemple depuis le menu de cette app.      | Retour                     |
+| `localNetworkDenied`            | L’accès au réseau local est nécessaire      | Réseau local nécessaire – Qrew      | L’accès au réseau local a été refusé.                             | Qrew a besoin d’accéder au réseau local pour relier les appareils.           | Autorisez l’accès au réseau local pour ce site dans les réglages du navigateur, puis réessayez. | Réessayer                  |
+| `linkClosedBeforeJoining`       | La liaison s’est fermée                     | Liaison fermée – Qrew               | La liaison s’est fermée avant que vous ayez rejoint la session.   | L’autre personne a peut-être annulé ou fermé Qrew, ou le réseau a été coupé. | Demandez à l’autre personne de montrer à nouveau le code, puis réessayez.                       | Réessayer                  |
+| SC-16, only participant         | Personne ne peut rejoindre par cet appareil | Invitation impossible – Qrew        | Cet appareil n’a pas de caméra utilisable.                        | Personne ne peut rejoindre par un appareil sans caméra utilisable.           | Recréez la session depuis un appareil avec une caméra utilisable.                               | Retour à l’écran d’accueil |
+| SC-16, others present           | Personne ne peut rejoindre par cet appareil | Invitation impossible – Qrew        | Cet appareil n’a pas de caméra utilisable.                        | Personne ne peut rejoindre par un appareil sans caméra utilisable.           | Laissez le nouveau venu rejoindre par un autre participant.                                     | Retour à la session        |
+| `sc-15-network-failure` (SC-15) | Ces appareils ne peuvent pas se joindre     | Liaison impossible – Qrew           | La liaison ne s’est pas ouverte, même en échangeant les rôles.    | Ce réseau Wi-Fi ne laisse peut-être pas les appareils se joindre.            | Rejoignez un autre réseau Wi-Fi sur les deux appareils, puis recommencez.                       | Recommencer                |
+
+The last row is the layout of `sc-15-network-failure`, whose English texts
+its mockup gives. The labels shared by these screens: "What to do" is "Que
+faire", "Try again" "Réessayer", "Start again" "Recommencer", "Back"
+"Retour".
 
 ## French strings
 

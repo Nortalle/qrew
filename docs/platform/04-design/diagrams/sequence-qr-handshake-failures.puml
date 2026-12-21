@@ -59,13 +59,11 @@ else a camera fails at a role swap (SC-11, SC-14)
   benLogic -> benCamera : start() (to show the fresh offer)
   benCamera --> benLogic : failure {denied | missing | in-app browser}
   benLogic ->> benScreens : state: explained, that camera failure;\nTry again: as "Join a session"
-  benLogic -> benTr : close(QR link)
-  benTr ->> anaTr : link closed
-  anaTr ->> anaLogic : linkClosed
-  anaLogic ->> anaScreens : state: session screen, status newcomerLinkClosed
   note over anaLogic, benLogic
+    The QR links closed at LINK_OPEN_TIMEOUT: nothing reaches Ana's device, which
+    keeps reading with no time limit (DR-04) until Ana cancels or starts again.
     The same on Ana's side, whose camera starts to read the fresh offer: its
-    failure, Try again a new invitation; Ben's device gets linkClosedBeforeJoining.
+    failure, Try again a new invitation; Ben's device keeps showing its fresh offer.
   end note
 else a camera sees a code but cannot read it (SC-14)
   loop until a code is read or the person cancels (no time limit, DR-04)

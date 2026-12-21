@@ -44,7 +44,7 @@ Linking --> Linked : link opens
 Linking --> LinkFailed : link does not open\n[local network access not denied]
 Linking --> Explained : the browser denies local network access
 LinkFailed --> RoleSwap : a device chooses to swap roles
-RoleSwap --> Explained : a camera fails on either device,\nor the browser denies local network access\n/ the other device sees the link close
+RoleSwap --> Explained : this device's camera fails,\nor the browser denies local network access
 LinkingAgain --> Linked : link opens
 LinkingAgain --> Explained : link does not open\n/ propose another Wi-Fi network
 Linked --> [*]
@@ -58,6 +58,8 @@ end note
 note bottom of RoleSwap
   The other device, if it swaps roles alone, shows its fresh
   offer: the participant's camera, still reading the answer,
-  reads it and takes it as the role swap.
+  reads it and takes it as the role swap. When one device's
+  camera fails here, the other stays in RoleSwap until its
+  person cancels or starts again: the links are closed.
 end note
 @enduml
