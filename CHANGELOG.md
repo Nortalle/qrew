@@ -374,6 +374,11 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Platform framing D-15, message protocol and design: between the size and
+  the epoch, the branch with the later last action is kept (`lastAction` in
+  the group summary), so that a reload's or a group of one's own epoch never
+  discards actions numbered since the fork; a participant whose merge
+  `Snapshot` is lost asks for it with `ResyncRequest` after `JOIN_RETRY`.
 - Platform design, mockups and slice plan, after the review of step 5c's
   design: `sc-23-disconnected` says "Disconnected from the others", lists
   the device with no status and the others disconnected, keeps "Invite

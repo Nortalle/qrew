@@ -52,6 +52,7 @@ package "domain (depends on nothing)" {
     + epoch : Epoch
     + leader : ParticipantId
     + lastSequence : number
+    + lastAction : LogPoint [0..1]
     + left : ParticipantId[0..8]
   }
   class AppLimits <<value object>> {
@@ -81,9 +82,13 @@ package "domain (depends on nothing)" {
     + {static} forkPoint(a : EpochStart[0..16], aLast : number, b : EpochStart[0..16], bLast : number) : number
   }
   note bottom of Branches
-    D-15: more participants, then the
-    higher epoch, then the smaller leader
-    identifier. forkPoint: the last sequence
+    D-15: more participants, then the later
+    lastAction (epoch number, then sequence
+    number; none last), then the higher
+    epoch, then the smaller leader
+    identifier: an epoch that numbered no
+    action never discards actions numbered
+    since the fork. forkPoint: the last sequence
     number numbered in the same entry epoch,
     number and leader, in both; aLast and
     bLast, each log's last sequence number,
