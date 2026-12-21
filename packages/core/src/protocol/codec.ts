@@ -60,16 +60,13 @@ export interface EpochStartedBody {
   readonly lastEntryEpoch: Epoch;
 }
 
-/** The last entry of a participant's log: EpochAck and ResyncRequest. */
+/**
+ * The last entry of a participant's log: EpochAck, ResyncRequest, and the
+ * new leader's own in EntriesRequest (Catching up).
+ */
 export interface LastEntryBody {
   readonly lastSequence: number;
   readonly lastEntryEpoch: Epoch;
-}
-
-/** The entries from `from` to `to`, at most 15 after `from` (Catching up, a gap). */
-export interface EntriesRequestBody {
-  readonly from: number;
-  readonly to: number;
 }
 
 /** Up to 16 consecutive entries, in order. */
@@ -104,7 +101,7 @@ export type Message =
   | { readonly t: 'Back'; readonly body: NoBody }
   | { readonly t: 'EpochStarted'; readonly body: EpochStartedBody }
   | { readonly t: 'EpochAck'; readonly body: LastEntryBody }
-  | { readonly t: 'EntriesRequest'; readonly body: EntriesRequestBody }
+  | { readonly t: 'EntriesRequest'; readonly body: LastEntryBody }
   | { readonly t: 'Entries'; readonly body: EntriesBody }
   | { readonly t: 'ResyncRequest'; readonly body: LastEntryBody }
   | { readonly t: 'Snapshot'; readonly body: Snapshot };
@@ -119,7 +116,7 @@ const MAX_HISTORY = 16;
 const IDENTIFIER_BYTES = 16;
 /** ForwardedOffer's and ForwardedAnswer's data (message protocol, Messages). */
 const MAX_FORWARDED_DATA = 256;
-/** The most entries that one Entries message carries, and that EntriesRequest asks for. */
+/** The most entries that one Entries message carries, a page (Catching up). */
 const ENTRIES_PAGE = 16;
 
 export function encodeMessage(envelope: Envelope): Uint8Array {
@@ -146,7 +143,6 @@ function encodeBody(message: Message): unknown {
     case 'ActionRefused':
     case 'ForwardedOffer':
     case 'ForwardedAnswer':
-    case 'EntriesRequest':
     case 'Away':
     case 'Back':
       return message.body;
@@ -167,6 +163,7 @@ function encodeBody(message: Message): unknown {
         ...encodeLastEntry(message.body),
       };
     case 'EpochAck':
+    case 'EntriesRequest':
     case 'ResyncRequest':
       return encodeLastEntry(message.body);
     default: {
@@ -313,13 +310,9 @@ function decodeEnvelope(json: unknown): Envelope {
       };
     }
     case 'EpochAck':
+    case 'EntriesRequest':
     case 'ResyncRequest':
       return { ...head, t: message.t, body: readLastEntry(body) };
-    case 'EntriesRequest': {
-      const from = readInteger(body.from, 'from', 1, MAX_INTEGER);
-      const to = readInteger(body.to, 'to', from, Math.min(from + ENTRIES_PAGE - 1, MAX_INTEGER));
-      return { ...head, t: message.t, body: { from, to } };
-    }
     case 'Entries': {
       const entries = readList(body.entries, 'entries', 1, ENTRIES_PAGE).map((item) =>
         readEntry(readRecord(item, 'an entry')),

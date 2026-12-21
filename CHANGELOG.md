@@ -193,6 +193,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Heartbeat`, `Away`, `Back`, `EpochStarted`, `EpochAck`, `EntriesRequest`,
   `Entries` (up to 16 consecutive entries), `ResyncRequest` and `Snapshot`,
   and gives the timing constants of heartbeats, silence and elections.
+  `EntriesRequest` carries the new leader's last entry, after which its
+  source gives the next page, and each page is awaited `ENTRIES_WAIT` (1 s).
 
 ### Changed
 

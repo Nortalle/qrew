@@ -128,7 +128,12 @@ const EPOCH_ACK = {
   t: 'EpochAck',
   body: { lastSequence: 5, lastEntryEpoch: 1 },
 };
-const ENTRIES_REQUEST = { ...ENVELOPE, to: ANA, t: 'EntriesRequest', body: { from: 5, to: 20 } };
+const ENTRIES_REQUEST = {
+  ...ENVELOPE,
+  to: ANA,
+  t: 'EntriesRequest',
+  body: { lastSequence: 4, lastEntryEpoch: 1 },
+};
 const ENTRIES = {
   ...ENVELOPE,
   from: ANA,
@@ -458,15 +463,15 @@ describe('Protocol: Transport and encoding: decodeMessage drops what fails valid
 
   it.each([
     ['EpochAck', EPOCH_ACK],
+    ['EntriesRequest', ENTRIES_REQUEST],
     ['ResyncRequest', RESYNC_REQUEST],
   ])('%s with a lastSequence that is not an integer', (_, message) => {
     expect(decoded(changed(message, 'body.lastSequence', 1.5))).toBeInstanceOf(Invalid);
   });
 
   it.each([
-    ['a first number of 0', 'body.from', 0],
-    ['a last number before the first', 'body.to', 4],
-    ['no last number', 'body.to', undefined],
+    ['a negative lastSequence', 'body.lastSequence', -1],
+    ['no lastEntryEpoch', 'body.lastEntryEpoch', undefined],
   ])('EntriesRequest with %s', (_, path, value) => {
     expect(decoded(changed(ENTRIES_REQUEST, path, value))).toBeInstanceOf(Invalid);
   });
@@ -556,11 +561,6 @@ const LIMITS: readonly [string, number, (amount: number) => unknown][] = [
         'body.members',
         members(count).map((member) => member?.id),
       ),
-  ],
-  [
-    'an EntriesRequest for more than 16 entries',
-    16,
-    (count) => changed(ENTRIES_REQUEST, 'body.to', 5 + count - 1),
   ],
   [
     'an Entries of more than 16 entries',

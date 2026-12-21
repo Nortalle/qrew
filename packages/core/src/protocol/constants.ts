@@ -11,5 +11,7 @@ export const MAX_APP_STATE_SIZE = 32 * 1024;
 export const HEARTBEAT_INTERVAL = 1000;
 export const SILENCE_TIMEOUT = 4000;
 export const ELECTION_WAIT = 2000;
+/** A new leader's wait for each page of entries that it fetches (Catching up). */
+export const ENTRIES_WAIT = 1000;
 export const LINK_OPEN_TIMEOUT = 15_000;
 export const JOIN_RETRY = 5000;
