@@ -52,12 +52,12 @@
     <text x="414" y="315">read first, then the text of 4; no separate</text>
     <text x="414" y="332">announcement. Then: newcomer "You joined the</text>
     <text x="414" y="349">session", other device "Ben joined" (SC-07);</text>
-    <text x="414" y="366">after a reconnection "You are back" and "Ben</text>
-    <text x="414" y="383">is back" (SC-24). A refusal leads to</text>
-    <text x="414" y="400">sc-12-refused-newcomer and sc-13-versions-</text>
-    <text x="414" y="417">participant; a link that does not open to the</text>
-    <text x="414" y="434">sc-10 screens, or after a role swap to</text>
-    <text x="414" y="451">sc-15-network-failure.</text>
+    <text x="414" y="366">after a reconnection, once merged, "Connected to</text>
+    <text x="414" y="383">the others again" and "Ben is back" (SC-24). A</text>
+    <text x="414" y="400">refusal leads to sc-12-refused-newcomer and</text>
+    <text x="414" y="417">sc-13-versions-participant; a link that does not</text>
+    <text x="414" y="434">open to the sc-10 screens, or after a role swap</text>
+    <text x="414" y="451">to sc-15-network-failure.</text>
     <text x="414" y="481" font-size="15" font-weight="700">Notes</text>
     <text x="414" y="501">The same screen on both devices, so it is</text>
     <text x="414" y="518">drawn once. The newcomer's device comes here</text>

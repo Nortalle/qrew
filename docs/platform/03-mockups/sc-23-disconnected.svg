@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="780" height="720" viewBox="0 0 780 720" font-family="system-ui, sans-serif">
-  <title>This participant is disconnected and can come back</title>
-  <desc>Ben's device hears no other participant: it says that Ben is disconnected, that the others keep Ben's place, and how to come back through a QR handshake with any participant.</desc>
+  <title>This device is disconnected from the other participants</title>
+  <desc>Ben's device hears no other participant: it says that it is disconnected from the others, without saying which side lost the network, that everyone keeps their place, and how to link again: read another participant's code or show its own.</desc>
   <!-- Traces: SC-23, SC-24, SC-25, SC-37 -->
   <defs>
     <symbol id="broken" viewBox="0 0 20 20"><rect x="1" y="7" width="8" height="6" rx="3" fill="none" stroke="#1A1A1A" stroke-width="2"/><rect x="11" y="7" width="8" height="6" rx="3" fill="none" stroke="#1A1A1A" stroke-width="2"/><line x1="10" y1="1" x2="10" y2="5" stroke="#1A1A1A" stroke-width="2"/><line x1="10" y1="15" x2="10" y2="19" stroke="#1A1A1A" stroke-width="2"/></symbol>
@@ -18,16 +18,16 @@
     <text x="16" y="92" font-size="24" font-weight="700" fill="#1A1A1A">Tic-tac-toe</text>
     <rect x="16" y="104" width="328" height="40" rx="6" fill="#F2F2F2" stroke="#6B6B6B"/>
     <use href="#broken" x="26" y="114" width="20" height="20"/>
-    <text x="56" y="129" font-size="15" fill="#1A1A1A">You are disconnected</text>
-    <text x="16" y="170" font-size="15" fill="#1A1A1A">The others keep your place. To come</text>
-    <text x="16" y="191" font-size="15" fill="#1A1A1A">back, ask any participant to show their</text>
-    <text x="16" y="212" font-size="15" fill="#1A1A1A">code, then read it.</text>
+    <text x="56" y="129" font-size="15" fill="#1A1A1A">Disconnected from the others</text>
+    <text x="16" y="170" font-size="15" fill="#1A1A1A">Everyone keeps their place. To link</text>
+    <text x="16" y="191" font-size="15" fill="#1A1A1A">again, read another participant's code,</text>
+    <text x="16" y="212" font-size="15" fill="#1A1A1A">or show yours with Invite someone.</text>
     <rect x="16" y="244" width="328" height="48" rx="6" fill="#FFFFFF" stroke="#6B6B6B" stroke-width="2"/>
     <text x="30" y="274" font-size="16" font-weight="700" fill="#1A1A1A">▸ Participants (3)</text>
-    <text x="190" y="274" font-size="15" fill="#4D4D4D">· 1 disconnected</text>
+    <text x="190" y="274" font-size="15" fill="#4D4D4D">· 2 disconnected</text>
     <rect x="16" y="304" width="328" height="254" fill="#FFFFFF" stroke="#6B6B6B" stroke-dasharray="6 4"/>
     <text x="180" y="421.0" font-size="15" text-anchor="middle" fill="#4D4D4D">Last app state</text>
-    <text x="180" y="441.0" font-size="14" text-anchor="middle" fill="#4D4D4D">Paused until you come back</text>
+    <text x="180" y="441.0" font-size="14" text-anchor="middle" fill="#4D4D4D">drawn by the app, readable</text>
     <rect x="16" y="578" width="328" height="52" rx="6" fill="#1A1A1A"/>
     <text x="180.0" y="610.0" font-size="17" font-weight="700" text-anchor="middle" fill="#FFFFFF">Read a code</text>
   </g>
@@ -55,37 +55,37 @@
 
   <g font-size="13" fill="#1A1A1A">
     <text x="414" y="60" font-size="15" font-weight="700">Annotations</text>
-    <text x="414" y="84"><tspan font-weight="700">1 Menu</tspan> "Session": Leave; Invite someone is</text>
-    <text x="414" y="101">disabled while disconnected, and Read a code</text>
-    <text x="414" y="118">is the primary button here.</text>
+    <text x="414" y="84"><tspan font-weight="700">1 Menu</tspan> "Session": Invite someone shows this</text>
+    <text x="414" y="101">device's code, also in a full session (a returner</text>
+    <text x="414" y="118">keeps its place); Leave.</text>
     <text x="414" y="138"><tspan font-weight="700">2 Select</tspan> "Language".</text>
     <text x="414" y="158"><tspan font-weight="700">3 h1</tspan> the app's name; page title "Disconnected</text>
     <text x="414" y="175">– Qrew".</text>
-    <text x="414" y="195"><tspan font-weight="700">4 p role="status"</tspan> "You are disconnected",</text>
-    <text x="414" y="212">broken-link icon (SC-23, SC-37).</text>
-    <text x="414" y="232"><tspan font-weight="700">5 p</tspan> how to come back, in words; the place is</text>
-    <text x="414" y="249">kept (I-02).</text>
-    <text x="414" y="269"><tspan font-weight="700">6 Disclosure</tspan> "Participants (3)", summary "1</text>
-    <text x="414" y="286">disconnected"; open: "Ben (you): disconnected",</text>
-    <text x="414" y="303">the others as last heard.</text>
-    <text x="414" y="323"><tspan font-weight="700">7 section</tspan> the app's view, last app state,</text>
-    <text x="414" y="340">inert: no action can be sent; then p "Paused</text>
-    <text x="414" y="357">until you come back" (#4D4D4D, 8.5:1).</text>
+    <text x="414" y="195"><tspan font-weight="700">4 p role="status"</tspan> "Disconnected from the</text>
+    <text x="414" y="212">others", broken-link icon, while the state lasts.</text>
+    <text x="414" y="232"><tspan font-weight="700">5 p</tspan> how to link again, in words (I-02).</text>
+    <text x="414" y="252"><tspan font-weight="700">6 Disclosure</tspan> "Participants (3)", summary "2</text>
+    <text x="414" y="269">disconnected"; open: "Ben (you)" with no status,</text>
+    <text x="414" y="286">"Ana: disconnected", "Chloe: disconnected".</text>
+    <text x="414" y="306"><tspan font-weight="700">7 section</tspan> the app's view, last app state,</text>
+    <text x="414" y="323">readable and focusable; an action is not kept,</text>
+    <text x="414" y="340">and "Paused until the connection is back" is</text>
+    <text x="414" y="357">announced below the status.</text>
     <text x="414" y="377"><tspan font-weight="700">8 Button</tspan> "Read a code": opens sc-07-scanning</text>
     <text x="414" y="394">("Read the offer") for a reconnection (SC-24).</text>
     <text x="414" y="424" font-size="15" font-weight="700">Focus order</text>
-    <text x="414" y="444">1, 2, 6, 8. On arrival the focus stays where</text>
-    <text x="414" y="461">it was; the status is announced.</text>
+    <text x="414" y="444">1, 2, 6, the app's controls, 8. On arrival the</text>
+    <text x="414" y="461">focus stays where it was; the status is announced.</text>
     <text x="414" y="488" font-size="15" font-weight="700">Announcements</text>
-    <text x="414" y="508">"You are disconnected", without moving the</text>
-    <text x="414" y="525">focus. Another participant heard again: "You</text>
-    <text x="414" y="542">are back", then sc-17-session-running, the</text>
-    <text x="414" y="559">current app state after the merge (SC-24, SC-25).</text>
+    <text x="414" y="508">"Disconnected from the others", without moving</text>
+    <text x="414" y="525">the focus. Once linked again, at the merge's</text>
+    <text x="414" y="542">outcome: "Connected to the others again", then</text>
+    <text x="414" y="559">sc-17-session-running (SC-24, SC-25).</text>
     <text x="414" y="586" font-size="15" font-weight="700">Notes</text>
     <text x="414" y="606">Shown while this device hears no other</text>
-    <text x="414" y="623">participant, whatever its replica holds; after</text>
-    <text x="414" y="640">a page reload too (SC-25, I-12). In a session</text>
-    <text x="414" y="657">of two, both devices show it: neither can tell</text>
-    <text x="414" y="674">which one lost the network.</text>
+    <text x="414" y="623">participant, and at once after a page reload</text>
+    <text x="414" y="640">(SC-25, I-12). It does not say which side lost</text>
+    <text x="414" y="657">the network: in a session of two, both devices</text>
+    <text x="414" y="674">show it, and either shows its code to the other.</text>
   </g>
 </svg>

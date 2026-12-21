@@ -41,11 +41,13 @@ note over benLogic
   is numbered, and Ben's pending proposal stays pending
   (D-16, DR-17).
 end note
-benLogic ->> benScreens : state: disconnected, status "You are disconnected" (SC-23)
+benLogic ->> benScreens : state: disconnected (SC-23)
 note over benScreens, benLogic
-  Ben's device hears no other member: sc-23-disconnected, the others
-  as last heard. Its own participant-disconnected entries change
-  neither the list nor the messages; the app's view is inert.
+  Ben's device hears no other member: sc-23-disconnected,
+  "Disconnected from the others", Ben with no status and the
+  others disconnected; the app's view stays readable, and an
+  action tried meanwhile is not kept ("Paused until the
+  connection is back").
 end note
 
 == A newcomer while Ben is disconnected, in a full session (SC-26) ==
@@ -64,7 +66,13 @@ opt Ben's page was reloaded (SC-25)
   benScreens -> benLogic : resumeAfterReload()
   benLogic -> benStorage : load()
   benStorage --> benLogic : record: replica, participant identifier, display name
-  note over benLogic : Same participant identifier as before the reload.
+  note over benLogic
+    Same participant identifier as before the reload. No member
+    heard since the load: Ben's device starts an epoch of its own,
+    higher than the saved one, as the leader of its group of one,
+    before it numbers anything or sends a summary.
+  end note
+  benLogic ->> benScreens : state: disconnected, from the saved replica (SC-25)
 end
 
 ref over benScreens, chloeLogic
@@ -72,7 +80,6 @@ ref over benScreens, chloeLogic
   (sequence-qr-handshake): with any participant (SC-24)
 end ref
 
-benLogic ->> benScreens : state: not disconnected, status "You are back" (Chloe heard)
 benTr ->> chloeTr : JoinRequest {participant, rejoin: {session, lastSequence, lastEntryEpoch}, group: {size: 1, epoch: 2, ...}}
 chloeTr ->> anaTr : JoinRequest (forwarded to the leader)
 note over anaLogic : A return is a merge of a group of one\n(Linking groups again in the protocol);\nBen keeps a place: no place check.
@@ -85,4 +92,6 @@ ref over benScreens, anaDomain
   proposals of Ben's record follow the Snapshot, and Ben's device sends the pending one to Ana once it follows Ana
   (DR-03). Ben's device shows the current app state (SC-24, SC-25), and the forwarded handshakes link Ben with Ana
 end ref
+benLogic ->> benScreens : state: not disconnected, "Connected to the others again"
+note over benScreens, benLogic : At the merge's outcome: Ben follows Ana, a leader that it hears;\nthe QR handshake screens end then too.
 @enduml

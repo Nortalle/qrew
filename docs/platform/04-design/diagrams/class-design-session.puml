@@ -784,17 +784,26 @@ package "session (application service)" {
     feedback: sound and vibration on (DR-05).
     disconnected: this device is a member, the
     session has another member, and it hears none of
-    them (MeshRunner.isHeard): the session screen is
+    them (MeshRunner.isHeard): none heard within
+    SILENCE_TIMEOUT, or since this page load, so that a
+    device resumed after a reload starts disconnected
+    (SC-25). The session screen is then
     sc-23-disconnected, whatever paused says (SC-23).
-    The session logic sets it when its host's silent
-    leaves no other member heard, with the status
-    youAreDisconnected, and keeps the participants as
-    they were then, its own disconnected: the
-    participant-disconnected entries that its group of
-    one numbers change neither them nor the messages.
-    A message received from another member ends it,
-    with the status youAreBack; the participants then
-    follow the replica again (SC-24, SC-25).
+    The screen draws its status from this field,
+    announced when it becomes true; messages show
+    below it. A device cannot tell which side lost
+    the network: participants give its own with no
+    status and every other disconnected, from the
+    replica, saved one included; the app's view gets
+    the replica's app state and participants.
+    proposeAction keeps no action meanwhile and tells
+    pausedUntilConnected. It ends when the device
+    follows again a leader that it hears: at once if
+    it started no epoch of its own, else at the
+    merge's outcome, its merge Snapshot or its own
+    EpochStarted when its branch is kept, which also
+    ends a returner's QR handshake screens; the
+    status connectedAgain is told then (SC-24).
   end note
   class HandshakeView <<value object>> {
     + side : HandshakeSide
@@ -856,9 +865,10 @@ package "session (application service)" {
     count in a plural form (newcomerRefusedFull,
     SC-12): max as decimal text in values, which
     the shell's catalog call converts to a number
-    for the plural form. youAreDisconnected
-    and youAreBack: this device's own
-    disconnection and return (SC-23).
+    for the plural form. pausedUntilConnected
+    and connectedAgain: an action tried while
+    disconnected, and the end of it (SC-23);
+    participantBack: values.name is back (SC-24).
     actionsLost: a resync's Snapshot replaced
     actions of this device's own; a text of
     its own, not sc-28's, dismissible as

@@ -374,6 +374,15 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Platform design, mockups and slice plan, after the review of step 5c's
+  design: `sc-23-disconnected` says "Disconnected from the others", lists
+  the device with no status and the others disconnected, keeps "Invite
+  someone" (a full session included) so that a session of two can link
+  again, keeps the app's view readable and answers an action with "Paused
+  until the connection is back"; the state holds at once after a reload
+  and ends at the merge's outcome with "Connected to the others again";
+  French status words become "joignable" and "injoignable", and "Chloe est
+  de retour" is given.
 - Platform message protocol, after the review of step 5c's design: a
   participant of a merge's discarded branch keeps the kept leader's entries
   aside and sends no `ResyncRequest` until its merge `Snapshot`, which the
