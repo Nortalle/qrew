@@ -23,8 +23,8 @@ function TestAppView({ state, participants, local, propose }: AppViewProps<TestA
       >
         {m.add_action()}
       </Button>
-      {/* A polite live region, in the page before the first action: each action applied is announced (WCAG 4.1.3). */}
-      <div role="log">
+      {/* A polite live region, in the page before the first action: each action applied is announced (WCAG 4.1.3); only additions, so that a language change, which rewrites the list, is not read as new actions. */}
+      <div role="log" aria-relevant="additions">
         {state.actions.length === 0 ? (
           <p className="m-0">{m.no_action_yet()}</p>
         ) : (

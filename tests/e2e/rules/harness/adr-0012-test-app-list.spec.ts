@@ -22,12 +22,21 @@ test("ADR-0012: the test app's list announces each action applied, politely, wit
   harness,
 }) => {
   await linked(page, harness);
-  // The log, a polite live region, is in the page before the first action (WCAG 4.1.3).
-  const log = appArea(harness.device('Ana')).getByRole('log');
+  // The log, a polite live region, is in the page before the first action (WCAG 4.1.3);
+  // it announces additions only, not the list rewritten by a language change.
+  const ana = harness.device('Ana');
+  const log = appArea(ana).getByRole('log');
   await expect(log).toHaveText('No action yet.');
-  await proposeAtOnce(page, harness, ['Ben']);
+  await expect(log).toHaveAttribute('aria-relevant', 'additions');
+  const anaFocused = () => ana.locator('body').evaluate(() => window.qrewLastFocused?.outerHTML);
+  const before = await anaFocused();
+  const add = appArea(harness.device('Ben')).getByRole('button', { name: 'Add an action' });
+  await add.click();
   await expect(log.getByRole('listitem')).toHaveText(['Action by Ben']);
-  await checkChangedFrames(page, harness);
+  // The focus stays on the button pressed, and where it was on the other device.
+  await expect(add).toBeFocused();
+  expect(await anaFocused()).toBe(before);
+  await checkChangedFrames(page, harness, { focusCheckedOn: 'Ben' });
 });
 
 test("ADR-0012: the test app's list still names a proposer who left", async ({ page, harness }) => {
