@@ -179,7 +179,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   its participant ("Add an action") and lists the applied actions with
   their proposers, in English and French. End to end, SC-17 runs in the
   harness, and K3's criterion test, eight devices proposing at once, in
-  Playwright projects of its own on the three engines.
+  Playwright projects of its own on the three engines. Epochs compare by
+  number, and log points by entry epoch, then number, so that the longest
+  log of a group is found; among the participants present, the leader is the
+  first by seniority (SC-19, SC-21).
 
 ### Changed
 

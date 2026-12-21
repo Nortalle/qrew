@@ -10,4 +10,14 @@ export class Epoch {
   static of(number: number): Epoch | undefined {
     return Number.isInteger(number) && number >= 1 && number <= MAX ? new Epoch(number) : undefined;
   }
+
+  /** The epoch that a new leader starts after this one (SC-19); no session sees 2^31 − 1 leaders. */
+  next(): Epoch {
+    return new Epoch(this.number + 1);
+  }
+
+  /** Epochs are compared by number (message protocol, Identifiers and values). */
+  isOlderThan(other: Epoch): boolean {
+    return this.number < other.number;
+  }
 }

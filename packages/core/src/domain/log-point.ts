@@ -9,4 +9,14 @@ export class LogPoint {
     readonly n: number,
     readonly epoch: Epoch,
   ) {}
+
+  /**
+   * Whether this point ends a longer log than the other: logs of one group
+   * grow from the same leaders in order, so the later entry epoch, then the
+   * higher number, is the longer log (message protocol, Catching up).
+   */
+  isAfter(other: LogPoint): boolean {
+    if (this.epoch.number !== other.epoch.number) return other.epoch.isOlderThan(this.epoch);
+    return this.n > other.n;
+  }
 }
