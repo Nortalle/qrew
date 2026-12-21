@@ -29,7 +29,13 @@ export type { Feedback, FeedbackKind } from './ports/feedback.ts';
 export type { Language } from './domain/language.ts';
 export type { Random } from './ports/random.ts';
 export type { SavedRecord, Storage } from './ports/storage.ts';
-export type { LinkId, Opened, Transport, TransportListener } from './ports/transport.ts';
+export type {
+  LinkFailure,
+  LinkId,
+  Opened,
+  Transport,
+  TransportListener,
+} from './ports/transport.ts';
 export type { Visibility, VisibilityListener } from './ports/visibility.ts';
 export type { WakeLock } from './ports/wake-lock.ts';
 /** The times that the tests and the end-to-end steps move the FakeClock by. */

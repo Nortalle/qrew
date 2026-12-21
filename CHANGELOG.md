@@ -310,6 +310,11 @@ newcomer`) and the participant's (`sc-13-versions-participant`);
     newcomer's or a participant's, and at a role swap too, as refused,
     missing or blocked by an in-app browser, instead of quietly ending
     the handshake (SC-14, SC-16).
+  - A link that does not open because the browser denies local network
+    access is explained in place of the offer to swap roles: the
+    transport tells why (`whyNotOpen`, from the permission `local-
+network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
+    failure (SC-14, R-15).
 
 ### Changed
 

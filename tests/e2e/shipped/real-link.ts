@@ -23,6 +23,7 @@ transport.listen({
   linkOpen: () => (open = true),
   message: (_, bytes) => received.push(new TextDecoder().decode(bytes)),
   linkClosed: () => (open = false),
+  linkFailed: () => undefined,
 });
 
 function compact(description: string, kind: LinkKind): string {

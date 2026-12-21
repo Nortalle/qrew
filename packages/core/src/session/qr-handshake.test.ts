@@ -887,3 +887,65 @@ describe('SC-14, SC-16: SessionLogic, a camera that does not start', () => {
     },
   );
 });
+
+/** Ana reads Ben's answer; Ben's link fails with this reason and never opens. */
+async function failing(reason: 'localNetworkDenied' | 'checksFailed') {
+  const { world, ana, ben } = await twoDevices();
+  world.network.failNext('Ben', reason);
+  await answerShown(world, ana, ben);
+  await anaReadsTheAnswer(world, ana, ben);
+  expect(screens(ana, ben)).toEqual(['linking', 'linking']);
+  return { world, ana, ben };
+}
+
+describe('SC-14, R-15: SessionLogic, a local network denied', () => {
+  it('explains it at LINK_OPEN_TIMEOUT in place of the swap, on the device whose local network is denied', async () => {
+    const { world, ana, ben } = await failing('localNetworkDenied');
+    await world.pass(LINK_OPEN_TIMEOUT);
+    expect(ben.shown()).toMatchObject({
+      screen: 'explained',
+      handshake: { side: 'newcomer', failure: 'localNetworkDenied' },
+    });
+    expect(ana.shown()?.screen).toBe('swapOffered');
+  });
+
+  it('offers the swap at LINK_OPEN_TIMEOUT when the checks failed otherwise', async () => {
+    const { world, ana, ben } = await failing('checksFailed');
+    await world.pass(LINK_OPEN_TIMEOUT);
+    expect(screens(ana, ben)).toEqual(['swapOffered', 'swapOffered']);
+  });
+
+  it('explains it at once when the link fails earlier with a denied local network', async () => {
+    const { ben } = await failing('checksFailed');
+    ben.logic.linkFailed({ value: 1 }, 'localNetworkDenied');
+    expect(ben.shown()).toMatchObject({
+      screen: 'explained',
+      handshake: { failure: 'localNetworkDenied' },
+    });
+  });
+
+  it('offers the swap at once when the link fails earlier otherwise', async () => {
+    const { ben } = await failing('checksFailed');
+    ben.logic.linkFailed({ value: 1 }, 'checksFailed');
+    expect(ben.shown()?.screen).toBe('swapOffered');
+  });
+
+  it('changes nothing shown on a later failure of the link', async () => {
+    const { world, ben } = await failing('checksFailed');
+    await world.pass(LINK_OPEN_TIMEOUT);
+    ben.logic.linkFailed({ value: 1 }, 'localNetworkDenied');
+    expect(ben.shown()?.screen).toBe('swapOffered');
+  });
+
+  it('keeps a device showing its answer waiting on failed checks, and explains a denied local network', async () => {
+    const { world, ana, ben } = await twoDevices();
+    await answerShown(world, ana, ben);
+    ben.logic.linkFailed({ value: 1 }, 'checksFailed');
+    expect(ben.shown()?.screen).toBe('answerShown');
+    ben.logic.linkFailed({ value: 1 }, 'localNetworkDenied');
+    expect(ben.shown()).toMatchObject({
+      screen: 'explained',
+      handshake: { failure: 'localNetworkDenied' },
+    });
+  });
+});

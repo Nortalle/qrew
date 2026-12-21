@@ -53,6 +53,7 @@ describe('FakeNetwork', () => {
       linkOpen: () => opened.push('Ana'),
       message: () => undefined,
       linkClosed: () => undefined,
+      linkFailed: () => undefined,
     });
     const offer = await ana.createOffer();
     const answer = await ben.acceptOffer(offer.description);
@@ -60,6 +61,41 @@ describe('FakeNetwork', () => {
     expect(opened).toEqual([]);
     clock.advance(0);
     expect(opened).toEqual(['Ana']);
+  });
+
+  it("SC-14, R-15: holds the device's next link in its checks, and its whyNotOpen gives the reason set", async () => {
+    const clock = new FakeClock();
+    const network = new FakeNetwork(clock);
+    const ana = network.addDevice('Ana');
+    const ben = network.addDevice('Ben');
+    const events: string[] = [];
+    for (const [device, name] of [
+      [ana, 'Ana'],
+      [ben, 'Ben'],
+    ] as const) {
+      device.listen({
+        linkChecking: () => events.push(`${name} checking`),
+        linkOpen: () => events.push(`${name} open`),
+        message: () => undefined,
+        linkClosed: () => undefined,
+        linkFailed: () => undefined,
+      });
+    }
+    network.failNext('Ben', 'localNetworkDenied');
+    const offer = await ana.createOffer();
+    const answer = await ben.acceptOffer(offer.description);
+    ana.acceptAnswer(offer.link, answer.description);
+    clock.advance(0);
+    expect(events).toEqual(['Ana checking', 'Ben checking']);
+    expect(await ben.whyNotOpen(answer.link)).toBe('localNetworkDenied');
+    expect(await ana.whyNotOpen(offer.link)).toBe('checksFailed');
+    // Only the next link fails.
+    const second = await ana.createOffer();
+    const secondAnswer = await ben.acceptOffer(second.description);
+    ana.acceptAnswer(second.link, secondAnswer.description);
+    clock.advance(0);
+    expect(events.slice(2)).toEqual(['Ana checking', 'Ben checking', 'Ana open', 'Ben open']);
+    expect(await ben.whyNotOpen(secondAnswer.link)).toBe('checksFailed');
   });
 });
 
@@ -89,6 +125,7 @@ describe('FakeNetwork descriptions', () => {
         linkOpen: () => events.push(`${name} open`),
         message: () => undefined,
         linkClosed: () => undefined,
+        linkFailed: () => undefined,
       });
     }
     const offer = await ana.createOffer();
@@ -136,6 +173,7 @@ async function linkEvents(before: (network: FakeNetwork) => void): Promise<strin
       linkOpen: () => events.push(`${name} open`),
       message: () => undefined,
       linkClosed: () => undefined,
+      linkFailed: () => undefined,
     });
   }
   before(network);
@@ -194,6 +232,7 @@ describe('FakeNetwork.silence and restore', () => {
         linkOpen: () => undefined,
         message: (_, bytes) => received.push(`${name} got ${String(bytes[0])}`),
         linkClosed: () => received.push(`${name} closed`),
+        linkFailed: () => undefined,
       });
     }
     const offer = await ana.createOffer();
@@ -236,6 +275,7 @@ describe('FakeNetwork.drop', () => {
         message: (_, bytes) =>
           received.push(`${name} got ${String(JSON.parse(String.fromCharCode(...bytes)).t)}`),
         linkClosed: () => received.push(`${name} closed`),
+        linkFailed: () => undefined,
       });
     }
     const offer = await ana.createOffer();

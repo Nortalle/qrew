@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import type { LinkId, Transport, TransportListener } from '../../ports/transport.ts';
+import type { LinkFailure, LinkId, Transport, TransportListener } from '../../ports/transport.ts';
 
 /** Two transports that can link, and a way to let their events happen. */
 export interface TransportPair {
@@ -16,7 +16,8 @@ type Event =
   | { readonly kind: 'linkChecking'; readonly link: number }
   | { readonly kind: 'linkOpen'; readonly link: number }
   | { readonly kind: 'message'; readonly link: number; readonly text: string }
-  | { readonly kind: 'linkClosed'; readonly link: number };
+  | { readonly kind: 'linkClosed'; readonly link: number }
+  | { readonly kind: 'linkFailed'; readonly link: number; readonly reason: LinkFailure };
 
 /** Records a transport's events, and gives a promise for an event to come. */
 class Recorder implements TransportListener {
@@ -37,6 +38,10 @@ class Recorder implements TransportListener {
 
   linkClosed(link: LinkId): void {
     this.record({ kind: 'linkClosed', link: link.value });
+  }
+
+  linkFailed(link: LinkId, reason: LinkFailure): void {
+    this.record({ kind: 'linkFailed', link: link.value, reason });
   }
 
   until(count: (events: readonly Event[]) => boolean): Promise<void> {
@@ -144,6 +149,14 @@ export function transportContract(name: string, makePair: () => TransportPair): 
       expect(typeof (await pair.settle(pair.offerer.publishesRealAddress()))).toBe('boolean');
       await pair.pause(CHECKS_WAIT);
       expect([...offererEvents.events, ...answererEvents.events]).toEqual([]);
+    });
+
+    it('R-15: tells failed checks as why a link did not open, where local network access is not denied', async () => {
+      const pair = makePair();
+      current = pair;
+      pair.offerer.listen(new Recorder());
+      const offer = await pair.settle(pair.offerer.createOffer());
+      expect(await pair.settle(pair.offerer.whyNotOpen(offer.link))).toBe('checksFailed');
     });
 
     it('closes the link on both ends when one end closes it', async () => {

@@ -12,7 +12,7 @@ import { Session } from '../domain/session.ts';
 import { SessionId } from '../domain/session-id.ts';
 import type { TimerId } from '../ports/clock.ts';
 import type { SavedRecord } from '../ports/storage.ts';
-import type { LinkId, TransportListener } from '../ports/transport.ts';
+import type { LinkFailure, LinkId, TransportListener } from '../ports/transport.ts';
 import type { VisibilityListener } from '../ports/visibility.ts';
 import { toBase64Url } from '../protocol/base64url.ts';
 import type { Envelope, Snapshot } from '../protocol/codec.ts';
@@ -256,6 +256,10 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
   linkClosed(link: LinkId): void {
     this.mesh.linkClosed(link);
     this.handshake.linkClosed(link);
+  }
+
+  linkFailed(link: LinkId, reason: LinkFailure): void {
+    this.handshake.linkFailed(link, reason);
   }
 
   /** A member whose page is hidden tells the others, which mark it away (DR-07). */

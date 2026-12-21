@@ -5,7 +5,7 @@ import type { ParticipantId } from '../domain/participant-id.ts';
 import type { Replica } from '../domain/replica.ts';
 import type { CameraFailure, CameraListener, Frame, PreviewHandle } from '../ports/camera.ts';
 import type { TimerId } from '../ports/clock.ts';
-import type { LinkId } from '../ports/transport.ts';
+import type { LinkFailure, LinkId } from '../ports/transport.ts';
 import {
   type LinkData,
   decodeConnectionData,
@@ -350,6 +350,20 @@ export class HandshakeRunner implements CameraListener {
     if (flow.opened !== true) return;
     flow.link = undefined;
     this.endTold('newcomerLinkClosed', {});
+  }
+
+  /**
+   * The QR link's checks failed before it opened (ICE failed): a denied
+   * local network is explained on either device (SC-14); otherwise as past
+   * LINK_OPEN_TIMEOUT, except that a device showing its answer keeps
+   * waiting. A link already given up changes nothing shown.
+   */
+  linkFailed(link: LinkId, reason: LinkFailure): void {
+    const flow = this.flowOf(link);
+    if (flow === undefined || flow.opened === true) return;
+    const showsAnswer = flow.screen === 'answerShown' || flow.screen === 'answerSwapOffered';
+    if (showsAnswer && reason !== 'localNetworkDenied') return;
+    this.notOpened(flow, reason);
   }
 
   /**
@@ -809,8 +823,31 @@ export class HandshakeRunner implements CameraListener {
     flow.timer = this.ports.clock.setTimer(JOIN_RETRY, () => void this.requestToJoin(flow, link));
   }
 
+  /**
+   * LINK_OPEN_TIMEOUT passed in the checks: the runner asks the transport
+   * why. A denied local network is explained in place of the swap (SC-14,
+   * R-15); otherwise the swap is offered (SC-10). A link that opened
+   * meanwhile goes on.
+   */
   private linkDidNotOpen(flow: QrHandshakeFlow): void {
     flow.timer = undefined;
+    const { link } = flow;
+    if (link === undefined) return;
+    void this.ports.transport.whyNotOpen(link).then((reason) => {
+      if (this.qr === flow && flow.link === link && flow.opened !== true) {
+        this.notOpened(flow, reason);
+      }
+      return undefined;
+    });
+  }
+
+  /** The link did not open, for this reason: explained, or the offer to swap roles. */
+  private notOpened(flow: QrHandshakeFlow, reason: LinkFailure): void {
+    if (reason === 'localNetworkDenied') {
+      this.explain(flow, 'localNetworkDenied');
+      return;
+    }
+    this.cancelTimer(flow);
     const { link } = flow;
     flow.link = undefined;
     flow.opened = false;
