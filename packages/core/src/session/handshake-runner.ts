@@ -291,6 +291,18 @@ export class HandshakeRunner implements CameraListener {
     }
   }
 
+  /**
+   * This device leaves (SC-29): every forwarded handshake ends, its timer
+   * cancelled and its link closed unless linked, a link that the mesh
+   * runner closes with the others; its entry goes, so that no link opens
+   * afterwards and a session joined next offers to every member again. A QR
+   * flow under way ends too.
+   */
+  forget(): void {
+    for (const forwarded of this.forwarded.splice(0)) this.stop(forwarded);
+    this.cancel();
+  }
+
   /** The other end's offer, which this device answers by the way it came. */
   async offered(offerer: ParticipantId, arrival: LinkId, data: string): Promise<void> {
     const offer = decodeConnectionData(data);
@@ -303,6 +315,7 @@ export class HandshakeRunner implements CameraListener {
     };
     this.forwarded.push(forwarded);
     const { link, description } = await this.ports.transport.acceptOffer(toDescription(offer));
+    if (this.ended(forwarded, link)) return;
     forwarded.link = link;
     // Forwarded, the connection data are whole: only a QR code drops candidates (message protocol).
     const answer = encodeConnectionData(description, 'answer');
@@ -360,6 +373,7 @@ export class HandshakeRunner implements CameraListener {
   /** Sends this device's offer to the other end, through the relays of its route. */
   private async offer(forwarded: Forwarded): Promise<void> {
     const { link, description } = await this.ports.transport.createOffer();
+    if (this.ended(forwarded, link)) return;
     forwarded.link = link;
     // Forwarded, the connection data are whole: only a QR code drops candidates (message protocol).
     const offer = encodeConnectionData(description, 'offer');
@@ -384,10 +398,22 @@ export class HandshakeRunner implements CameraListener {
   /** The entry of a participant that left ends; a handshake under way closes its link. */
   private drop(forwarded: Forwarded): void {
     this.forwarded.splice(this.forwarded.indexOf(forwarded), 1);
+    this.stop(forwarded);
+  }
+
+  /** Its timer is cancelled and, if the handshake was under way, its link closed. */
+  private stop(forwarded: Forwarded): void {
     if (forwarded.timer !== undefined) this.ports.clock.cancelTimer(forwarded.timer);
     const { state } = forwarded.handshake;
     const underWay = state === 'offerSent' || state === 'linking';
     if (underWay && forwarded.link !== undefined) this.ports.transport.close(forwarded.link);
+  }
+
+  /** The transport gave the link of an entry that ended meanwhile (SC-29): it closes at once. */
+  private ended(forwarded: Forwarded, link: LinkId): boolean {
+    if (this.forwarded.includes(forwarded)) return false;
+    this.ports.transport.close(link);
+    return true;
   }
 
   /**

@@ -187,13 +187,18 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
   }
 
   /**
-   * The others are told (Leave), and the device closes its links
-   * LEAVE_GRACE later; its record keeps only the language and the sound and
+   * The others are told (Leave); then the runners forget what they kept of
+   * the session, and LEAVE_GRACE later the device closes its links and
+   * forgets the session's members, since Leave and the relays of the grace
+   * still need them. Its record keeps only the language and the sound and
    * vibration choice, and it shows the home screen (SC-29).
    */
   leave(): void {
     if (this.current === undefined) return;
     this.mesh.broadcast({ t: 'Leave', body: {} });
+    this.leadership.forget();
+    this.pipeline.forget();
+    this.handshake.forget();
     this.current = undefined;
     this.app = undefined;
     this.messages = [];

@@ -522,4 +522,34 @@ describe('SessionLogic, leaving', () => {
     }
     expect(follows(ana, ana)).toBe(true);
   });
+
+  it('SC-29: a device that left and joins a session next keeps no role, election, catching up or kept proposal from the first', async () => {
+    const { world, ben, chloe, dan } = await sessionWith(3);
+    // Ben leads epoch 2 and is catching up, Chloe's EpochAck lost, when Chloe and he propose.
+    world.network.drop('Chloe', 'Ben', ['EpochAck']);
+    world.network.silence('Ana');
+    await world.pass(SILENCE_TIMEOUT);
+    expect([epochOf(ben), epochOf(chloe), follows(chloe, ben)]).toEqual([2, 2, true]);
+    chloe.logic.proposeAction({ by: 'Chloe' });
+    ben.logic.proposeAction({ by: 'Ben' });
+    await world.settle();
+    expect(ben.logic.replica?.session.log.filter(({ kind }) => kind === 'action')).toEqual([]);
+
+    // He leaves before ELECTION_WAIT ends, then joins Dan's session.
+    ben.logic.leave();
+    await world.pass(ELECTION_WAIT);
+    await sessionOf(dan, 'Dan');
+    const sent = sentBy(ben);
+    await joinThrough(dan, ben, 'Ben');
+    await world.pass(HEARTBEAT_INTERVAL * 2);
+    expect(typesOf(sent()).filter((t) => t !== 'JoinRequest' && t !== 'LinkState')).toEqual([]);
+    expect(follows(ben, dan)).toBe(true);
+
+    // Dan goes silent: Ben leads the epoch after the first, and numbers nothing from the session he left.
+    world.network.silence('Dan');
+    await world.pass(SILENCE_TIMEOUT);
+    expect([follows(ben, ben), epochOf(ben)]).toEqual([true, 2]);
+    expect(ben.logic.replica?.session.log.filter(({ kind }) => kind === 'action')).toEqual([]);
+    expect(ben.logic.replica?.proposals).toEqual([]);
+  });
 });

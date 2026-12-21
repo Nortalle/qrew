@@ -99,6 +99,16 @@ export class ActionPipeline {
   }
 
   /**
+   * This device leaves (SC-29): the proposals and join requests kept aside
+   * and the refusals kept go, so that a session joined next keeps none of
+   * them; its own kept proposals go with the replica.
+   */
+  forget(): void {
+    this.keptAside = [];
+    this.lastRefusals.clear();
+  }
+
+  /**
    * This device's route to the member changed or appeared: if the member is
    * the leader it follows, the pending proposal goes again, with the same
    * counter, since one in flight on a link that closed may be lost and one

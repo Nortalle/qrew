@@ -230,7 +230,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   forwarded handshake with a participant that is no longer a member ends
   (SC-19, SC-29). The "Session" menu gains "Leave", and the status line
   shows that a participant left beside a broken-link icon, in English and
-  French.
+  French. A device that leaves forgets the session: its leadership runner,
+  action pipeline and handshake runner drop what they kept (its role,
+  election and catching up, the proposals kept aside, the forwarded
+  handshakes with their timers and links under way, a QR flow under way),
+  and `LEAVE_GRACE` later its mesh runner closes every link and forgets the
+  session's members, so that a session joined next starts afresh.
 
 ### Changed
 

@@ -1,7 +1,7 @@
 import { describe, expect, it, type MockInstance, vi } from 'vitest';
 import type { Opened } from '../ports/transport.ts';
 import { toBase64Url } from '../protocol/base64url.ts';
-import { LINK_OPEN_TIMEOUT } from '../protocol/constants.ts';
+import { LEAVE_GRACE, LINK_OPEN_TIMEOUT } from '../protocol/constants.ts';
 import { decodeUtf8 } from '../protocol/utf8.ts';
 import type { FakeTransport } from '../testing/fake-network.ts';
 import { FakeWorld } from '../testing/fake-world.ts';
@@ -271,6 +271,54 @@ describe('SessionLogic, a forwarded handshake whose link closes', () => {
     for (const name of ['Ana', 'Ben', 'Chloe']) {
       expect(world.network.openLinks(name)).toHaveLength(2);
     }
+  });
+});
+
+describe('SessionLogic, a device that leaves', () => {
+  it('SC-29: a device that leaves ends its forwarded handshakes, whose links never open afterwards, and a QR flow under way', async () => {
+    const offered: Promise<Opened>[] = [];
+    let slow: ((offer: () => Promise<Opened>) => Promise<Opened>) | undefined;
+    // Ben offers to Chloe, his link held in its checks.
+    const { world, ana, ben, closes, sent } = await bensLinkWithChloeHeld(true, (device) => {
+      const offer = device.transport.createOffer.bind(device.transport);
+      vi.spyOn(device.transport, 'createOffer').mockImplementation(() => {
+        const given = slow === undefined ? offer() : slow(offer);
+        offered.push(given);
+        return given;
+      });
+    });
+    const links = async () => Promise.all(offered.map(async (given) => (await given).link));
+    const [toChloe] = await links();
+    // From now on Ben's offers take a second: one to Dan, then the QR flow's, are under way.
+    slow = (offer) => aSecondLater(world, offer);
+    await joinThrough(ana, deviceWith(world, 'Dan', 4), 'Dan');
+    ben.logic.inviteSomeone();
+    await world.settle();
+    expect([offered.length, ben.camera.isRunning]).toEqual([3, true]);
+    const toAna = world.network.openLinks('Ben');
+    expect(toAna).toHaveLength(1);
+    const since = typesSent(sent).length;
+
+    ben.logic.leave();
+    await world.settle();
+    // The handshake with Chloe ends at once, its link closed; the QR flow ends, its camera stopped.
+    expect(closes.mock.calls).toEqual([[toChloe]]);
+    expect([ben.camera.isRunning, ben.shown()?.screen, ben.shown()?.code]).toEqual([
+      false,
+      'shell',
+      undefined,
+    ]);
+    // The offers under way close their links as they come, and send nothing.
+    world.network.stopHolding('Ben');
+    await world.pass(LEAVE_GRACE);
+    const all = [...(await links()), ...toAna].map(({ value }) => value);
+    const closed = () => closes.mock.calls.map(([link]) => link.value).toSorted((a, b) => a - b);
+    expect(closed()).toEqual(all.toSorted((a, b) => a - b));
+    expect(all).toHaveLength(4);
+    await world.pass(LINK_OPEN_TIMEOUT);
+    expect(closed()).toHaveLength(4);
+    expect(world.network.openLinks('Ben')).toEqual([]);
+    expect(typesSent(sent).slice(since)).toEqual(['Leave']);
   });
 });
 

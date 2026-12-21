@@ -160,9 +160,22 @@ export class MeshRunner {
     });
   }
 
-  /** Closes every link of this device, which leaves the session (SC-29). */
+  /**
+   * LEAVE_GRACE after this device left (SC-29): closes every open link, each
+   * coming back as linkClosed, then forgets what it learnt of the session's
+   * members (the links they told, when each was last heard and its silence
+   * timer, who is away, the copies seen), so that a session joined next, the
+   * same one included, holds no member away or silent from before. Its next
+   * message identifier and dropped count stay.
+   */
   closeLinks(): void {
     for (const { link } of this.links.values()) this.transport.close(link);
+    this.mesh = Mesh.EMPTY;
+    for (const timer of this.silences.values()) this.clock.cancelTimer(timer);
+    this.silences.clear();
+    this.lastHeard.clear();
+    this.away.clear();
+    this.seen.clear();
   }
 
   /** The participant at the other end of an open link, once known. */

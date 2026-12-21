@@ -125,6 +125,20 @@ export class LeadershipRunner {
     else if (this.isLeader(replica.self) && this.role !== 'catchingUp') this.removeLeaving();
   }
 
+  /**
+   * This device leaves (SC-29): a follower again, its timer cancelled, so
+   * that no ELECTION_WAIT or ENTRIES_WAIT fires afterwards, and keeping
+   * nothing of its elections, catching up or held epoch; a session joined
+   * next starts from the first epoch.
+   */
+  forget(): void {
+    this.settle('follower');
+    this.leaving.clear();
+    this.knownEpoch = Epoch.FIRST;
+    this.heldEpoch = undefined;
+    this.heldEntries = [];
+  }
+
   /** The member's page is visible again: if it is the leader, heard, an election under way ends (DR-07). */
   backOf(member: ParticipantId): void {
     if (this.role === 'candidate' && this.isLeader(member) && this.canLead(member)) {

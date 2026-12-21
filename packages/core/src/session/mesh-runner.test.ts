@@ -2,11 +2,18 @@ import { describe, expect, it, vi } from 'vitest';
 import { DisplayName } from '../domain/display-name.ts';
 import { Epoch } from '../domain/epoch.ts';
 import { ParticipantId } from '../domain/participant-id.ts';
+import { toBase64Url } from '../protocol/base64url.ts';
 import type { Envelope } from '../protocol/codec.ts';
 import { encodeMessage } from '../protocol/codec.ts';
-import { HEARTBEAT_INTERVAL, SILENCE_TIMEOUT } from '../protocol/constants.ts';
-import { encodeUtf8 } from '../protocol/utf8.ts';
+import {
+  ELECTION_WAIT,
+  HEARTBEAT_INTERVAL,
+  LEAVE_GRACE,
+  SILENCE_TIMEOUT,
+} from '../protocol/constants.ts';
+import { decodeUtf8, encodeUtf8 } from '../protocol/utf8.ts';
 import { FakeWorld } from '../testing/fake-world.ts';
+import { deviceIn, joinThrough, sessionOf, type TestDevice } from '../testing/test-device.ts';
 import { MeshRunner } from './mesh-runner.ts';
 
 const ben = new ParticipantId(new Uint8Array(16).fill(2));
@@ -328,5 +335,60 @@ describe('MeshRunner', () => {
     );
     expect(received.map(({ t }) => t)).toEqual(['JoinRequest']);
     expect(mesh.droppedMessages).toBe(1);
+  });
+});
+
+/** The sender, identifier and type of each message that the device's transport sends from now on. */
+function sentFrom(device: TestDevice) {
+  const sent = vi.spyOn(device.transport, 'send');
+  const from = sent.mock.calls.length;
+  return (): { readonly from: string; readonly id: number; readonly t: string }[] =>
+    sent.mock.calls.slice(from).map(([, bytes]) => JSON.parse(decodeUtf8(bytes) ?? ''));
+}
+
+/** The identifiers of the messages that the device sent as its own, relays left out. */
+const ownIds = (device: TestDevice, sent: ReturnType<ReturnType<typeof sentFrom>>) => {
+  const self = device.logic.replica?.self;
+  if (self === undefined) throw new Error('expected a member');
+  return sent.flatMap(({ from, id }) => (from === toBase64Url(self.bytes) ? [id] : []));
+};
+
+const leaderOf = (device: TestDevice) => device.logic.replica?.session.leader;
+
+describe('MeshRunner, a device that leaves', () => {
+  it('SC-29: forgets the members of a session LEAVE_GRACE after leaving it, so that a device that joins it again holds no member away whose Back it missed', async () => {
+    const world = new FakeWorld();
+    const [anaPhone, benPhone, chloePhone] = ['Ana', 'Ben', 'Chloe'].map((name, at) =>
+      deviceIn(world, name, at + 1),
+    );
+    if (anaPhone === undefined || benPhone === undefined || chloePhone === undefined) {
+      throw new Error('expected three devices');
+    }
+    await sessionOf(anaPhone, 'Ana');
+    await joinThrough(anaPhone, benPhone, 'Ben');
+    const before = sentFrom(benPhone);
+    await joinThrough(anaPhone, chloePhone, 'Chloe');
+    // Chloe's page is hidden: Ben marks her away, then leaves.
+    chloePhone.visibility.hide();
+    await world.settle();
+    const lastId = Math.max(...ownIds(benPhone, before()));
+    benPhone.logic.leave();
+    await world.pass(LEAVE_GRACE);
+    expect(world.network.openLinks('Ben')).toEqual([]);
+    // Back on her page, Chloe sends Back, which Ben misses; then he joins again.
+    chloePhone.visibility.show();
+    await world.settle();
+    const after = sentFrom(benPhone);
+    await joinThrough(anaPhone, benPhone, 'Ben');
+    // His own messages go on numbered after his last one before (nextId stays).
+    expect(Math.min(...ownIds(benPhone, after()))).toBeGreaterThan(lastId);
+
+    // Ana goes silent: Ben ranks Chloe, not away, first, and follows her.
+    world.network.silence('Ana');
+    await world.pass(SILENCE_TIMEOUT + ELECTION_WAIT);
+    const self = chloePhone.logic.replica?.self;
+    expect(self).toBeDefined();
+    expect([leaderOf(chloePhone), leaderOf(benPhone)]).toEqual([self, self]);
+    expect(after().filter(({ t }) => t === 'EpochStarted')).toEqual([]);
   });
 });
