@@ -74,6 +74,8 @@ export class LeadershipRunner {
   private readonly skipped = new Set<string>();
   /** A leader that no longer leads, its Heartbeat naming a newer leader: this election ranks it not. */
   private readonly gone = new Set<string>();
+  /** The members that sent Leave: never ranked nor named, and removed by the leader (SC-29). */
+  private readonly leaving = new Set<string>();
   /** The highest epoch that this device knows of. */
   private knownEpoch = Epoch.FIRST;
   /** The members that this device's EpochStarted named, itself left out, until the acknowledgements end. */
@@ -108,6 +110,19 @@ export class LeadershipRunner {
   /** The member's page is hidden: if it is the leader, an election starts at once (DR-07). */
   awayOf(member: ParticipantId): void {
     if (this.follows(member)) this.elect();
+  }
+
+  /**
+   * The member sent Leave: if it is the leader, an election starts at once,
+   * whose new leader removes it as its first entry; the leader removes a
+   * member that leaves at once, or once it has caught up (SC-19, SC-29).
+   */
+  leaveOf(member: ParticipantId): void {
+    const replica = this.host.replica();
+    if (replica === undefined) return;
+    this.leaving.add(key(member));
+    if (this.follows(member)) this.elect();
+    else if (this.isLeader(replica.self) && this.role !== 'catchingUp') this.removeLeaving();
   }
 
   /** The member's page is visible again: if it is the leader, heard, an election under way ends (DR-07). */
@@ -252,7 +267,13 @@ export class LeadershipRunner {
    */
   private canLead(member: ParticipantId): boolean {
     if (this.host.replica()?.self.compare(member) === 0) return !this.host.hidden();
-    return this.mesh.isHeard(member) && !this.mesh.isAway(member) && !this.gone.has(key(member));
+    const known = key(member);
+    return (
+      this.mesh.isHeard(member) &&
+      !this.mesh.isAway(member) &&
+      !this.gone.has(known) &&
+      !this.leaving.has(known)
+    );
   }
 
   /**
@@ -342,7 +363,7 @@ export class LeadershipRunner {
     this.host.keep(replica.record(started), started.events);
     this.knownEpoch = started.session.epoch;
     const members = replica.session.members.flatMap(({ id }) =>
-      this.mesh.isHeard(id) && !this.skipped.has(key(id)) ? [id] : [],
+      this.mesh.isHeard(id) && !this.skipped.has(key(id)) && !this.leaving.has(key(id)) ? [id] : [],
     );
     this.settle('catchingUp');
     this.named = members.filter((member) => member.compare(replica.self) !== 0);
@@ -399,10 +420,27 @@ export class LeadershipRunner {
     this.nextSource();
   }
 
-  /** This device has the longest log of its group: it numbers what it kept aside (DR-03). */
+  /**
+   * This device has the longest log of its group: it removes the members
+   * that left, a leader that left included, then numbers what it kept aside
+   * (SC-19, SC-29, DR-03).
+   */
   private caughtUp(): void {
     this.settle('leader');
+    this.removeLeaving();
     this.pipeline.leaderChanged();
+  }
+
+  /** As the leader, it numbers a participant-left entry for each member that sent Leave (SC-29). */
+  private removeLeaving(): void {
+    for (const { id } of this.host.replica()?.session.members ?? []) {
+      const replica = this.host.replica();
+      const app = this.host.app();
+      if (replica === undefined || app === undefined || !this.leaving.has(key(id))) continue;
+      const removed = replica.session.remove(id, app);
+      this.host.keep(replica.record(removed), removed.events);
+      if (removed.entry !== undefined) this.mesh.broadcast({ t: 'Entry', body: removed.entry });
+    }
   }
 
   /** An election ends, or a new leader starts catching up: what the election kept is forgotten. */

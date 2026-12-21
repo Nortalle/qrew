@@ -221,6 +221,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   which removes it from the list on every replica (SC-29). The protocol
   encodes and checks `Leave`, which has no body, and gives `LEAVE_GRACE`
   (1 s).
+  A participant leaves at once: it sends `Leave` to everyone it reaches,
+  closes its links `LEAVE_GRACE` later and shows the home screen, its record
+  keeping only the language and the sound and vibration choice; the leader
+  removes it, and the others show that it left. A leader's `Leave` starts an
+  election at once: a member that sent `Leave` is neither ranked nor named,
+  and the new leader removes it as its first entry once it has caught up; a
+  forwarded handshake with a participant that is no longer a member ends
+  (SC-19, SC-29).
 
 ### Changed
 

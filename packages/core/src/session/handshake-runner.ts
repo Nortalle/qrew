@@ -59,16 +59,18 @@ export interface HandshakeHost {
 
 /**
  * One forwarded handshake of this device, with the participant at the other
- * end. It ends when its link closes; one that ended relayed forgets its link
- * and stays, so that this device does not offer to that participant again
- * (DR-02). Slice 5 ends those at a comeback or a merge, SC-29 when the
- * participant leaves.
+ * end. It ends when its link closes, or once the participant is no longer a
+ * member (SC-29); one that ended relayed forgets its link and stays, so that
+ * this device does not offer to that participant again (DR-02). Slice 5 ends
+ * those at a comeback or a merge.
  */
 interface Forwarded {
   handshake: ForwardedHandshake;
   readonly peer: ParticipantId;
   /** The link it opens, once the transport gives it, until it ends relayed. */
   link?: LinkId;
+  /** LINK_OPEN_TIMEOUT, from its offer or answer sent. */
+  timer?: TimerId;
 }
 
 interface QrHandshakeFlow {
@@ -263,6 +265,8 @@ export class HandshakeRunner implements CameraListener {
   }
 
   /**
+   * Drops the entry of a participant that is no longer a member, closing its
+   * link and cancelling its timer if its handshake was under way (SC-29).
    * Starts the forwarded handshakes in which this member offers: one with
    * each member it has no link and no entry with, and a route to (SC-08,
    * DR-02); an entry that ended relayed stays, so the pair is offered once.
@@ -271,6 +275,10 @@ export class HandshakeRunner implements CameraListener {
     const replica = this.host.replica();
     if (replica === undefined) return;
     const { members } = replica.session;
+    const left = this.forwarded.filter(
+      ({ peer }) => !members.some(({ id }) => id.compare(peer) === 0),
+    );
+    for (const forwarded of left) this.drop(forwarded);
     const self = members.find((member) => member.id.compare(replica.self) === 0);
     if (self === undefined) return;
     for (const member of members) {
@@ -365,11 +373,21 @@ export class HandshakeRunner implements CameraListener {
 
   /** The link has LINK_OPEN_TIMEOUT from this device's offer or answer sent: past it, the pair is relayed (SC-09). */
   private awaitLink(forwarded: Forwarded): void {
-    this.ports.clock.setTimer(LINK_OPEN_TIMEOUT, () => {
+    forwarded.timer = this.ports.clock.setTimer(LINK_OPEN_TIMEOUT, () => {
+      forwarded.timer = undefined;
       if (forwarded.handshake.state !== 'linked' && this.forwarded.includes(forwarded)) {
         this.endRelayed(forwarded);
       }
     });
+  }
+
+  /** The entry of a participant that left ends; a handshake under way closes its link. */
+  private drop(forwarded: Forwarded): void {
+    this.forwarded.splice(this.forwarded.indexOf(forwarded), 1);
+    if (forwarded.timer !== undefined) this.ports.clock.cancelTimer(forwarded.timer);
+    const { state } = forwarded.handshake;
+    const underWay = state === 'offerSent' || state === 'linking';
+    if (underWay && forwarded.link !== undefined) this.ports.transport.close(forwarded.link);
   }
 
   /**

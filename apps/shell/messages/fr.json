@@ -91,5 +91,6 @@
   "swap_participant": "Réessayez en échangeant les rôles : l’autre appareil montre un code et vous le lisez. Demandez à l’autre personne de toucher aussi Échanger les rôles.",
   "swap_roles": "Échanger les rôles",
   "message_you_joined": "Vous avez rejoint la session",
-  "message_participant_joined": "{name} a rejoint la session"
+  "message_participant_joined": "{name} a rejoint la session",
+  "message_participant_left": "{name} a quitté la session"
 }

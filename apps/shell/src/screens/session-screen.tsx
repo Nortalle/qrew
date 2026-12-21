@@ -31,6 +31,7 @@ export interface SessionScreenProps {
 const messageTexts: Record<MessageCode, (values: Message['values']) => string> = {
   youJoined: () => m.message_you_joined(),
   participantJoined: ({ name = '' }) => m.message_participant_joined({ name }),
+  participantLeft: ({ name = '' }) => m.message_participant_left({ name }),
 };
 
 const textOf = ({ code, values }: Message) => messageTexts[code](values);

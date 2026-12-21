@@ -32,6 +32,12 @@ export interface SessionApi {
   setFeedback(on: boolean): void;
   /** Applies at once and is saved on the device (SC-33). */
   setLanguage(language: Language): void;
+  /**
+   * Leaves the session at once: the others are told and go on, and the
+   * device shows the home screen, its record keeping only the language and
+   * the sound and vibration choice (SC-29).
+   */
+  leave(): void;
   /** Loads the device's saved record: the language chosen before (SC-33). */
   resumeAfterReload(): Promise<void>;
   /** The listener is called at once with the current state, then at each change. */

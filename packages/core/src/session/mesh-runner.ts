@@ -26,6 +26,7 @@ const TO_EVERYONE: ReadonlySet<Message['t']> = new Set([
   'Back',
   'EpochStarted',
   'Entry',
+  'Leave',
 ]);
 
 /** How many identifiers of each sender a device keeps against copies (message protocol, Envelope). */
@@ -157,6 +158,11 @@ export class MeshRunner {
       this.links.delete(link.value);
       if (closed.peer !== undefined) this.tellLinks();
     });
+  }
+
+  /** Closes every link of this device, which leaves the session (SC-29). */
+  closeLinks(): void {
+    for (const { link } of this.links.values()) this.transport.close(link);
   }
 
   /** The participant at the other end of an open link, once known. */

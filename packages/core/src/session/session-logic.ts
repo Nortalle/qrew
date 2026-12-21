@@ -15,6 +15,7 @@ import type { LinkId, TransportListener } from '../ports/transport.ts';
 import type { VisibilityListener } from '../ports/visibility.ts';
 import { toBase64Url } from '../protocol/base64url.ts';
 import type { Envelope, Snapshot } from '../protocol/codec.ts';
+import { LEAVE_GRACE } from '../protocol/constants.ts';
 import { encodeReplica } from '../protocol/replica-encoding.ts';
 import { ActionPipeline } from './action-pipeline.ts';
 import { AppAdapter } from './app-adapter.ts';
@@ -185,6 +186,23 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
     this.show();
   }
 
+  /**
+   * The others are told (Leave), and the device closes its links
+   * LEAVE_GRACE later; its record keeps only the language and the sound and
+   * vibration choice, and it shows the home screen (SC-29).
+   */
+  leave(): void {
+    if (this.current === undefined) return;
+    this.mesh.broadcast({ t: 'Leave', body: {} });
+    this.current = undefined;
+    this.app = undefined;
+    this.messages = [];
+    const { language, feedback } = this.record;
+    this.save({ feedback, ...(language === undefined ? {} : { language }) });
+    this.ports.clock.setTimer(LEAVE_GRACE, () => this.mesh.closeLinks());
+    this.show();
+  }
+
   async resumeAfterReload(): Promise<void> {
     const record = await this.ports.storage.load().catch(ignore);
     if (record !== undefined) this.record = record;
@@ -269,6 +287,7 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
   private toLeadership(envelope: Envelope): void {
     const { from, e } = envelope;
     if (envelope.t === 'Away') this.leadership.awayOf(from);
+    else if (envelope.t === 'Leave') this.leadership.leaveOf(from);
     else if (envelope.t === 'Back') this.leadership.backOf(from);
     else if (envelope.t === 'Heartbeat') this.leadership.heartbeat(from, envelope.body, e);
     else if (envelope.t === 'EpochStarted') this.leadership.epochStarted(from, envelope.body, e);
@@ -299,13 +318,19 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
    * The replica that a command gave becomes this device's and is saved. Of
    * its domain events, a newcomer's joining is told on the screen and ends
    * the QR handshake that brought it, on the leader as on any other
-   * participant (SC-04, SC-08); an action numbered shows only as the new app
-   * state, and a refused action is not shown (SC-18). Then the state is shown.
+   * participant (SC-04, SC-08); a member that left is told (SC-29); an
+   * action numbered shows only as the new app state, and a refused action
+   * is not shown (SC-18). Then the state is shown.
    */
   private keep(replica: Replica, events: readonly DomainEvent[]): void {
+    const before = this.current;
     this.current = replica;
     this.save({ ...this.record, session: encodeReplica(replica) });
     for (const { kind, participant } of events) {
+      if (kind === 'participantLeft') {
+        const member = before?.session.members.find(({ id }) => id.compare(participant) === 0);
+        if (member !== undefined) this.tell('participantLeft', { name: member.displayName.text });
+      }
       if (kind !== 'participantJoined') continue;
       const member = replica.session.members.find(({ id }) => id.compare(participant) === 0);
       if (member !== undefined) this.tell('participantJoined', { name: member.displayName.text });

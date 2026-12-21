@@ -8,6 +8,7 @@ import {
   ELECTION_WAIT,
   ENTRIES_WAIT,
   HEARTBEAT_INTERVAL,
+  LEAVE_GRACE,
   PROTOCOL_VERSION,
   SILENCE_TIMEOUT,
 } from '../protocol/constants.ts';
@@ -470,5 +471,55 @@ describe('SessionLogic, a new leader catching up', () => {
     await world.settle();
     expect(to(dan)).toHaveLength(1);
     expect(ben.logic.replica?.session.last.n).toBe(own.n + 1);
+  });
+});
+
+describe('SessionLogic, leaving', () => {
+  it('SC-29: a participant that leaves sends `Leave` to everyone, closes its links `LEAVE_GRACE` later, and shows the home screen, its record keeping only the language and the sound and vibration choice', async () => {
+    const { world, ben } = await sessionWith(3);
+    ben.logic.setLanguage('fr');
+    const sent = sentBy(ben);
+    ben.logic.leave();
+    expect(typesOf(sent())).toEqual(['Leave', 'Leave']);
+    expect(ben.shown()).toMatchObject({ screen: 'shell', participants: [], messages: [] });
+    expect(await ben.ports.storage.load()).toEqual({ feedback: true, language: 'fr' });
+    await world.pass(LEAVE_GRACE - 1);
+    expect(world.network.openLinks('Ben')).toHaveLength(2);
+    await world.pass(1);
+    expect(world.network.openLinks('Ben')).toEqual([]);
+    // Out of the session, it sends nothing more, and leaving again does nothing.
+    ben.logic.leave();
+    await world.pass(HEARTBEAT_INTERVAL * 2);
+    expect(typesOf(sent())).toEqual(['Leave', 'Leave']);
+  });
+
+  it('SC-19, SC-29: a member that sent `Leave` is neither ranked nor named, and the new leader removes it once caught up', async () => {
+    const { world, ana, ben, chloe, dan } = await sessionWith(4);
+    const started = sentBy(chloe);
+    const leaving = idOf(ben);
+    // Ana goes silent, then Ben leaves while Chloe and Dan still hear him.
+    world.network.silence('Ana');
+    await world.pass(HEARTBEAT_INTERVAL);
+    ben.logic.leave();
+    await world.pass(SILENCE_TIMEOUT - HEARTBEAT_INTERVAL);
+    // Chloe ranks first at once, Ben left out, and names only Dan and herself.
+    expect([follows(chloe, chloe), follows(dan, chloe)]).toEqual([true, true]);
+    expect(started().find(({ t }) => t === 'EpochStarted')?.body['members']).toEqual([
+      encodedId(chloe),
+      encodedId(dan),
+    ]);
+    // Her first entry in epoch 2 removes Ben, on every replica.
+    for (const member of [chloe, dan]) {
+      const last = member.logic.replica?.session.log.at(-1);
+      expect(last).toMatchObject({ kind: 'participantLeft', epoch: epoch(2), subject: leaving });
+      expect(
+        member.logic.replica?.session.members.map(({ displayName }) => displayName.text),
+      ).toEqual(['Ana', 'Chloe', 'Dan']);
+      expect(member.shown()?.messages.at(-1)).toMatchObject({
+        code: 'participantLeft',
+        values: { name: 'Ben' },
+      });
+    }
+    expect(follows(ana, ana)).toBe(true);
   });
 });

@@ -27,7 +27,7 @@ export interface HandshakeView {
 }
 
 /** One status message of the mockups; the shell's catalogs give its text (SC-34). */
-export type MessageCode = 'youJoined' | 'participantJoined';
+export type MessageCode = 'youJoined' | 'participantJoined' | 'participantLeft';
 
 export interface StatusMessage {
   readonly id: number;

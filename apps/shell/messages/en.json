@@ -91,5 +91,6 @@
   "swap_participant": "Try again with the roles swapped: the other device shows a code and you read it. Ask the other person to tap Swap roles too.",
   "swap_roles": "Swap roles",
   "message_you_joined": "You joined the session",
-  "message_participant_joined": "{name} joined"
+  "message_participant_joined": "{name} joined",
+  "message_participant_left": "{name} left"
 }
