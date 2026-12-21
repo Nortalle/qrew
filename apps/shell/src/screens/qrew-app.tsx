@@ -1,8 +1,15 @@
-import type { SessionApi, ViewState } from '@qrew/core';
+import type { HandshakeView, SessionApi, ViewState } from '@qrew/core';
 import { useEffect, useState } from 'react';
 import type { RegisteredApp } from '../apps.ts';
 import { browserLanguage, Localization } from '../i18n/index.ts';
 import { DisplayNameScreen } from './display-name-screen.tsx';
+import {
+  CameraStartingScreen,
+  CodeShownScreen,
+  LinkingScreen,
+  ScanningScreen,
+  SwapOfferedScreen,
+} from './handshake-screens.tsx';
 import { HomeScreen } from './home-screen.tsx';
 import { SessionScreen } from './session-screen.tsx';
 
@@ -29,12 +36,33 @@ function screenOf(state: ViewState | undefined, api: SessionApi, apps: readonly 
     case 'shell':
       return <HomeScreen api={api} apps={apps} />;
     case 'displayName':
-      return <DisplayNameScreen api={api} />;
+      return <DisplayNameScreen api={api} scanGuidance={state.scanGuidance} />;
+    case 'linking':
+      return <LinkingScreen api={api} />;
+    case 'startingCamera':
+    case 'offerShown':
+    case 'answerShown':
+    case 'scanning':
+    case 'swapOffered':
+      return state.handshake === undefined ? null : handshakeScreen(api, state, state.handshake);
     case 'session': {
       const app = apps.find(({ contract }) => contract.id === state.appId);
       return app === undefined ? null : <SessionScreen api={api} state={state} app={app} />;
     }
     default:
       return null;
+  }
+}
+
+function handshakeScreen(api: SessionApi, state: ViewState, handshake: HandshakeView) {
+  switch (state.screen) {
+    case 'startingCamera':
+      return <CameraStartingScreen api={api} state={state} handshake={handshake} />;
+    case 'scanning':
+      return <ScanningScreen api={api} state={state} handshake={handshake} />;
+    case 'swapOffered':
+      return <SwapOfferedScreen api={api} handshake={handshake} />;
+    default:
+      return <CodeShownScreen api={api} state={state} handshake={handshake} />;
   }
 }

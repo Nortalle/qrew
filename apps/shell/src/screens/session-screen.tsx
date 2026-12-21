@@ -1,5 +1,13 @@
-import type { SessionApi, ViewState } from '@qrew/core';
-import { Disclosure, ScreenHeading, ScreenLayout, StatusMessage } from '@qrew/ui-kit';
+import type { MessageCode, SessionApi, StatusMessage as Message, ViewState } from '@qrew/core';
+import {
+  Button,
+  Disclosure,
+  HeaderMenu,
+  HeaderMenuItem,
+  ScreenHeading,
+  ScreenLayout,
+  StatusMessage,
+} from '@qrew/ui-kit';
 import { useId } from 'react';
 import type { RegisteredApp } from '../apps.ts';
 import { appMessage, m } from '../i18n/index.ts';
@@ -12,6 +20,14 @@ export interface SessionScreenProps {
   readonly app: RegisteredApp;
 }
 
+/** A status message's text in the active language (SC-34). */
+const messageTexts: Record<MessageCode, (values: Message['values']) => string> = {
+  youJoined: () => m.message_you_joined(),
+  participantJoined: ({ name = '' }) => m.message_participant_joined({ name }),
+};
+
+const textOf = ({ code, values }: Message) => messageTexts[code](values);
+
 /**
  * sc-17-session-running: the app fills the screen below the status and the participants.
  * sc-02-waiting: until the app has its minimum, the status says how many more are needed (SC-02).
@@ -22,15 +38,33 @@ export function SessionScreen({ api, state, app }: SessionScreenProps) {
   const name = appMessage(app.contract.messages, app.contract.name);
   const connected = state.participants.filter((participant) => participant.connected).length;
   const missing = Math.max(app.contract.minParticipants - connected, 0);
+  const waiting = state.appState === undefined;
+  const latest = state.messages.at(-1);
   usePageTitle(name);
   return (
     <ScreenLayout
-      screen={state.appState === undefined ? 'sc-02-waiting' : 'sc-17-session-running'}
+      screen={waiting ? 'sc-02-waiting' : 'sc-17-session-running'}
+      // The shell's actions during a session; "Leave" comes with SC-29 (slice 4).
+      start={
+        <HeaderMenu label={m.session_menu()}>
+          <HeaderMenuItem onAction={() => api.inviteSomeone()}>{m.invite_someone()}</HeaderMenuItem>
+        </HeaderMenu>
+      }
       end={<LanguageSelect api={api} />}
+      // While the app waits, inviting is the one primary action (sc-02-waiting, Hick).
+      actions={
+        waiting ? (
+          <Button onPress={() => api.inviteSomeone()}>{m.invite_someone()}</Button>
+        ) : undefined
+      }
     >
       <ScreenHeading id={heading}>{name}</ScreenHeading>
       <StatusMessage>
-        {state.appState === undefined ? m.waiting_needed({ count: missing }) : undefined}
+        {latest === undefined
+          ? waiting
+            ? m.waiting_needed({ count: missing })
+            : undefined
+          : textOf(latest)}
       </StatusMessage>
       <Disclosure
         title={m.participants_summary({ count: state.participants.length })}
@@ -55,7 +89,7 @@ export function SessionScreen({ api, state, app }: SessionScreenProps) {
         </ul>
       </Disclosure>
       <section aria-labelledby={heading}>
-        {state.appState === undefined ? (
+        {waiting ? (
           // Where the app will run: it does not run yet (mockup sc-02-waiting).
           <p className="m-0 flex min-h-60 items-center justify-center rounded-md border-2 border-dashed border-line p-4 text-center text-muted">
             {m.waiting_app_starts({ count: missing })}

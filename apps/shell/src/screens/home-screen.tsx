@@ -21,7 +21,15 @@ export function HomeScreen({ api, apps }: HomeScreenProps) {
       screen="sc-32-home"
       start={<span className="px-2 text-lg font-bold">{m.site_name()}</span>}
       end={<LanguageSelect api={api} />}
-      actions={<Button onPress={() => api.createSession(chosen)}>{m.home_create_session()}</Button>}
+      actions={
+        <>
+          <Button onPress={() => api.createSession(chosen)}>{m.home_create_session()}</Button>
+          {/* Qrew's in-page scanner; most newcomers arrive by the camera app instead (SC-07, I-15). */}
+          <Button variant="secondary" onPress={() => api.readACode()}>
+            {m.home_join_session()}
+          </Button>
+        </>
+      }
     >
       <ScreenHeading>{m.home_heading()}</ScreenHeading>
       <h2 id={chooseApp} className="m-0 mt-2 text-lg font-bold">

@@ -1,5 +1,5 @@
-import type { SessionApi } from '@qrew/core';
-import { Button, ScreenHeading, ScreenLayout, TextField } from '@qrew/ui-kit';
+import type { GuidanceMessage, SessionApi } from '@qrew/core';
+import { Button, ScreenHeading, ScreenLayout, StatusMessage, TextField } from '@qrew/ui-kit';
 import { useId, useState } from 'react';
 import { m } from '../i18n/index.ts';
 import { LanguageSelect } from './language-select.tsx';
@@ -10,10 +10,12 @@ const MAX_CODE_POINTS = 32;
 
 export interface DisplayNameScreenProps {
   readonly api: SessionApi;
+  /** "code read", when the newcomer has just read the offer with the in-page scanner (SC-36). */
+  readonly scanGuidance?: GuidanceMessage;
 }
 
-/** sc-04-display-name: the creator chooses a display name (I-03). */
-export function DisplayNameScreen({ api }: DisplayNameScreenProps) {
+/** sc-04-display-name: the creator (I-03) or the newcomer chooses a display name. */
+export function DisplayNameScreen({ api, scanGuidance }: DisplayNameScreenProps) {
   const [name, setName] = useState('');
   const form = useId();
   usePageTitle(m.display_name_title());
@@ -36,6 +38,9 @@ export function DisplayNameScreen({ api }: DisplayNameScreenProps) {
         <ScreenHeading>{m.display_name_heading()}</ScreenHeading>
         <p className="m-0">{m.display_name_intro()}</p>
       </div>
+      <StatusMessage icon="camera">
+        {scanGuidance === 'codeRead' ? m.guidance_code_read() : undefined}
+      </StatusMessage>
       <form
         id={form}
         className="mt-2"
