@@ -4,6 +4,7 @@ import { EntryEpoch } from './entry-epoch.ts';
 import type { EpochStart } from './entry.ts';
 import { Epoch } from './epoch.ts';
 import type { GroupSummary } from './group-summary.ts';
+import { LogPoint } from './log-point.ts';
 import { ParticipantId } from './participant-id.ts';
 
 const id = (fill: number) => new ParticipantId(new Uint8Array(16).fill(fill));
@@ -14,16 +15,25 @@ const start = (number: number, leader: ParticipantId, from: number): EpochStart 
   from,
 });
 
-function summary(size: number, number: number, leader: ParticipantId): GroupSummary {
+function summary(
+  size: number,
+  number: number,
+  leader: ParticipantId,
+  lastAction?: LogPoint,
+): GroupSummary {
   return {
     size,
     epoch: epoch(number),
     leader,
     lastSequence: 0,
     history: [],
+    ...(lastAction === undefined ? {} : { lastAction }),
     left: [],
   };
 }
+
+const action = (n: number, number: number, leader: ParticipantId) =>
+  new LogPoint(n, new EntryEpoch(epoch(number), leader));
 
 describe('SC-28, DR-15: Branches.chooseKeptBranch', () => {
   it('keeps the group with more participants, whatever its epoch and leader', () => {
@@ -38,6 +48,37 @@ describe('SC-28, DR-15: Branches.chooseKeptBranch', () => {
     const earlier = summary(2, 3, ana);
     expect(Branches.chooseKeptBranch(later, earlier)).toBe(later);
     expect(Branches.chooseKeptBranch(earlier, later)).toBe(later);
+  });
+
+  it('keeps the later last action on a tie of participants, before the higher epoch: by epoch number, then sequence number, none last', () => {
+    const laterEpoch = summary(1, 2, ana, action(5, 2, ana));
+    const earlierEpoch = summary(1, 3, ben, action(9, 1, ana));
+    expect(Branches.chooseKeptBranch(laterEpoch, earlierEpoch)).toBe(laterEpoch);
+    expect(Branches.chooseKeptBranch(earlierEpoch, laterEpoch)).toBe(laterEpoch);
+    const further = summary(1, 2, ben, action(6, 2, ana));
+    expect(Branches.chooseKeptBranch(laterEpoch, further)).toBe(further);
+    expect(Branches.chooseKeptBranch(further, laterEpoch)).toBe(further);
+    const none = summary(1, 4, chloe);
+    expect(Branches.chooseKeptBranch(none, laterEpoch)).toBe(laterEpoch);
+    expect(Branches.chooseKeptBranch(laterEpoch, none)).toBe(laterEpoch);
+  });
+
+  it('SC-25: a group of one that reloaded, in a higher epoch with no action, does not discard the actions that the device that stayed numbered since the fork', () => {
+    const stayed = summary(1, 1, ana, action(7, 1, ana));
+    const reloaded = summary(1, 2, ben);
+    expect(Branches.chooseKeptBranch(reloaded, stayed)).toBe(stayed);
+    expect(Branches.chooseKeptBranch(stayed, reloaded)).toBe(stayed);
+  });
+
+  it("two summaries of one epoch and leader, which a reload's own epoch avoids, give the same branch whatever their order", () => {
+    const one = summary(1, 2, ben, action(3, 2, ben));
+    const other = summary(1, 2, ben, action(3, 2, ben));
+    expect(Branches.chooseKeptBranch(one, other)).toBe(one);
+    expect(Branches.chooseKeptBranch(other, one)).toBe(other);
+    // Same last action number with another leader at one epoch number: the epoch, then the leader decide.
+    const anas = summary(1, 2, ana, action(3, 2, ana));
+    expect(Branches.chooseKeptBranch(one, anas)).toBe(anas);
+    expect(Branches.chooseKeptBranch(anas, one)).toBe(anas);
   });
 
   it('keeps the leader with the smaller identifier on a further tie', () => {

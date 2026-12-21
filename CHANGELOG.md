@@ -394,6 +394,11 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
     its own meanwhile, with "Connected to the others again", or when a
     newcomer joins its group; "{name} is back" tells a return (SC-23,
     SC-24).
+  - D-15 ranks the later last action entry of each group (lastAction
+    in the group summary: epoch number, then sequence number, none
+    last) between the size and the epoch, so that a group of one that
+    numbered no action never discards the other group's actions (SC-25,
+    SC-28, DR-15).
 
 ### Changed
 
