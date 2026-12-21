@@ -22,8 +22,11 @@ export interface AppParticipant {
   readonly connected: boolean;
 }
 
-/** What an app gives Qrew: its identity, its limits and its rules (logic part, no React). */
-export interface AppContract<S extends Json> {
+/**
+ * What an app gives Qrew: its identity, its limits and its rules (logic part,
+ * no React). S and A are the app's own JSON types for its state and its actions.
+ */
+export interface AppContract<S extends Json, A extends Json = Json> {
   readonly id: string;
   /** The key of the app's name in its catalogs. */
   readonly name: MessageKey;
@@ -31,4 +34,8 @@ export interface AppContract<S extends Json> {
   readonly maxParticipants: number;
   readonly messages: MessageCatalogs;
   initialState(participants: readonly AppParticipant[]): S;
+  /** Whether the app's rules accept the action; asked on the leader only (SC-18). */
+  validate(state: S, action: A, proposer: AppParticipant): boolean;
+  /** The state once the action is applied; every replica applies it in the leader's order, so it must be pure (SC-17). */
+  apply(state: S, action: A): S;
 }

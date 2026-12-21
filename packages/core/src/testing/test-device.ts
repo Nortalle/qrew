@@ -13,6 +13,8 @@ export const listApp: AppContract<Json> = {
   maxParticipants: 8,
   messages: { en: { name: 'List' }, fr: { name: 'Liste' } },
   initialState: (participants) => ({ names: participants.map((p) => p.displayName) }),
+  validate: () => true,
+  apply: (state, action) => ({ before: state, action }),
 };
 
 /** One device's session logic on a world's fakes, with the last state it showed. */

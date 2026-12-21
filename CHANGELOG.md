@@ -145,6 +145,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   its links, so that a relay carries the pair's messages (SC-09); its entry
   stays, so that the pair is offered once (DR-02). A forwarded link that
   opened and then closes ends its entry, and the pair is offered again.
+  An app's contract gives its rules, `validate(state, action, proposer)` and
+  `apply(state, action)`; the test app appends each action it applies to its
+  list and refuses the actions it was given (SC-18).
 
 ### Changed
 
