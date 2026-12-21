@@ -66,8 +66,8 @@
     <text x="414" y="141">answer". Newcomer or returning participant:</text>
     <text x="414" y="158">"Step 1 of 2: read the offer", h1 "Read the</text>
     <text x="414" y="175">code" (SC-07, I-15). After a role swap: "Roles</text>
-    <text x="414" y="192">swapped: step 2 of 2", h1 "Read their code"</text>
-    <text x="414" y="209">(SC-11).</text>
+    <text x="414" y="192">swapped: step 1 of 2", h1 "Read their code"</text>
+    <text x="414" y="209">(SC-11; see "Texts after a role swap").</text>
     <text x="414" y="229"><tspan font-weight="700">4 h1</tspan> "Read their answer"; page title "Read the</text>
     <text x="414" y="246">answer – Qrew".</text>
     <text x="414" y="266"><tspan font-weight="700">5 video</tspan> (no React Aria component), hidden from</text>

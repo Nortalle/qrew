@@ -297,6 +297,22 @@ up.
 - Announcements: the guidance of `sc-07-scanning`, at most every 2 s,
   without moving the focus.
 
+## Texts after a role swap
+
+After a role swap (SC-11) the newcomer shows the code and the participant
+reads it, then the other way round; both devices show the same step at the
+same time, as before the swap. The layouts are those of the mockups named.
+
+| Step | Device      | Layout                    | Progress                   | h1                | Page title       |
+| ---- | ----------- | ------------------------- | -------------------------- | ----------------- | ---------------- |
+| 1    | Newcomer    | `sc-11-fresh-offer-shown` | Roles swapped: step 1 of 2 | Show your code    | Show your code   |
+| 1    | Participant | `sc-07-scanning`          | Roles swapped: step 1 of 2 | Read their code   | Read their code  |
+| 2    | Participant | `sc-07-answer-shown`      | Roles swapped: step 2 of 2 | Show your answer  | Show your answer |
+| 2    | Newcomer    | `sc-07-scanning`          | Roles swapped: step 2 of 2 | Read their answer | Read the answer  |
+
+In step 2 the newcomer's camera view has "Show my code again", since its
+device showed the code; the participant's has none.
+
 ## Failure texts
 
 The layout of `sc-14-handshake-failure` serves every failure of SC-14 and
