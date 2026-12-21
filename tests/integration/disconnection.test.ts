@@ -163,4 +163,24 @@ describe('Disconnection and return', () => {
     expect(follows(ana, ben) || follows(ben, ana)).toBe(true);
     expect(follows(ana, ben) && follows(ben, ben)).toBe(follows(ana, ben));
   });
+
+  it('SC-24: after the comeback the returner has a link with every other member, a pair whose forwarded handshake ended relayed before included', async () => {
+    const world = new FakeWorld();
+    const [ana, ben, chloe] = NAMES.slice(0, 3).map((name, at) => device(world, name, at + 1));
+    if (ana === undefined || ben === undefined || chloe === undefined) throw new Error('devices');
+    ana.logic.createSession('test-app');
+    ana.logic.setDisplayName('Ana');
+    await world.settle();
+    await join(world, ana, ben, 'Ben');
+    // Ben's forwarded handshake with Chloe never opens its link: it ends relayed (SC-09).
+    world.network.holdInChecks('Ben');
+    await join(world, ana, chloe, 'Chloe');
+    await world.pass(LINK_OPEN_TIMEOUT);
+    expect(world.network.openLinks('Ben')).toHaveLength(1);
+    world.network.stopHolding('Ben');
+    await disconnect(world, ben, 'Ben');
+    await comeBack(world, ben, ana);
+    expect(world.network.openLinks('Ben')).toHaveLength(2);
+    expect(world.network.openLinks('Chloe')).toHaveLength(2);
+  });
 });

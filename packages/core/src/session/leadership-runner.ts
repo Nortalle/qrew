@@ -39,7 +39,7 @@ export interface LeadershipHost {
    * A merge reached its outcome on this device: its merge Snapshot, or its
    * own EpochStarted when its branch is kept (Linking groups again, step 4).
    */
-  merged(): void;
+  merged(bySnapshot: boolean): void;
 }
 
 /**
@@ -428,6 +428,11 @@ export class LeadershipRunner {
     this.decide();
   }
 
+  /** Whether a merge is under way on this device. */
+  merging(): boolean {
+    return this.merge !== undefined;
+  }
+
   /** Whether this device waits for its merge Snapshot from this kept leader (step 4). */
   awaitsMergeFrom(sender: ParticipantId): boolean {
     return this.merge?.keptLeader?.compare(sender) === 0;
@@ -460,7 +465,7 @@ export class LeadershipRunner {
     this.heldEntries = [];
     this.endMerge();
     this.pipeline.merged();
-    this.host.merged();
+    this.host.merged(true);
   }
 
   /**
@@ -566,7 +571,7 @@ export class LeadershipRunner {
       }
     }
     this.endMerge();
-    this.host.merged();
+    this.host.merged(false);
     this.pipeline.leaderChanged();
   }
 

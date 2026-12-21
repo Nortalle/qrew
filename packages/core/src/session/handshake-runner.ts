@@ -81,6 +81,8 @@ export interface HandshakeHost {
    * from (message protocol, Linking groups again, step 1).
    */
   returning(): GroupSummary | undefined;
+  /** A merge is under way: a member that comes back starts no forwarded handshake until it decides. */
+  merging(): boolean;
 }
 
 /**
@@ -419,9 +421,10 @@ export class HandshakeRunner implements CameraListener {
     this.members = now;
     for (const forwarded of left) this.drop(forwarded);
     const self = members.find((member) => member.id.compare(replica.self) === 0);
-    if (self === undefined) return;
+    if (self === undefined || this.host.merging()) return;
     for (const member of members) {
-      if (member === self || this.busyWith(member.id)) continue;
+      // A member marked disconnected waits for its participant-rejoined entry (SC-24).
+      if (member === self || member.status === 'disconnected' || this.busyWith(member.id)) continue;
       const handshake = ForwardedHandshake.between(self, member);
       if (handshake.offerer.compare(self.id) !== 0 || !this.mesh.reaches(member.id)) continue;
       const forwarded: Forwarded = { handshake, peer: member.id };
@@ -448,7 +451,10 @@ export class HandshakeRunner implements CameraListener {
   /** The other end's offer, which this device answers by the way it came. */
   async offered(offerer: ParticipantId, arrival: LinkId, data: string): Promise<void> {
     const offer = decodeConnectionData(data);
-    if (offer instanceof Invalid || offer.kind !== 'offer' || this.busyWith(offerer)) return;
+    if (offer instanceof Invalid || offer.kind !== 'offer') return;
+    // Its offer replaces a handshake that ended relayed or refused (DR-02).
+    this.forgetUnlinked((peer) => peer.compare(offerer) === 0);
+    if (this.busyWith(offerer)) return;
     const self = this.host.replica()?.self ?? this.newcomer?.self;
     if (self === undefined) return;
     const forwarded: Forwarded = {
@@ -524,6 +530,20 @@ export class HandshakeRunner implements CameraListener {
     flow.failure = 'sessionFull';
     flow.max = max;
     this.changed();
+  }
+
+  /**
+   * The forwarded handshakes that ended relayed or refused end for good,
+   * with these members, so that the pair is offered again: a member's
+   * participant-rejoined entry ends its own; this device's own Snapshot
+   * after a merge ends them all (Linking groups again, step 6).
+   */
+  forgetUnlinked(among_: (peer: ParticipantId) => boolean = () => true): void {
+    for (const forwarded of this.forwarded.filter(
+      ({ peer, handshake }) => among_(peer) && unlinked(handshake.state),
+    )) {
+      this.forwarded.splice(this.forwarded.indexOf(forwarded), 1);
+    }
   }
 
   /** The leader's GroupSummary reached a member that comes back: it asks no more (JOIN_RETRY). */

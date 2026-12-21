@@ -428,6 +428,12 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
     ResyncRequest but one JOIN_RETRY after the decision. SC-23's state
     and the QR handshake screens end at the merge's outcome, with
     "Connected to the others again" (SC-22, SC-23, SC-24, DR-03).
+  - The forwarded handshakes that ended relayed or refused end at a
+    return: a participant-rejoined entry ends that member's, the
+    device's own merge Snapshot ends them all, and an offer from such a
+    member replaces its handshake; a member marked disconnected is
+    offered only once its participant-rejoined entry arrives, and a
+    device starts none while a merge is under way (SC-13, SC-24, DR-02).
 
 ### Changed
 

@@ -117,6 +117,7 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
       replica: () => this.current,
       announce: (code, values) => this.tell(code, values),
       returning: () => this.leadership.returning(),
+      merging: () => this.leadership.merging(),
     });
     this.pipeline = new ActionPipeline(this.mesh, {
       replica: () => this.current,
@@ -129,7 +130,7 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
       app: () => this.app,
       keep: (replica, events) => this.keep(replica, events),
       hidden: () => ports.visibility.isHidden(),
-      merged: () => this.merged(),
+      merged: (bySnapshot) => this.merged(bySnapshot),
     });
     ports.transport.listen(this);
     ports.visibility.listen(this);
@@ -358,8 +359,10 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
    * forwarded handshakes start with the members it has no link with, and
    * a device disconnected from the others is so no more (SC-23, SC-24).
    */
-  private merged(): void {
+  private merged(bySnapshot: boolean): void {
     this.handshake.mergeEnded();
+    // Its own Snapshot after a merge ends every forwarded handshake that ended relayed or refused (step 6).
+    if (bySnapshot) this.handshake.forgetUnlinked();
     this.handshake.reconcile();
     if (this.disconnected) this.reconnected();
     else this.show();
@@ -474,7 +477,8 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
       if (kind === 'participantCameBack') {
         const member = replica.session.members.find(({ id }) => id.compare(participant) === 0);
         if (member !== undefined) this.tell('participantBack', { name: member.displayName.text });
-        // The QR handshake that brought it back ends (SC-24).
+        // Its forwarded handshake that ended relayed or refused ends, and the QR one that brought it back (SC-24).
+        this.handshake.forgetUnlinked((peer) => peer.compare(participant) === 0);
         const link = this.mesh.linkTo(participant);
         if (link !== undefined) this.handshake.admitted(link);
       }

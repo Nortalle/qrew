@@ -1,5 +1,6 @@
 import { describe, expect, it, type MockInstance, vi } from 'vitest';
 import type { LinkId, Opened } from '../ports/transport.ts';
+import { EntryEpoch } from '../domain/entry-epoch.ts';
 import { Epoch } from '../domain/epoch.ts';
 import { fromBase64Url, toBase64Url } from '../protocol/base64url.ts';
 import { encodeMessage } from '../protocol/codec.ts';
@@ -9,12 +10,14 @@ import {
   LINK_OPEN_TIMEOUT,
   OLDEST_COMPATIBLE,
   PROTOCOL_VERSION,
+  SILENCE_TIMEOUT,
 } from '../protocol/constants.ts';
 import { decodeUtf8, encodeUtf8 } from '../protocol/utf8.ts';
 import type { FakeTransport } from '../testing/fake-network.ts';
 import { FakeWorld } from '../testing/fake-world.ts';
 import { MemoryStorage } from '../testing/memory-storage.ts';
 import {
+  codeOf,
   deviceIn,
   joinThrough,
   listApp,
@@ -615,5 +618,107 @@ describe('SessionLogic, which device offers in a forwarded handshake', () => {
     for (const name of ['Ana', 'Ben', 'Chloe']) {
       expect(world.network.openLinks(name)).toHaveLength(2);
     }
+  });
+});
+
+/** Every link of the device closes, and the others mark it disconnected once it is silent. */
+async function cutOff(world: FakeWorld, device: TestDevice): Promise<void> {
+  for (const link of world.network.openLinks(device.transport.name)) device.transport.close(link);
+  await world.pass(SILENCE_TIMEOUT + 2 * SECOND);
+}
+
+/** The returner comes back through a QR handshake with the participant, reading its code. */
+async function comeBack(world: FakeWorld, returner: TestDevice, participant: TestDevice) {
+  participant.logic.inviteSomeone();
+  await world.settle();
+  returner.logic.readACode();
+  await world.settle();
+  returner.camera.play([{ kind: 'codeRead', text: codeOf(participant) }]);
+  await world.settle();
+  participant.logic.readACode();
+  participant.camera.play([{ kind: 'codeRead', text: codeOf(returner) }]);
+  await world.settle();
+}
+
+const offeredBy = (sent: MockInstance<FakeTransport['send']>) =>
+  envelopes(sent).flatMap(({ t, to }) => (t === 'ForwardedOffer' ? [to] : []));
+
+describe('SessionLogic, forwarded handshakes that a return ends and opens again', () => {
+  it('DR-02: an offer from a member whose forwarded handshake ended relayed or refused replaces that handshake', async () => {
+    const { world, ben, chloe } = await bensLinkWithChloeHeld(true);
+    await world.pass(LINK_OPEN_TIMEOUT);
+    world.network.stopHolding('Ben');
+    const accepts = vi.spyOn(chloe.transport, 'acceptOffer');
+    const [link] = world.network.openLinks('Chloe');
+    if (link === undefined) throw new Error("expected Chloe's link with Ana");
+    const offer = {
+      v: PROTOCOL_VERSION,
+      id: 3_000_000,
+      from: selfOf(ben),
+      to: selfOf(chloe),
+      e: Epoch.FIRST,
+      t: 'ForwardedOffer',
+      body: { data: await freshOffer(ben) },
+    } as const;
+    chloe.logic.message(link, encodeMessage(offer));
+    await world.settle();
+    expect(accepts).toHaveBeenCalledTimes(1);
+  });
+
+  it('SC-24: offers to a returning member only once its participant-rejoined entry arrives', async () => {
+    const world = new FakeWorld();
+    const ana = await sessionOf(deviceWith(world, 'Ana', 1), 'Ana');
+    const ben = deviceWith(world, 'Ben', 2);
+    // Chloe publishes a real address: she offers to Ben (DR-02).
+    const chloe = deviceWith(world, 'Chloe', 3, true);
+    await joinThrough(ana, ben, 'Ben');
+    await joinThrough(ana, chloe, 'Chloe');
+    await world.settle();
+    await cutOff(world, ben);
+    const sent = vi.spyOn(chloe.transport, 'send');
+    // The participant-rejoined entry reaches Chloe late, alone or in the Entries of a resync.
+    const entries = hold(chloe, (bytes) => carries('Entry')(bytes) || carries('Entries')(bytes));
+    await comeBack(world, ben, ana);
+    await world.pass(SECOND);
+    expect(entries.held.length).toBeGreaterThan(0);
+    expect(offeredBy(sent)).toEqual([]);
+    entries.release();
+    await world.pass(SECOND);
+    expect(offeredBy(sent)).toEqual([toBase64Url(selfOf(ben).bytes)]);
+    expect(world.network.openLinks('Ben')).toHaveLength(2);
+  });
+
+  it('SC-13: a forwarded handshake that a member refuses keeps its entry until a return, after which the pair is offered again', async () => {
+    const { world, ana, ben, chloe, sent } = await incompatiblePair('Chloe');
+    expect(offeredBy(sent)).toEqual([toBase64Url(selfOf(chloe).bytes)]);
+    await cutOff(world, ben);
+    await comeBack(world, ben, ana);
+    await world.pass(SECOND);
+    expect(offeredBy(sent)).toEqual(
+      [selfOf(chloe), selfOf(chloe)].map(({ bytes }) => toBase64Url(bytes)),
+    );
+  });
+
+  it('DR-02: a `Snapshot` that answers a `ResyncRequest` leaves a relayed or refused handshake as it is', async () => {
+    const { world, ana, ben, chloe, sent } = await bensLinkWithChloeHeld(true);
+    await world.pass(LINK_OPEN_TIMEOUT);
+    const snapshots = vi.spyOn(ana.transport, 'send');
+    // An entry of another leader at Ben's next number: Ben resyncs from Ana's Snapshot.
+    const [link] = world.network.openLinks('Ben');
+    const last = ben.logic.replica?.session.last;
+    if (link === undefined || last === undefined) throw new Error("expected Ben's link and log");
+    const foreign = new EntryEpoch(Epoch.FIRST, selfOf(chloe));
+    const entry = {
+      n: last.n + 1,
+      entryEpoch: foreign,
+      previous: last.entryEpoch,
+      kind: 'action',
+      action: { proposer: selfOf(ben), counter: 9, payload: 'x' },
+    } as const;
+    const envelope = { v: PROTOCOL_VERSION, id: 3_000_001, from: selfOf(ana), e: Epoch.FIRST };
+    ben.logic.message(link, encodeMessage({ ...envelope, t: 'Entry', body: entry }));
+    await world.pass(SECOND);
+    expect(envelopes(snapshots).some(({ t }) => t === 'Snapshot')).toBe(true);
+    expect(offeredBy(sent)).toEqual([toBase64Url(selfOf(chloe).bytes)]);
   });
 });
