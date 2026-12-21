@@ -9,6 +9,7 @@ import {
   type LinkData,
   QR_CAPACITY,
   Invalid,
+  readVersions,
   toDescription,
   whoMustUpdate,
 } from './connection-data.ts';
@@ -406,5 +407,48 @@ describe('SC-13, DR-09: protocol versions', () => {
     const data = decodeConnectionData(offerAt({ version: 1, oldestCompatible: 1 }));
     if (data instanceof Invalid) throw new Error(data.reason);
     expect(isCompatible(OWN, data.versions)).toBe(false);
+  });
+});
+
+/** The smallest link data: 3 + 1 + 4 + 1 + 22 + 32 + 1 + 7 = 71 bytes, one IPv4 candidate. */
+const SMALLEST = 71;
+const bytes = (...parts: number[][]) => toBase64Url(Uint8Array.from(parts.flat()));
+const filler = (count: number) => Array.from({ length: count }, (_, at) => at % 251);
+
+describe('SC-13: readVersions checks the frame that every version keeps, before any decoding', () => {
+  it('reads the versions of data whose bytes after the third follow an unknown layout', () => {
+    const newer = PROTOCOL_VERSION + 1;
+    expect(readVersions(bytes([newer, newer, 1], filler(SMALLEST - 3)))).toEqual({
+      version: newer,
+      oldestCompatible: newer,
+    });
+    expect(readVersions(bytes([newer, 1, 2], filler(200)))).toEqual({
+      version: newer,
+      oldestCompatible: 1,
+    });
+    expect(readVersions(encodeRefusal())).toEqual({
+      version: PROTOCOL_VERSION,
+      oldestCompatible: OLDEST_COMPATIBLE,
+    });
+  });
+
+  it.each([
+    ['text that is not base64url', 'o=!!'],
+    ['digits only', '1234567890'],
+    ['a word', 'hello'],
+    ['a short token', 'AgIB'],
+    [
+      'a long foreign base64url text',
+      'dGhpcyBpcyBzb21lIGxvbmcgdGV4dCB0aGF0IGlzIG5vdCBhIFFyZXcgY29kZSBhdCBhbGwsIGJ1dCBiYXNlNjR1cmw',
+    ],
+    ['an oldest compatible version of 0', bytes([2, 0, 1], filler(SMALLEST - 3))],
+    ['an oldest compatible version above the version', bytes([2, 3, 1], filler(SMALLEST - 3))],
+    ['the kind 0', bytes([2, 2, 0], filler(SMALLEST - 3))],
+    ['high bits in the third byte', bytes([2, 2, 0b10001], filler(SMALLEST - 3))],
+    ['a refusal with a setup role', bytes([2, 2, 0b0111])],
+    ['a refusal of more than three bytes', bytes([2, 2, 3, 0])],
+    ['link data under 71 bytes', bytes([2, 2, 1], filler(SMALLEST - 4))],
+  ])('is Invalid for %s', (_, text) => {
+    expect(readVersions(text)).toBeInstanceOf(Invalid);
   });
 });

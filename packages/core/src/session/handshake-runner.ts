@@ -13,8 +13,10 @@ import {
   encodeRefusal,
   Impossible,
   Invalid,
+  type ConnectionData,
   isCompatible,
   type ProtocolVersions,
+  readVersions,
   toDescription,
   whoMustUpdate,
 } from '../protocol/connection-data.ts';
@@ -202,12 +204,17 @@ export class HandshakeRunner implements CameraListener {
 
   /** The newcomer opened an offer's URL with its phone's camera app (SC-07). */
   joinFromOffer(fragment: string): void {
-    const offer = readOffer(fragment);
+    const offer = readCode(fragment.replace(/^o=/u, ''));
     // A code that cannot be read is explained with SC-16.
-    if (offer === undefined) return;
+    if (offer === undefined || offer.data?.kind === 'answer' || offer.data?.kind === 'refusal') {
+      return;
+    }
     const flow = this.begin('displayName', 'newcomer', false);
-    if (this.refusesVersions(flow, offer)) return;
-    flow.offer = offer;
+    if (offer.data === undefined) {
+      this.refuseVersions(flow, offer.versions);
+      return;
+    }
+    flow.offer = offer.data;
     this.changed();
   }
 
@@ -594,57 +601,61 @@ export class HandshakeRunner implements CameraListener {
 
   private codeRead(flow: QrHandshakeFlow, text: string): void {
     const readsOffer = (flow.side === 'newcomer') !== flow.rolesSwapped;
+    // Qrew's in-page scanner takes an offer only with its #o= mark (message protocol).
+    const mark = text.indexOf(OFFER_MARK);
     if (readsOffer) {
-      const offer = readOffer(text);
-      if (offer === undefined) return;
+      const offer = mark === -1 ? undefined : readCode(text.slice(mark + OFFER_MARK.length));
+      if (offer === undefined || (offer.data !== undefined && offer.data.kind !== 'offer')) return;
       this.ports.camera.stop();
       flow.preview = undefined;
-      if (this.refusesVersions(flow, offer)) return;
-      flow.offerJustRead = true;
-      if (flow.side === 'participant') {
-        void this.answer(flow, offer);
+      if (offer.data === undefined) {
+        this.refuseVersions(flow, offer.versions);
         return;
       }
-      flow.offer = offer;
+      flow.offerJustRead = true;
+      if (flow.side === 'participant') {
+        void this.answer(flow, offer.data);
+        return;
+      }
+      flow.offer = offer.data;
       flow.screen = 'displayName';
       this.changed();
       return;
     }
-    // The participant's own offer, in view again, is not the other device's.
-    const fresh = flow.side === 'participant' && text !== flow.code ? readOffer(text) : undefined;
-    if (fresh !== undefined) {
-      this.takeTheirSwap(fresh);
+    if (mark !== -1) {
+      // The participant's own offer, in view again, is not the other device's.
+      const fresh =
+        flow.side === 'participant' && text !== flow.code
+          ? readCode(text.slice(mark + OFFER_MARK.length))
+          : undefined;
+      if (fresh?.data?.kind === 'offer') this.takeTheirSwap(fresh.data);
       return;
     }
-    const answer = decodeConnectionData(text);
-    if (answer instanceof Invalid || answer.kind === 'offer' || flow.link === undefined) return;
+    const answer = readCode(text);
+    if (answer === undefined || answer.data?.kind === 'offer' || flow.link === undefined) return;
     this.ports.camera.stop();
     flow.preview = undefined;
-    if (answer.kind === 'refusal') {
-      // The other device refused this device's offer, and says why (SC-13).
+    if (answer.data === undefined || answer.data.kind === 'refusal') {
+      // Incompatible versions, whatever follows, or the other device's refusal, which says why (SC-13).
       this.explainVersions(flow, answer.versions);
       return;
     }
-    if (this.refusesVersions(flow, answer)) return;
-    this.ports.transport.acceptAnswer(flow.link, toDescription(answer));
+    this.ports.transport.acceptAnswer(flow.link, toDescription(answer.data));
     flow.screen = 'linking';
     this.changed();
   }
 
   /**
-   * Whether the other end's connection data are of an incompatible version:
-   * the device explains which one must update, before any link; the
-   * newcomer that read the offer shows its refusal code, for the other
-   * device's camera (SC-13, DR-09).
+   * The other end's versions are incompatible: the device explains which
+   * one must update, before any link; the newcomer that read the offer
+   * shows its refusal code, for the other device's camera (SC-13, DR-09).
    */
-  private refusesVersions(flow: QrHandshakeFlow, data: LinkData): boolean {
-    if (isCompatible(OWN_VERSIONS, data.versions)) return false;
-    this.explainVersions(flow, data.versions);
-    if (data.kind === 'offer' && flow.side === 'newcomer') {
+  private refuseVersions(flow: QrHandshakeFlow, other: ProtocolVersions): void {
+    this.explainVersions(flow, other);
+    if (flow.side === 'newcomer') {
       flow.code = encodeRefusal();
       this.changed();
     }
-    return true;
   }
 
   /** The explained screen tells which device must update; the flow's link, if any, closes (SC-13). */
@@ -766,10 +777,22 @@ function showsCode(screen: HandshakeScreen): boolean {
   );
 }
 
-/** The offer in a code: an offer's URL, its fragment, or the base64url text alone. */
-function readOffer(text: string): LinkData | undefined {
-  const mark = text.indexOf(OFFER_MARK);
-  const fragment = mark === -1 ? text.replace(/^o=/u, '') : text.slice(mark + OFFER_MARK.length);
-  const data = decodeConnectionData(fragment);
-  return data instanceof Invalid || data.kind !== 'offer' ? undefined : data;
+/** A code read: its versions, and its data when compatible with this build's. */
+interface CodeRead {
+  readonly versions: ProtocolVersions;
+  /** Absent: incompatible versions, whatever follows (SC-13). */
+  readonly data?: ConnectionData;
+}
+
+/**
+ * Connection data read on their frame first (readVersions), then decoded
+ * in full only when compatible; undefined: no code (message protocol,
+ * Connection data).
+ */
+function readCode(text: string): CodeRead | undefined {
+  const versions = readVersions(text);
+  if (versions instanceof Invalid) return undefined;
+  if (!isCompatible(OWN_VERSIONS, versions)) return { versions };
+  const data = decodeConnectionData(text);
+  return data instanceof Invalid ? undefined : { versions, data };
 }

@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { Frame } from '../ports/camera.ts';
 import { FakeClock } from '../testing/fake-clock.ts';
 import { FakeFeedback } from '../testing/fake-feedback.ts';
+import { FakeWorld } from '../testing/fake-world.ts';
+import { deviceIn, listApp, sessionOf } from '../testing/test-device.ts';
 import { ScanGuidance } from './scan-guidance.ts';
 
 const NO_CODE: Frame = { kind: 'noCode' };
@@ -80,5 +82,43 @@ describe('SC-36, DR-05: ScanGuidance', () => {
     expect(scan.frame(IN_VIEW, false)).toBe('codeInViewHoldStill');
     expect(scan.frame(READ, false)).toBe('codeRead');
     expect(feedback.given).toEqual([]);
+  });
+});
+
+/** Ben's camera view reads codes, Ana's offer shown. */
+async function scanning() {
+  const world = new FakeWorld();
+  const ana = await sessionOf(deviceIn(world, 'Ana', 1, [listApp]), 'Ana');
+  ana.logic.inviteSomeone();
+  await world.settle();
+  const ben = deviceIn(world, 'Ben', 2, [listApp]);
+  ben.logic.readACode();
+  await world.settle();
+  const offer = ana.shown()?.code ?? '';
+  const read = async (text: string) => {
+    ben.camera.play([{ kind: 'codeRead', text }]);
+    await world.settle();
+  };
+  return { ben, offer, read };
+}
+
+describe('DR-05: SessionLogic, the codes that the camera view does not take', () => {
+  it.each([
+    ['digits', '1234567890'],
+    ['a word', 'hello'],
+    ['a short token', 'AgIB'],
+  ])('ignores %s as no code, and keeps reading', async (_, text) => {
+    const { ben, read } = await scanning();
+    await read(text);
+    expect(ben.shown()?.screen).toBe('scanning');
+    expect(ben.camera.isRunning).toBe(true);
+  });
+
+  it('takes an offer only with its #o= mark', async () => {
+    const { ben, offer, read } = await scanning();
+    await read(offer.slice(offer.indexOf('#o=') + 3));
+    expect(ben.shown()?.screen).toBe('scanning');
+    await read(offer);
+    expect(ben.shown()?.screen).toBe('displayName');
   });
 });

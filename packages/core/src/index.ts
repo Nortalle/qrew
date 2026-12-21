@@ -7,6 +7,7 @@ export {
   Impossible,
   Invalid,
   isCompatible,
+  readVersions,
   type LinkData,
   type LinkKind,
   type ProtocolVersions,

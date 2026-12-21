@@ -458,6 +458,17 @@ function at(versions: number[], text: string): string {
   return mark === -1 ? changed : `${text.slice(0, mark + 3)}${changed}`;
 }
 
+/** The same code as a build of these versions might lay it out: its bytes after the third replaced, which this build cannot decode. */
+function unknownLayout(versions: number[], text: string): string {
+  const mark = text.indexOf('#o=');
+  const data = mark === -1 ? text : text.slice(mark + 3);
+  const bytes = fromBase64Url(data) ?? new Uint8Array();
+  const third = bytes[2] ?? 1;
+  const rest = Array.from({ length: bytes.length - 3 }, () => 0xff);
+  const changed = toBase64Url(Uint8Array.from([...versions, third, ...rest]));
+  return mark === -1 ? changed : `${text.slice(0, mark + 3)}${changed}`;
+}
+
 describe('SC-13: SessionLogic, a QR handshake between incompatible versions', () => {
   it.each([
     ['an older build', OLDER, 'otherMustUpdate'],
@@ -527,6 +538,31 @@ describe('SC-13: SessionLogic, a QR handshake between incompatible versions', ()
       expect(names(ana)).toEqual(['Ana']);
     },
   );
+
+  it('the newcomer that reads an offer of a newer build, its bytes after the second in an unknown layout, shows the refusal', async () => {
+    const { world, ana, ben } = await twoDevices();
+    ana.logic.inviteSomeone();
+    await world.settle();
+    ben.logic.readACode();
+    await world.settle();
+    await read(world, ben, unknownLayout(NEWER, codeOf(ana)));
+    expect(ben.shown()).toMatchObject({
+      screen: 'explained',
+      handshake: { side: 'newcomer', failure: 'ownMustUpdate' },
+      code: encodeRefusal(),
+    });
+  });
+
+  it('the participant that reads an answer of a newer build, in an unknown layout, shows the refusal', async () => {
+    const { world, ana, ben } = await twoDevices();
+    await answerShown(world, ana, ben);
+    ana.logic.readACode();
+    await read(world, ana, unknownLayout(NEWER, codeOf(ben)));
+    expect(ana.shown()).toMatchObject({
+      screen: 'explained',
+      handshake: { side: 'participant', failure: 'ownMustUpdate' },
+    });
+  });
 
   it("the participant that reads an older build's answer tells that the newcomer's device must update", async () => {
     const { world, ana, ben } = await twoDevices();

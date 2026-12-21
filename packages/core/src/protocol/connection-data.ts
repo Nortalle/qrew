@@ -189,6 +189,33 @@ export function decodeConnectionData(text: string): ConnectionData | Invalid {
   };
 }
 
+/** The smallest link data: header, ufrag, pwd, fingerprint, count and one IPv4 candidate (message protocol). */
+const SMALLEST_LINK_DATA = 3 + 1 + UFRAG.min + 1 + PWD.min + FINGERPRINT_BYTES + 1 + 1 + 4 + 2;
+
+/**
+ * The versions of connection data, read on the frame that every version
+ * keeps, before any decoding (message protocol, Connection data): base64url
+ * text; an oldest compatible version from 1 to the version; a third byte
+ * with a kind from 1 to 3 and its bits 4 to 7 at 0; exactly 3 bytes for a
+ * refusal, at least the smallest link data otherwise. Incompatible versions
+ * are refused whatever follows (SC-13).
+ */
+export function readVersions(text: string): ProtocolVersions | Invalid {
+  const bytes = fromBase64Url(text);
+  if (bytes === undefined) return new Invalid('not base64url');
+  const [version = 0, oldestCompatible = 0, third = 0] = bytes;
+  if (bytes.length < 3 || oldestCompatible < 1 || oldestCompatible > version) {
+    return new Invalid('versions');
+  }
+  const kind = KINDS[third & 3];
+  if (kind === undefined || third >> 4 !== 0) return new Invalid('kind');
+  const sized =
+    kind === 'refusal'
+      ? third === KIND_BITS.refusal && bytes.length === 3
+      : bytes.length >= SMALLEST_LINK_DATA;
+  return sized ? { version, oldestCompatible } : new Invalid('size');
+}
+
 /** This build's refusal code: its two versions and the kind refusal (SC-13). */
 export function encodeRefusal(): string {
   return toBase64Url(Uint8Array.from([OWN.version, OWN.oldestCompatible, KIND_BITS.refusal]));

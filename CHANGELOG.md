@@ -283,6 +283,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     incompatible versions with its refusal code (`sc-13-versions-
 newcomer`) and the participant's (`sc-13-versions-participant`);
     SC-12 and SC-13 run end to end.
+  - Connection data are read on the frame that every version keeps
+    before any decoding (`readVersions`): incompatible versions are
+    refused whatever follows, text outside the frame is no code, and the
+    in-page scanner takes an offer only with its `#o=` mark (SC-13,
+    DR-05).
 
 ### Changed
 
