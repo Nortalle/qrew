@@ -345,9 +345,24 @@ C8 (the step-by-step process) ask for no test.
   (R-03, DR-04, SC-10); let the held or cut-off links that complete
   afterwards open (`stopHolding`); silence a device, whose messages are
   dropped both ways while its links stay open, and restore it ("goes silent"
-  and "back from silence", SC-19, SC-20); close every link of a device whose
-  page reloads (SC-25, SC-30); cut every link between two groups (SC-27,
-  SC-28); and set whether each device publishes local addresses (DR-02).
+  and "back from silence", SC-19, SC-20); drop chosen messages, by type,
+  that one device sends another on their link while it stays open, until
+  `restore` (`drop`); close every link of a device whose page reloads
+  (SC-25, SC-30); cut every link between two groups (SC-27, SC-28); and set
+  whether each device publishes local addresses (DR-02).
+- A relay passes a message to everyone only to the participants that have no
+  direct link with its sender, and a message with a `to` goes along its
+  route, the direct link when there is one: a message dropped on a direct
+  link reaches that receiver by no other route; when a relay carries it, the
+  test drops it on the relay's link to the receiver. `drop` serves the
+  failover tests of slice 4 (SC-19: a follower that still hears the leader
+  keeps the new leader's `EpochStarted` aside; K4: a page of entries
+  unanswered, alone and with a candidate skipped, and a catch-up of more
+  than 16 entries; DR-03: the old leader's entry that reaches only one
+  device) and of slice 5 (SC-22: a follower's gap filled through
+  `ResyncRequest`; DR-03: a resync from a `Snapshot` after a source given
+  up; SC-28: two groups that meet when the leader is still heard after a
+  kept `EpochStarted`).
 - End-to-end tests wait on what the page shows, never on a fixed delay; the
   harness moves time with the FakeClock.
 - Flaky tests: CI retries nothing (Vitest and Playwright retries at 0). A test
