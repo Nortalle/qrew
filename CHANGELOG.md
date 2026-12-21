@@ -410,6 +410,11 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Message protocol, design and slice plan: `Welcome` and `Snapshot` carry
+  the sender's `lastAction` for the base they send, which the receiver
+  keeps with its base (`Session.baseLastAction`) and its record saves, so
+  that a log starting at a snapshot base still gives D-15's last action;
+  `PROTOCOL_VERSION` stays 2.
 - Design and slice plan, SC-23: a device that started no epoch of its own
   while disconnected (a leader, or a hidden page) leaves `sc-23` once it
   hears its leader and another member again; one that started an epoch

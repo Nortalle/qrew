@@ -233,30 +233,31 @@ members than its minimum are connected (D-16).
 
 ### Snapshot
 
-| Field            | Type                                     | Content                                                                                                                                |
-| ---------------- | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `session`        | session identifier                       | The session.                                                                                                                           |
-| `app`            | string ≤ 64                              | The app's `id`.                                                                                                                        |
-| `members`        | list of ≤ 8 members                      | In seniority order; each: identifier, display name, status (connected or disconnected), last numbered proposal counter, `realAddress`. |
-| `epoch`          | integer                                  | The current epoch.                                                                                                                     |
-| `leader`         | participant identifier                   | The current leader.                                                                                                                    |
-| `lastSequence`   | integer                                  | The sequence number of the last entry applied to `appState`.                                                                           |
-| `lastEntryEpoch` | entry epoch                              | The entry epoch of that entry.                                                                                                         |
-| `history`        | list of ≤ 16 `{epoch, leader, from}`     | The epoch history of the log: the first sequence number numbered in each entry epoch, oldest first.                                    |
-| `started`        | boolean                                  | Whether the app has started (SC-02, SC-03).                                                                                            |
-| `appState`       | app JSON ≤ `MAX_APP_STATE_SIZE`, or none | The app state, if the app has started.                                                                                                 |
+| Field            | Type                                     | Content                                                                                                                                                                                                                                                                                                                                                                    |
+| ---------------- | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `session`        | session identifier                       | The session.                                                                                                                                                                                                                                                                                                                                                               |
+| `app`            | string ≤ 64                              | The app's `id`.                                                                                                                                                                                                                                                                                                                                                            |
+| `members`        | list of ≤ 8 members                      | In seniority order; each: identifier, display name, status (connected or disconnected), last numbered proposal counter, `realAddress`.                                                                                                                                                                                                                                     |
+| `epoch`          | integer                                  | The current epoch.                                                                                                                                                                                                                                                                                                                                                         |
+| `leader`         | participant identifier                   | The current leader.                                                                                                                                                                                                                                                                                                                                                        |
+| `lastSequence`   | integer                                  | The sequence number of the last entry applied to `appState`.                                                                                                                                                                                                                                                                                                               |
+| `lastEntryEpoch` | entry epoch                              | The entry epoch of that entry.                                                                                                                                                                                                                                                                                                                                             |
+| `lastAction`     | `{n, epoch}` or none                     | The sequence number and entry epoch of the sender's last action entry up to `lastSequence`: the last action entry of its log, else the `lastAction` kept with its own base; none if it knows of none. The receiver keeps it with its base, so that its [group summary](#group-summary) still gives D-15's `lastAction` when its log holds no action entry after that base. |
+| `history`        | list of ≤ 16 `{epoch, leader, from}`     | The epoch history of the log: the first sequence number numbered in each entry epoch, oldest first.                                                                                                                                                                                                                                                                        |
+| `started`        | boolean                                  | Whether the app has started (SC-02, SC-03).                                                                                                                                                                                                                                                                                                                                |
+| `appState`       | app JSON ≤ `MAX_APP_STATE_SIZE`, or none | The app state, if the app has started.                                                                                                                                                                                                                                                                                                                                     |
 
 ### Group summary
 
-| Field          | Type                                 | Content                                                                                                                                                                                                      |
-| -------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `size`         | integer, 1 to 8                      | The participants that follow the group's leader in its epoch and that it reaches, itself included, counted before the two groups are linked again; a participant that follows another leader is not counted. |
-| `epoch`        | integer                              | The group's epoch.                                                                                                                                                                                           |
-| `leader`       | participant identifier               | The group's leader.                                                                                                                                                                                          |
-| `lastSequence` | integer                              | The group's last sequence number.                                                                                                                                                                            |
-| `history`      | list of ≤ 16 `{epoch, leader, from}` | The epoch history of the group's log, as in a snapshot.                                                                                                                                                      |
-| `lastAction`   | `{n, epoch}` or none                 | The sequence number and entry epoch of the last action entry of the group's log, none if it holds no action entry: D-15's second criterion ([Linking groups again](#linking-groups-again), step 2).          |
-| `left`         | list of ≤ 8 identifiers              | Members that left in this group since its epoch history diverged.                                                                                                                                            |
+| Field          | Type                                 | Content                                                                                                                                                                                                                                                                 |
+| -------------- | ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `size`         | integer, 1 to 8                      | The participants that follow the group's leader in its epoch and that it reaches, itself included, counted before the two groups are linked again; a participant that follows another leader is not counted.                                                            |
+| `epoch`        | integer                              | The group's epoch.                                                                                                                                                                                                                                                      |
+| `leader`       | participant identifier               | The group's leader.                                                                                                                                                                                                                                                     |
+| `lastSequence` | integer                              | The group's last sequence number.                                                                                                                                                                                                                                       |
+| `history`      | list of ≤ 16 `{epoch, leader, from}` | The epoch history of the group's log, as in a snapshot.                                                                                                                                                                                                                 |
+| `lastAction`   | `{n, epoch}` or none                 | The sequence number and entry epoch of the last action entry of the group's log, else the `lastAction` kept with the leader's base ([Snapshot](#snapshot)), none if neither gives one: D-15's second criterion ([Linking groups again](#linking-groups-again), step 2). |
+| `left`         | list of ≤ 8 identifiers              | Members that left in this group since its epoch history diverged.                                                                                                                                                                                                       |
 
 ## Epochs and leaders
 
@@ -538,7 +539,7 @@ is discarded.
 ## Choices and the options not taken
 
 Four rules above were chosen before slice 5's code, each among options that
-the slice plan listed, and a fifth during 5c's code. They change the entries' fields, so slice 5 raises
+the slice plan listed, and two more during 5c's code. They change the entries' fields, so slice 5 raises
 `PROTOCOL_VERSION` and `OLDEST_COMPATIBLE` to 2: `main` is deployed after
 each slice and kept offline, and a slice 4 build that met a slice 5 build
 under one version would link with it, then drop each other's messages as
@@ -662,6 +663,18 @@ as a newcomer, its language and sound choice kept (DR-10).
   tells no more here; a resync of every follower at each new epoch, which
   sends a `Snapshot` to every member at each failover; the previous entry's
   epoch number alone, which two leaders of one epoch number share.
+- **A snapshot carries its sender's last action, which the receiver keeps
+  with its base.** Chosen during 5c's code, before any build of slice 5 is
+  deployed, so `PROTOCOL_VERSION` stays 2. A device whose log starts at a
+  snapshot base, after its `Welcome`, a resync or a merge, holds no entry
+  before that base, so it cannot find a last action there, and its group
+  summary would give none where the group numbered actions: D-15 would then
+  rank its branch last on that criterion and could discard the actions of
+  the group that stayed. `Welcome` and `Snapshot` carry `lastAction`, the
+  sender's own for the base it sends, at the cost of one field.
+  Not taken: sending the whole log, which `MAX_MESSAGE_SIZE` does not
+  allow; a summary that gives none after a snapshot base, which ranks a
+  group that numbered actions as one that numbered none.
 
 ## Versioning
 

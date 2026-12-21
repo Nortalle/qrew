@@ -49,7 +49,8 @@ package "protocol (depends on domain)" {
     The limits of the domain come from AppLimits.MAX_PARTICIPANTS
     and DisplayName.MAX_LENGTH.
     encodeReplica gives the JSON that the Storage port saves: the
-    snapshot fields, the log, self, nextCounter and the proposals
+    snapshot fields, baseLastAction with base, the log, self,
+    nextCounter and the proposals
     not numbered yet, in order.
   end note
   class Invalid <<value object>>
@@ -139,8 +140,10 @@ package "protocol (depends on domain)" {
     Welcome and Snapshot. Encodes a domain
     Session as the protocol's snapshot table:
     lastSequence and lastEntryEpoch are its /last,
+    lastAction its /lastAction, {n, epoch} or none,
     started is written from /started; the log is
-    not sent. The receiver's base is that point.
+    not sent. The receiver's base is that point,
+    and its baseLastAction that lastAction.
   end note
   class EntryBody <<value object>>
   note top of EntryBody

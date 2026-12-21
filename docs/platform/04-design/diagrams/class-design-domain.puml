@@ -15,6 +15,8 @@ package "domain (depends on nothing)" {
     + epoch : Epoch {readOnly}
     + leader : ParticipantId {readOnly}
     + base : LogPoint {readOnly}
+    + baseLastAction : LogPoint [0..1] {readOnly}
+    + /lastAction : LogPoint [0..1]
     + /last : LogPoint
     + appState : AppJson [0..1] {readOnly}
     + /started : boolean
@@ -51,6 +53,10 @@ package "domain (depends on nothing)" {
     log: the entries applied since base, oldest first; base is the
     last entry of the last snapshot (Welcome or Snapshot), or n = 0
     for a new session. /last: the last entry of the log, else base.
+    baseLastAction: the last action entry up to base, kept from the
+    snapshot's lastAction, none for a new session; /lastAction: the
+    last action entry of the log, else baseLastAction: summary's
+    lastAction (D-15) and the one that a snapshot of it carries.
     history: taken from the snapshot, then one EpochStart for each
     epoch that numbers an entry. /started: appState is present.
     create starts the app when limits.min is 1 (SC-01, SC-02);
