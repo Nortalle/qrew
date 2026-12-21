@@ -193,7 +193,8 @@ package "session (application service)" {
     decides: its Snapshot, or, if its branch is kept,
     the others' participant-rejoined entries (slice 5).
     timer: LINK_OPEN_TIMEOUT, counted from its offer
-    or its answer (SC-09).
+    or its answer (SC-09). A link that the transport
+    gives after its entry ended closes at once.
     reconcile also drops the entry of a participant
     that is no longer a member (SC-29), closing its
     link and cancelling its timer if its handshake was
