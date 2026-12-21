@@ -45,6 +45,41 @@ export interface ActionRefusedBody {
   readonly reason: 'rules' | 'paused';
 }
 
+/** What a participant's Heartbeat tells (message protocol, Messages). */
+export interface HeartbeatBody {
+  /** The leader it follows. */
+  readonly leader: ParticipantId;
+  readonly lastSequence: number;
+  readonly lastEntryEpoch: Epoch;
+}
+
+/** A new leader's epoch: the participants it ranked, and its last entry (SC-19). */
+export interface EpochStartedBody {
+  readonly members: readonly ParticipantId[];
+  readonly lastSequence: number;
+  readonly lastEntryEpoch: Epoch;
+}
+
+/** The last entry of a participant's log: EpochAck and ResyncRequest. */
+export interface LastEntryBody {
+  readonly lastSequence: number;
+  readonly lastEntryEpoch: Epoch;
+}
+
+/** The entries from `from` to `to`, at most 15 after `from` (Catching up, a gap). */
+export interface EntriesRequestBody {
+  readonly from: number;
+  readonly to: number;
+}
+
+/** Up to 16 consecutive entries, in order. */
+export interface EntriesBody {
+  readonly entries: readonly Entry[];
+}
+
+/** Away and Back carry nothing but their type. */
+export type NoBody = Readonly<Record<string, never>>;
+
 /** The envelope's fields around the message's type and body. */
 export interface Head {
   readonly v: number;
@@ -63,7 +98,16 @@ export type Message =
   | { readonly t: 'Entry'; readonly body: Entry }
   | { readonly t: 'LinkState'; readonly body: LinkStateBody }
   | { readonly t: 'ForwardedOffer'; readonly body: ForwardedBody }
-  | { readonly t: 'ForwardedAnswer'; readonly body: ForwardedBody };
+  | { readonly t: 'ForwardedAnswer'; readonly body: ForwardedBody }
+  | { readonly t: 'Heartbeat'; readonly body: HeartbeatBody }
+  | { readonly t: 'Away'; readonly body: NoBody }
+  | { readonly t: 'Back'; readonly body: NoBody }
+  | { readonly t: 'EpochStarted'; readonly body: EpochStartedBody }
+  | { readonly t: 'EpochAck'; readonly body: LastEntryBody }
+  | { readonly t: 'EntriesRequest'; readonly body: EntriesRequestBody }
+  | { readonly t: 'Entries'; readonly body: EntriesBody }
+  | { readonly t: 'ResyncRequest'; readonly body: LastEntryBody }
+  | { readonly t: 'Snapshot'; readonly body: Snapshot };
 
 /** A data channel message (message protocol, Envelope). */
 export type Envelope = Head & Message;
@@ -75,6 +119,8 @@ const MAX_HISTORY = 16;
 const IDENTIFIER_BYTES = 16;
 /** ForwardedOffer's and ForwardedAnswer's data (message protocol, Messages). */
 const MAX_FORWARDED_DATA = 256;
+/** The most entries that one Entries message carries, and that EntriesRequest asks for. */
+const ENTRIES_PAGE = 16;
 
 export function encodeMessage(envelope: Envelope): Uint8Array {
   const { v, id, from, to, e } = envelope;
@@ -94,17 +140,35 @@ export function encodeMessage(envelope: Envelope): Uint8Array {
 function encodeBody(message: Message): unknown {
   switch (message.t) {
     case 'Welcome':
+    case 'Snapshot':
       return encodeSnapshot(message.body);
     case 'ProposeAction':
     case 'ActionRefused':
+    case 'ForwardedOffer':
+    case 'ForwardedAnswer':
+    case 'EntriesRequest':
+    case 'Away':
+    case 'Back':
       return message.body;
     case 'Entry':
       return encodeEntry(message.body);
+    case 'Entries':
+      return { entries: message.body.entries.map(encodeEntry) };
     case 'LinkState':
       return { links: message.body.links.map((peer) => toBase64Url(peer.bytes)) };
-    case 'ForwardedOffer':
-    case 'ForwardedAnswer':
-      return message.body;
+    case 'Heartbeat':
+      return {
+        leader: toBase64Url(message.body.leader.bytes),
+        ...encodeLastEntry(message.body),
+      };
+    case 'EpochStarted':
+      return {
+        members: message.body.members.map((member) => toBase64Url(member.bytes)),
+        ...encodeLastEntry(message.body),
+      };
+    case 'EpochAck':
+    case 'ResyncRequest':
+      return encodeLastEntry(message.body);
     default: {
       // JoinRequest, the only type left.
       const { participant, displayName, realAddress } = message.body;
@@ -115,6 +179,13 @@ function encodeBody(message: Message): unknown {
       };
     }
   }
+}
+
+function encodeLastEntry({ lastSequence, lastEntryEpoch }: LastEntryBody): {
+  lastSequence: number;
+  lastEntryEpoch: number;
+} {
+  return { lastSequence, lastEntryEpoch: lastEntryEpoch.number };
 }
 
 /** The message protocol's entry: an action's subject and counter are its proposer's (Entries). */
@@ -221,6 +292,46 @@ function decodeEnvelope(json: unknown): Envelope {
       return { ...head, t: message.t, body: { data: readConnectionData(body.data, 'offer') } };
     case 'ForwardedAnswer':
       return { ...head, t: message.t, body: { data: readConnectionData(body.data, 'answer') } };
+    case 'Heartbeat':
+      return {
+        ...head,
+        t: message.t,
+        body: { leader: readParticipant(body.leader, 'leader'), ...readLastEntry(body) },
+      };
+    case 'Away':
+    case 'Back':
+      return { ...head, t: message.t, body: {} };
+    case 'EpochStarted': {
+      const members = readList(body.members, 'members', 1, AppLimits.MAX_PARTICIPANTS);
+      return {
+        ...head,
+        t: message.t,
+        body: {
+          members: members.map((member) => readParticipant(member, 'a ranked member')),
+          ...readLastEntry(body),
+        },
+      };
+    }
+    case 'EpochAck':
+    case 'ResyncRequest':
+      return { ...head, t: message.t, body: readLastEntry(body) };
+    case 'EntriesRequest': {
+      const from = readInteger(body.from, 'from', 1, MAX_INTEGER);
+      const to = readInteger(body.to, 'to', from, Math.min(from + ENTRIES_PAGE - 1, MAX_INTEGER));
+      return { ...head, t: message.t, body: { from, to } };
+    }
+    case 'Entries': {
+      const entries = readList(body.entries, 'entries', 1, ENTRIES_PAGE).map((item) =>
+        readEntry(readRecord(item, 'an entry')),
+      );
+      const numbers = entries.map(({ n }) => n);
+      if (numbers.some((n, at) => n - at !== numbers[0])) {
+        throw new Refused('entries that do not follow each other');
+      }
+      return { ...head, t: message.t, body: { entries } };
+    }
+    case 'Snapshot':
+      return { ...head, t: message.t, body: readSnapshot(body) };
     default:
       throw new Refused('an unknown type');
   }
@@ -291,6 +402,13 @@ function readSnapshot(body: Readonly<Record<string, unknown>>): Snapshot {
     ),
     history: readList(body.history, 'history', 0, MAX_HISTORY).map(readEpochStart),
     appState: started ? readAppJson(body.appState, 'appState', MAX_APP_STATE_SIZE) : undefined,
+  };
+}
+
+function readLastEntry(body: Readonly<Record<string, unknown>>): LastEntryBody {
+  return {
+    lastSequence: readInteger(body.lastSequence, 'lastSequence', 0, MAX_INTEGER),
+    lastEntryEpoch: readEpoch(body.lastEntryEpoch, 'lastEntryEpoch'),
   };
 }
 

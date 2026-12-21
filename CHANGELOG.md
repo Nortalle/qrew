@@ -189,7 +189,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   snapshot (`adopt`); its log gives its entries after a number, 16 at most
   (`entriesAfter`). An entry, a refusal, an epoch or a snapshot sent in an
   older epoch is refused (SC-20), and an entry already applied with another
-  entry epoch shows a diverged log.
+  entry epoch shows a diverged log. The protocol encodes and checks
+  `Heartbeat`, `Away`, `Back`, `EpochStarted`, `EpochAck`, `EntriesRequest`,
+  `Entries` (up to 16 consecutive entries), `ResyncRequest` and `Snapshot`,
+  and gives the timing constants of heartbeats, silence and elections.
 
 ### Changed
 

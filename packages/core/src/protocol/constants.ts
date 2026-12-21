@@ -7,6 +7,9 @@ export const MAX_MESSAGE_SIZE = 64 * 1024;
 export const MAX_ACTION_SIZE = 4 * 1024;
 export const MAX_APP_STATE_SIZE = 32 * 1024;
 
-/** Timing, in milliseconds (message protocol, Constants). */
+/** Timing, in milliseconds (message protocol, Constants), tuned on phones (DR-07). */
+export const HEARTBEAT_INTERVAL = 1000;
+export const SILENCE_TIMEOUT = 4000;
+export const ELECTION_WAIT = 2000;
 export const LINK_OPEN_TIMEOUT = 15_000;
 export const JOIN_RETRY = 5000;

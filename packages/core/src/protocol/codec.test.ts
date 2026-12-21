@@ -107,6 +107,43 @@ const ACTION_REFUSED = {
 
 const LINK_STATE = { ...ENVELOPE, t: 'LinkState', body: { links: [ANA, SESSION] } };
 
+const HEARTBEAT = {
+  ...ENVELOPE,
+  t: 'Heartbeat',
+  body: { leader: ANA, lastSequence: 4, lastEntryEpoch: 1 },
+};
+const AWAY = { ...ENVELOPE, t: 'Away', body: {} };
+const BACK = { ...ENVELOPE, t: 'Back', body: {} };
+const EPOCH_STARTED = {
+  ...ENVELOPE,
+  e: 2,
+  t: 'EpochStarted',
+  body: { members: [BEN, ANA], lastSequence: 4, lastEntryEpoch: 1 },
+};
+const EPOCH_ACK = {
+  ...ENVELOPE,
+  from: ANA,
+  to: BEN,
+  e: 2,
+  t: 'EpochAck',
+  body: { lastSequence: 5, lastEntryEpoch: 1 },
+};
+const ENTRIES_REQUEST = { ...ENVELOPE, to: ANA, t: 'EntriesRequest', body: { from: 5, to: 20 } };
+const ENTRIES = {
+  ...ENVELOPE,
+  from: ANA,
+  to: BEN,
+  t: 'Entries',
+  body: { entries: [ENTRY.body, { ...ACTION_ENTRY.body, n: 3 }] },
+};
+const RESYNC_REQUEST = {
+  ...ENVELOPE,
+  to: ANA,
+  t: 'ResyncRequest',
+  body: { lastSequence: 5, lastEntryEpoch: 1 },
+};
+const SNAPSHOT = { ...WELCOME, t: 'Snapshot' };
+
 /** Connection data as an offer or answer code holds it, from a recorded description. */
 function data(description: string, kind: 'offer' | 'answer'): string {
   const encoded = encodeConnectionData(description, kind, '');
@@ -168,6 +205,15 @@ describe('encodeMessage and decodeMessage', () => {
     ['LinkState', LINK_STATE],
     ['ForwardedOffer', FORWARDED_OFFER],
     ['ForwardedAnswer', FORWARDED_ANSWER],
+    ['Heartbeat', HEARTBEAT],
+    ['Away', AWAY],
+    ['Back', BACK],
+    ['EpochStarted', EPOCH_STARTED],
+    ['EpochAck', EPOCH_ACK],
+    ['EntriesRequest', ENTRIES_REQUEST],
+    ['Entries', ENTRIES],
+    ['ResyncRequest', RESYNC_REQUEST],
+    ['Snapshot', SNAPSHOT],
   ])('give back a %s as the message protocol writes it', (_, message) => {
     expect(reEncoded(message)).toEqual(message);
   });
@@ -394,6 +440,51 @@ describe('Protocol: Transport and encoding: decodeMessage drops what fails valid
     expect(decoded(changed(message, 'body.data', value))).toBeInstanceOf(Invalid);
   });
 
+  it.each([
+    ['a leader that is not an identifier', 'body.leader', 'Ana'],
+    ['a negative lastSequence', 'body.lastSequence', -1],
+    ['no lastEntryEpoch', 'body.lastEntryEpoch', undefined],
+  ])('Heartbeat with %s', (_, path, value) => {
+    expect(decoded(changed(HEARTBEAT, path, value))).toBeInstanceOf(Invalid);
+  });
+
+  it.each([
+    ['no members', 'body.members', []],
+    ['a member that is not an identifier', 'body.members.0', 'Ben'],
+    ['a lastEntryEpoch of 0', 'body.lastEntryEpoch', 0],
+  ])('EpochStarted with %s', (_, path, value) => {
+    expect(decoded(changed(EPOCH_STARTED, path, value))).toBeInstanceOf(Invalid);
+  });
+
+  it.each([
+    ['EpochAck', EPOCH_ACK],
+    ['ResyncRequest', RESYNC_REQUEST],
+  ])('%s with a lastSequence that is not an integer', (_, message) => {
+    expect(decoded(changed(message, 'body.lastSequence', 1.5))).toBeInstanceOf(Invalid);
+  });
+
+  it.each([
+    ['a first number of 0', 'body.from', 0],
+    ['a last number before the first', 'body.to', 4],
+    ['no last number', 'body.to', undefined],
+  ])('EntriesRequest with %s', (_, path, value) => {
+    expect(decoded(changed(ENTRIES_REQUEST, path, value))).toBeInstanceOf(Invalid);
+  });
+
+  it.each([
+    ['no entries', 'body.entries', []],
+    ['an entry that is not an object', 'body.entries.0', 2],
+    ['an entry of an unknown kind', 'body.entries.0.kind', 'participant-renamed'],
+    ['entries that do not follow each other', 'body.entries.1.n', 4],
+    ['entries out of order', 'body.entries.1.n', 1],
+  ])('Entries with %s', (_, path, value) => {
+    expect(decoded(changed(ENTRIES, path, value))).toBeInstanceOf(Invalid);
+  });
+
+  it('Snapshot with a leader that is not a member', () => {
+    expect(decoded(changed(SNAPSHOT, 'body.leader', SESSION))).toBeInstanceOf(Invalid);
+  });
+
   it('accepts a LinkState without any link', () => {
     expect(decoded(changed(LINK_STATE, 'body.links', []))).not.toBeInstanceOf(Invalid);
   });
@@ -454,6 +545,31 @@ const LIMITS: readonly [string, number, (amount: number) => unknown][] = [
         members(count + 1)
           .slice(1)
           .map((member) => member?.id),
+      ),
+  ],
+  [
+    `an EpochStarted that ranks more than ${AppLimits.MAX_PARTICIPANTS} members`,
+    AppLimits.MAX_PARTICIPANTS,
+    (count) =>
+      changed(
+        EPOCH_STARTED,
+        'body.members',
+        members(count).map((member) => member?.id),
+      ),
+  ],
+  [
+    'an EntriesRequest for more than 16 entries',
+    16,
+    (count) => changed(ENTRIES_REQUEST, 'body.to', 5 + count - 1),
+  ],
+  [
+    'an Entries of more than 16 entries',
+    16,
+    (count) =>
+      changed(
+        ENTRIES,
+        'body.entries',
+        Array.from({ length: count }, (_, at) => ({ ...ACTION_ENTRY.body, n: at + 2 })),
       ),
   ],
   [
