@@ -19,6 +19,7 @@ import { encodeReplica } from '../protocol/replica-encoding.ts';
 import { ActionPipeline } from './action-pipeline.ts';
 import { AppAdapter } from './app-adapter.ts';
 import { HandshakeRunner } from './handshake-runner.ts';
+import { LeadershipRunner } from './leadership-runner.ts';
 import { MeshRunner } from './mesh-runner.ts';
 import type { Ports } from './ports.ts';
 import type { SessionApi, StateListener, Unsubscribe } from './session-api.ts';
@@ -42,6 +43,8 @@ const CHANGE_MEMBERS_OR_ROUTES: ReadonlySet<Envelope['t']> = new Set([
   'JoinRequest',
   'Welcome',
   'Entry',
+  'Entries',
+  'EpochStarted',
   'LinkState',
 ]);
 
@@ -62,6 +65,7 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
   private readonly mesh: MeshRunner;
   private readonly handshake: HandshakeRunner;
   private readonly pipeline: ActionPipeline;
+  private readonly leadership: LeadershipRunner;
 
   constructor(
     private readonly ports: Ports,
@@ -73,15 +77,17 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
       epoch: () => this.current?.session.epoch ?? Epoch.FIRST,
       seniority: () => this.current?.session.members.map(({ id }) => id) ?? [],
       received: (link, envelope) => this.received(link, envelope),
-      routeChanged: (member) => this.pipeline.routeChanged(member),
+      routeChanged: (member) => {
+        this.pipeline.routeChanged(member);
+        this.leadership.routeChanged(member);
+      },
       heartbeat: () => {
         const session = this.current?.session;
         if (session === undefined) return undefined;
         const { leader, last } = session;
         return { leader, lastSequence: last.n, lastEntryEpoch: last.epoch };
       },
-      // The election that a silent leader starts comes with the leadership runner (SC-19).
-      silent: () => undefined,
+      silent: (member) => this.leadership.silenceOf(member),
     });
     this.handshake = new HandshakeRunner(ports, offerPrefix, this.mesh, {
       changed: () => this.show(),
@@ -91,7 +97,14 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
     this.pipeline = new ActionPipeline(this.mesh, {
       replica: () => this.current,
       app: () => this.app,
+      catchingUp: () => this.leadership.catchingUp(),
       keep: (replica, events) => this.keep(replica, events),
+    });
+    this.leadership = new LeadershipRunner(this.mesh, this.pipeline, ports.clock, {
+      replica: () => this.current,
+      app: () => this.app,
+      keep: (replica, events) => this.keep(replica, events),
+      hidden: () => ports.visibility.isHidden(),
     });
     ports.transport.listen(this);
     ports.visibility.listen(this);
@@ -207,10 +220,12 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
     if (this.current !== undefined) this.mesh.broadcast({ t: 'Away', body: {} });
   }
 
-  /** Back on the page, a member tells the others (DR-07). */
+  /** Back on the page, a member tells the others, then its election starts if its leader is gone (DR-07). */
   visible(): void {
     this.handshake.visible();
-    if (this.current !== undefined) this.mesh.broadcast({ t: 'Back', body: {} });
+    if (this.current === undefined) return;
+    this.mesh.broadcast({ t: 'Back', body: {} });
+    this.leadership.visible();
   }
 
   private received(link: LinkId, envelope: Envelope): void {
@@ -223,16 +238,43 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
     } else if (envelope.t === 'ProposeAction') {
       this.pipeline.proposal(envelope.from, envelope.body);
     } else if (envelope.t === 'Entry') {
-      if (this.fromLeader(envelope)) this.pipeline.entry(envelope.body, envelope.e);
+      this.entry(envelope);
     } else if (envelope.t === 'ActionRefused') {
       if (this.fromLeader(envelope)) this.pipeline.refused(envelope.body, envelope.e);
     } else if (envelope.t === 'ForwardedOffer') {
       void this.handshake.offered(envelope.from, link, envelope.body.data);
     } else if (envelope.t === 'ForwardedAnswer') {
       this.handshake.answered(envelope.from, envelope.body.data);
+    } else {
+      this.toLeadership(envelope);
     }
     // A new member, or a new route to one, may start a forwarded handshake (SC-08).
     if (CHANGE_MEMBERS_OR_ROUTES.has(envelope.t)) this.handshake.reconcile();
+  }
+
+  /**
+   * An Entry counts from the leader that this device follows; one from a
+   * leader of a newer epoch is kept with that leader's EpochStarted, if
+   * this device kept it aside (message protocol, Ordering).
+   */
+  private entry(envelope: Envelope & { readonly t: 'Entry' }): void {
+    const epoch = this.current?.session.epoch;
+    if (this.fromLeader(envelope)) this.pipeline.entry(envelope.body, envelope.e);
+    else if (epoch?.isOlderThan(envelope.e) === true) {
+      this.leadership.newerEntry(envelope.from, envelope.body, envelope.e);
+    }
+  }
+
+  /** The messages of elections, epochs and catching up go to the leadership runner. */
+  private toLeadership(envelope: Envelope): void {
+    const { from, e } = envelope;
+    if (envelope.t === 'Away') this.leadership.awayOf(from);
+    else if (envelope.t === 'Back') this.leadership.backOf(from);
+    else if (envelope.t === 'Heartbeat') this.leadership.heartbeat(from, envelope.body, e);
+    else if (envelope.t === 'EpochStarted') this.leadership.epochStarted(from, envelope.body, e);
+    else if (envelope.t === 'EpochAck') this.leadership.epochAck(from, envelope.body);
+    else if (envelope.t === 'EntriesRequest') this.leadership.entriesRequest(from, envelope.body);
+    else if (envelope.t === 'Entries') this.leadership.entries(from, envelope.body, e);
   }
 
   /** Whether a message comes from the leader that this device follows: only its entries and refusals count. */

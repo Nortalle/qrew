@@ -1,7 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { Entry } from '../domain/entry.ts';
+import { Epoch } from '../domain/epoch.ts';
 import type { ParticipantId } from '../domain/participant-id.ts';
 import { toBase64Url } from '../protocol/base64url.ts';
-import { HEARTBEAT_INTERVAL } from '../protocol/constants.ts';
+import { encodeMessage, type Message } from '../protocol/codec.ts';
+import {
+  ELECTION_WAIT,
+  ENTRIES_WAIT,
+  HEARTBEAT_INTERVAL,
+  PROTOCOL_VERSION,
+  SILENCE_TIMEOUT,
+} from '../protocol/constants.ts';
 import { decodeUtf8 } from '../protocol/utf8.ts';
 import { FakeWorld } from '../testing/fake-world.ts';
 import { MemoryStorage } from '../testing/memory-storage.ts';
@@ -41,6 +50,7 @@ function fail(message: string): never {
 
 interface Sent {
   readonly t: string;
+  readonly to?: string;
   readonly body: Record<string, unknown>;
 }
 
@@ -52,11 +62,56 @@ function sentBy(device: TestDevice): () => Sent[] {
     sent.mock.calls.slice(from).map(([, bytes]): Sent => JSON.parse(decodeUtf8(bytes) ?? ''));
 }
 
+const typesOf = (sent: readonly Sent[]) => sent.flatMap(({ t }) => (t === 'Heartbeat' ? [] : [t]));
+
 const idOf = (device: TestDevice): ParticipantId =>
   device.logic.replica?.self ?? fail('expected a member');
 
 /** The device's participant identifier, as the envelopes carry it. */
 const encodedId = (device: TestDevice) => toBase64Url(idOf(device).bytes);
+
+/** Whether the device follows the other device as its leader. */
+const follows = (device: TestDevice, leader: TestDevice) =>
+  device.logic.replica?.session.leader.compare(idOf(leader)) === 0;
+
+const epochOf = (device: TestDevice) => device.logic.replica?.session.epoch.number;
+
+const epoch = (number: number) => Epoch.of(number) ?? fail('expected an epoch');
+
+let nextId = 1_000_000;
+
+/** A message from another member arrives at the device, as that member would send it in that epoch. */
+function arrives(
+  world: FakeWorld,
+  device: TestDevice,
+  name: string,
+  from: TestDevice,
+  e: Epoch,
+  message: Message,
+): void {
+  const [link] = world.network.openLinks(name);
+  if (link === undefined) throw new Error(`expected a link of ${name}'s`);
+  nextId += 1;
+  const envelope = { v: PROTOCOL_VERSION, id: nextId, from: idOf(from), e, ...message };
+  device.logic.message(link, encodeMessage(envelope));
+}
+
+/** An EpochStarted from the sender, in that epoch, naming these members. */
+function epochStarted(members: readonly TestDevice[]): Message {
+  return {
+    t: 'EpochStarted',
+    body: { members: members.map(idOf), lastSequence: 0, lastEntryEpoch: Epoch.FIRST },
+  };
+}
+
+/**
+ * Ana's messages to Ben are lost while Ben's reach her: Ben finds her
+ * silent and starts an epoch, which reaches Chloe while she still hears Ana.
+ */
+async function benLeadsWhileChloeHearsAna(world: FakeWorld) {
+  world.network.drop('Ana', 'Ben');
+  await world.pass(SILENCE_TIMEOUT + HEARTBEAT_INTERVAL);
+}
 
 describe('SessionLogic, heartbeats', () => {
   it('DR-07: a member sends a `Heartbeat` every `HEARTBEAT_INTERVAL`, with the leader it follows and its last entry, and a device in no session sends none', async () => {
@@ -76,5 +131,279 @@ describe('SessionLogic, heartbeats', () => {
     const none = sentBy(alone);
     await world.pass(HEARTBEAT_INTERVAL * 3);
     expect(none()).toEqual([]);
+  });
+});
+
+describe('SessionLogic, an election', () => {
+  it('SC-19: no election before the leader has been silent for `SILENCE_TIMEOUT`, one then', async () => {
+    const { world, ana, ben, chloe } = await sessionWith(3);
+    let heard = world.clock.now();
+    const message = ben.logic.message.bind(ben.logic);
+    vi.spyOn(ben.logic, 'message').mockImplementation((link, bytes) => {
+      if (JSON.parse(decodeUtf8(bytes) ?? '').from === encodedId(ana)) heard = world.clock.now();
+      message(link, bytes);
+    });
+    await world.pass(HEARTBEAT_INTERVAL / 2);
+    world.network.silence('Ana');
+    const sent = sentBy(ben);
+    await world.pass(heard + SILENCE_TIMEOUT - 1 - world.clock.now());
+    expect(typesOf(sent())).not.toContain('EpochStarted');
+    await world.pass(1);
+    expect(typesOf(sent())).toContain('EpochStarted');
+    expect([epochOf(ben), epochOf(chloe)]).toEqual([2, 2]);
+  });
+
+  it("SC-19: a follower that does not rank first waits `ELECTION_WAIT` for the first in rank, then ranks again without it; the new leader's `EpochStarted` leaves out a skipped candidate", async () => {
+    const { world, ben, chloe, dan } = await sessionWith(4);
+    // Ben's epoch reaches neither Chloe nor Dan.
+    world.network.drop('Ben', 'Chloe', ['EpochStarted']);
+    world.network.drop('Ben', 'Dan', ['EpochStarted']);
+    world.network.silence('Ana');
+    const sent = sentBy(chloe);
+    await world.pass(SILENCE_TIMEOUT);
+    expect(typesOf(sent())).not.toContain('EpochStarted');
+    await world.pass(ELECTION_WAIT);
+    const started = sent().find(({ t }) => t === 'EpochStarted');
+    expect(started?.body['members']).toEqual([encodedId(chloe), encodedId(dan)]);
+    expect(follows(dan, chloe)).toBe(true);
+    expect(follows(chloe, chloe)).toBe(true);
+    expect(epochOf(ben)).toBe(2);
+  });
+
+  it("DR-07: a leader's `Away` starts an election at once, a follower's does not", async () => {
+    const { world, ben, chloe, devices } = await sessionWith(3);
+    chloe.visibility.hide();
+    await world.settle();
+    expect(devices.map(epochOf)).toEqual([1, 1, 1]);
+    chloe.visibility.show();
+    devices[0]?.visibility.hide();
+    await world.settle();
+    expect(devices.map(epochOf)).toEqual([2, 2, 2]);
+    expect(follows(chloe, ben)).toBe(true);
+  });
+
+  it('DR-07: a member back after `Away` is ranked again', async () => {
+    const { world, ben, chloe } = await sessionWith(3);
+    ben.visibility.hide();
+    await world.settle();
+    ben.visibility.show();
+    await world.settle();
+    world.network.silence('Ana');
+    await world.pass(SILENCE_TIMEOUT);
+    expect(follows(chloe, ben)).toBe(true);
+    expect(follows(ben, ben)).toBe(true);
+  });
+
+  it('SC-19, DR-07: an election under way ends when its leader is heard again and not away', async () => {
+    const { world, ana, ben, chloe } = await sessionWith(3);
+    // Chloe alone misses Ana's messages: she ranks Ben first and waits for his epoch.
+    world.network.drop('Ana', 'Chloe');
+    const sent = sentBy(chloe);
+    await world.pass(SILENCE_TIMEOUT);
+    // Ana's next Heartbeat reaches her, before ELECTION_WAIT has passed: her election ends.
+    world.network.restore('Chloe');
+    await world.pass(ELECTION_WAIT * 2);
+    expect(typesOf(sent())).not.toContain('EpochStarted');
+    expect(follows(chloe, ana)).toBe(true);
+    expect(epochOf(chloe)).toBe(1);
+
+    // Ana's Away reaches Chloe alone, then her Back: Chloe's election ends again.
+    world.network.drop('Ana', 'Ben', ['Away']);
+    ana.visibility.hide();
+    await world.settle();
+    ana.visibility.show();
+    await world.pass(ELECTION_WAIT * 2);
+    expect(typesOf(sent())).not.toContain('EpochStarted');
+    expect([follows(ben, ana), follows(chloe, ana)]).toEqual([true, true]);
+  });
+
+  it('SC-19: a kept `EpochStarted` whose sender is no longer heard is not followed: the device ranks', async () => {
+    const { world, ben, chloe } = await sessionWith(3);
+    await benLeadsWhileChloeHearsAna(world);
+    expect([epochOf(ben), epochOf(chloe)]).toEqual([2, 1]);
+    world.network.silence('Ben');
+    await world.pass(SILENCE_TIMEOUT);
+    world.network.silence('Ana');
+    await world.pass(SILENCE_TIMEOUT);
+    // Chloe ranks only herself, above the epoch she kept aside.
+    expect(follows(chloe, chloe)).toBe(true);
+    expect(epochOf(chloe)).toBe(3);
+  });
+
+  it('SC-19: the kept `EpochStarted` is the one with the highest epoch, then the sender with the higher seniority, and the entries that its sender numbers meanwhile are applied once the device follows it', async () => {
+    const { world, ana, ben, chloe, dan } = await sessionWith(4);
+    const arrive = (from: TestDevice, e: Epoch, message: Message) =>
+      arrives(world, chloe, 'Chloe', from, e, message);
+    arrive(dan, epoch(2), epochStarted([dan, chloe]));
+    arrive(ben, epoch(2), epochStarted([ben, chloe]));
+    const last = chloe.logic.replica?.session.last ?? fail('expected a replica');
+    const entry = (n: number, payload: string): Entry => ({
+      n,
+      epoch: epoch(2),
+      kind: 'action',
+      action: { proposer: idOf(chloe), counter: 1, payload },
+    });
+    // Dan's entries are dropped: Ben ranks before him in epoch 2.
+    arrive(dan, epoch(2), { t: 'Entry', body: entry(last.n + 1, 'by Dan') });
+    arrive(ben, epoch(2), { t: 'Entry', body: entry(last.n + 1, 'by Ben') });
+    expect([epochOf(chloe), follows(chloe, ana)]).toEqual([1, true]);
+
+    world.network.silence('Ana');
+    await world.pass(SILENCE_TIMEOUT);
+    expect(follows(chloe, ben)).toBe(true);
+    expect(chloe.logic.replica?.session.log.at(-1)).toMatchObject({ n: last.n + 1 });
+    expect(chloe.shown()?.appState).toMatchObject({ action: 'by Ben' });
+
+    // A higher epoch replaces a kept one, whatever its sender's seniority.
+    const { world: other, ben: ben2, chloe: chloe2, dan: dan2 } = await sessionWith(4);
+    arrives(other, chloe2, 'Chloe', ben2, epoch(2), epochStarted([ben2, chloe2]));
+    arrives(other, chloe2, 'Chloe', dan2, epoch(3), epochStarted([dan2, chloe2]));
+    other.network.silence('Ana');
+    await other.pass(SILENCE_TIMEOUT);
+    expect(follows(chloe2, dan2)).toBe(true);
+    expect(epochOf(chloe2)).toBe(3);
+  });
+
+  it('DR-07: a `Heartbeat` from the leader it follows that names another leader starts its election, and it follows the kept `EpochStarted` that names it', async () => {
+    const { world, ana, ben, chloe } = await sessionWith(3);
+    await benLeadsWhileChloeHearsAna(world);
+    expect([follows(chloe, ana), epochOf(chloe)]).toEqual([true, 1]);
+    const last = chloe.logic.replica?.session.last ?? fail('expected a replica');
+    arrives(world, chloe, 'Chloe', ana, epoch(2), {
+      t: 'Heartbeat',
+      body: { leader: idOf(ben), lastSequence: last.n, lastEntryEpoch: last.epoch },
+    });
+    expect(follows(chloe, ben)).toBe(true);
+    expect(epochOf(chloe)).toBe(2);
+  });
+
+  it("DR-07: a device whose page is hidden ranks nobody when its leader goes silent, and follows at once a new leader's `EpochStarted` that names it", async () => {
+    const { world, ben, chloe } = await sessionWith(3);
+    // Hidden, Chloe follows Ben's epoch at once, though she still hears Ana.
+    chloe.visibility.hide();
+    await benLeadsWhileChloeHearsAna(world);
+    expect(follows(chloe, ben)).toBe(true);
+
+    // Hidden, Dan's leader and Ben go silent: Dan ranks nobody, though he would rank first.
+    const { world: other, ana: ana2, dan } = await sessionWith(4);
+    dan.visibility.hide();
+    await other.settle();
+    for (const name of ['Ana', 'Ben', 'Chloe']) other.network.silence(name);
+    const sent = sentBy(dan);
+    await other.pass(SILENCE_TIMEOUT + ELECTION_WAIT * 3);
+    expect(typesOf(sent())).not.toContain('EpochStarted');
+    expect(follows(dan, ana2)).toBe(true);
+  });
+
+  it('DR-07: a device whose page is hidden follows at once the `EpochStarted` it kept aside when its leader goes silent, if its sender is heard', async () => {
+    const { world, ben, chloe } = await sessionWith(3);
+    await benLeadsWhileChloeHearsAna(world);
+    expect(epochOf(chloe)).toBe(1);
+    chloe.visibility.hide();
+    await world.settle();
+    const sent = sentBy(chloe);
+    world.network.silence('Ana');
+    await world.pass(SILENCE_TIMEOUT);
+    expect(follows(chloe, ben)).toBe(true);
+    expect(typesOf(sent())).toEqual(['EpochAck']);
+  });
+
+  it('DR-07: a device whose page becomes visible starts its election only if its leader is still silent, away or gone', async () => {
+    const { world, ana, chloe } = await sessionWith(3);
+    chloe.visibility.hide();
+    await world.settle();
+    chloe.visibility.show();
+    await world.pass(ELECTION_WAIT);
+    expect([follows(chloe, ana), epochOf(chloe)]).toEqual([true, 1]);
+
+    // Hidden, Chloe waits while Ana and Ben go silent; visible again, she leads alone.
+    chloe.visibility.hide();
+    await world.settle();
+    world.network.silence('Ana');
+    world.network.silence('Ben');
+    await world.pass(SILENCE_TIMEOUT * 2);
+    expect(epochOf(chloe)).toBe(1);
+    chloe.visibility.show();
+    await world.settle();
+    expect(follows(chloe, chloe)).toBe(true);
+    expect(epochOf(chloe)).toBe(2);
+  });
+});
+
+/**
+ * Ana numbers Chloe's first action, which reaches Chloe and Dan, then her
+ * second, which reaches Chloe only; Ben has neither when Ana goes silent.
+ */
+async function longerLogs() {
+  const session = await sessionWith(4);
+  const { world, chloe } = session;
+  world.network.drop('Ana', 'Ben', ['Entry']);
+  chloe.logic.proposeAction('first');
+  await world.settle();
+  world.network.drop('Ana', 'Dan', ['Entry']);
+  chloe.logic.proposeAction('second');
+  await world.settle();
+  return session;
+}
+
+describe('SessionLogic, a new leader catching up', () => {
+  it("SC-19: a source answers `EntriesRequest` with the `Entries` after the new leader's last entry when its log holds that entry", async () => {
+    const { world, ben, chloe } = await longerLogs();
+    const sent = sentBy(chloe);
+    const last = ben.logic.replica?.session.last ?? fail('expected a replica');
+    const ask = (lastSequence: number, lastEntryEpoch: Epoch) =>
+      arrives(world, chloe, 'Chloe', ben, epoch(1), {
+        t: 'EntriesRequest',
+        body: { lastSequence, lastEntryEpoch },
+      });
+    ask(last.n, last.epoch);
+    ask(last.n, epoch(2));
+    const replies = sent().filter(({ t }) => t === 'Entries');
+    expect(replies).toEqual([
+      expect.objectContaining({
+        to: encodedId(ben),
+        body: {
+          entries: [
+            expect.objectContaining({ n: last.n + 1 }),
+            expect.objectContaining({ n: last.n + 2 }),
+          ],
+        },
+      }),
+    ]);
+  });
+
+  it('SC-19: a new leader sends `EntriesRequest` again when its route to the source changes, and gives up a source that does not answer within `ENTRIES_WAIT` for the next longest log acknowledged by a member still heard', async () => {
+    const { world, ben, chloe, dan } = await longerLogs();
+    const own = ben.logic.replica?.session.last.n ?? fail('expected a replica');
+    // Chloe's answers never reach Ben, on their link or through Dan.
+    world.network.drop('Chloe', 'Ben', ['Entries']);
+    world.network.drop('Chloe', 'Dan', ['Entries']);
+    const toChloe = sentBy(ben);
+    world.network.silence('Ana');
+    await world.pass(SILENCE_TIMEOUT);
+    const requests = (to: TestDevice) =>
+      toChloe().filter(
+        ({ t, to: receiver }) => t === 'EntriesRequest' && receiver === encodedId(to),
+      );
+    expect(requests(chloe)).toHaveLength(1);
+
+    // Ben's link with Chloe closes: he asks again, through Dan.
+    await world.pass(ENTRIES_WAIT / 2);
+    const [, benToChloe] = world.network.openLinks('Ben');
+    if (benToChloe === undefined) throw new Error('expected a link');
+    ben.transport.close(benToChloe);
+    await world.settle();
+    expect(requests(chloe)).toHaveLength(2);
+    expect(requests(dan)).toHaveLength(0);
+    await world.pass(ENTRIES_WAIT - 1);
+    expect(requests(dan)).toHaveLength(0);
+    await world.pass(1);
+    // Chloe given up, Ben fetches Dan's shorter log, then leads.
+    expect(requests(dan)).toHaveLength(1);
+    expect(ben.logic.replica?.session.last.n).toBe(own + 1);
+    expect(follows(dan, ben)).toBe(true);
+    ben.logic.proposeAction('third');
+    await world.settle();
+    expect(ben.logic.replica?.session.last.n).toBe(own + 2);
   });
 });

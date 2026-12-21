@@ -11,12 +11,19 @@ import type { ActionRefusedBody, JoinRequestBody, ProposeActionBody } from '../p
 import type { AppAdapter } from './app-adapter.ts';
 import type { MeshRunner } from './mesh-runner.ts';
 
+/** A proposal or a join request that a new leader keeps aside until it has caught up. */
+type KeptAside =
+  | { readonly sender: ParticipantId; readonly body: ProposeActionBody }
+  | { readonly link: LinkId; readonly body: JoinRequestBody };
+
 /** What the action pipeline asks of the session logic. */
 export interface PipelineHost {
   /** This device's replica, once it is a member. */
   replica(): Replica | undefined;
   /** The session's app, once there is a session. */
   app(): AppAdapter | undefined;
+  /** This device leads an epoch and has not caught up yet (Catching up). */
+  catchingUp(): boolean;
   /**
    * The replica that a command gave becomes this device's and is saved; the
    * domain events that the screens show are told there, then the state is shown.
@@ -37,6 +44,12 @@ export class ActionPipeline {
    * by the proposer's base64url identifier: a repeat of it gets the same answer (DR-03).
    */
   private readonly lastRefusals = new Map<string, ActionRefusedBody>();
+  /**
+   * On a new leader that has not caught up, the proposals and join requests
+   * that reached it, resends included, in their order of arrival (message
+   * protocol, Catching up).
+   */
+  private keptAside: KeptAside[] = [];
 
   constructor(
     private readonly mesh: MeshRunner,
@@ -63,9 +76,14 @@ export class ActionPipeline {
    * without asking the app's rules again (DR-03); an accepted one is
    * numbered and sent to everyone (SC-17).
    */
-  proposal(sender: ParticipantId, { counter, action }: ProposeActionBody): void {
+  proposal(sender: ParticipantId, proposed: ProposeActionBody): void {
     const replica = this.host.replica();
     if (replica?.session.leader.compare(replica.self) !== 0) return;
+    if (this.host.catchingUp()) {
+      this.keptAside.push({ sender, body: proposed });
+      return;
+    }
+    const { counter, action } = proposed;
     const proposer = toBase64Url(sender.bytes);
     const last = this.lastRefusals.get(proposer);
     if (last?.counter === counter) {
@@ -107,6 +125,10 @@ export class ActionPipeline {
     const replica = this.host.replica();
     const app = this.host.app();
     if (replica === undefined || app === undefined) return;
+    if (this.host.catchingUp()) {
+      this.keptAside.push({ link, body });
+      return;
+    }
     const { participant, displayName, realAddress } = body;
     let welcomed = replica;
     if (!replica.session.members.some(({ id }) => id.compare(participant) === 0)) {
@@ -151,6 +173,33 @@ export class ActionPipeline {
     this.settled(replica, replica.record(applied), applied.events);
   }
 
+  /**
+   * This device follows a new leader, after its EpochStarted, or leads and
+   * has caught up. A follower resends its pending proposal, with the same
+   * counter, to the new leader. A new leader numbers its own kept proposals
+   * in order, then handles what it kept aside in arrival order, the repeat
+   * check first (DR-03, message protocol, Catching up).
+   */
+  leaderChanged(): void {
+    const replica = this.host.replica();
+    if (replica === undefined) return;
+    const { leader } = replica.session;
+    if (leader.compare(replica.self) !== 0) {
+      this.keptAside = [];
+      this.lastRefusals.clear();
+      if (replica.pending !== undefined) this.send(leader, replica.pending);
+      return;
+    }
+    if (this.host.catchingUp()) return;
+    this.underWay();
+    const aside = this.keptAside;
+    this.keptAside = [];
+    for (const kept of aside) {
+      if ('link' in kept) this.admit(kept.link, kept.body);
+      else this.proposal(kept.sender, kept.body);
+    }
+  }
+
   /** Keeps the replica that a command gave; if its pending proposal changed, the new one goes. */
   private settled(before: Replica, after: Replica, events: readonly DomainEvent[]): void {
     this.host.keep(after, events);
@@ -160,8 +209,8 @@ export class ActionPipeline {
 
   /**
    * The pending proposal goes: the leader numbers its own at once, each kept
-   * one in turn; another participant sends ProposeAction to the leader it
-   * follows, through the relays of its route.
+   * one in turn, once it has caught up; another participant sends
+   * ProposeAction to the leader it follows, through the relays of its route.
    */
   private underWay(): void {
     for (;;) {
@@ -173,6 +222,7 @@ export class ActionPipeline {
         this.send(leader, pending);
         return;
       }
+      if (this.host.catchingUp()) return;
       const refusal = this.number(replica, pending);
       if (refusal !== undefined) {
         const refused = replica.refused(pending.counter, refusal, replica.session.epoch);

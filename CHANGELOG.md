@@ -202,6 +202,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   visible again; a member from which nothing arrives, by any route, for
   `SILENCE_TIMEOUT` is silent, and one away only once no route reaches it
   (DR-07).
+  When the leader it follows is silent or away, a participant follows the
+  new leader's `EpochStarted` that it kept aside, or ranks by seniority the
+  members it hears that are not away: the first starts an epoch one higher
+  than any it knows and names every member it hears, away ones included;
+  the others wait `ELECTION_WAIT` for it, then skip it. An `EpochStarted`
+  that comes while the leader is still heard is kept aside, with the entries
+  of its sender, and an election ends when the leader is heard again; a
+  participant whose page is hidden ranks nobody and follows at once an epoch
+  that names it (SC-19, DR-07). A new leader numbers nothing before it has
+  caught up: it waits for the `EpochAck` of the members it named, fetches
+  the longest log acknowledged, page after page, from a source it still
+  hears, giving up a source that no route reaches or that does not answer
+  within `ENTRIES_WAIT`, then numbers its own kept proposals and what it
+  kept aside; each follower resends its pending proposal to the new leader
+  (DR-03).
 
 ### Changed
 
