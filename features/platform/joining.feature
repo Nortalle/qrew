@@ -62,6 +62,7 @@ Feature: Join a session
     And the session has <limit> participants
     When Eva tries to join the session through a QR handshake with Ana
     Then Eva's device tells her that the session is full
+    And Ana's device tells her that the newcomer could not join because the session is full
     And Eva is not a participant of the session
 
     Examples:
