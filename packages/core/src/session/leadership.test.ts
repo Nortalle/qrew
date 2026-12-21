@@ -1,3 +1,4 @@
+import type { AppContract, Json } from '@qrew/sdk';
 import { describe, expect, it, vi } from 'vitest';
 import type { Entry } from '../domain/entry.ts';
 import { Epoch } from '../domain/epoch.ts';
@@ -78,6 +79,12 @@ const follows = (device: TestDevice, leader: TestDevice) =>
 const epochOf = (device: TestDevice) => device.logic.replica?.session.epoch.number;
 
 const epoch = (number: number) => Epoch.of(number) ?? fail('expected an epoch');
+
+/** The entries that the device numbered or applied after this number: an action's payload, or the entry's kind. */
+const entriesAfter = (device: TestDevice, n: number) =>
+  (device.logic.replica?.session.log ?? [])
+    .filter((entry) => entry.n > n)
+    .map((entry) => (entry.kind === 'action' ? entry.action.payload : entry.kind));
 
 let nextId = 1_000_000;
 
@@ -471,6 +478,60 @@ describe('SessionLogic, a new leader catching up', () => {
     await world.settle();
     expect(to(dan)).toHaveLength(1);
     expect(ben.logic.replica?.session.last.n).toBe(own.n + 1);
+  });
+});
+
+describe("SessionLogic, the leader's own proposals and kept join requests", () => {
+  it('SC-08, SC-19: a JoinRequest that reaches a new leader while it catches up is kept aside, then handled once it has caught up, after its own kept proposals and the ProposeAction that came first', async () => {
+    const { world, ben, chloe, dan } = await longerLogs();
+    const own = ben.logic.replica?.session.last.n ?? fail('expected a replica');
+    // Chloe's answers never reach Ben: he catches up from Dan, ENTRIES_WAIT later.
+    world.network.drop('Chloe', 'Ben', ['Entries']);
+    world.network.drop('Chloe', 'Dan', ['Entries']);
+    world.network.silence('Ana');
+    await world.pass(SILENCE_TIMEOUT);
+    expect([follows(ben, ben), follows(dan, ben), follows(chloe, ben)]).toEqual([true, true, true]);
+    ben.logic.proposeAction('by Ben');
+    dan.logic.proposeAction('by Dan');
+    await world.settle();
+    const eve = deviceIn(world, 'Eve', 5, [listApp], new MemoryStorage());
+    await joinThrough(ben, eve, 'Eve');
+    // All kept aside: nothing numbered, Eve not welcomed.
+    expect(entriesAfter(ben, own)).toEqual([]);
+    expect(eve.logic.replica).toBeUndefined();
+
+    await world.pass(ENTRIES_WAIT);
+    expect(entriesAfter(ben, own)).toEqual(['first', 'by Ben', 'by Dan', 'participantJoined']);
+    expect(eve.logic.replica?.session.members).toHaveLength(5);
+    expect(entriesAfter(dan, own)).toEqual(entriesAfter(ben, own));
+  });
+
+  it("SC-18, DR-17: the leader's own proposal that the app refuses, by its rules or while paused, is dropped, sent to no one, and its next one is numbered", async () => {
+    const pickyApp: AppContract<Json> = {
+      ...listApp,
+      minParticipants: 2,
+      validate: (_state, action) => action !== 'refused',
+    };
+    const world = new FakeWorld();
+    const [ana, ben] = ['Ana', 'Ben'].map((name, at) =>
+      deviceIn(world, name, at + 1, [pickyApp], new MemoryStorage()),
+    );
+    if (ana === undefined || ben === undefined) throw new Error('expected two devices');
+    await sessionOf(ana, 'Ana');
+    // Alone, below the app's minimum: paused.
+    ana.logic.proposeAction('while paused');
+    await world.settle();
+    expect(ana.logic.replica?.proposals).toEqual([]);
+    await joinThrough(ana, ben, 'Ben');
+    const own = ana.logic.replica?.session.last.n ?? fail('expected a replica');
+    const sent = sentBy(ana);
+    ana.logic.proposeAction('refused');
+    ana.logic.proposeAction('next');
+    await world.settle();
+    expect(entriesAfter(ana, own)).toEqual(['next']);
+    expect(entriesAfter(ben, own)).toEqual(['next']);
+    expect(ana.logic.replica?.proposals).toEqual([]);
+    expect(typesOf(sent())).toEqual(['Entry']);
   });
 });
 
