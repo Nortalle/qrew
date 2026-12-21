@@ -254,6 +254,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     their timers and links under way, a QR flow under way), and
     `LEAVE_GRACE` later its mesh runner closes every link and forgets the
     session's members, so that a session joined next starts afresh.
+- Platform error cases (Step 6, slice 5), refusals:
+  - The protocol version and the oldest compatible one become 2, since
+    slice 5 changes the entries' fields (message protocol, Choices); the
+    tests that wrote version 1 write the constants, and the fixtures that
+    carried it are made at version 2.
 
 ### Changed
 

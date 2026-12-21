@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ParticipantId } from '../domain/participant-id.ts';
 import { encodeMessage, type Message } from '../protocol/codec.ts';
+import { PROTOCOL_VERSION } from '../protocol/constants.ts';
 import { FakeWorld } from '../testing/fake-world.ts';
 import { MemoryStorage } from '../testing/memory-storage.ts';
 import {
@@ -26,7 +27,10 @@ function deliver(
   if (link === undefined || epoch === undefined) throw new Error('expected a member with a link');
   // Identifiers above those that the devices number, distinct for each message.
   nextId += 1;
-  device.logic.message(link, encodeMessage({ v: 1, id: nextId, from, e: epoch, ...message }));
+  device.logic.message(
+    link,
+    encodeMessage({ v: PROTOCOL_VERSION, id: nextId, from, e: epoch, ...message }),
+  );
 }
 
 describe('SessionLogic, a follower', () => {

@@ -9,6 +9,7 @@ import {
   Invalid,
   toDescription,
 } from './connection-data.ts';
+import { OLDEST_COMPATIBLE, PROTOCOL_VERSION } from './constants.ts';
 import {
   CHROMIUM_ANSWER,
   CHROMIUM_OFFER as RECORDED_CHROMIUM_OFFER,
@@ -100,7 +101,7 @@ describe('ADR-0016: encodeConnectionData and decodeConnectionData', () => {
   it('keeps the UDP host candidates of a Chromium offer, in order', () => {
     const data = decoded(encodeConnectionData(CHROMIUM_OFFER, 'offer'));
     expect(data).toMatchObject({
-      versions: { version: 1, oldestCompatible: 1 },
+      versions: { version: PROTOCOL_VERSION, oldestCompatible: OLDEST_COMPATIBLE },
       kind: 'offer',
       setup: 'actpass',
       ufrag: 'EsAw',
@@ -128,7 +129,7 @@ describe('ADR-0016: encodeConnectionData and decodeConnectionData', () => {
     const bytes = fromBase64Url(typeof text === 'string' ? text : '') ?? new Uint8Array();
     // 3 + (1 + 4) + (1 + 24) + 32 + 1 + (1 + 16 + 2) + (1 + 4 + 2)
     expect(bytes).toHaveLength(92);
-    expect(Array.from(bytes.subarray(0, 3))).toEqual([1, 1, 0b0001]);
+    expect(Array.from(bytes.subarray(0, 3))).toEqual([PROTOCOL_VERSION, OLDEST_COMPATIBLE, 0b0001]);
   });
 
   it('writes the setup role in bits 2 and 3', () => {
@@ -310,14 +311,15 @@ describe('decodeConnectionData refuses what is not connection data', () => {
   const pwd = valid.slice(8, 33);
   const fingerprint = valid.slice(33, 65);
   const ipv4 = [0, 10, 0, 0, 1, 0x13, 0x88];
+  const versions = [PROTOCOL_VERSION, OLDEST_COMPATIBLE];
 
   it.each([
     ['text that is not base64url', '!!!!'],
-    ['fewer than 3 bytes', encode([1, 1])],
-    ['the kind 0', encode([1, 1, 0], ufrag, pwd, fingerprint, [1], ipv4)],
-    ['the kind refusal, which this slice does not read', encode([1, 1, 3])],
-    ['the setup role 3', encode([1, 1, 0b1101], ufrag, pwd, fingerprint, [1], ipv4)],
-    ['reserved bits set', encode([1, 1, 0b10001], ufrag, pwd, fingerprint, [1], ipv4)],
+    ['fewer than 3 bytes', encode(versions)],
+    ['the kind 0', encode([...versions, 0], ufrag, pwd, fingerprint, [1], ipv4)],
+    ['the kind refusal, which this slice does not read', encode([...versions, 3])],
+    ['the setup role 3', encode([...versions, 0b1101], ufrag, pwd, fingerprint, [1], ipv4)],
+    ['reserved bits set', encode([...versions, 0b10001], ufrag, pwd, fingerprint, [1], ipv4)],
     ['a user fragment of 3 bytes', encode(header, [3, 97, 98, 99], pwd, fingerprint, [1], ipv4)],
     ['only the header', encode(header)],
     ['a user fragment cut short', encode(header, [10, 97, 98])],

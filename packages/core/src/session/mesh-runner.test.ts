@@ -9,6 +9,7 @@ import {
   ELECTION_WAIT,
   HEARTBEAT_INTERVAL,
   LEAVE_GRACE,
+  PROTOCOL_VERSION,
   SILENCE_TIMEOUT,
 } from '../protocol/constants.ts';
 import { decodeUtf8, encodeUtf8 } from '../protocol/utf8.ts';
@@ -58,7 +59,7 @@ const sentJson = (sent: ReturnType<typeof bensMesh>['sent']) =>
 /** A message from one participant, as it arrives on a link. */
 const arriving = (from: ParticipantId, to?: ParticipantId) =>
   encodeMessage({
-    v: 1,
+    v: PROTOCOL_VERSION,
     id: 9,
     from,
     ...(to === undefined ? {} : { to }),
@@ -68,7 +69,7 @@ const arriving = (from: ParticipantId, to?: ParticipantId) =>
   });
 
 const linkState = (from: ParticipantId, links: readonly ParticipantId[], id = 3) =>
-  encodeMessage({ v: 1, id, from, e: Epoch.FIRST, t: 'LinkState', body: { links } });
+  encodeMessage({ v: PROTOCOL_VERSION, id, from, e: Epoch.FIRST, t: 'LinkState', body: { links } });
 
 /** The participant-joined entry of Dan, as Ben would send it if he led. */
 function bensEntry() {
@@ -82,7 +83,7 @@ function bensEntry() {
     displayName,
     realAddress: false,
   } as const;
-  return encodeMessage({ v: 1, id: 4, from: ben, e: Epoch.FIRST, t: 'Entry', body });
+  return encodeMessage({ v: PROTOCOL_VERSION, id: 4, from: ben, e: Epoch.FIRST, t: 'Entry', body });
 }
 
 /** A mesh runner of Ana's, with an open link to each of these peers, numbered from 1. */
@@ -304,7 +305,14 @@ describe('MeshRunner', () => {
   it('DR-07: a member away from which nothing arrives for `SILENCE_TIMEOUT` is silent only once no route reaches it', async () => {
     const { world, mesh, silent } = anasMeshWith(ben, chloe);
     const told = () => silent.splice(0).map((member) => member.bytes[0]);
-    const away = encodeMessage({ v: 1, id: 5, from: ben, e: Epoch.FIRST, t: 'Away', body: {} });
+    const away = encodeMessage({
+      v: PROTOCOL_VERSION,
+      id: 5,
+      from: ben,
+      e: Epoch.FIRST,
+      t: 'Away',
+      body: {},
+    });
     mesh.message({ value: 1 }, away);
     // Nothing more arrives: Chloe and Dan, never heard, count from the first heartbeat.
     await world.pass(SILENCE_TIMEOUT + HEARTBEAT_INTERVAL);
@@ -326,9 +334,15 @@ describe('MeshRunner', () => {
 
   it('Protocol: Transport and encoding: drops and counts a message that fails validation, and gives the others', () => {
     const { mesh, received } = bensMesh();
-    mesh.message(link, encodeUtf8('{"v":1}'));
+    mesh.message(link, encodeUtf8(`{"v":${PROTOCOL_VERSION}}`));
     expect(mesh.droppedMessages).toBe(1);
-    const head = { v: 1, t: 'JoinRequest', id: 1, from: 'AgICAgICAgICAgICAgICAg', e: 1 };
+    const head = {
+      v: PROTOCOL_VERSION,
+      t: 'JoinRequest',
+      id: 1,
+      from: 'AgICAgICAgICAgICAgICAg',
+      e: 1,
+    };
     mesh.message(
       link,
       encodeUtf8(JSON.stringify({ ...head, body: { participant: head.from, realAddress: false } })),

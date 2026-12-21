@@ -6,7 +6,7 @@ import { ScanGuidance } from './scan-guidance.ts';
 
 const NO_CODE: Frame = { kind: 'noCode' };
 const IN_VIEW: Frame = { kind: 'codeInViewNotRead' };
-const READ: Frame = { kind: 'codeRead', text: 'AQEB' };
+const READ: Frame = { kind: 'codeRead', text: 'AgIB' };
 // DR-05's values, written out so that a change of the code's constants fails here.
 const TWO_SECONDS = 2000;
 const HALF_A_SECOND = 500;

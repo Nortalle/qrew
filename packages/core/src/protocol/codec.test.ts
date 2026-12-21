@@ -10,7 +10,12 @@ import { SessionId } from '../domain/session-id.ts';
 import { toBase64Url } from './base64url.ts';
 import { decodeMessage, type Envelope, encodeMessage } from './codec.ts';
 import { encodeConnectionData, Impossible, Invalid } from './connection-data.ts';
-import { MAX_ACTION_SIZE, MAX_APP_STATE_SIZE, MAX_MESSAGE_SIZE } from './constants.ts';
+import {
+  MAX_ACTION_SIZE,
+  MAX_APP_STATE_SIZE,
+  MAX_MESSAGE_SIZE,
+  PROTOCOL_VERSION,
+} from './constants.ts';
 import { CHROMIUM_ANSWER, CHROMIUM_OFFER } from './fixtures/playwright-descriptions.ts';
 import { decodeUtf8, encodeUtf8 } from './utf8.ts';
 
@@ -43,7 +48,7 @@ function anaAndBen(): Session {
   return typeof admitted === 'string' ? fail('an admission') : admitted.session;
 }
 
-const ENVELOPE = { v: 1, id: 7, from: BEN, e: 1 };
+const ENVELOPE = { v: PROTOCOL_VERSION, id: 7, from: BEN, e: 1 };
 const JOIN_REQUEST = {
   ...ENVELOPE,
   t: 'JoinRequest',
@@ -235,7 +240,7 @@ describe('encodeMessage and decodeMessage', () => {
 
   it('DR-16: writes identifiers as 22 base64url characters', () => {
     const envelope: Envelope = {
-      v: 1,
+      v: PROTOCOL_VERSION,
       id: 1,
       from: ben,
       e: Epoch.FIRST,
@@ -243,7 +248,7 @@ describe('encodeMessage and decodeMessage', () => {
       body: { participant: ben, realAddress: false },
     };
     expect(json(encodeMessage(envelope))).toEqual({
-      v: 1,
+      v: PROTOCOL_VERSION,
       t: 'JoinRequest',
       id: 1,
       from: BEN,
@@ -254,7 +259,7 @@ describe('encodeMessage and decodeMessage', () => {
 
   it("encodes a session as Welcome's snapshot (message protocol, Snapshot)", () => {
     const envelope: Envelope = {
-      v: 1,
+      v: PROTOCOL_VERSION,
       id: 7,
       from: ana,
       to: ben,
@@ -285,7 +290,14 @@ describe('encodeMessage and decodeMessage', () => {
     const admitted = anaAndBen();
     const [entry] = admitted.log;
     if (entry === undefined) throw new Error('expected an entry');
-    const envelope: Envelope = { v: 1, id: 7, from: ana, e: Epoch.FIRST, t: 'Entry', body: entry };
+    const envelope: Envelope = {
+      v: PROTOCOL_VERSION,
+      id: 7,
+      from: ana,
+      e: Epoch.FIRST,
+      t: 'Entry',
+      body: entry,
+    };
     expect(json(encodeMessage(envelope))).toEqual(changed(ENTRY, 'body.n', 1));
   });
 
@@ -307,7 +319,7 @@ describe('encodeMessage and decodeMessage', () => {
     if (typeof applied === 'string' || applied.entry === undefined)
       throw new Error('expected an entry');
     const envelope: Envelope = {
-      v: 1,
+      v: PROTOCOL_VERSION,
       id: 7,
       from: ana,
       e: Epoch.FIRST,
@@ -330,7 +342,7 @@ describe('encodeMessage and decodeMessage', () => {
     const left = anaAndBen().remove(ben, app);
     if (left.entry === undefined) throw new Error('expected an entry');
     const envelope: Envelope = {
-      v: 1,
+      v: PROTOCOL_VERSION,
       id: 7,
       from: ana,
       e: Epoch.FIRST,
@@ -357,7 +369,7 @@ describe('encodeMessage and decodeMessage', () => {
 describe('Protocol: Transport and encoding: decodeMessage drops what fails validation', () => {
   it.each([
     ['not UTF-8', Uint8Array.from([0x7b, 0xff, 0x7d])],
-    ['not JSON', encodeUtf8('{"v":1')],
+    ['not JSON', encodeUtf8(`{"v":${PROTOCOL_VERSION}`)],
     ['JSON that is not an object', bytes([JOIN_REQUEST])],
     ['JSON null', bytes(null)],
   ])('%s', (_, message) => {
