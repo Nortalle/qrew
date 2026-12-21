@@ -151,3 +151,34 @@ describe('SessionLogic, the language', () => {
     expect(shown()).toEqual({ screen: 'shell', participants: [], feedback: true, messages: [] });
   });
 });
+
+/** A record as slice 4 writes it: its session holds no entries, epoch history or entry epochs (replica-encoding.test.ts). */
+const SLICE_4_SESSION = JSON.stringify({
+  self: 'AQEBAQEBAQEBAQEBAQEBAQ',
+  session: 'AgICAgICAgICAgICAgICAg',
+  app: 'list',
+  members: [{ id: 'AQEBAQEBAQEBAQEBAQEBAQ', displayName: 'Ana', status: 'connected' }],
+  leader: 'AQEBAQEBAQEBAQEBAQEBAQ',
+  started: true,
+  appState: { actions: [] },
+});
+
+describe('SessionLogic, a record saved by an older build', () => {
+  it('DR-10: counts a record as slice 4 writes it as no saved session, its language and feedback choice kept', async () => {
+    const storage = new MemoryStorage();
+    await storage.save({ session: SLICE_4_SESSION, language: 'fr', feedback: false });
+    const { logic, shown } = device(storage);
+    await logic.resumeAfterReload();
+    expect(shown()).toEqual({
+      screen: 'shell',
+      participants: [],
+      feedback: false,
+      messages: [],
+      language: 'fr',
+    });
+    expect(logic.replica).toBeUndefined();
+    // The device joins as a newcomer.
+    logic.readACode();
+    expect(shown()).toMatchObject({ handshake: { side: 'newcomer' }, language: 'fr' });
+  });
+});
