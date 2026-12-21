@@ -20,4 +20,11 @@ describe('StatusMessage', () => {
     expect(status?.textContent).toBe(message);
     expect(status?.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
   });
+
+  it('shows another icon when asked, still skipped by assistive technologies', () => {
+    const into = render(<StatusMessage icon="warning">{message}</StatusMessage>);
+    const icon = into.querySelector('[role="status"] svg');
+    expect(icon?.getAttribute('aria-hidden')).toBe('true');
+    expect(icon?.querySelector('path')?.getAttribute('d')).toMatch(/^M10 2\.5/u);
+  });
 });
