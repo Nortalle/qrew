@@ -157,6 +157,26 @@ describe('Session.admit', () => {
     expect(created(1, 1).admit(ben, undefined, false, app)).toBe('full');
   });
 
+  it('SC-12, SC-26: a disconnected participant still counts, as it keeps its place', () => {
+    const { session } = admitted(created(1, 2), ben, name('Ben'));
+    const withBenAway = Session.restore({
+      id: session.id,
+      appId: session.appId,
+      limits: session.limits,
+      epoch: session.epoch,
+      leader: session.leader,
+      members: session.members.map((member) =>
+        member.id === ben ? new Participant(member.id, member.displayName, 'disconnected') : member,
+      ),
+      last: session.last,
+      history: session.history,
+      appState: session.appState,
+    });
+    expect(withBenAway.members[1]?.status).toBe('disconnected');
+    const eva = new ParticipantId(new Uint8Array(16).fill(5));
+    expect(withBenAway.admit(eva, undefined, false, app)).toBe('full');
+  });
+
   it('DR-02: keeps whether the newcomer publishes its real address', () => {
     const result = created(1, 8).admit(ben, undefined, true, app);
     if (typeof result === 'string') throw new Error(result);
