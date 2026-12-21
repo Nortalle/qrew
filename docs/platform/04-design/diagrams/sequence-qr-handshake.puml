@@ -63,10 +63,13 @@ note over benLogic
   Protocol: decodeConnectionData(text), then
   isCompatible(own, offer's): if not, see
   sequence-qr-handshake-failures (SC-13).
+  Ben chooses a display name, or none (sc-04-display-name):
+  setDisplayName(name) gives answerAs(newcomer) (SC-04, SC-05).
 end note
 benLogic -> benTr : acceptOffer(description)
 benTr --> benLogic : answer description
 benLogic ->> benScreens : state: answer shown
+note over benLogic : setTimer(LINK_OPEN_TIMEOUT) on its Clock,\nfrom the answer shown (DR-04).
 benScreens ->> anaCamera : answer code, through Ana's camera
 anaCamera ->> anaLogic : code read (text)
 anaLogic -> anaCamera : stop()
@@ -76,7 +79,7 @@ anaTr ->> anaLogic : link checking
 benTr ->> benLogic : link checking (first check received from Ana, DR-04)
 benLogic ->> benScreens : state: linking
 
-... connectivity checks; each device counts LINK_OPEN_TIMEOUT (15 s) from its link checking (DR-04) ...
+... connectivity checks; each device counts LINK_OPEN_TIMEOUT (15 s) from its link checking, Ben's first timer cancelled (DR-04) ...
 
 anaTr ->> anaLogic : link open
 benTr ->> benLogic : link open

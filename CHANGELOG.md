@@ -113,6 +113,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Design, from slice 3's second review: after a role swap, the device
+  showing its answer keeps it beside SC-15's explanation; a participant
+  whose camera reads an offer where it awaits the answer takes it as the
+  other device's role swap (DR-04); the handshake runner keeps the QR
+  handshake's states in its own flow, and the domain's unused QR handshake
+  class is removed; the link-open time rests on the spike's success times;
+  the role swap, QR and forwarded handshake diagrams follow.
 - Platform test strategy, from slice 3's review: the slice plan records the
   answerer's swap offer, what waits for slice 5 and the slice's exceptions to
   the working loop; M-14 checks a late-read answerer; the harness section

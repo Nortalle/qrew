@@ -41,6 +41,10 @@ else no check reaches Ben's device (nothing passes between the devices, R-03)
   anaLogic ->> anaScreens : state: the link did not open; offer to swap roles
   benClock ->> benLogic : LINK_OPEN_TIMEOUT (15 s) since the answer was shown,\nno check received (DR-04)
   benLogic ->> benScreens : state: the answer still shown; offer to swap roles beside it
+  note over benLogic
+    Also when Ana's camera has not read the answer yet:
+    a check that comes later still leads to linking.
+  end note
 end
 note over anaLogic, benLogic
   A transport that reports link failed {checksFailed} on Ana's device ends her
@@ -54,7 +58,7 @@ par
 else
   Ben -> benScreens : Swap roles
   benScreens -> benLogic : swapRoles()
-  opt Ben's link is still open
+  opt Ben's link is not closed yet
     benLogic -> benTr : close(link)
   end
   benLogic -> benCamera : start()
@@ -63,14 +67,26 @@ else
   benTr --> benLogic : fresh description
   benLogic ->> benScreens : state: fresh offer shown, camera running (SC-11)
 end
+opt Ben swapped alone while Ana's camera was still reading his answer
+  anaLogic ->> anaLogic : the code read is an offer:\nBen's role swap (DR-04)
+  anaLogic -> anaTr : close(link)
+  note over anaLogic : Answers Ben's fresh offer, as if\nAna had chosen to swap roles.
+end
 ref over anaScreens, benScreens
   QR handshake, roles swapped (sequence-qr-handshake): Ana reads Ben's offer with
   Qrew's in-page scanner and shows the answer; if the link opens, the admission follows
 end ref
 opt the link does not open again (SC-15)
-  anaClock ->> anaLogic : LINK_OPEN_TIMEOUT since link checking,\nor since the answer was shown with no check received
+  alt the checks with the other end started on both devices
+    anaClock ->> anaLogic : LINK_OPEN_TIMEOUT since link checking
+    anaLogic -> anaTr : close(link)
+    anaLogic ->> anaScreens : state: this network may not let devices\nreach each other; join another Wi-Fi
+  else no check reaches Ana's device
+    anaClock ->> anaLogic : LINK_OPEN_TIMEOUT since the answer was shown,\nno check received (DR-04)
+    anaLogic ->> anaScreens : state: the answer still shown; beside it, this network\nmay not let devices reach each other; join another Wi-Fi
+  end
   benClock ->> benLogic : LINK_OPEN_TIMEOUT since link checking
-  anaLogic ->> anaScreens : state: this network may not let devices\nreach each other; join another Wi-Fi
+  benLogic -> benTr : close(link)
   benLogic ->> benScreens : state: this network may not let devices\nreach each other; join another Wi-Fi
 end
 @enduml

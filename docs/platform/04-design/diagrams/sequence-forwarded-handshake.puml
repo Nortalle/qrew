@@ -78,6 +78,7 @@ loop for each participant P without a link with Dan (Ana, then Ben)
   chloeTr ->> danTr : ForwardedAnswer (relayed)
   danTr ->> danLogic : message ForwardedAnswer
   danLogic -> danTr : acceptAnswer(link, description)
+  danTr ->> danLogic : link checking
 
   ... connectivity checks; Dan counts LINK_OPEN_TIMEOUT (15 s) from its link checking, Ben from sending ForwardedAnswer (DR-04) ...
 
@@ -92,7 +93,7 @@ loop for each participant P without a link with Dan (Ana, then Ben)
     danTr ->> chloeTr : LinkState {links: [Chloe, Ana]} (to everyone it reaches)
     benTr ->> anaTr : LinkState {links: [Ana, Chloe]} (to everyone it reaches)
     note over danLogic, benLogic
-      Each closes its end of the link. No offer to swap roles: neither link list has the pair,
+      Each session logic calls close(link) on its end. No offer to swap roles: neither link list has the pair,
       and every device computes the same route (Relays in the protocol):
       the shortest path, then the relay with the highest seniority.
     end note

@@ -182,11 +182,12 @@ note right of FakeNetwork
   link opens, unless a device is held or cut off.
   holdInChecks: the device's links that complete
   from then on stay in their checks (SC-10).
-  cutOff: nothing passes between the device and
-  the others: its links never open and no check
-  reaches their answerer, while the offerer's
-  checks start (R-03, DR-04). stopHolding ends
-  both for the links that complete after it.
+  cutOff: nothing passes on the device's links
+  that complete from then on: they never open and
+  no check reaches their answerer, while the
+  offerer's checks start (R-03, DR-04).
+  stopHolding ends both for the links that
+  complete after it.
 end note
 note bottom of Opened
   createOffer and acceptOffer return the link

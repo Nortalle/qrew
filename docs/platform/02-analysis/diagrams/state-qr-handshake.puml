@@ -6,6 +6,7 @@ state camera <<choice>>
 state StartingCamera : the participant's camera starts
 state OfferShown : the participant's device shows the offer
 state AnswerShown : the other device shows the answer
+state AnswerKept : the other device keeps the answer\nand offers to swap roles beside it
 state Linking : connectivity checks run
 state LinkFailed : both devices offer to swap roles
 state RoleSwap {
@@ -19,6 +20,9 @@ state RoleSwap {
   FreshOfferShown --> FreshAnswerShown : the participant reads the fresh offer\n/ show the answer
   FreshAnswerShown --> FreshAnswerShown : the other device cannot read the answer\n/ explain and propose to try again
   FreshAnswerShown --> LinkingAgain : the other device reads the answer
+  FreshAnswerShown --> FreshAnswerKept : no connectivity check reaches the\nparticipant's device in time\n/ explain beside the answer, propose another Wi-Fi network
+  state FreshAnswerKept : the participant's device keeps the answer\nbeside the explanation
+  FreshAnswerKept --> LinkingAgain : the other device reads the answer
 }
 state Explained : the device explains the failure\nand proposes a next action
 state Linked
@@ -32,6 +36,9 @@ OfferShown --> AnswerShown : the other device reads the offer with the phone's\n
 OfferShown --> Explained : the other device refuses camera access\nor has no usable camera
 AnswerShown --> AnswerShown : the participant's camera cannot read the answer\n/ explain and propose to try again
 AnswerShown --> Linking : the participant's camera reads the answer
+AnswerShown --> AnswerKept : no connectivity check reaches the other\ndevice in time
+AnswerKept --> Linking : the participant's camera reads the answer
+AnswerKept --> RoleSwap : a device chooses to swap roles
 Linking --> Linked : link opens
 Linking --> LinkFailed : link does not open
 Linking --> Explained : the browser denies local network access
@@ -46,5 +53,10 @@ note right of camera
   "The other device" is the newcomer's,
   or the device of a disconnected
   participant who comes back.
+end note
+note bottom of RoleSwap
+  A device that swaps roles alone shows its fresh
+  offer: the participant's camera, still reading the
+  answer, reads it and takes it as the role swap.
 end note
 @enduml
