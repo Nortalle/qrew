@@ -48,6 +48,7 @@ export class FakeNetwork {
   private readonly links = new Map<number, Link>();
   private readonly held = new Set<string>();
   private readonly cut = new Set<string>();
+  private readonly silenced = new Set<string>();
   private nextOffer = 1;
 
   constructor(private readonly clock: FakeClock) {}
@@ -86,6 +87,20 @@ export class FakeNetwork {
   stopHolding(device: string): void {
     this.held.delete(device);
     this.cut.delete(device);
+  }
+
+  /**
+   * The device goes silent: its messages, and those to it, are dropped both
+   * ways while its links stay open, including those in flight ("goes
+   * silent", SC-19, SC-20).
+   */
+  silence(device: string): void {
+    this.silenced.add(device);
+  }
+
+  /** The device's messages pass again ("back from silence", SC-20). */
+  restore(device: string): void {
+    this.silenced.delete(device);
   }
 
   offer(device: FakeTransport, link: LinkId): string {
@@ -132,7 +147,8 @@ export class FakeNetwork {
     const other = this.otherEnd(from, link);
     this.clock.setTimer(0, () => {
       const found = this.find(from, link);
-      if (found?.open === true) other?.device.listener?.message(other.link, copy);
+      const silent = [from, other?.device].some((end) => this.silenced.has(end?.name ?? ''));
+      if (found?.open === true && !silent) other?.device.listener?.message(other.link, copy);
     });
   }
 

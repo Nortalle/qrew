@@ -176,6 +176,44 @@ describe('FakeNetwork.holdInChecks and cutOff', () => {
   });
 });
 
+describe('FakeNetwork.silence and restore', () => {
+  it("drops a silenced device's messages both ways, those in flight included, while its links stay open (SC-19, SC-20)", async () => {
+    const clock = new FakeClock();
+    const network = new FakeNetwork(clock);
+    const ana = network.addDevice('Ana');
+    const ben = network.addDevice('Ben');
+    const received: string[] = [];
+    for (const [name, device] of [
+      ['Ana', ana],
+      ['Ben', ben],
+    ] as const) {
+      device.listen({
+        linkChecking: () => undefined,
+        linkOpen: () => undefined,
+        message: (_, bytes) => received.push(`${name} got ${String(bytes[0])}`),
+        linkClosed: () => received.push(`${name} closed`),
+      });
+    }
+    const offer = await ana.createOffer();
+    const answer = await ben.acceptOffer(offer.description);
+    ana.acceptAnswer(offer.link, answer.description);
+    clock.advance(0);
+
+    ana.send(offer.link, Uint8Array.of(1));
+    network.silence('Ana');
+    ben.send(answer.link, Uint8Array.of(2));
+    clock.advance(1000);
+    expect(received).toEqual([]);
+    expect(network.openLinks('Ana')).toEqual([offer.link]);
+
+    network.restore('Ana');
+    ana.send(offer.link, Uint8Array.of(3));
+    ben.send(answer.link, Uint8Array.of(4));
+    clock.advance(0);
+    expect(received).toEqual(['Ben got 3', 'Ana got 4']);
+  });
+});
+
 describe('FakeClock', () => {
   it('fires the timers due, in the order of their due time, and not the cancelled ones', () => {
     const clock = new FakeClock();
