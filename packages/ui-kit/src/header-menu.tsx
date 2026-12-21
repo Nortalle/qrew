@@ -33,12 +33,16 @@ export function HeaderMenu({ label, children }: HeaderMenuProps) {
   );
 }
 
-/** One item of a header menu, 44 px high. */
+/**
+ * One item of a header menu, 44 px high. Focused by keyboard, it shows the
+ * mockups' indicator inside its edge, since the menu's scrolling box would
+ * clip an outline drawn outside it; the grey background stays for the pointer.
+ */
 export function HeaderMenuItem(props: Omit<MenuItemProps, 'className'>) {
   return (
     <MenuItem
       {...props}
-      className="flex min-h-11 cursor-default items-center rounded px-3 text-base text-ink outline-none focus:bg-surface forced-colors:focus:bg-[Highlight] forced-colors:focus:text-[HighlightText]"
+      className="flex min-h-11 cursor-default items-center rounded px-3 text-base text-ink outline-hidden focus:bg-surface focus-visible:outline-solid focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-focus forced-colors:focus:bg-[Highlight] forced-colors:focus:text-[HighlightText] forced-colors:focus-visible:outline-[HighlightText]"
     />
   );
 }

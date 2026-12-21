@@ -54,8 +54,11 @@ test('ADR-0012: every control focused by keyboard shows the 3 px focus indicator
     await press(page, 'Shift+Tab'),
     await press(page, 'Shift+Tab'),
   );
-  // "Invite someone", the menu's first item; the fake camera films a code.
+  // The menu opens on "Invite someone"; the arrows reach "Leave" and come back.
   await page.keyboard.press('Enter');
+  reached.push(await focusOutline(page), await press(page, 'ArrowDown'));
+  reached.push(await press(page, 'ArrowUp'));
+  // "Invite someone": the fake camera films a code.
   await page.keyboard.press('Enter');
 
   await page.locator('[data-screen="sc-06-offer-shown"]').waitFor();
@@ -67,5 +70,5 @@ test('ADR-0012: every control focused by keyboard shows the 3 px focus indicator
   // The "Sound and vibration" switch, then "Show my code again".
   reached.push(await press(page, 'Tab'), await press(page, 'Tab'));
 
-  expect(reached).toEqual(Array.from({ length: 16 }, () => ({ style: 'solid', width: '3px' })));
+  expect(reached).toEqual(Array.from({ length: 19 }, () => ({ style: 'solid', width: '3px' })));
 });

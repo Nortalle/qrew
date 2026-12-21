@@ -571,3 +571,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and D-15 (the branch kept after a network split), which close the open
   questions before Step 4, and the glossary terms Group and Participant
   identifier.
+
+### Fixed
+
+- Keyboard focus on a header menu item ("Invite someone", "Leave") shows the mockups' 3 px indicator inside the item, which the menu's scrolling box would clip outside; only a grey background showed it before (1.12:1, WCAG 1.4.11), and the ADR-0012 rule test now arrows through the Session menu.
