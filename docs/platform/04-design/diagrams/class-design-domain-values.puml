@@ -78,14 +78,17 @@ package "domain (depends on nothing)" {
   end note
   class Branches <<domain service>> {
     + {static} chooseKeptBranch(a : GroupSummary, b : GroupSummary) : GroupSummary
-    + {static} forkPoint(a : EpochStart[0..16], b : EpochStart[0..16]) : number
+    + {static} forkPoint(a : EpochStart[0..16], aLast : number, b : EpochStart[0..16], bLast : number) : number
   }
   note bottom of Branches
     D-15: more participants, then the
     higher epoch, then the smaller leader
     identifier. forkPoint: the last sequence
     number numbered in the same entry epoch,
-    number and leader, in both.
+    number and leader, in both; aLast and
+    bLast, each log's last sequence number,
+    bound it: when both histories end in the
+    same entry epoch, the shorter log's last.
   end note
   class DisplayNames <<domain service>> {
     + {static} defaultDisplayName(members : Participant[0..8]) : DisplayName

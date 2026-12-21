@@ -452,7 +452,8 @@ to have stayed open (SC-28):
    leader with the smaller identifier.
 3. **Fork point.** From the two epoch histories, every device finds the fork
    point: the last sequence number numbered in the same entry epoch, number
-   and leader, in both logs.
+   and leader, in both logs; when both histories end in the same entry
+   epoch, the shorter log's last sequence number.
 4. **Kept leader.** The leader of the kept branch starts an epoch higher than
    both and sends `EpochStarted` to both groups. It numbers
    `participant-rejoined` for each participant of the other group, in that
