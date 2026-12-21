@@ -5,6 +5,7 @@ import {
   decodeConnectionData,
   encodeConnectionData,
   Impossible,
+  QR_CAPACITY,
   Invalid,
   toDescription,
 } from './connection-data.ts';
@@ -89,6 +90,12 @@ function withLine(description: string, from: string, to: string): string {
   return description.replace(from, to);
 }
 
+const ipv4Line = (at: number) => `a=candidate:${at} 1 udp 1 10.0.0.${at + 1} ${5000 + at} typ host`;
+const ipv6Line = (at: number) =>
+  `a=candidate:${at} 1 udp 1 2001:db8::${at + 1} ${6000 + at} typ host`;
+/** A QR prefix that leaves this many characters for the connection data. */
+const qrPrefix = (room: number) => 'x'.repeat(QR_CAPACITY - room);
+
 describe('ADR-0016: encodeConnectionData and decodeConnectionData', () => {
   it('keeps the UDP host candidates of a Chromium offer, in order', () => {
     const data = decoded(encodeConnectionData(CHROMIUM_OFFER, 'offer'));
@@ -137,6 +144,35 @@ describe('ADR-0016: encodeConnectionData and decodeConnectionData', () => {
     ).join('\r\n');
     const description = withLine(CHROMIUM_OFFER, 'a=ice-ufrag:', `${many}\r\na=ice-ufrag:`);
     expect(decoded(encodeConnectionData(description, 'offer')).candidates).toHaveLength(4);
+  });
+
+  it('fits a QR code with its prefix, dropping IPv6 candidates first, then the last ones', () => {
+    const description = CHROMIUM_OFFER.split('\r\n')
+      .flatMap((line) =>
+        line.startsWith('a=ice-ufrag:')
+          ? [ipv4Line(0), ipv6Line(1), ipv4Line(2), ipv6Line(3), line]
+          : [line],
+      )
+      .filter((line) => !/^a=candidate:\d{4,}/u.test(line))
+      .join('\r\n');
+    const whole = encodeConnectionData(description, 'offer');
+    const kept = (room: number) =>
+      decoded(encodeConnectionData(description, 'offer', qrPrefix(room))).candidates.map(
+        ({ family, port }) => `${family} ${String(port)}`,
+      );
+    expect(typeof whole === 'string' && encodeConnectionData(description, 'offer', '')).toBe(whole);
+    // Each IPv6 candidate takes 19 bytes, about 26 characters; an IPv4 one 7, about 10.
+    const length = typeof whole === 'string' ? whole.length : 0;
+    expect(kept(length)).toEqual(['ipv4 5000', 'ipv6 6001', 'ipv4 5002', 'ipv6 6003']);
+    expect(kept(length - 1)).toEqual(['ipv4 5000', 'ipv6 6001', 'ipv4 5002']);
+    expect(kept(length - 30)).toEqual(['ipv4 5000', 'ipv4 5002']);
+    expect(kept(length - 60)).toEqual(['ipv4 5000']);
+  });
+
+  it('is Impossible when even one candidate does not fit the QR code with its prefix', () => {
+    expect(encodeConnectionData(CHROMIUM_OFFER, 'offer', 'x'.repeat(QR_CAPACITY))).toEqual(
+      new Impossible('too large for one QR code'),
+    );
   });
 
   it('reads an IPv6 address that starts or ends with "::"', () => {

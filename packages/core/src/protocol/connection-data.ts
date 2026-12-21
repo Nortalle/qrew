@@ -52,14 +52,20 @@ const ICE_CHARS = /^[A-Za-z0-9+/]*$/;
 const MDNS_NAME =
   /^([0-9a-f]{8})-([0-9a-f]{4})-([0-9a-f]{4})-([0-9a-f]{4})-([0-9a-f]{12})\.local$/i;
 const HOST_PRIORITY = 2122260223;
+/** The bytes of a QR code of version 10 at level M, in byte mode (ISO/IEC 18004): the largest code the camera reads easily. */
+export const QR_CAPACITY = 213;
 
 /**
  * The compact form of a browser's description, as base64url text: the UDP host
- * candidates of the first component, at most 4, in the browser's order.
+ * candidates of the first component, at most 4, in the browser's order. With a
+ * qrPrefix, the text drawn before it in the QR code (the offer URL's start, or
+ * nothing for an answer), candidates are dropped, IPv6 ones first, until both
+ * fit QR_CAPACITY; Impossible when even one candidate does not fit.
  */
 export function encodeConnectionData(
   description: string,
   kind: ConnectionKind,
+  qrPrefix?: string,
 ): string | Impossible {
   const lines = description.split(/\r?\n/);
   const values = (name: string) =>
@@ -80,23 +86,40 @@ export function encodeConnectionData(
   if (!isIceText(ufrag, UFRAG) || !isIceText(pwd, PWD)) return new Impossible('ICE credentials');
   if (candidates.length === 0) return new Impossible('no UDP host candidate');
 
-  return toBase64Url(
-    Uint8Array.from([
-      PROTOCOL_VERSION,
-      OLDEST_COMPATIBLE,
-      KIND_BITS[kind] | (setup << 2),
-      ...withLength(ufrag),
-      ...withLength(pwd),
-      ...fingerprint,
-      candidates.length,
-      ...candidates.flatMap(({ family, address, port }) => [
-        FAMILIES.indexOf(family),
-        ...address,
-        port >> 8,
-        port & 255,
+  const encode = (kept: readonly Candidate[]) =>
+    toBase64Url(
+      Uint8Array.from([
+        PROTOCOL_VERSION,
+        OLDEST_COMPATIBLE,
+        KIND_BITS[kind] | (setup << 2),
+        ...withLength(ufrag),
+        ...withLength(pwd),
+        ...fingerprint,
+        kept.length,
+        ...kept.flatMap(({ family, address, port }) => [
+          FAMILIES.indexOf(family),
+          ...address,
+          port >> 8,
+          port & 255,
+        ]),
       ]),
-    ]),
-  );
+    );
+  if (qrPrefix === undefined) return encode(candidates);
+  let kept: readonly Candidate[] = candidates;
+  let text = encode(kept);
+  while (qrPrefix.length + text.length > QR_CAPACITY) {
+    if (kept.length === 1) return new Impossible('too large for one QR code');
+    kept = withoutOne(kept);
+    text = encode(kept);
+  }
+  return text;
+}
+
+/** The candidates less the last IPv6 one, or less the last one when none is IPv6. */
+function withoutOne(candidates: readonly Candidate[]): readonly Candidate[] {
+  const last = candidates.findLastIndex(({ family }) => family === 'ipv6');
+  const dropped = last === -1 ? candidates.length - 1 : last;
+  return candidates.filter((_, index) => index !== dropped);
 }
 
 /** The connection data of an answer code, or of an offer URL's fragment without "o=". */
