@@ -168,8 +168,9 @@ and ADR-0010 for K4 and K5. The harness is how:
   (`slowCameraStart`), so that the screen shown while the camera starts is
   seen and checked (SC-06, SC-11).
 - A step can keep a device's links in their connectivity checks
-  (`holdInChecks`), or cut the device off so that no check reaches it as an
-  answerer (`cutOff`, R-03, DR-04).
+  (`holdInChecks`: both ends check and the link never opens; SC-11, SC-15,
+  and SC-36 to keep the linking screen), or cut the device off so that no
+  check reaches it as an answerer (`cutOff`, SC-10, R-03, DR-04).
 - Opening the offer URL in a device's frame stands for the phone's camera app
   (SC-07); the real camera apps are manual (R-09).
 - Steps move the FakeClock explicitly ("10 seconds pass"); the screens still
@@ -330,7 +331,11 @@ C8 (the step-by-step process) ask for no test.
   order when the FakeClock moves. A test can, as the design gives the fake:
   cut a link (both ends see it close); fail a link before it opens (with a
   reason); hold a link in connectivity checks so that it never opens
-  (`LINK_OPEN_TIMEOUT`, SC-11, SC-15); cut a device off, so that its links
+  (`LINK_OPEN_TIMEOUT`; SC-10 on both devices, SC-11, DR-04, SC-36 to keep
+  the linking screen; SC-09 and SC-15 planned, SC-09's integration test
+  holding Ben's links after Ben joins and before Chloe joins, so that the
+  forwarded link between them stays in its checks while Chloe's QR link
+  with Ana opens); cut a device off, so that its links
   never open and no check reaches their answerer while their offerer checks
   (R-03, DR-04, SC-10); let the held or cut-off links that complete
   afterwards open (`stopHolding`); silence a device, whose messages are

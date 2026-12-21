@@ -141,6 +141,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Design, message protocol and test strategy, from the code of slice 4's
+  relays (SC-09): a forwarded handshake that ends relayed or refused keeps
+  its entry, which forgets its link before the runner closes it, so that
+  the pair is offered once (DR-02), until either participant comes back or
+  their groups are linked again (a `participant-rejoined` entry for that
+  member, the device's own `Welcome`, or its own `Snapshot` after a merge),
+  or that member leaves; an offer from such a member replaces the ended
+  handshake, one that crosses an offer under way is dropped, a returning
+  device offers only once its merge decides, and a disconnected member is
+  offered only after its `participant-rejoined` arrives. Any other entry
+  ends when its link closes, which the handshake runner now hears
+  (`linkClosed`); the mesh runner tells its links to everyone it reaches
+  (`tellLinks`), also when a handshake ends relayed. The protocol lists the
+  messages sent to everyone, `Heartbeat` and `GroupSummary` among them,
+  never relays to everyone a `JoinRequest`, a newcomer's or a returning
+  participant's, and says that a relay may pass a `participant-joined`
+  entry on to its newcomer, which drops it. It records that the message
+  identifier after a page reload is open until SC-25's code: a sender that
+  had sent at most 256 messages before its reload would have its first ones
+  after it dropped as copies. DR-02 says that a pair is offered once. The
+  analysis activity diagram's loop ends once each other participant has a
+  link or a forwarded handshake with the newcomer. The test strategy says
+  which tests hold a link in its checks (`holdInChecks`: SC-10 on both
+  devices, SC-11, DR-04, SC-36 to keep the linking screen; SC-09 and SC-15
+  planned), plans that neither device offers again after a relayed end,
+  unit tests of a closed forwarded link, a refused handshake, a replacing
+  offer and a returning member, the comeback and merge checks of slice 5
+  (SC-24, SC-28) and an SC-25 test of the message identifier after a page
+  reload, and lists slice 4's relay tests of the mesh runner; slice 5
+  records its choices with where each is recorded.
 - Design, message protocol and test strategy, after the code of slice 4's
   forwarded handshakes (SC-08, DR-02): a device sends `LinkState` once it
   knows the participant at the other end of a link, which the QR handshake
