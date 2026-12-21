@@ -120,6 +120,7 @@ package "session (application service)" {
     + welcomed(link : LinkId) : Newcomer [0..1]
     + admitted(link : LinkId) : void
     + refused(link : LinkId, max : number) : void
+    + newcomerRefused(link : LinkId, max : number) : void
     + visible() : void
     + linkClosed(link : LinkId) : void
     + reconcile() : void
@@ -166,7 +167,27 @@ package "session (application service)" {
     handshake ends; refused, on JoinRefused full: the
     flow goes to explained with sessionFull and max,
     the JOIN_RETRY timer stops, the link is closed;
-    busy does not reach the flow (SC-12); visible:
+    busy does not reach the flow (SC-12);
+    newcomerRefused, on the participant's side, once a
+    JoinRefused full leaves on its QR link, whether
+    this device leads or routes it: the flow ends
+    without closing the link, so that the refusal
+    leaves, the session screen comes back, and a
+    status message newcomerRefusedFull with max
+    (announce, SC-12). The newcomer closes the link
+    (refused); one still open LEAVE_GRACE later is
+    closed by this runner.
+    linkClosed, on the participant's side, on the link
+    that its flow still holds and that had opened (the
+    runner forgets a link before closing it itself, so
+    its own closes end nothing): the newcomer
+    cancelled, closed its page, or the network
+    dropped; the flow ends the same way, with
+    newcomerLinkClosed (a design rule of step 5a,
+    traced by @SC-14's row planned in 5b). linkClosed
+    on the newcomer's QR link before Welcome: the
+    JOIN_RETRY timer stops and the flow goes to
+    explained (slice 5b). visible:
     takes the screen lock
     again. The session logic gives feedbackOn from
     its saved choice (HandshakeHost).
@@ -243,6 +264,7 @@ package "session (application service)" {
   end note
   interface HandshakeHost {
     + changed() : void
+    + announce(code : MessageCode, values : Record<string, string>) : void
     + feedbackOn() : boolean
     + replica() : Replica [0..1]
   }
@@ -254,6 +276,7 @@ package "session (application service)" {
     + routeChanged(member : ParticipantId) : void
     + heartbeat() : MessageBody [0..1]
     + silent(member : ParticipantId) : void
+    + refusalSent(link : LinkId, max : number) : void
   }
   interface LeadershipHost {
     + replica() : Replica [0..1]
@@ -415,6 +438,12 @@ package "session (application service)" {
     known, a forwarded handshake ended relayed).
     linkClosed: forgets the link; the session logic
     passes the transport's linkClosed to both runners.
+    A JoinRefused full that it sends or forwards is
+    told to its host (refusalSent), which the session
+    logic passes to HandshakeRunner.newcomerRefused,
+    only when a link carries it (a forward with no
+    route tells nothing); busy is not told; a relay's
+    flow, on another link, ignores it.
     closeLinks, LEAVE_GRACE after this device leaves:
     closes each open link (Transport.close), each
     coming back as linkClosed, which forgets it; then
@@ -779,7 +808,11 @@ package "session (application service)" {
   note bottom of MessageCode
     One code for each status message and
     next action of the mockups; the shell's
-    catalogs give its text (SC-34, SC-37).
+    catalogs give its text (SC-34, SC-37), a
+    count in a plural form (newcomerRefusedFull,
+    SC-12): max as decimal text in values, which
+    the shell's catalog call converts to a number
+    for the plural form.
   end note
   enum GuidanceMessage {
     noCodeInView

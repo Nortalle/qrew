@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="780" height="720" viewBox="0 0 780 720" font-family="system-ui, sans-serif">
   <title>A session runs its app: Ben's device</title>
   <desc>Ben's device during a session of three: the app fills the screen and owns the thumb zone; the Session menu holds the shell's actions; the participants are folded under a summary that gives their status in words.</desc>
-  <!-- Traces: SC-01, SC-03, SC-04, SC-05, SC-17, SC-19, SC-21, SC-22, SC-27, SC-28, SC-29, SC-30, SC-34, SC-37 -->
+  <!-- Traces: SC-01, SC-03, SC-04, SC-05, SC-12, SC-17, SC-19, SC-21, SC-22, SC-27, SC-28, SC-29, SC-30, SC-34, SC-37 -->
   <defs>
     <symbol id="broken-link" viewBox="0 0 20 20">
       <rect x="1" y="7" width="8" height="6" rx="3" fill="none" stroke="#1A1A1A" stroke-width="2"/>
@@ -72,19 +72,19 @@
     <text x="414" y="209">"Tic-tac-toe – Qrew".</text>
     <text x="414" y="229"><tspan font-weight="700">4 p role="status"</tspan>, broken-link icon and</text>
     <text x="414" y="246">text: "Chloe is disconnected", "Chloe left",</text>
-    <text x="414" y="263">"Chloe is back" (SC-22, SC-29, SC-37).</text>
-    <text x="414" y="283"><tspan font-weight="700">5 Disclosure</tspan> "Participants (3)", with the</text>
-    <text x="414" y="300">summary "1 disconnected" always visible.</text>
-    <text x="414" y="317">Open, it lists display names (SC-04, SC-05)</text>
-    <text x="414" y="334">with "you" and each status in words; a</text>
-    <text x="414" y="351">participant who left leaves the list (SC-29).</text>
-    <text x="414" y="368">With 8 participants the page scrolls.</text>
-    <text x="414" y="388"><tspan font-weight="700">6 section</tspan> labelled by the app's name;</text>
-    <text x="414" y="405">the app draws it and owns the primary action</text>
-    <text x="414" y="422">(SC-17). Nothing shows who leads: the app</text>
-    <text x="414" y="439">goes on when the leader changes and in each</text>
-    <text x="414" y="456">group of a network split (SC-19, SC-21,</text>
-    <text x="414" y="473">SC-27; Tesler).</text>
+    <text x="414" y="263">"Chloe is back" (SC-22, SC-29, SC-37); after a QR</text>
+    <text x="414" y="280">handshake that brought no one, "The newcomer</text>
+    <text x="414" y="297">could not join: ..." (SC-12; README).</text>
+    <text x="414" y="317"><tspan font-weight="700">5 Disclosure</tspan> "Participants (3)", with the</text>
+    <text x="414" y="334">summary "1 disconnected" always visible.</text>
+    <text x="414" y="351">Open, it lists display names (SC-04, SC-05)</text>
+    <text x="414" y="368">with "you" and each status in words; a</text>
+    <text x="414" y="385">participant who left leaves the list (SC-29).</text>
+    <text x="414" y="402">With 8 participants the page scrolls.</text>
+    <text x="414" y="422"><tspan font-weight="700">6 section</tspan> labelled by the app's name;</text>
+    <text x="414" y="439">the app draws it and owns the primary action</text>
+    <text x="414" y="456">(SC-17). Nothing shows who leads (SC-19,</text>
+    <text x="414" y="473">SC-21, SC-27; Tesler).</text>
     <text x="414" y="506" font-size="15" font-weight="700">Focus order</text>
     <text x="414" y="526">1, 2, 5, then the app's controls. On arrival</text>
     <text x="414" y="543">the focus moves to the h1.</text>

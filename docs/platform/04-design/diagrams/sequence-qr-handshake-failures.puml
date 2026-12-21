@@ -51,8 +51,9 @@ else a camera sees a code but cannot read it (SC-14)
   note over anaCamera, benCamera : The same happens on Ana's side for the answer.
 else the versions are incompatible (SC-13)
   note over benLogic
-    After decodeConnectionData, Protocol's
-    isCompatible(own, offer's) is false;
+    After readVersions, which reads the first two
+    bytes only, Protocol's isCompatible(own, offer's)
+    is false, whatever follows;
     whoMustUpdate names the device to update,
     and encodeRefusal gives the refusal code.
   end note
@@ -61,8 +62,9 @@ else the versions are incompatible (SC-13)
   benScreens ->> anaCamera : refusal code, through Ana's camera
   anaCamera ->> anaLogic : code read (text)
   note over anaLogic
-    decodeConnectionData gives a refusal;
-    an incompatible answer is handled the same.
+    readVersions gives incompatible versions, then
+    the refusal whatever its kind; an incompatible
+    answer is handled the same.
   end note
   anaLogic ->> anaScreens : state: explained, failure ownMustUpdate or otherMustUpdate
   note over anaScreens, benScreens

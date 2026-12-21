@@ -286,6 +286,21 @@ newcomer`) and the participant's (`sc-13-versions-participant`);
 
 ### Changed
 
+- Platform design, mockups and slice plan, after step 5a's first code: the
+  participant whose QR handshake brought a newcomer refused as the session
+  is full goes back to the session screen, whose status says so with the
+  count, once the refusal leaves on its QR link, whether it leads or routes
+  it; a QR link that closes before admission ends the flow with its own
+  status (SC-12); connection data are refused on their first two bytes,
+  read before the rest is decoded (`readVersions`), so that a later layout
+  is refused rather than ignored (SC-13). After its review: every later
+  version keeps the frame that `readVersions` checks (versions, third byte,
+  size: three bytes for a refusal, at least 71 otherwise), so that most
+  foreign codes stay no code, and the in-page scanner takes an offer only
+  with its `#o=` mark; the participant's flow leaves the link to the
+  newcomer, closing it `LEAVE_GRACE` later if still open; SC-12 gains the
+  participant's side, and the newcomer whose QR link closes before
+  `Welcome` is planned in 5b.
 - Platform design, mockups and slice plan, for slice 5's refusals:
   `JoinRefused` carries the app's maximum (`max`) with `full`, shown as "8 of
   8 participants", a plural form (SC-12), which `HandshakeRunner.refused`

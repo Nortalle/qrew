@@ -47,10 +47,24 @@ alt no place left (SC-12)
   anaLogic -> anaTr : send(link, JoinRefused)
   note right of anaLogic : max: the app's maximum\n(AppLimits.max, 1 to MAX_PARTICIPANTS)
   anaTr ->> benTr : JoinRefused {reason: full, max}
+  anaLogic -> anaLogic : HandshakeRunner.newcomerRefused(link, max)
+  anaLogic ->> anaScreens : state: session screen, status newcomerRefusedFull, max
+  note right of anaLogic
+    The QR flow ends as the refusal leaves on the
+    link to Ben: sent here, or routed when Ana's
+    device does not lead (MeshHost.refusalSent).
+  end note
   benTr ->> benLogic : message JoinRefused
   benLogic -> benLogic : HandshakeRunner.refused(link, max)
   benLogic -> benTr : close(link)
   benLogic ->> benScreens : state: explained, failure sessionFull, max
+  note over anaLogic
+    Ben's close arrives at Ana's device as linkClosed after
+    its flow ended: nothing more; Ana's device closes a link
+    still open LEAVE_GRACE later. A QR link that closes
+    before admission for another reason ends Ana's flow the
+    same way, with the status newcomerLinkClosed.
+  end note
 else a place is left
   opt Ben chose no display name (SC-05)
     anaDomain -> anaDomain : defaultDisplayName(participants)

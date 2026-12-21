@@ -94,6 +94,27 @@ above. For a QR code, it then drops candidates from the end, keeping at least
 one, until the code needs QR version 10 or less at error correction level M;
 if even one candidate does not fit, the same failure ends the handshake.
 
+**Versions first.** A reader checks the frame that every version keeps
+before the rest (`readVersions`), and gives no code (DR-05) for text outside
+it:
+
+- base64url text;
+- the two version bytes, the oldest compatible one from 1 to the version;
+- the third byte with a kind from 1 to 3 in bits 0 and 1 and bits 4 to 7 at
+  0;
+- the size: exactly three bytes for a refusal (third byte 3), otherwise at
+  least the smallest link data, 71 bytes (3 + 1 + 4 + 1 + 22 + 32 + 1 + 7,
+  one IPv4 candidate).
+
+Connection data in that frame whose versions are incompatible with its own
+are refused whatever follows, since a later version may lay out the bytes
+after the third differently. Only compatible data are decoded in full; data
+that then fail are no code. The frame keeps most foreign codes out (digits, a
+word, a short token), not all: a long foreign base64url text passes it about
+2 % of the time, and then reads as an incompatible version. Qrew's in-page
+scanner takes an offer only with its `#o=` mark ([Offer as a
+URL](#offer-as-a-url)); an answer or a refusal is bare text.
+
 **Decoding.** The decoder rebuilds a minimal data-channel description from a
 template: one `m=application` section with `a=mid:0`, `a=sctp-port:5000`,
 `a=max-message-size:262144`, the decoded fields, each candidate as a host
@@ -106,7 +127,8 @@ The offer is a URL that the phone's camera app can open (D-10, spike H-05):
 which the browser never sends to the server. When such a URL is opened, the shell
 reads the fragment, removes it from the address with `history.replaceState`,
 so that the offer does not stay in the browser's history entry, and passes it
-to `joinFromOffer(fragment)`. The answer is the base64url text alone: only Qrew's
+to `joinFromOffer(fragment)`. Qrew's in-page scanner takes a code as an offer
+only with its `#o=` mark. The answer is the base64url text alone: only Qrew's
 own scanner reads it.
 
 ### Size against the QR capacity
@@ -593,7 +615,8 @@ as a newcomer, its language and sound choice kept (DR-10).
   `isCompatible(own, other)` and `whoMustUpdate(own, other)`, each with both
   values.
 - The check happens on the connection data, before any link: their first two
-  bytes are their maker's two values (SC-13).
+  bytes are their maker's two values (SC-13), read before the rest is decoded
+  ([Connection data](#connection-data)).
   - A newcomer that reads an incompatible offer shows the refusal and, as its
     answer, a refusal code: its two values and the kind "refusal", nothing
     more.
@@ -614,8 +637,10 @@ as a newcomer, its language and sound choice kept (DR-10).
   `OLDEST_COMPATIBLE`, if older devices can ignore it: receivers drop unknown
   types and ignore unknown fields. Any other change raises
   `OLDEST_COMPATIBLE`.
-- A later version may change the connection data only after their first two
-  bytes.
+- A later version may change the connection data only after their third
+  byte, and keeps the frame that `readVersions` checks: the two version bytes,
+  the third byte's kind bits and zero high bits, and the sizes (exactly three
+  bytes for a refusal, at least 71 bytes otherwise).
 
 ## Privacy
 

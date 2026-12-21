@@ -96,7 +96,7 @@ else with Ben
   danTr ->> chloeTr : ForwardedOffer {data} (to: Ben)
   chloeTr ->> benTr : ForwardedOffer (relayed, unchanged)
   benTr ->> benLogic : message ForwardedOffer
-  note over benLogic : Protocol: decodeConnectionData, then\nisCompatible(own, Dan's): compatible.\nAn incompatible pair stays unlinked (SC-13).
+  note over benLogic : Protocol: readVersions, then\nisCompatible(own, Dan's): compatible,\nthen decodeConnectionData.\nAn incompatible pair stays unlinked (SC-13).
   benLogic -> benTr : acceptOffer(description)
   benTr --> benLogic : answer description
   benTr ->> chloeTr : ForwardedAnswer {data} (to: Dan)

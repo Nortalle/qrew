@@ -13,6 +13,7 @@ package "protocol (depends on domain)" {
     + {static} decodeMessage(bytes : Uint8Array) : Envelope | Invalid
     + {static} encodeConnectionData(description : string, kind : ConnectionKind, qrPrefix : string [0..1]) : string | Impossible
     + {static} encodeRefusal() : string
+    + {static} readVersions(text : string) : ProtocolVersions | Invalid
     + {static} decodeConnectionData(text : string) : ConnectionData | Invalid
     + {static} toDescription(data : ConnectionData) : string
     + {static} isCompatible(own : ProtocolVersions, other : ProtocolVersions) : boolean
@@ -28,8 +29,16 @@ package "protocol (depends on domain)" {
     until prefix and text fit QR version 10 at level M; Impossible
     ends the handshake (IN-15, SC-15). encodeRefusal: this device's
     versions and the kind refusal (SC-13).
-    decodeConnectionData takes the base64url text: an answer code,
-    or an offer URL's fragment without "o=". toDescription rebuilds
+    readVersions checks the frame that every version keeps, before
+    any decoding, and gives the first two bytes: Invalid unless
+    base64url, oldest compatible from 1 to the version, third byte
+    with kind 1 to 3 and bits 4 to 7 at 0, and exactly 3 bytes for
+    a refusal or at least 71 otherwise. Incompatible versions are
+    refused whatever follows (SC-13). A long foreign base64url text
+    passes about 2 % of the time (message protocol).
+    decodeConnectionData, for compatible data only, takes the
+    base64url text: an answer code, or an offer URL's fragment
+    without "o=". toDescription rebuilds
     the minimal description (D-14). whoMustUpdate: the side whose
     version is below the other's oldest compatible one, when
     isCompatible is false.
