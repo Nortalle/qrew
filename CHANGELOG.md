@@ -131,9 +131,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   to the leader, and the leader's Welcome comes back by the same route. The
   newcomer then links with every other participant through forwarded
   handshakes (`ForwardedOffer`, `ForwardedAnswer`) that go through its QR
-  handshake participant, with no other QR handshake (SC-08): the device that
-  publishes a real address offers, else the smaller participant identifier
-  (DR-02).
+  handshake participant, with no other QR handshake (SC-08), and whose
+  connection data are carried whole, never trimmed to a QR code's capacity:
+  the device that publishes a local address offers, else the smaller
+  participant identifier (DR-02).
 
 ### Changed
 

@@ -283,7 +283,8 @@ export class HandshakeRunner implements CameraListener {
     this.forwarded.push(forwarded);
     const { link, description } = await this.ports.transport.acceptOffer(toDescription(offer));
     forwarded.link = link;
-    const answer = encodeConnectionData(description, 'answer', '');
+    // Forwarded, the connection data are whole: only a QR code drops candidates (message protocol).
+    const answer = encodeConnectionData(description, 'answer');
     // An answer that no message can carry leaves the pair without a link (SC-09).
     if (answer instanceof Impossible) return;
     this.mesh.send(arrival, { t: 'ForwardedAnswer', body: { data: answer } }, offerer);
@@ -332,7 +333,8 @@ export class HandshakeRunner implements CameraListener {
   private async offer(forwarded: Forwarded): Promise<void> {
     const { link, description } = await this.ports.transport.createOffer();
     forwarded.link = link;
-    const offer = encodeConnectionData(description, 'offer', '');
+    // Forwarded, the connection data are whole: only a QR code drops candidates (message protocol).
+    const offer = encodeConnectionData(description, 'offer');
     // An offer that no message can carry leaves the pair without a link (SC-09).
     if (offer instanceof Impossible) return;
     this.mesh.sendTo(forwarded.peer, { t: 'ForwardedOffer', body: { data: offer } });

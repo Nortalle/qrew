@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { Opened } from '../ports/transport.ts';
 import { FakeWorld } from '../testing/fake-world.ts';
 import { MemoryStorage } from '../testing/memory-storage.ts';
 import {
@@ -70,6 +71,61 @@ describe('SessionLogic, joining through any participant', () => {
     expect(ben.shown()?.messages).toMatchObject([
       { code: 'participantJoined', values: { name: 'Dan' } },
     ]);
+  });
+});
+
+const LONG_PASSWORD = 'p'.repeat(32);
+
+/**
+ * A description as long as the compact form allows: 32-byte ICE credentials,
+ * the user fragment still naming the FakeNetwork's link, and three IPv6 host
+ * candidates after its own, so that one QR code could not hold them all.
+ */
+function widened(opened: Opened): Opened {
+  const description = opened.description
+    .replace(
+      /^a=ice-ufrag:(offer|answer)(\d+)$/mu,
+      (_, kind: string, id: string) => `a=ice-ufrag:${kind}${id.padStart(32 - kind.length, '0')}`,
+    )
+    .replace(/^a=ice-pwd:.*$/mu, `a=ice-pwd:${LONG_PASSWORD}`)
+    .replace(/^a=candidate:.*$/mu, (own) =>
+      [
+        own,
+        ...[2, 3, 4].map(
+          (at) => `a=candidate:${at} 1 udp 2122260223 2001:db8::${at} 900${at} typ host`,
+        ),
+      ].join('\r\n'),
+    );
+  return { ...opened, description };
+}
+
+const candidatesOf = (description: string) =>
+  description.split(/\r?\n/).filter((line) => line.startsWith('a=candidate:')).length;
+
+describe('SessionLogic, the connection data of a forwarded handshake', () => {
+  it('SC-08: carries them whole, with the candidates that one QR code could not hold', async () => {
+    const world = new FakeWorld();
+    const ana = await sessionOf(deviceWith(world, 'Ana', 1), 'Ana');
+    const ben = deviceWith(world, 'Ben', 2);
+    const chloe = deviceWith(world, 'Chloe', 3);
+    await joinThrough(ana, ben, 'Ben');
+    // Ben's description in the forwarded handshake with Chloe, whichever of them offers.
+    const offer = ben.transport.createOffer.bind(ben.transport);
+    const accept = ben.transport.acceptOffer.bind(ben.transport);
+    vi.spyOn(ben.transport, 'createOffer').mockImplementation(async () => widened(await offer()));
+    vi.spyOn(ben.transport, 'acceptOffer').mockImplementation(async (description) =>
+      widened(await accept(description)),
+    );
+    const offers = vi.spyOn(chloe.transport, 'acceptOffer');
+    const answers = vi.spyOn(chloe.transport, 'acceptAnswer');
+    await joinThrough(ana, chloe, 'Chloe');
+
+    const fromBen = [
+      ...offers.mock.calls.map(([description]) => description),
+      ...answers.mock.calls.map(([, description]) => description),
+    ].filter((description) => description.includes(LONG_PASSWORD));
+    expect(fromBen.map(candidatesOf)).toEqual([4]);
+    expect(world.network.openLinks('Chloe')).toHaveLength(2);
   });
 });
 
