@@ -1,7 +1,8 @@
+import { LINK_OPEN_TIMEOUT } from '@qrew/core';
 import { FakeWorld } from '@qrew/core/testing';
 import type { Json } from '@qrew/sdk';
 import { describe, expect, it, vi } from 'vitest';
-import { type Device, device, join } from './devices.ts';
+import { type Device, device, join, typesReceived } from './devices.ts';
 
 const NAMES = ['Ana', 'Ben', 'Chloe', 'Dan', 'Eve', 'Fay', 'Gus', 'Hugo'];
 
@@ -55,6 +56,18 @@ function appliedActions(member: Device): unknown {
   return typeof state === 'object' && state !== null
     ? Object.entries(state).find(([key]) => key === 'actions')?.[1]
     : undefined;
+}
+
+/**
+ * The type of each message that arrives at the device, by any route, from
+ * now on; before it is handled, the hook may act on it.
+ */
+function onArrival(member: Device, hook: (t: string) => void): void {
+  const message = member.logic.message.bind(member.logic);
+  vi.spyOn(member.logic, 'message').mockImplementation((link, bytes) => {
+    hook(JSON.parse(String.fromCharCode(...bytes)).t);
+    message(link, bytes);
+  });
 }
 
 describe('Order actions and replace a silent leader', () => {
@@ -171,5 +184,94 @@ describe('Order actions and replace a silent leader', () => {
     expect(ben.shown().messages).toEqual(messages);
     // And Ana, Ben and Chloe show the same app state
     for (const member of devices) expect(member.shown().appState).toEqual(ana.shown().appState);
+  });
+
+  it('DR-03: a pending proposal lost on a link that closes is resent by another route and applied once', async () => {
+    const world = new FakeWorld();
+    const devices = await joinedInThatOrder(world, 3);
+    const [ana, ben] = devices;
+    if (ana === undefined || ben === undefined) throw new Error('expected three devices');
+    // Ana's first link is with Ben, who joined through a QR handshake with her.
+    const [anaToBen] = world.network.openLinks('Ana');
+    if (anaToBen === undefined) throw new Error('expected a link');
+
+    // The link closes while Ben's proposal is on it: the proposal is lost.
+    ana.transport.close(anaToBen);
+    ben.logic.proposeAction({ by: 'Ben' });
+    await world.settle();
+
+    // Ben resent it by another route, with the same counter: every participant applied it once.
+    expect(numberedActions(ana).map(({ payload }) => payload)).toEqual([{ by: 'Ben' }]);
+    for (const member of devices) expect(appliedActions(member)).toEqual([{ by: 'Ben' }]);
+    expect(ben.logic.replica?.proposals).toEqual([]);
+  });
+
+  it('DR-03: a `ProposeAction` that found no route to the leader is sent once a route through a relay appears', async () => {
+    const world = new FakeWorld();
+    const devices = await joinedInThatOrder(world, 3);
+    const [ana, ben, chloe] = devices;
+    if (ana === undefined || ben === undefined || chloe === undefined)
+      throw new Error('expected three devices');
+    // Dan joins through Chloe; his forwarded handshakes with Ana and Ben stay in their checks.
+    world.network.holdInChecks('Ana');
+    world.network.holdInChecks('Ben');
+    const dan = device(world, 'Dan', 4);
+    await join(world, chloe, dan, 'Dan');
+    expect(world.network.openLinks('Dan')).toHaveLength(1);
+    // Chloe's first link, with Ana, closes: Dan's only route to Ana went through it,
+    // and Ben has told Dan no links yet.
+    const [chloeToAna] = world.network.openLinks('Chloe');
+    if (chloeToAna === undefined) throw new Error('expected a link');
+    chloe.transport.close(chloeToAna);
+    await world.settle();
+
+    // Dan's proposal finds no route to Ana: it stays pending.
+    dan.logic.proposeAction({ by: 'Dan' });
+    await world.settle();
+    expect(numberedActions(ana)).toEqual([]);
+    expect(dan.logic.replica?.pending?.counter).toBe(1);
+
+    // Ben's forwarded handshake with Dan ends relayed: Ben tells his links, which reach Dan
+    // through Chloe and give him a route to Ana through Chloe and Ben.
+    const fromBen = typesReceived(dan, ben);
+    await world.pass(LINK_OPEN_TIMEOUT);
+    expect(fromBen()).toContain('LinkState');
+    expect(numberedActions(ana).map(({ payload }) => payload)).toEqual([{ by: 'Dan' }]);
+    for (const member of [...devices, dan]) {
+      expect(appliedActions(member)).toEqual([{ by: 'Dan' }]);
+    }
+    expect(dan.logic.replica?.proposals).toEqual([]);
+  });
+
+  it('DR-03: a resend of a refused proposal gets the same `ActionRefused`', async () => {
+    const world = new FakeWorld();
+    const refused = { by: 'Ben', refused: true };
+    const devices = await joinedInThatOrder(world, 3, [refused]);
+    const [ana, ben] = devices;
+    if (ana === undefined || ben === undefined) throw new Error('expected three devices');
+    const [anaToBen] = world.network.openLinks('Ana');
+    if (anaToBen === undefined) throw new Error('expected a link');
+    // Ana's link with Ben closes as Ben's proposal reaches her: her refusal is lost on it.
+    let closing = true;
+    onArrival(ana, (t) => {
+      if (t !== 'ProposeAction' || !closing) return;
+      closing = false;
+      ana.transport.close(anaToBen);
+    });
+    const validate = vi.spyOn(ana.app, 'validate');
+    const refusals = typesReceived(ben, ana);
+
+    ben.logic.proposeAction(refused);
+    ben.logic.proposeAction({ by: 'Ben', at: 2 });
+    await world.settle();
+
+    // Ben resent it through Chloe: Ana answered with the same refusal, without asking the rules again.
+    expect(validate.mock.calls.map(([, action]) => action)).toEqual([
+      refused,
+      { by: 'Ben', at: 2 },
+    ]);
+    expect(refusals().filter((t) => t === 'ActionRefused')).toHaveLength(1);
+    for (const member of devices) expect(appliedActions(member)).toEqual([{ by: 'Ben', at: 2 }]);
+    expect(ben.logic.replica?.proposals).toEqual([]);
   });
 });

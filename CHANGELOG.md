@@ -167,7 +167,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   pending proposal is numbered or refused, its next one goes. An `Entry` or
   an `ActionRefused` counts only from the leader that the device follows. A
   refused action is applied by no participant and shows nothing (SC-17,
-  SC-18, DR-03).
+  SC-18, DR-03). The mesh runner tells the session logic when its route to
+  a member changes or appears (a link opens to a known peer or closes, or a
+  `LinkState` changes the mesh); if that member is the leader, a follower
+  resends its pending proposal with the same counter, so that one lost on a
+  link that closed, or one that found no route, is numbered once; the
+  leader answers a resend of the last action it refused to that proposer
+  with the same `ActionRefused`, without asking the app's rules again
+  (DR-03).
 
 ### Changed
 

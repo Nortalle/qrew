@@ -24,13 +24,15 @@ const DAN = 'BAQEBAQEBAQEBAQEBAQEBA';
 function meshOf(self: ParticipantId | null = ben) {
   const { transport } = new FakeWorld().device('Ben', 1);
   const received: Envelope[] = [];
+  const routes: ParticipantId[] = [];
   const mesh = new MeshRunner(transport, {
     self: () => self ?? undefined,
     epoch: () => Epoch.FIRST,
     seniority: () => [ana, ben, chloe, dan],
     received: (_, envelope) => received.push(envelope),
+    routeChanged: (member) => routes.push(member),
   });
-  return { mesh, received, sent: vi.spyOn(transport, 'send') };
+  return { mesh, received, routes, sent: vi.spyOn(transport, 'send') };
 }
 const bensMesh = meshOf;
 
@@ -261,6 +263,30 @@ describe('MeshRunner', () => {
     expect(sentJson(sent).map(({ link: on, t, body }) => [on, t, body])).toEqual([
       [1, 'LinkState', { links: [BEN] }],
     ]);
+  });
+
+  it('DR-03: tells its host each member whose route changes or appears, as its links and the LinkStates change', () => {
+    const { mesh, routes } = meshOf(ana);
+    const told = () => routes.splice(0).map((member) => member.bytes[0]);
+    // A link whose peer is not known yet changes no route; once known, the route to its peer appears.
+    mesh.linkOpen({ value: 1 });
+    expect(told()).toEqual([]);
+    mesh.identify({ value: 1 }, ben);
+    expect(told()).toEqual([2]);
+    // Ben's LinkState gives a route to Chloe through him; the same again changes nothing.
+    mesh.message({ value: 1 }, linkState(ben, [ana, chloe], 3));
+    expect(told()).toEqual([3]);
+    mesh.message({ value: 1 }, linkState(ben, [ana, chloe], 4));
+    expect(told()).toEqual([]);
+    // A link with Chloe makes her route direct; once it closes, it goes through Ben again.
+    mesh.linkOpen({ value: 2 });
+    mesh.identify({ value: 2 }, chloe);
+    expect(told()).toEqual([3]);
+    mesh.linkClosed({ value: 2 });
+    expect(told()).toEqual([3]);
+    // Ben's link closes: no route is left to Ben, nor to Chloe.
+    mesh.linkClosed({ value: 1 });
+    expect(told()).toEqual([2, 3]);
   });
 
   it('Protocol: Transport and encoding: drops and counts a message that fails validation, and gives the others', () => {

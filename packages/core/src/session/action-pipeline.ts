@@ -5,6 +5,7 @@ import type { Entry } from '../domain/entry.ts';
 import type { ParticipantId } from '../domain/participant-id.ts';
 import type { Replica } from '../domain/replica.ts';
 import type { LinkId } from '../ports/transport.ts';
+import { toBase64Url } from '../protocol/base64url.ts';
 import type { ActionRefusedBody, JoinRequestBody, ProposeActionBody } from '../protocol/codec.ts';
 import type { AppAdapter } from './app-adapter.ts';
 import type { MeshRunner } from './mesh-runner.ts';
@@ -30,6 +31,12 @@ export interface PipelineHost {
  * time (SC-03 to SC-05, SC-07, SC-08, SC-17, SC-18, DR-03).
  */
 export class ActionPipeline {
+  /**
+   * On the leader, the last counter refused to each proposer and its reason,
+   * by the proposer's base64url identifier: a repeat of it gets the same answer (DR-03).
+   */
+  private readonly lastRefusals = new Map<string, ActionRefusedBody>();
+
   constructor(
     private readonly mesh: MeshRunner,
     private readonly host: PipelineHost,
@@ -51,14 +58,41 @@ export class ActionPipeline {
   /**
    * The leader takes a participant's proposal: a repeat of a counter already
    * numbered is dropped (DR-03); a refused one is answered with ActionRefused
-   * (SC-18); an accepted one is numbered and sent to everyone (SC-17).
+   * (SC-18), and so is a resend of the last one refused to that proposer,
+   * without asking the app's rules again (DR-03); an accepted one is
+   * numbered and sent to everyone (SC-17).
    */
   proposal(sender: ParticipantId, { counter, action }: ProposeActionBody): void {
     const replica = this.host.replica();
     if (replica?.session.leader.compare(replica.self) !== 0) return;
+    const proposer = toBase64Url(sender.bytes);
+    const last = this.lastRefusals.get(proposer);
+    if (last?.counter === counter) {
+      this.mesh.sendTo(sender, { t: 'ActionRefused', body: last });
+      return;
+    }
     const refusal = this.number(replica, { proposer: sender, counter, payload: action });
     if (refusal === 'rules' || refusal === 'paused') {
-      this.mesh.sendTo(sender, { t: 'ActionRefused', body: { counter, reason: refusal } });
+      const body = { counter, reason: refusal };
+      this.lastRefusals.set(proposer, body);
+      this.mesh.sendTo(sender, { t: 'ActionRefused', body });
+    }
+  }
+
+  /**
+   * This device's route to the member changed or appeared: if the member is
+   * the leader it follows, the pending proposal goes again, with the same
+   * counter, since one in flight on a link that closed may be lost and one
+   * that found no route goes now. The leader drops a repeat and answers a
+   * resend of the last one it refused; no retry timer (DR-03).
+   */
+  routeChanged(member: ParticipantId): void {
+    const replica = this.host.replica();
+    const pending = replica?.pending;
+    if (replica === undefined || pending === undefined) return;
+    const { leader } = replica.session;
+    if (leader.compare(member) === 0 && leader.compare(replica.self) !== 0) {
+      this.send(leader, pending);
     }
   }
 
@@ -132,8 +166,7 @@ export class ActionPipeline {
       if (replica === undefined || pending === undefined) return;
       const { leader } = replica.session;
       if (leader.compare(replica.self) !== 0) {
-        const body = { counter: pending.counter, action: pending.payload };
-        this.mesh.sendTo(leader, { t: 'ProposeAction', body });
+        this.send(leader, pending);
         return;
       }
       const refusal = this.number(replica, pending);
@@ -142,6 +175,11 @@ export class ActionPipeline {
         this.host.keep(replica.record(refused), refused.events);
       }
     }
+  }
+
+  /** A follower sends its pending proposal to the leader it follows, through the relays of its route. */
+  private send(leader: ParticipantId, { counter, payload }: Action): void {
+    this.mesh.sendTo(leader, { t: 'ProposeAction', body: { counter, action: payload } });
   }
 
   /** The leader numbers an action: kept and sent to everyone it reaches, or the reason it refuses it. */

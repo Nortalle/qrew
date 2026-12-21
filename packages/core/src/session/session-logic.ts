@@ -73,6 +73,7 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
       epoch: () => this.current?.session.epoch ?? Epoch.FIRST,
       seniority: () => this.current?.session.members.map(({ id }) => id) ?? [],
       received: (link, envelope) => this.received(link, envelope),
+      routeChanged: (member) => this.pipeline.routeChanged(member),
     });
     this.handshake = new HandshakeRunner(ports, offerPrefix, this.mesh, {
       changed: () => this.show(),

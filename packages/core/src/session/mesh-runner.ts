@@ -26,6 +26,11 @@ export interface MeshHost {
   /** The members in seniority order, which ranks the relays (message protocol, Relays). */
   seniority(): readonly ParticipantId[];
   received(link: LinkId, envelope: Envelope): void;
+  /**
+   * This device's route to the member changed or appeared: a link of its own
+   * opened to a known peer or closed, or a LinkState changed the mesh (DR-03).
+   */
+  routeChanged(member: ParticipantId): void;
 }
 
 /** An open link of this device; its peer once known. */
@@ -87,10 +92,7 @@ export class MeshRunner {
 
   /** The participant at the other end of an open link is now known: this device tells its links. */
   identify(link: LinkId, peer: ParticipantId): void {
-    const open = this.links.get(link.value);
-    if (open === undefined) return;
-    open.peer = peer;
-    this.tellLinks();
+    this.changingRoutes(() => this.name(link, peer));
   }
 
   /**
@@ -106,8 +108,10 @@ export class MeshRunner {
   linkClosed(link: LinkId): void {
     const closed = this.links.get(link.value);
     if (closed === undefined) return;
-    this.links.delete(link.value);
-    if (closed.peer !== undefined) this.tellLinks();
+    this.changingRoutes(() => {
+      this.links.delete(link.value);
+      if (closed.peer !== undefined) this.tellLinks();
+    });
   }
 
   /** The participant at the other end of an open link, once known. */
@@ -164,10 +168,12 @@ export class MeshRunner {
     }
     if (envelope.t === 'LinkState') {
       const { links } = envelope.body;
-      this.mesh = this.mesh.withLinks(from, links);
-      // On a QR handshake's link, the newcomer learns its peer from the peer's LinkState.
-      const namesSelf = self !== undefined && links.some((peer) => peer.compare(self) === 0);
-      if (namesSelf && this.peerOf(link) === undefined) this.identify(link, from);
+      this.changingRoutes(() => {
+        this.mesh = this.mesh.withLinks(from, links);
+        // On a QR handshake's link, the newcomer learns its peer from the peer's LinkState.
+        const namesSelf = self !== undefined && links.some((peer) => peer.compare(self) === 0);
+        if (namesSelf && this.peerOf(link) === undefined) this.name(link, from);
+      });
     }
     if (TO_EVERYONE.has(envelope.t)) this.relay(from, bytes);
     this.host.received(link, envelope);
@@ -185,6 +191,35 @@ export class MeshRunner {
       if (peer === undefined || peer.compare(sender) === 0) continue;
       if (!told.some((linked) => linked.compare(peer) === 0)) this.transport.send(link, bytes);
     }
+  }
+
+  /** The peer of an open link is now known: this device tells its links. */
+  private name(link: LinkId, peer: ParticipantId): void {
+    const open = this.links.get(link.value);
+    if (open === undefined) return;
+    open.peer = peer;
+    this.tellLinks();
+  }
+
+  /** Makes a change to this device's links or to the mesh, then tells its host each member whose route it changed. */
+  private changingRoutes(change: () => void): void {
+    const members = this.host.seniority();
+    const before = members.map((member) => this.route(member));
+    change();
+    members.forEach((member, at) => {
+      if (this.route(member) !== before[at]) this.host.routeChanged(member);
+    });
+  }
+
+  /** The relays of this device's route to the member, as text to compare; none for itself. */
+  private route(member: ParticipantId): string | undefined {
+    const self = this.host.self();
+    if (self === undefined || self.compare(member) === 0) return undefined;
+    const known = this.mesh.withLinks(self, this.peers());
+    return known
+      .routeTo(self, member, this.host.seniority())
+      ?.map(({ bytes }) => toBase64Url(bytes))
+      .join();
   }
 
   /** Whether a message with the same sender and identifier came before, among the sender's last ones. */
