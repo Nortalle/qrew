@@ -6,6 +6,7 @@ import {
   TEST_OFFER_PREFIX,
 } from '@qrew/core/testing';
 import { TestAppLogic } from '@qrew/test-app';
+import { vi } from 'vitest';
 
 /** One device of an integration test: the session logic on the world's fakes, with what it shows. */
 export interface Device extends FakeDevice {
@@ -69,4 +70,22 @@ export async function join(
   await world.settle();
   participant.logic.readACode();
   await read(world, participant, code(newcomer));
+}
+
+/**
+ * The types of the messages that the receiver gets from the sender, by any
+ * route, from now on; the sender is named by its participant identifier,
+ * which the envelope's `from` carries.
+ */
+export function typesReceived(receiver: Device, sender: Device): () => readonly string[] {
+  const received: { readonly t: string; readonly from: string }[] = [];
+  const message = receiver.logic.message.bind(receiver.logic);
+  vi.spyOn(receiver.logic, 'message').mockImplementation((link, bytes) => {
+    received.push(JSON.parse(String.fromCharCode(...bytes)));
+    message(link, bytes);
+  });
+  return () => {
+    const self = sender.shown().participants.find(({ isLocal }) => isLocal)?.id;
+    return received.flatMap(({ t, from }) => (from === self ? [t] : []));
+  };
 }

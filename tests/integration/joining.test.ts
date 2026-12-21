@@ -1,10 +1,10 @@
-import type { Screen } from '@qrew/core';
+import { LINK_OPEN_TIMEOUT, type Screen } from '@qrew/core';
 import { FakeWorld } from '@qrew/core/testing';
 import { describe, expect, it, vi } from 'vitest';
-import { code, type Device, device, fragment, join, read } from './devices.ts';
+import { code, type Device, device, fragment, join, read, typesReceived } from './devices.ts';
 
-async function anasSession(world: FakeWorld) {
-  const ana = device(world, 'Ana', 1);
+async function anasSession(world: FakeWorld, min = 1) {
+  const ana = device(world, 'Ana', 1, min);
   ana.logic.createSession('test-app');
   ana.logic.setDisplayName('Ana');
   await world.settle();
@@ -108,6 +108,46 @@ describe('Join a session', () => {
     for (const start of cameraStarts) expect(start).not.toHaveBeenCalled();
   });
 
+  it('SC-09: A participant relays messages when a link cannot be opened', async () => {
+    const world = new FakeWorld();
+    // The test app starts at three participants: the app state comes with Chloe.
+    const ana = await anasSession(world, 3);
+    const ben = device(world, 'Ben', 2, 3);
+    const chloe = device(world, 'Chloe', 3, 3);
+
+    // Given Ana and Ben are participants of the session
+    await join(world, ana, ben, 'Ben');
+    expect(names(ben.shown())).toEqual(['Ana', 'Ben']);
+    // And the network does not let Ben's and Chloe's devices reach each other:
+    // Ben's links that complete from now on stay in their checks, and his
+    // forwarded link with Chloe is the only one that completes.
+    world.network.holdInChecks('Ben');
+    const fromBen = typesReceived(chloe, ben);
+    const fromChloe = typesReceived(ben, chloe);
+
+    // When Chloe joins the session through a QR handshake with Ana
+    await join(world, ana, chloe, 'Chloe');
+    await world.pass(LINK_OPEN_TIMEOUT);
+
+    // Then Chloe is a participant of the session
+    expect(chloe.shown().screen).toBe('session');
+    for (const participant of [ana, ben, chloe]) {
+      expect(names(participant.shown())).toEqual(['Ana', 'Ben', 'Chloe']);
+    }
+    // And Ana relays the messages between Ben and Chloe: neither has a link
+    // with the other, and each one's only link, with Ana, brings the other's
+    // links once their forwarded handshake has ended relayed.
+    expect(['Ana', 'Ben', 'Chloe'].map((name) => world.network.openLinks(name).length)).toEqual([
+      2, 1, 1,
+    ]);
+    expect(fromBen()).toContain('LinkState');
+    expect(fromChloe()).toContain('LinkState');
+    // And Ana, Ben and Chloe show the same app state
+    const [anas, ...others] = [ana, ben, chloe].map((participant) => participant.shown().appState);
+    expect(anas).toEqual({ actions: [] });
+    for (const appState of others) expect(appState).toEqual(anas);
+  });
+
   it('DR-02: in a forwarded handshake, the device that publishes a real address offers, else the smaller identifier', async () => {
     const world = new FakeWorld();
     const ana = await anasSession(world);
@@ -143,9 +183,56 @@ describe('Join a session', () => {
       expect(world.network.openLinks(name)).toHaveLength(4);
     }
   });
+
+  it('DR-02: neither publishes one, the link fails, a relay carries their messages, and neither offers again', async () => {
+    const world = new FakeWorld();
+    const ana = await anasSession(world);
+    const ben = device(world, 'Ben', 2);
+    const chloe = device(world, 'Chloe', 3);
+    const dan = device(world, 'Dan', 4);
+    await join(world, ana, ben, 'Ben');
+    // Ana's links that complete from now on stay in their checks: the others join through Ben.
+    world.network.holdInChecks('Ana');
+    const anaOffers = vi.spyOn(ana.transport, 'createOffer');
+    const chloeOffers = vi.spyOn(chloe.transport, 'createOffer');
+
+    await join(world, ben, chloe, 'Chloe');
+    await world.pass(2 * LINK_OPEN_TIMEOUT);
+    // The smaller identifier offered once: not again after the link failed,
+    // nor when the other's links came through Ben.
+    const anaSmaller = isSmaller(ana, chloe);
+    expect([anaOffers, chloeOffers].map(callsSince)).toEqual([
+      oneIf(anaSmaller),
+      oneIf(!anaSmaller),
+    ]);
+
+    // Dan joins through Ben too: Ana's entry for him reaches Chloe through Ben.
+    const fromAna = typesReceived(chloe, ana);
+    await join(world, ben, dan, 'Dan');
+    await world.pass(2 * LINK_OPEN_TIMEOUT);
+    for (const participant of [ana, ben, chloe, dan]) {
+      expect(names(participant.shown())).toEqual(['Ana', 'Ben', 'Chloe', 'Dan']);
+    }
+    expect(
+      ['Ana', 'Ben', 'Chloe', 'Dan'].map((name) => world.network.openLinks(name).length),
+    ).toEqual([1, 3, 2, 2]);
+    expect(fromAna()).toContain('Entry');
+    // Ana and Chloe each offered to Dan at most, never to each other again.
+    expect([anaOffers, chloeOffers].map(callsSince)).toEqual([
+      oneIf(isSmaller(ana, dan)),
+      oneIf(isSmaller(chloe, dan)),
+    ]);
+  });
 });
 
 const oneIf = (condition: boolean) => (condition ? 1 : 0);
+
+/** How many times a spy was called since the last time this was asked. */
+function callsSince(spy: { mock: { calls: unknown[] }; mockClear: () => void }): number {
+  const count = spy.mock.calls.length;
+  spy.mockClear();
+  return count;
+}
 
 /** Whether the first device is the leader that the others follow. */
 function isLeader(leader: Device, ...followers: Device[]): boolean {
