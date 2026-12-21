@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { AppLimits } from '../domain/app-limits.ts';
 import type { AppStep } from '../domain/app-step.ts';
 import { DisplayName } from '../domain/display-name.ts';
+import { EntryEpoch } from '../domain/entry-epoch.ts';
 import { Epoch } from '../domain/epoch.ts';
 import { Participant } from '../domain/participant.ts';
 import { ParticipantId } from '../domain/participant-id.ts';
@@ -49,6 +50,8 @@ function anaAndBen(): Session {
 }
 
 const ENVELOPE = { v: PROTOCOL_VERSION, id: 7, from: BEN, e: 1 };
+/** Epoch 1 led by Ana, the creator: the entry epoch of her entries (Identifiers and values). */
+const FIRST = { epoch: 1, leader: ANA };
 const JOIN_REQUEST = {
   ...ENVELOPE,
   t: 'JoinRequest',
@@ -69,8 +72,8 @@ const WELCOME = {
     epoch: 1,
     leader: ANA,
     lastSequence: 1,
-    lastEntryEpoch: 1,
-    history: [{ epoch: 1, from: 1 }],
+    lastEntryEpoch: FIRST,
+    history: [{ ...FIRST, from: 1 }],
     started: true,
     appState: { actions: [] },
   },
@@ -87,7 +90,7 @@ const ENTRY = {
   t: 'Entry',
   body: {
     n: 2,
-    epoch: 1,
+    epoch: FIRST,
     kind: 'participant-joined',
     subject: BEN,
     displayName: 'Ben',
@@ -99,14 +102,14 @@ const LEFT_ENTRY = {
   ...ENVELOPE,
   from: ANA,
   t: 'Entry',
-  body: { n: 3, epoch: 1, kind: 'participant-left', subject: BEN },
+  body: { n: 3, epoch: FIRST, kind: 'participant-left', subject: BEN },
 };
 
 const ACTION_ENTRY = {
   ...ENVELOPE,
   from: ANA,
   t: 'Entry',
-  body: { n: 2, epoch: 1, kind: 'action', subject: BEN, counter: 3, action: { cell: 4 } },
+  body: { n: 2, epoch: FIRST, kind: 'action', subject: BEN, counter: 3, action: { cell: 4 } },
 };
 
 const ACTION_REFUSED = {
@@ -130,7 +133,7 @@ const LINK_STATE = { ...ENVELOPE, t: 'LinkState', body: { links: [ANA, SESSION] 
 const HEARTBEAT = {
   ...ENVELOPE,
   t: 'Heartbeat',
-  body: { leader: ANA, lastSequence: 4, lastEntryEpoch: 1 },
+  body: { leader: ANA, lastSequence: 4, lastEntryEpoch: FIRST },
 };
 const AWAY = { ...ENVELOPE, t: 'Away', body: {} };
 const BACK = { ...ENVELOPE, t: 'Back', body: {} };
@@ -139,7 +142,7 @@ const EPOCH_STARTED = {
   ...ENVELOPE,
   e: 2,
   t: 'EpochStarted',
-  body: { members: [BEN, ANA], lastSequence: 4, lastEntryEpoch: 1 },
+  body: { members: [BEN, ANA], lastSequence: 4, lastEntryEpoch: FIRST },
 };
 const EPOCH_ACK = {
   ...ENVELOPE,
@@ -147,13 +150,13 @@ const EPOCH_ACK = {
   to: BEN,
   e: 2,
   t: 'EpochAck',
-  body: { lastSequence: 5, lastEntryEpoch: 1 },
+  body: { lastSequence: 5, lastEntryEpoch: FIRST },
 };
 const ENTRIES_REQUEST = {
   ...ENVELOPE,
   to: ANA,
   t: 'EntriesRequest',
-  body: { lastSequence: 4, lastEntryEpoch: 1 },
+  body: { lastSequence: 4, lastEntryEpoch: FIRST },
 };
 const ENTRIES = {
   ...ENVELOPE,
@@ -166,7 +169,7 @@ const RESYNC_REQUEST = {
   ...ENVELOPE,
   to: ANA,
   t: 'ResyncRequest',
-  body: { lastSequence: 5, lastEntryEpoch: 1 },
+  body: { lastSequence: 5, lastEntryEpoch: FIRST },
 };
 const SNAPSHOT = { ...WELCOME, t: 'Snapshot' };
 
@@ -368,7 +371,7 @@ describe('encodeMessage and decodeMessage', () => {
     if (message instanceof Invalid || message.t !== 'Entry') throw new Error('expected an Entry');
     expect(message.body).toEqual({
       n: 3,
-      epoch: Epoch.FIRST,
+      entryEpoch: new EntryEpoch(Epoch.FIRST, ana),
       kind: 'participantLeft',
       subject: ben,
     });
@@ -441,11 +444,14 @@ describe('Protocol: Transport and encoding: decodeMessage drops what fails valid
     ['a leader that is not a member', 'body.leader', SESSION],
     ['a leader that is not an identifier', 'body.leader', 'Ana'],
     ['a negative lastSequence', 'body.lastSequence', -1],
-    ['a lastEntryEpoch of 0', 'body.lastEntryEpoch', 0],
+    ['a lastEntryEpoch of 0', 'body.lastEntryEpoch.epoch', 0],
+    ['a lastEntryEpoch without its leader', 'body.lastEntryEpoch.leader', undefined],
+    ['a lastEntryEpoch that is a number', 'body.lastEntryEpoch', 1],
     ['a history that is not a list', 'body.history', 'none'],
     ['a history element that is not an object', 'body.history.0', 1],
     ['a history element with an epoch of 0', 'body.history.0.epoch', 0],
     ['a history element numbered from 0', 'body.history.0.from', 0],
+    ['a history element without its leader', 'body.history.0.leader', undefined],
     ['a started that is not a boolean', 'body.started', 'yes'],
     ['a started app without its state', 'body.appState', undefined],
     ['an app state for an app not started', 'body.started', false],
@@ -462,7 +468,9 @@ describe('Protocol: Transport and encoding: decodeMessage drops what fails valid
 
   it.each([
     ['a sequence number of 0', 'body.n', 0],
-    ['an epoch of 0', 'body.epoch', 0],
+    ['an epoch of 0', 'body.epoch.epoch', 0],
+    ['an entry epoch without its leader', 'body.epoch.leader', undefined],
+    ['an entry epoch that is a number', 'body.epoch', 1],
     ['an unknown kind', 'body.kind', 'participant-renamed'],
     ['no kind', 'body.kind', undefined],
     ['a subject that is not an identifier', 'body.subject', 'Ben'],
@@ -534,7 +542,8 @@ describe('Protocol: Transport and encoding: decodeMessage drops what fails valid
   it.each([
     ['no members', 'body.members', []],
     ['a member that is not an identifier', 'body.members.0', 'Ben'],
-    ['a lastEntryEpoch of 0', 'body.lastEntryEpoch', 0],
+    ['a lastEntryEpoch of 0', 'body.lastEntryEpoch.epoch', 0],
+    ['a lastEntryEpoch without its leader', 'body.lastEntryEpoch.leader', undefined],
   ])('EpochStarted with %s', (_, path, value) => {
     expect(decoded(changed(EPOCH_STARTED, path, value))).toBeInstanceOf(Invalid);
   });
@@ -589,7 +598,7 @@ const members = (count: number) => [
 ];
 
 const history = (count: number) =>
-  Array.from({ length: count }, (_, index) => ({ epoch: index + 1, from: index + 1 }));
+  Array.from({ length: count }, (_, index) => ({ epoch: index + 1, leader: ANA, from: index + 1 }));
 
 /** What is limited, its limit, and a message that holds the given amount of it. */
 const LIMITS: readonly [string, number, (amount: number) => unknown][] = [
@@ -673,5 +682,41 @@ describe('Protocol: Constants: decodeMessage refuses what is above its limit', (
   it.each(LIMITS)('refuses %s, and takes one at its limit', (_, limit, holding) => {
     expect(decoded(holding(limit))).not.toBeInstanceOf(Invalid);
     expect(decoded(holding(limit + 1))).toBeInstanceOf(Invalid);
+  });
+});
+
+describe('SC-28: entry epochs that name their leader', () => {
+  /** Epoch 2 led by Ben: another leader than Ana's epoch 1. */
+  const BENS = { epoch: 2, leader: BEN };
+
+  it('round trips the entry epoch of an entry, of a last entry and of an epoch history, its leader included', () => {
+    const entry = changed(ACTION_ENTRY, 'body.epoch', BENS);
+    const ack = changed(EPOCH_ACK, 'body.lastEntryEpoch', BENS);
+    const welcome = changed(changed(WELCOME, 'body.lastEntryEpoch', BENS), 'body.history', [
+      { ...FIRST, from: 1 },
+      { ...BENS, from: 2 },
+    ]);
+    for (const message of [entry, ack, welcome]) expect(reEncoded(message)).toEqual(message);
+    const decodedEntry = decoded(entry);
+    if (decodedEntry instanceof Invalid || decodedEntry.t !== 'Entry')
+      throw new Error('expected an Entry');
+    expect(decodedEntry.body.entryEpoch.leader.compare(ben)).toBe(0);
+    const decodedWelcome = decoded(welcome);
+    if (decodedWelcome instanceof Invalid || decodedWelcome.t !== 'Welcome')
+      throw new Error('expected a Welcome');
+    expect(
+      decodedWelcome.body.last.entryEpoch.equals(new EntryEpoch(Epoch.FIRST.next(), ben)),
+    ).toBe(true);
+    expect(
+      decodedWelcome.body.history.map(({ entryEpoch }) => entryEpoch.leader.compare(ana)),
+    ).toEqual([0, 1]);
+  });
+
+  it.each([
+    ['an entry', ACTION_ENTRY, 'body.epoch'],
+    ['a last entry', EPOCH_ACK, 'body.lastEntryEpoch'],
+    ['an epoch history', WELCOME, 'body.history.0'],
+  ])('refuses the entry epoch of %s without its leader', (_, message, path) => {
+    expect(decoded(changed(message, `${path}.leader`, undefined))).toBeInstanceOf(Invalid);
   });
 });

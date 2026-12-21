@@ -1,7 +1,9 @@
 import type { AppContract, Json } from '@qrew/sdk';
 import { describe, expect, it, vi } from 'vitest';
 import type { Entry } from '../domain/entry.ts';
+import { EntryEpoch } from '../domain/entry-epoch.ts';
 import { Epoch } from '../domain/epoch.ts';
+import { LogPoint } from '../domain/log-point.ts';
 import type { ParticipantId } from '../domain/participant-id.ts';
 import { toBase64Url } from '../protocol/base64url.ts';
 import { encodeMessage, type Message } from '../protocol/codec.ts';
@@ -71,6 +73,11 @@ const idOf = (device: TestDevice): ParticipantId =>
 
 /** The device's participant identifier, as the envelopes carry it. */
 const encodedId = (device: TestDevice) => toBase64Url(idOf(device).bytes);
+/** An entry epoch as the message protocol writes it. */
+const encodedEntryEpoch = ({ epoch: { number }, leader }: EntryEpoch) => ({
+  epoch: number,
+  leader: toBase64Url(leader.bytes),
+});
 
 /** Whether the device follows the other device as its leader. */
 const follows = (device: TestDevice, leader: TestDevice) =>
@@ -104,11 +111,12 @@ function arrives(
   device.logic.message(link, encodeMessage(envelope));
 }
 
-/** An EpochStarted from the sender, in that epoch, naming these members. */
-function epochStarted(members: readonly TestDevice[]): Message {
+/** An EpochStarted from the sender, in that epoch, naming these members, its log as the creator left it. */
+function epochStarted(members: readonly TestDevice[], creator: TestDevice): Message {
+  const { n, entryEpoch } = LogPoint.start(idOf(creator));
   return {
     t: 'EpochStarted',
-    body: { members: members.map(idOf), lastSequence: 0, lastEntryEpoch: Epoch.FIRST },
+    body: { members: members.map(idOf), lastSequence: n, lastEntryEpoch: entryEpoch },
   };
 }
 
@@ -132,7 +140,7 @@ describe('SessionLogic, heartbeats', () => {
     expect(beats[0]?.body).toEqual({
       leader: encodedId(ana),
       lastSequence: last?.n,
-      lastEntryEpoch: last?.epoch.number,
+      lastEntryEpoch: last === undefined ? undefined : encodedEntryEpoch(last.entryEpoch),
     });
 
     const alone = deviceIn(world, 'Eve', 5, [listApp], new MemoryStorage());
@@ -242,18 +250,18 @@ describe('SessionLogic, an election', () => {
     const { world, ana, ben, chloe, dan } = await sessionWith(4);
     const arrive = (from: TestDevice, e: Epoch, message: Message) =>
       arrives(world, chloe, 'Chloe', from, e, message);
-    arrive(dan, epoch(2), epochStarted([dan, chloe]));
-    arrive(ben, epoch(2), epochStarted([ben, chloe]));
+    arrive(dan, epoch(2), epochStarted([dan, chloe], ana));
+    arrive(ben, epoch(2), epochStarted([ben, chloe], ana));
     const last = chloe.logic.replica?.session.last ?? fail('expected a replica');
-    const entry = (n: number, payload: string): Entry => ({
+    const entry = (n: number, payload: string, leader: TestDevice): Entry => ({
       n,
-      epoch: epoch(2),
+      entryEpoch: new EntryEpoch(epoch(2), idOf(leader)),
       kind: 'action',
       action: { proposer: idOf(chloe), counter: 1, payload },
     });
     // Dan's entries are dropped: Ben ranks before him in epoch 2.
-    arrive(dan, epoch(2), { t: 'Entry', body: entry(last.n + 1, 'by Dan') });
-    arrive(ben, epoch(2), { t: 'Entry', body: entry(last.n + 1, 'by Ben') });
+    arrive(dan, epoch(2), { t: 'Entry', body: entry(last.n + 1, 'by Dan', dan) });
+    arrive(ben, epoch(2), { t: 'Entry', body: entry(last.n + 1, 'by Ben', ben) });
     expect([epochOf(chloe), follows(chloe, ana)]).toEqual([1, true]);
 
     world.network.silence('Ana');
@@ -263,9 +271,9 @@ describe('SessionLogic, an election', () => {
     expect(chloe.shown()?.appState).toMatchObject({ action: 'by Ben' });
 
     // A higher epoch replaces a kept one, whatever its sender's seniority.
-    const { world: other, ben: ben2, chloe: chloe2, dan: dan2 } = await sessionWith(4);
-    arrives(other, chloe2, 'Chloe', ben2, epoch(2), epochStarted([ben2, chloe2]));
-    arrives(other, chloe2, 'Chloe', dan2, epoch(3), epochStarted([dan2, chloe2]));
+    const { world: other, ana: ana2, ben: ben2, chloe: chloe2, dan: dan2 } = await sessionWith(4);
+    arrives(other, chloe2, 'Chloe', ben2, epoch(2), epochStarted([ben2, chloe2], ana2));
+    arrives(other, chloe2, 'Chloe', dan2, epoch(3), epochStarted([dan2, chloe2], ana2));
     other.network.silence('Ana');
     await other.pass(SILENCE_TIMEOUT);
     expect(follows(chloe2, dan2)).toBe(true);
@@ -279,7 +287,7 @@ describe('SessionLogic, an election', () => {
     const last = chloe.logic.replica?.session.last ?? fail('expected a replica');
     arrives(world, chloe, 'Chloe', ana, epoch(2), {
       t: 'Heartbeat',
-      body: { leader: idOf(ben), lastSequence: last.n, lastEntryEpoch: last.epoch },
+      body: { leader: idOf(ben), lastSequence: last.n, lastEntryEpoch: last.entryEpoch },
     });
     expect(follows(chloe, ben)).toBe(true);
     expect(epochOf(chloe)).toBe(2);
@@ -364,13 +372,13 @@ describe('SessionLogic, a new leader catching up', () => {
     const { world, ben, chloe } = await longerLogs();
     const sent = sentBy(chloe);
     const last = ben.logic.replica?.session.last ?? fail('expected a replica');
-    const ask = (lastSequence: number, lastEntryEpoch: Epoch) =>
+    const ask = (lastSequence: number, lastEntryEpoch: EntryEpoch) =>
       arrives(world, chloe, 'Chloe', ben, epoch(1), {
         t: 'EntriesRequest',
         body: { lastSequence, lastEntryEpoch },
       });
-    ask(last.n, last.epoch);
-    ask(last.n, epoch(2));
+    ask(last.n, last.entryEpoch);
+    ask(last.n, new EntryEpoch(epoch(2), last.entryEpoch.leader));
     const replies = sent().filter(({ t }) => t === 'Entries');
     expect(replies).toEqual([
       expect.objectContaining({
@@ -572,7 +580,8 @@ describe('SessionLogic, leaving', () => {
     // Her first entry in epoch 2 removes Ben, on every replica.
     for (const member of [chloe, dan]) {
       const last = member.logic.replica?.session.log.at(-1);
-      expect(last).toMatchObject({ kind: 'participantLeft', epoch: epoch(2), subject: leaving });
+      expect(last).toMatchObject({ kind: 'participantLeft', subject: leaving });
+      expect(last?.entryEpoch.epoch).toEqual(epoch(2));
       expect(
         member.logic.replica?.session.members.map(({ displayName }) => displayName.text),
       ).toEqual(['Ana', 'Chloe', 'Dan']);

@@ -1,3 +1,4 @@
+import { EntryEpoch } from '../domain/entry-epoch.ts';
 import { describe, expect, it, vi } from 'vitest';
 import { DisplayName } from '../domain/display-name.ts';
 import { Epoch } from '../domain/epoch.ts';
@@ -79,7 +80,7 @@ function bensEntry() {
   if (displayName === undefined) throw new Error('expected a display name');
   const body = {
     n: 2,
-    epoch: Epoch.FIRST,
+    entryEpoch: new EntryEpoch(Epoch.FIRST, ana),
     kind: 'participantJoined',
     subject: dan,
     displayName,

@@ -2,6 +2,7 @@ import type { AppJson } from '../domain/app-json.ts';
 import { AppLimits } from '../domain/app-limits.ts';
 import { DisplayName } from '../domain/display-name.ts';
 import type { Entry, EpochStart } from '../domain/entry.ts';
+import { EntryEpoch } from '../domain/entry-epoch.ts';
 import { Epoch } from '../domain/epoch.ts';
 import { LogPoint } from '../domain/log-point.ts';
 import { Participant } from '../domain/participant.ts';
@@ -57,14 +58,14 @@ export interface HeartbeatBody {
   /** The leader it follows. */
   readonly leader: ParticipantId;
   readonly lastSequence: number;
-  readonly lastEntryEpoch: Epoch;
+  readonly lastEntryEpoch: EntryEpoch;
 }
 
 /** A new leader's epoch: the participants it ranked, and its last entry (SC-19). */
 export interface EpochStartedBody {
   readonly members: readonly ParticipantId[];
   readonly lastSequence: number;
-  readonly lastEntryEpoch: Epoch;
+  readonly lastEntryEpoch: EntryEpoch;
 }
 
 /**
@@ -73,7 +74,7 @@ export interface EpochStartedBody {
  */
 export interface LastEntryBody {
   readonly lastSequence: number;
-  readonly lastEntryEpoch: Epoch;
+  readonly lastEntryEpoch: EntryEpoch;
 }
 
 /** Up to 16 consecutive entries, in order. */
@@ -191,23 +192,34 @@ function encodeBody(message: Message): unknown {
 
 function encodeLastEntry({ lastSequence, lastEntryEpoch }: LastEntryBody): {
   lastSequence: number;
-  lastEntryEpoch: number;
+  lastEntryEpoch: EncodedEntryEpoch;
 } {
-  return { lastSequence, lastEntryEpoch: lastEntryEpoch.number };
+  return { lastSequence, lastEntryEpoch: encodeEntryEpoch(lastEntryEpoch) };
+}
+
+/** An entry epoch on the wire: its epoch number and its leader (Identifiers and values). */
+interface EncodedEntryEpoch {
+  readonly epoch: number;
+  readonly leader: string;
+}
+
+function encodeEntryEpoch({ epoch, leader }: EntryEpoch): EncodedEntryEpoch {
+  return { epoch: epoch.number, leader: toBase64Url(leader.bytes) };
 }
 
 /** The message protocol's entry: an action's subject and counter are its proposer's (Entries). */
 function encodeEntry(entry: Entry): unknown {
-  const { n, epoch } = entry;
+  const { n } = entry;
+  const epoch = encodeEntryEpoch(entry.entryEpoch);
   if (entry.kind === 'action') {
     const { proposer, counter, payload } = entry.action;
     const subject = toBase64Url(proposer.bytes);
-    return { n, epoch: epoch.number, kind: 'action', subject, counter, action: payload };
+    return { n, epoch, kind: 'action', subject, counter, action: payload };
   }
   if (entry.kind === 'participantLeft') {
     return {
       n,
-      epoch: epoch.number,
+      epoch,
       kind: 'participant-left',
       subject: toBase64Url(entry.subject.bytes),
     };
@@ -215,7 +227,7 @@ function encodeEntry(entry: Entry): unknown {
   const { subject, displayName, realAddress } = entry;
   return {
     n,
-    epoch: epoch.number,
+    epoch,
     kind: 'participant-joined',
     subject: toBase64Url(subject.bytes),
     displayName: displayName.text,
@@ -237,8 +249,11 @@ function encodeSnapshot(snapshot: Snapshot): unknown {
     epoch: snapshot.epoch.number,
     leader: toBase64Url(snapshot.leader.bytes),
     lastSequence: snapshot.last.n,
-    lastEntryEpoch: snapshot.last.epoch.number,
-    history: snapshot.history.map(({ epoch, from }) => ({ epoch: epoch.number, from })),
+    lastEntryEpoch: encodeEntryEpoch(snapshot.last.entryEpoch),
+    history: snapshot.history.map(({ entryEpoch, from }) => ({
+      ...encodeEntryEpoch(entryEpoch),
+      from,
+    })),
     started: snapshot.appState !== undefined,
     ...(snapshot.appState === undefined ? {} : { appState: snapshot.appState }),
   };
@@ -368,18 +383,20 @@ function readJoinRequest(body: Readonly<Record<string, unknown>>): JoinRequestBo
 
 function readEntry(body: Readonly<Record<string, unknown>>): Entry {
   const n = readInteger(body.n, 'n', 1, MAX_INTEGER);
-  const epoch = readEpoch(body.epoch, 'an entry epoch');
+  const entryEpoch = readEntryEpoch(body.epoch, 'an entry epoch');
   const subject = readParticipant(body.subject, 'subject');
   if (body.kind === 'action') {
     const counter = readInteger(body.counter, 'an entry counter', 1, MAX_INTEGER);
     const payload = readAppJson(body.action, 'an entry action', MAX_ACTION_SIZE);
-    return { n, epoch, kind: 'action', action: { proposer: subject, counter, payload } };
+    return { n, entryEpoch, kind: 'action', action: { proposer: subject, counter, payload } };
   }
-  if (body.kind === 'participant-left') return { n, epoch, kind: 'participantLeft', subject };
+  if (body.kind === 'participant-left') {
+    return { n, entryEpoch, kind: 'participantLeft', subject };
+  }
   if (body.kind !== 'participant-joined') throw new Refused('an entry kind');
   return {
     n,
-    epoch,
+    entryEpoch,
     kind: 'participantJoined',
     subject,
     displayName: readDisplayName(body.displayName, 'an entry display name'),
@@ -418,7 +435,7 @@ function readSnapshot(body: Readonly<Record<string, unknown>>): Snapshot {
     members,
     last: new LogPoint(
       readInteger(body.lastSequence, 'lastSequence', 0, MAX_INTEGER),
-      readEpoch(body.lastEntryEpoch, 'lastEntryEpoch'),
+      readEntryEpoch(body.lastEntryEpoch, 'lastEntryEpoch'),
     ),
     history: readList(body.history, 'history', 0, MAX_HISTORY).map(readEpochStart),
     appState: started ? readAppJson(body.appState, 'appState', MAX_APP_STATE_SIZE) : undefined,
@@ -428,14 +445,17 @@ function readSnapshot(body: Readonly<Record<string, unknown>>): Snapshot {
 function readLastEntry(body: Readonly<Record<string, unknown>>): LastEntryBody {
   return {
     lastSequence: readInteger(body.lastSequence, 'lastSequence', 0, MAX_INTEGER),
-    lastEntryEpoch: readEpoch(body.lastEntryEpoch, 'lastEntryEpoch'),
+    lastEntryEpoch: readEntryEpoch(body.lastEntryEpoch, 'lastEntryEpoch'),
   };
 }
 
 function readEpochStart(item: unknown): EpochStart {
   const start = readRecord(item, 'a history element');
   return {
-    epoch: readEpoch(start.epoch, 'a history epoch'),
+    entryEpoch: new EntryEpoch(
+      readEpoch(start.epoch, 'a history epoch'),
+      readParticipant(start.leader, 'a history leader'),
+    ),
     from: readInteger(start.from, 'a history sequence number', 1, MAX_INTEGER),
   };
 }
@@ -501,6 +521,15 @@ function readEpoch(value: unknown, what: string): Epoch {
   const found = typeof value === 'number' ? Epoch.of(value) : undefined;
   if (found === undefined) throw new Refused(`${what}: not an epoch`);
   return found;
+}
+
+/** An entry epoch: its epoch number and the leader that numbered in it; one without its leader fails. */
+function readEntryEpoch(value: unknown, what: string): EntryEpoch {
+  const found = readRecord(value, what);
+  return new EntryEpoch(
+    readEpoch(found.epoch, `${what} number`),
+    readParticipant(found.leader, `${what} leader`),
+  );
 }
 
 function readDisplayName(value: unknown, what: string): DisplayName {

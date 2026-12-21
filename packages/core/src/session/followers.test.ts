@@ -1,3 +1,4 @@
+import { EntryEpoch } from '../domain/entry-epoch.ts';
 import { describe, expect, it } from 'vitest';
 import type { ParticipantId } from '../domain/participant-id.ts';
 import { encodeMessage, type Message } from '../protocol/codec.ts';
@@ -74,7 +75,12 @@ describe('SessionLogic, a follower', () => {
     const action = { proposer: other, counter: 1, payload: 'from Chloe' };
     const entry: Message = {
       t: 'Entry',
-      body: { n: session.last.n + 1, epoch: session.epoch, kind: 'action', action },
+      body: {
+        n: session.last.n + 1,
+        entryEpoch: new EntryEpoch(session.epoch, session.leader),
+        kind: 'action',
+        action,
+      },
     };
     ben.logic.proposeAction('pending');
     const refusal: Message = { t: 'ActionRefused', body: { counter: 1, reason: 'rules' } };

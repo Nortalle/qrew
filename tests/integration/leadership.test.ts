@@ -371,7 +371,7 @@ describe('Failover', () => {
     // Ben's first entry of epoch 2 removes Ana, on both replicas
     for (const member of [ben, chloe]) {
       const firstOfEpoch2 = member.logic.replica?.session.log.find(
-        ({ epoch }) => epoch.number === 2,
+        ({ entryEpoch }) => entryEpoch.epoch.number === 2,
       );
       expect(firstOfEpoch2).toMatchObject({ kind: 'participantLeft', subject: left });
       expect(member.shown().participants.map(({ displayName }) => displayName)).toEqual([

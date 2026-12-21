@@ -6,6 +6,7 @@ import type { Applied, DomainEvent, EntryRefusal, Refusal } from './applied.ts';
 import type { DisplayName } from './display-name.ts';
 import { DisplayNames } from './display-names.ts';
 import type { Entry, EpochStart, ParticipantJoinedEntry } from './entry.ts';
+import { EntryEpoch } from './entry-epoch.ts';
 import { Epoch } from './epoch.ts';
 import { LogPoint } from './log-point.ts';
 import { Participant } from './participant.ts';
@@ -92,6 +93,7 @@ export class Session {
   ): Applied {
     const members = [creator];
     const appState = members.length >= limits.min ? app.initialState(members) : undefined;
+    const start = LogPoint.start(creator.id);
     const parts = {
       id,
       appId,
@@ -99,11 +101,11 @@ export class Session {
       epoch: Epoch.FIRST,
       leader: creator.id,
       members,
-      last: LogPoint.START,
+      last: start,
       history: [],
       appState,
     };
-    return { session: new Session(parts, [], LogPoint.START), events: [] };
+    return { session: new Session(parts, [], start), events: [] };
   }
 
   /** A session as a snapshot gives it (Welcome): its log starts at the snapshot point. */
@@ -123,13 +125,13 @@ export class Session {
     realAddress: boolean,
     app: AppStep,
   ): Applied | Refusal {
-    const { members, limits, epoch } = this.parts;
+    const { members, limits } = this.parts;
     if (members.length >= limits.max) return 'full';
     const displayName = name ?? DisplayNames.defaultDisplayName(members);
     return this.withEntry(
       {
         n: this.last.n + 1,
-        epoch,
+        entryEpoch: this.entryEpoch,
         kind: 'participantJoined',
         subject: id,
         displayName,
@@ -145,8 +147,10 @@ export class Session {
    * that left, as the new leader's first entry (SC-19).
    */
   remove(id: ParticipantId, app: AppStep): Applied {
-    const { epoch } = this.parts;
-    return this.withEntry({ n: this.last.n + 1, epoch, kind: 'participantLeft', subject: id }, app);
+    return this.withEntry(
+      { n: this.last.n + 1, entryEpoch: this.entryEpoch, kind: 'participantLeft', subject: id },
+      app,
+    );
   }
 
   /**
@@ -158,14 +162,17 @@ export class Session {
    * numbered after the last entry, in the current epoch, and applied.
    */
   number(action: Action, app: AppStep): Applied | Refusal {
-    const { members, epoch, appState } = this.parts;
+    const { members, appState } = this.parts;
     const repeat = members.some(
       ({ id, lastCounter }) => id.compare(action.proposer) === 0 && action.counter <= lastCounter,
     );
     if (repeat) return 'repeat';
     if (appState === undefined) return 'paused';
     if (!app.validate(appState, action, members)) return 'rules';
-    return this.withEntry({ n: this.last.n + 1, epoch, kind: 'action', action }, app);
+    return this.withEntry(
+      { n: this.last.n + 1, entryEpoch: this.entryEpoch, kind: 'action', action },
+      app,
+    );
   }
 
   /**
@@ -178,7 +185,9 @@ export class Session {
   applyEntry(entry: Entry, sender: Epoch, app: AppStep): Applied | EntryRefusal {
     if (sender.isOlderThan(this.epoch)) return 'olderEpoch';
     if (entry.n <= this.last.n) {
-      return this.epochAt(entry.n) === entry.epoch.number ? 'duplicate' : 'diverged';
+      return this.entryEpochAt(entry.n)?.equals(entry.entryEpoch) === true
+        ? 'duplicate'
+        : 'diverged';
     }
     if (entry.n > this.last.n + 1) return 'gap';
     return this.withEntry(entry, app);
@@ -233,10 +242,16 @@ export class Session {
    * number and entry epoch: the entries after it then extend this log
    * (message protocol, EntriesRequest, ResyncRequest).
    */
-  holds({ n, epoch }: LogPoint): boolean {
-    const same = (point: { readonly n: number; readonly epoch: Epoch }) =>
-      point.n === n && point.epoch.number === epoch.number;
-    return same(this.base) || this.log.some(same);
+  holds(point: LogPoint): boolean {
+    return (
+      point.equals(this.base) ||
+      this.log.some(({ n, entryEpoch }) => point.equals(new LogPoint(n, entryEpoch)))
+    );
+  }
+
+  /** The entry epoch that the leader numbers in: its epoch and itself. */
+  private get entryEpoch(): EntryEpoch {
+    return new EntryEpoch(this.parts.epoch, this.parts.leader);
   }
 
   /** The session under this leader in this epoch. */
@@ -252,15 +267,22 @@ export class Session {
     return rank(one) !== -1 && rank(one) < rank(other);
   }
 
-  /** The epoch that numbered entry n, from the epoch history of the log (message protocol, Snapshot). */
-  private epochAt(n: number): number | undefined {
-    return this.history.findLast(({ from }) => from <= n)?.epoch.number;
+  /**
+   * The entry epoch of entry n: from the log, the base, else the epoch
+   * history of the log (message protocol, Snapshot).
+   */
+  private entryEpochAt(n: number): EntryEpoch | undefined {
+    if (n === this.base.n) return this.base.entryEpoch;
+    return (
+      this.log.find((entry) => entry.n === n)?.entryEpoch ??
+      this.history.findLast(({ from }) => from <= n)?.entryEpoch
+    );
   }
 
   /** The session once the entry is applied, the last one of its log. */
   private withEntry(entry: Entry, app: AppStep): Applied {
     const { history } = this.parts;
-    const { epoch } = entry;
+    const { entryEpoch } = entry;
     const applied =
       entry.kind === 'action'
         ? this.withAction(entry.action, app)
@@ -271,10 +293,10 @@ export class Session {
       {
         ...this.parts,
         ...applied.parts,
-        last: new LogPoint(entry.n, epoch),
-        history: history.some((start) => start.epoch.number === epoch.number)
+        last: new LogPoint(entry.n, entryEpoch),
+        history: history.some((start) => start.entryEpoch.equals(entryEpoch))
           ? history
-          : [...history, { epoch, from: entry.n }],
+          : [...history, { entryEpoch, from: entry.n }],
       },
       [...this.log, entry],
       this.base,

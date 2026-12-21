@@ -4,6 +4,7 @@ import type { AppJson } from './app-json.ts';
 import { AppLimits } from './app-limits.ts';
 import type { AppStep } from './app-step.ts';
 import { DisplayName } from './display-name.ts';
+import { EntryEpoch } from './entry-epoch.ts';
 import { Epoch } from './epoch.ts';
 import { LogPoint } from './log-point.ts';
 import { Participant } from './participant.ts';
@@ -122,7 +123,7 @@ describe('Session.admit', () => {
       displayName: name('Ben'),
     });
     expect(first.entry?.subject.compare(ben)).toBe(0);
-    expect(first.entry?.epoch.number).toBe(1);
+    expect(first.entry?.entryEpoch.equals(new EntryEpoch(Epoch.FIRST, ana.id))).toBe(true);
     expect(first.session.last).toMatchObject({ n: 1 });
     const third = new ParticipantId(new Uint8Array(16).fill(3));
     expect(admitted(first.session, third).entry?.n).toBe(2);
@@ -131,7 +132,9 @@ describe('Session.admit', () => {
   it('records where the current epoch started numbering, once', () => {
     const first = admitted(created(1, 8), ben);
     const second = admitted(first.session, new ParticipantId(new Uint8Array(16).fill(3)));
-    expect(second.session.history.map(({ epoch, from }) => [epoch.number, from])).toEqual([[1, 1]]);
+    expect(second.session.history).toEqual([
+      { entryEpoch: new EntryEpoch(Epoch.FIRST, ana.id), from: 1 },
+    ]);
   });
 
   it('tells that the newcomer joined', () => {
@@ -299,9 +302,10 @@ describe('Session.remove', () => {
       name('Chloe'),
     );
     const { session, entry, events } = joined.session.remove(ben, app);
-    expect(entry).toEqual({ n: 3, epoch: Epoch.FIRST, kind: 'participantLeft', subject: ben });
+    const first = new EntryEpoch(Epoch.FIRST, ana.id);
+    expect(entry).toEqual({ n: 3, entryEpoch: first, kind: 'participantLeft', subject: ben });
     expect(session.members.map((member) => member.displayName.text)).toEqual(['Ana', 'Chloe']);
-    expect(session.last).toEqual(new LogPoint(3, Epoch.FIRST));
+    expect(session.last).toEqual(new LogPoint(3, first));
     expect(session.appState).toEqual(joined.session.appState);
     expect(events).toEqual([{ kind: 'participantLeft', participant: ben }]);
   });
@@ -324,7 +328,7 @@ describe('Session.number', () => {
     const session = anaBenChloe();
     const { session: after, entry, events } = numbered(session, action(ben, 1, 'first'));
     expect(entry).toMatchObject({ n: 3, kind: 'action', action: { counter: 1, payload: 'first' } });
-    expect(entry?.epoch.number).toBe(1);
+    expect(entry?.entryEpoch.epoch.number).toBe(1);
     expect(after.last).toMatchObject({ n: 3 });
     expect(after.log.at(-1)).toBe(entry);
     expect(listed(after.appState)).toEqual(['first']);
@@ -411,7 +415,7 @@ describe('Session.applyEntry of action entries', () => {
     const waiting = created(2, 4, listApp);
     const entry = {
       n: 1,
-      epoch: waiting.epoch,
+      entryEpoch: new EntryEpoch(waiting.epoch, ana.id),
       kind: 'action',
       action: action(ana.id, 1, 'x'),
     } as const;
@@ -441,7 +445,7 @@ describe('Session.applyEntry across epochs', () => {
     const resent = follower.applyEntry(entry, epoch(2), listApp);
     if (typeof resent === 'string') throw new Error(`refused: ${resent}`);
     expect(listed(resent.session.appState)).toEqual(['first']);
-    expect(resent.session.last).toMatchObject({ n: entry.n, epoch: Epoch.FIRST });
+    expect(resent.session.last).toEqual(new LogPoint(entry.n, new EntryEpoch(Epoch.FIRST, ana.id)));
   });
 
   it('refuses as diverged an entry whose number is applied with another entry epoch', () => {
@@ -476,10 +480,10 @@ describe('Session.startEpoch', () => {
   it('SC-19: the new leader numbers in its epoch, which starts a new part of the epoch history', () => {
     const led = ledBy(anaBenChloe(), ben);
     const { entry, session } = numbered(led, action(chloe, 1, 'next'));
-    expect(entry?.epoch.number).toBe(2);
-    expect(session.history.map(({ epoch: { number }, from }) => [number, from])).toEqual([
-      [1, 1],
-      [2, 3],
+    expect(entry?.entryEpoch.equals(new EntryEpoch(epoch(2), ben))).toBe(true);
+    expect(session.history).toEqual([
+      { entryEpoch: new EntryEpoch(Epoch.FIRST, ana.id), from: 1 },
+      { entryEpoch: new EntryEpoch(epoch(2), ben), from: 3 },
     ]);
   });
 });
@@ -555,14 +559,52 @@ describe('Session.holds', () => {
       session = numbered(session, action(ben, counter, counter)).session;
     }
     const { n } = session.last;
-    expect(session.holds(LogPoint.START)).toBe(true);
-    expect(session.holds(new LogPoint(n - 1, Epoch.FIRST))).toBe(true);
-    expect(session.holds(new LogPoint(n - 1, Epoch.FIRST.next()))).toBe(false);
-    expect(session.holds(new LogPoint(n + 1, Epoch.FIRST))).toBe(false);
+    const first = new EntryEpoch(Epoch.FIRST, ana.id);
+    expect(session.holds(LogPoint.start(ana.id))).toBe(true);
+    expect(session.holds(new LogPoint(n - 1, first))).toBe(true);
+    expect(session.holds(new LogPoint(n - 1, new EntryEpoch(epoch(2), ana.id)))).toBe(false);
+    expect(session.holds(new LogPoint(n + 1, first))).toBe(false);
     // A follower's log starts at its snapshot point, its base.
     const follower = followerOf(session);
     expect(follower.base).toEqual(session.last);
     expect(follower.holds(session.last)).toBe(true);
-    expect(follower.holds(new LogPoint(n - 1, Epoch.FIRST))).toBe(false);
+    expect(follower.holds(new LogPoint(n - 1, first))).toBe(false);
+  });
+});
+
+describe('Session, entry epochs that name their leader', () => {
+  it('SC-28: holds and applyEntry tell apart two entry epochs of one number with different leaders', () => {
+    const session = anaBenChloe();
+    // Ben and Chloe each start epoch 2, and each numbers an entry at the same number.
+    const { entry: bens, session: bensLog } = numbered(ledBy(session, ben), action(ben, 1, 'Ben'));
+    const chloes = ledBy(session, chloe);
+    const { entry: chloesEntry } = numbered(chloes, action(chloe, 1, 'Chloe'));
+    if (bens === undefined || chloesEntry === undefined) throw new Error('expected entries');
+    expect(bens.n).toBe(chloesEntry.n);
+    expect(bens.entryEpoch.epoch.number).toBe(chloesEntry.entryEpoch.epoch.number);
+    const chloesLog = numbered(chloes, action(chloe, 1, 'Chloe')).session;
+    expect(chloesLog.applyEntry(bens, epoch(2), listApp)).toBe('diverged');
+    expect(chloesLog.applyEntry(chloesEntry, epoch(2), listApp)).toBe('duplicate');
+    expect(bensLog.holds(bensLog.last)).toBe(true);
+    expect(bensLog.holds(chloesLog.last)).toBe(false);
+    // Before its base, a follower tells them apart by its epoch history.
+    const follower = followerOf(chloesLog);
+    const [first] = session.log;
+    if (first === undefined) throw new Error('expected an entry');
+    expect(follower.applyEntry(first, epoch(2), listApp)).toBe('duplicate');
+    expect(
+      follower.applyEntry(
+        { ...first, entryEpoch: new EntryEpoch(Epoch.FIRST, ben) },
+        epoch(2),
+        listApp,
+      ),
+    ).toBe('diverged');
+  });
+
+  it("SC-28: a new session's base has sequence number 0, epoch 1 and the creator", () => {
+    const session = created(1, 8);
+    expect(session.base).toEqual(LogPoint.start(ana.id));
+    expect(session.base.entryEpoch.equals(new EntryEpoch(Epoch.FIRST, ana.id))).toBe(true);
+    expect(session.last).toEqual(session.base);
   });
 });

@@ -89,7 +89,7 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
         const session = this.current?.session;
         if (session === undefined) return undefined;
         const { leader, last } = session;
-        return { leader, lastSequence: last.n, lastEntryEpoch: last.epoch };
+        return { leader, lastSequence: last.n, lastEntryEpoch: last.entryEpoch };
       },
       silent: (member) => this.leadership.silenceOf(member),
       refusalSent: (link, max) => this.handshake.newcomerRefused(link, max),

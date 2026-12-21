@@ -324,7 +324,7 @@ export class LeadershipRunner {
     const { last } = following.session;
     this.mesh.sendTo(sender, {
       t: 'EpochAck',
-      body: { lastSequence: last.n, lastEntryEpoch: last.epoch },
+      body: { lastSequence: last.n, lastEntryEpoch: last.entryEpoch },
     });
     const held = this.heldEpoch?.sender.compare(sender) === 0 ? this.heldEntries : [];
     this.heldEpoch = undefined;
@@ -384,7 +384,7 @@ export class LeadershipRunner {
     const { last } = started.session;
     this.mesh.broadcast({
       t: 'EpochStarted',
-      body: { members, lastSequence: last.n, lastEntryEpoch: last.epoch },
+      body: { members, lastSequence: last.n, lastEntryEpoch: last.entryEpoch },
     });
     if (this.named.length === 0) this.acksEnded();
     else this.wait(ELECTION_WAIT, () => this.acksEnded());
@@ -422,7 +422,7 @@ export class LeadershipRunner {
     if (last === undefined || source === undefined) return;
     this.mesh.sendTo(source.member, {
       t: 'EntriesRequest',
-      body: { lastSequence: last.n, lastEntryEpoch: last.epoch },
+      body: { lastSequence: last.n, lastEntryEpoch: last.entryEpoch },
     });
     this.wait(ENTRIES_WAIT, () => this.giveUp());
   }

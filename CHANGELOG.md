@@ -333,6 +333,12 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
   - A screen's action reached by the keyboard is scrolled fully into
     view in every engine, so Start again stays reachable on the answer
     after a role swap, taller than 360 × 640 (WCAG 2.4.11, SC-15).
+- Platform disconnection and return (Step 6, slice 5c):
+  - Each entry epoch names the leader that numbered in it, in entries,
+    last entries and epoch histories: two leaders of one epoch number no
+    longer make their entries look alike; a new log starts at sequence
+    number 0 with epoch 1 and the creator (SC-28, message protocol
+    version 2).
 
 ### Changed
 
