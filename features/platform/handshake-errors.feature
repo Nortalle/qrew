@@ -12,13 +12,13 @@ Feature: Explain handshake failures
     And it proposes <next action>
 
     Examples:
-      | failure                                          | device       | explanation                                     | next action                                           |
-      | Ben refuses camera access                        | Ben's device | the camera is needed to read the codes          | allowing the camera in the browser settings           |
-      | Ben's device has no camera                       | Ben's device | a device without a usable camera cannot join    | joining from a device with a usable camera            |
-      | Ben's in-page scanner cannot read the offer      | Ben's device | the code could not be read                      | holding the devices closer and trying again           |
-      | Ana's camera cannot read the answer              | Ana's device | the code could not be read                      | holding the devices closer and trying again           |
-      | Ben's browser denies access to the local network | Ben's device | Qrew needs local network access to link devices | allowing local network access in the browser settings |
-      | the link closes before Ben is admitted           | Ben's device | the link closed before Ben could join           | trying again                                          |
+      | failure                                           | device       | explanation                                     | next action                                           |
+      | Ben refuses camera access                         | Ben's device | the camera is needed to read the codes          | allowing the camera in the browser settings           |
+      | Ben's device has no camera                        | Ben's device | a device without a usable camera cannot join    | joining from a device with a usable camera            |
+      | Ben's in-page scanner cannot read the offer       | Ben's device | a code is in view but not read                  | moving the devices closer and holding still           |
+      | Ana's camera cannot read the answer               | Ana's device | a code is in view but not read                  | moving the devices closer and holding still           |
+      | Ben's browser denies access to the local network  | Ben's device | Qrew needs local network access to link devices | allowing local network access in the browser settings |
+      | the link closes before Ben has joined the session | Ben's device | the link closed before Ben could join           | trying again                                          |
 
   @SC-15
   Scenario: A link that does not open after swapping roles is explained
