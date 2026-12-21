@@ -116,6 +116,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Platform slice plan: M-01 and M-14 run after the five slices, in the
+  first release candidate's manual run, so the networked session slice no
+  longer waits for M-14; a section after the slices holds the test of the
+  descriptions that M-14 records, and DR-08 and ADR-0016 stay open until
+  then; slice 4 tests `publishesRealAddress()` on hand-shaped offers.
 - Platform test strategy, from slice 3's third review: slice 3's known
   issue covers an answer read where an offer is awaited; slice 5 takes the
   newcomer's new start after a role swap; a third French screen scrolls at

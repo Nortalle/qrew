@@ -9,7 +9,9 @@ Each slice is built, reviewed, shown, validated and frozen with the
 `implementation` skill; it is done when CI is green on `main`.
 
 Every automated test that the [traceability matrix](traceability.md) plans is
-written in exactly one slice, listed below. A test file may grow over several
+written in exactly one slice, listed below, or, for the descriptions that M-14
+records, in the commit that follows the slices
+([After the slices](#after-the-slices-recorded-descriptions)). A test file may grow over several
 slices; each listed test is the part that cites the row. A row is marked
 written in the slice that writes its last automated test, even when a manual
 item also checks it; manual results go to
@@ -38,10 +40,17 @@ codec's round trip on descriptions created in Playwright's Chromium in slice 1
   in the end-to-end harness, served from the laptop on the local network and
   opened on each device, as the strategy says.
 - The manual protocol runs on the release candidate, as the strategy says.
-  The first release candidate is `main` after the error cases slice. One risk
-  asks for an earlier run on the deployed site: R-01 and D-10 (M-01, M-14)
-  after the QR connection slice, whose fixtures the networked session slice
-  needs.
+  The first release candidate is `main` after the error cases slice. M-01
+  and M-14 (R-01, R-09, D-10, DR-04) could run on the deployed site from the
+  QR connection slice on. The maintainer runs them after the five slices,
+  in the first release candidate's run, so the networked session slice does
+  not wait for M-14's fixtures
+  ([After the slices](#after-the-slices-recorded-descriptions)). The cost:
+  a defect of the QR handshake or of the codec on real devices shows only
+  after slices 4 and 5. The release tag goes on the candidate; the fixture
+  commit follows it. A change to shipped code that M-01, M-14 or the fixture
+  test calls for goes through the working loop and makes a new release
+  candidate, on which the manual items it touches run again.
 
 ## 1. Walking skeleton
 
@@ -388,8 +397,8 @@ waits for `LINK_OPEN_TIMEOUT`.
 
 **Manual items made possible:**
 
-- After the push, on the deployed site: M-01 and M-14 (R-01, R-09, D-10,
-  DR-04, and the fixtures of DR-08). M-14 takes each local description from the
+- From the push, on the deployed site, run after the five slices (section
+  0): M-01 and M-14 (R-01, R-09, D-10, DR-04, and the fixtures of DR-08). M-14 takes each local description from the
   browser's own WebRTC tools: `chrome://webrtc-internals` on the laptop's
   Chrome, remote debugging for Chrome on Android, `about:webrtc` in Firefox,
   and Safari's Web Inspector from the borrowed Mac for the iPhone.
@@ -402,32 +411,31 @@ waits for `LINK_OPEN_TIMEOUT`.
 **Goal:** three to eight participants share one app state: forwarded
 handshakes, the leader's order, the rules of the app, failover and leaving.
 
-It starts once M-14 has recorded the fixtures of the devices at hand. If
-Safari's are not recorded yet, the fixture test runs on the others and DR-08
-stays open, as the matrix says.
+It does not wait for M-14, which needs the maintainer and real devices: the
+fixture test of DR-08 and ADR-0016 comes after the five slices
+([After the slices](#after-the-slices-recorded-descriptions)).
 
-| Test                                                                                                                                                    | Level       | Rows                                             |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ------------------------------------------------ |
-| `tests/integration/joining.test.ts`, SC-08 and SC-09                                                                                                    | Integration | SC-08, SC-09, DR-02                              |
-| `packages/core/src/session/forwarded-handshake.test.ts`, which device offers                                                                            | Unit        | SC-08, DR-02                                     |
-| `tests/integration/leadership.test.ts`, SC-17 (3 and 8 devices), SC-18, SC-19, SC-20, DR-03, DR-07                                                      | Integration | SC-17, SC-18, SC-19, SC-20, K3, K4, DR-03, DR-07 |
-| `leadership.feature`, `@SC-17` and `@SC-19`                                                                                                             | E2E         | SC-17, SC-19, K4, ADR-0010 (K4)                  |
-| `tests/e2e/criteria/k3-eight-participants.spec.ts`                                                                                                      | E2E         | K3                                               |
-| `packages/core/src/domain/session.test.ts`, `number` and `applyEntry` keep the order, refuse an action the rules refuse, refuse an older epoch; repeats | Unit        | SC-17, SC-18, SC-20, DR-03                       |
-| `packages/core/src/session/leadership.test.ts`, heartbeat timeout, `ELECTION_WAIT`                                                                      | Unit        | SC-19, DR-07                                     |
-| `leaving.feature`, `@SC-29`                                                                                                                             | E2E         | SC-29                                            |
-| `tests/integration/leaving.test.ts`, SC-29                                                                                                              | Integration | SC-29                                            |
-| `tests/e2e/rules/adr-0017-language-keeps-links.spec.ts`                                                                                                 | E2E         | ADR-0017                                         |
-| `packages/core/src/protocol/connection-data.test.ts`, every fixture recorded by M-14 encodes and decodes, version 10 at most                            | Unit        | DR-08, ADR-0016 (recorded descriptions)          |
+| Test                                                                                                                                                     | Level       | Rows                                             |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ------------------------------------------------ |
+| `tests/integration/joining.test.ts`, SC-08 and SC-09                                                                                                     | Integration | SC-08, SC-09, DR-02                              |
+| `packages/core/src/session/forwarded-handshake.test.ts`, which device offers                                                                             | Unit        | SC-08, DR-02                                     |
+| `tests/integration/leadership.test.ts`, SC-17 (3 and 8 devices), SC-18, SC-19, SC-20, DR-03, DR-07                                                       | Integration | SC-17, SC-18, SC-19, SC-20, K3, K4, DR-03, DR-07 |
+| `leadership.feature`, `@SC-17` and `@SC-19`                                                                                                              | E2E         | SC-17, SC-19, K4, ADR-0010 (K4)                  |
+| `tests/e2e/criteria/k3-eight-participants.spec.ts`                                                                                                       | E2E         | K3                                               |
+| `packages/core/src/domain/session.test.ts`, `number` and `applyEntry` keep the order, refuse an action the rules refuse, refuse an older epoch; repeats  | Unit        | SC-17, SC-18, SC-20, DR-03                       |
+| `packages/core/src/session/leadership.test.ts`, heartbeat timeout, `ELECTION_WAIT`                                                                       | Unit        | SC-19, DR-07                                     |
+| `leaving.feature`, `@SC-29`                                                                                                                              | E2E         | SC-29                                            |
+| `tests/integration/leaving.test.ts`, SC-29                                                                                                               | Integration | SC-29                                            |
+| `tests/e2e/rules/adr-0017-language-keeps-links.spec.ts`                                                                                                  | E2E         | ADR-0017                                         |
+| `apps/shell/src/adapters/web-rtc-transport.test.ts`, `publishesRealAddress()` on hand-shaped offers: a local address, a `.local` name only, no candidate | Adapter     | DR-02                                            |
 
 **Rows marked written:** SC-08, SC-09, SC-17, SC-18, SC-19, SC-20, SC-29,
-K3, K4, DR-02, DR-03, DR-07, DR-08, ADR-0016, ADR-0017.
+K3, K4, DR-02, DR-03, DR-07, ADR-0017.
 
 **CI jobs added:** none.
 
-**ADR items met:** ADR-0016 (recorded descriptions), ADR-0017 (a language
-change during a session keeps the links), ADR-0012 and ADR-0013 for the new
-components.
+**ADR items met:** ADR-0017 (a language change during a session keeps the
+links), ADR-0012 and ADR-0013 for the new components.
 
 **Choices settled:** none planned.
 
@@ -496,6 +504,27 @@ before the release.
 
 **Status:** planned.
 
+## After the slices: recorded descriptions
+
+**Goal:** the connection data codec is tested on the descriptions that M-14
+records on real devices. One commit, after the first release candidate's
+manual run, adds M-14's fixtures in `packages/core/src/protocol/fixtures/`
+and their test, reviewed and frozen as a slice is.
+
+| Test                                                                                                                                        | Level   | Rows                                    |
+| ------------------------------------------------------------------------------------------------------------------------------------------- | ------- | --------------------------------------- |
+| `packages/core/src/protocol/connection-data.test.ts`, every fixture recorded by M-14 encodes and decodes field by field, version 10 at most | Unit    | DR-08, ADR-0016 (recorded descriptions) |
+| `apps/shell/src/adapters/web-rtc-transport.test.ts`, `publishesRealAddress()` on the offers that M-14 records                               | Adapter | DR-02                                   |
+
+**Rows marked written:** ADR-0016 in the fixture commit; DR-08 once M-14 has
+recorded Safari's descriptions and Firefox descriptions with candidates.
+Until then the test runs on the descriptions recorded, and DR-08 stays open,
+as the matrix says.
+
+**ADR items met:** ADR-0016 (recorded descriptions).
+
+**Status:** planned.
+
 ## Mockup states by slice
 
 Each state gets its axe-core check, and its row in the matrix is marked
@@ -518,7 +547,7 @@ No slice marks these written.
 | K1                                                   | Manual, M-01                                                         |
 | K7                                                   | Review of the second tiny app's pull request                         |
 | K8                                                   | The tic-tac-toe app's strategy                                       |
-| D-10                                                 | Manual, M-14 and M-01, after slice 3                                 |
+| D-10                                                 | Manual, M-14 and M-01, after the five slices                         |
 | ADR-0002 to ADR-0007, ADR-0009                       | Already written: CI checks them today                                |
 | ADR-0004's Biome option (not a matrix row)           | Moot: Oxlint was chosen (ADR-0023)                                   |
 | ADR-0012's MCP server (not a matrix row)             | Installed at the start of Step 6, in the maintainer's local settings |
