@@ -132,9 +132,12 @@ ADR-0026 leaves these choices to the strategy:
   `npx playwright install --with-deps`, at the same version; the
   devcontainer installs them when it is created. The image stays as it is, so
   the Diagrams job does not download them.
-- **Gaps.** A refused local network permission (`localNetworkDenied`) cannot
-  be produced on demand in Playwright, so the transport's mapping of it is
-  checked by hand only (M-08); R-15 stays open until then.
+- **Gaps.** A refused local network permission cannot be produced on demand
+  in a real browser under Playwright. The transport's mapping is tested by the
+  adapter with a stubbed `navigator.permissions` (`whyNotOpen`, an ICE
+  failure), and the screens end to end through the fake network
+  (`localNetworkDenied`); a real browser's refusal is checked by hand only
+  (M-08), and R-15 stays open until then.
 - Objects never cross frames or contexts: the harness and the tests exchange
   plain data only, since `instanceof` fails across JavaScript realms.
 
