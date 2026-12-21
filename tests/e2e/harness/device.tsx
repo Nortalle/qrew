@@ -41,6 +41,7 @@ devices.register(name, () => {
     ...shown,
     self: hex(replica.self.bytes),
     leader: hex(replica.session.leader.bytes),
+    epoch: replica.session.epoch.number,
     participants: replica.session.members.map((member) => ({
       id: hex(member.id.bytes),
       displayName: member.displayName.text,

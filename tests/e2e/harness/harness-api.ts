@@ -11,6 +11,8 @@ export interface DeviceState {
   /** Identifiers in hexadecimal; nothing while the device is in no session. */
   readonly self?: string;
   readonly leader?: string;
+  /** The epoch of the leader that the device follows. */
+  readonly epoch?: number;
   readonly participants: readonly { readonly id: string; readonly displayName: string }[];
   /** The connection data that the device shows as a QR code, which a step gives to the reading device's camera. */
   readonly code?: string;
@@ -34,6 +36,8 @@ export interface HarnessApi {
   holdInChecks(name: string): void;
   /** Nothing passes between the device and the others: no check reaches it as an answerer (R-03, DR-04). */
   cutOff(name: string): void;
+  /** Nothing passes between the device and the others, its links open (SC-19). */
+  silence(name: string): void;
   openLinks(name: string): number;
   /** Moves the shared FakeClock ("15 seconds pass"). */
   pass(delay: number): void;

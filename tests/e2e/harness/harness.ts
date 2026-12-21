@@ -72,6 +72,7 @@ window.qrewHarness = {
   feedback: (name) => [...device(name).fakes.feedback.given],
   holdInChecks: (name) => world.network.holdInChecks(name),
   cutOff: (name) => world.network.cutOff(name),
+  silence: (name) => world.network.silence(name),
   openLinks: (name) => world.network.openLinks(name).length,
   pass: (delay) => world.clock.advance(delay),
 } satisfies HarnessApi;

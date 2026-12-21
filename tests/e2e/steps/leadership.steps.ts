@@ -51,3 +51,49 @@ Then(
     }
   },
 );
+
+When('{word} goes silent', async ({ harness }, name: string) => {
+  // The device's links stay open, but nothing passes either way (strategy, Determinism).
+  await harness.silence(name);
+});
+
+Then(
+  'within {int} seconds {word} is the leader of a new epoch',
+  async ({ harness }, seconds: number, name: string) => {
+    const before = (await harness.state(name)).epoch ?? 0;
+    // The FakeClock moves by the time that K4 allows, at once.
+    await harness.pass(seconds * 1000);
+    const { self } = await harness.state(name);
+    for (const each of harness.heard) {
+      await expect.poll(async () => harness.state(each)).toMatchObject({ leader: self });
+      expect((await harness.state(each)).epoch).toBeGreaterThan(before);
+    }
+  },
+);
+
+Then(
+  '{word} and {word} go on with the app without any QR handshake',
+  async ({ page, harness }, one: string, other: string) => {
+    const links = await Promise.all([one, other].map((name) => harness.openLinks(name)));
+    await proposeAtOnce(page, harness, [one, other]);
+    // The new leader numbers both: each device applies them, in the same order.
+    for (const name of [one, other]) {
+      const device = harness.device(name);
+      await expect(appArea(device).getByRole('listitem')).toHaveCount(2);
+      expect((await listedActions(device)).toSorted()).toEqual(
+        [`Action by ${one}`, `Action by ${other}`].toSorted(),
+      );
+    }
+    const order = await listedActions(harness.device(one));
+    await expect(appArea(harness.device(other)).getByRole('listitem')).toHaveText(order);
+    for (const [at, name] of [one, other].entries()) {
+      // No QR code, no camera, no new link: the session screen stays, and the links are the same.
+      await expect(harness.device(name).locator('[data-screen]')).toHaveAttribute(
+        'data-screen',
+        'sc-17-session-running',
+      );
+      expect(await harness.cameraRunning(name)).toBe(false);
+      expect(await harness.openLinks(name)).toBe(links[at]);
+    }
+  },
+);

@@ -9,6 +9,8 @@ const DEFAULT_SETUP: DeviceSetup = { minParticipants: 1, maxParticipants: 8 };
 /** The steps' handle on the harness page: devices by name, their frames and their state. */
 export class Harness {
   readonly names: string[] = [];
+  /** The devices that a step silenced: nothing passes between them and the others (SC-19). */
+  readonly silenced: string[] = [];
   /** The registry of the devices opened from now on: the same app as the session's (ADR-0029). */
   setup: DeviceSetup = DEFAULT_SETUP;
   /** Every code that a step gave to a camera, to tell a fresh offer (SC-11). */
@@ -95,6 +97,17 @@ export class Harness {
 
   cutOff(name: string): Promise<void> {
     return this.page.evaluate((d) => window.qrewHarness.cutOff(d), name);
+  }
+
+  /** Nothing passes between the device and the others from now on, its links open (SC-19). */
+  async silence(name: string): Promise<void> {
+    await this.page.evaluate((d) => window.qrewHarness.silence(d), name);
+    this.silenced.push(name);
+  }
+
+  /** The devices that hear each other, the silenced ones left out. */
+  get heard(): string[] {
+    return this.names.filter((name) => !this.silenced.includes(name));
   }
 
   openLinks(name: string): Promise<number> {
