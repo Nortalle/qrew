@@ -6,7 +6,7 @@ import type { CameraListener, Frame, PreviewHandle } from '../ports/camera.ts';
 import type { TimerId } from '../ports/clock.ts';
 import type { LinkId } from '../ports/transport.ts';
 import {
-  type ConnectionData,
+  type LinkData,
   decodeConnectionData,
   encodeConnectionData,
   Impossible,
@@ -86,7 +86,7 @@ interface QrHandshakeFlow {
   preview?: PreviewHandle;
   guidance?: GuidanceMessage;
   /** The newcomer's offer read, until it chooses its display name. */
-  offer?: ConnectionData;
+  offer?: LinkData;
   checking: boolean;
   /** LINK_OPEN_TIMEOUT, from the answer shown or the checks started, then JOIN_RETRY. */
   timer?: TimerId;
@@ -324,7 +324,7 @@ export class HandshakeRunner implements CameraListener {
   /** The other end's offer, which this device answers by the way it came. */
   async offered(offerer: ParticipantId, arrival: LinkId, data: string): Promise<void> {
     const offer = decodeConnectionData(data);
-    if (offer instanceof Invalid || this.busyWith(offerer)) return;
+    if (offer instanceof Invalid || offer.kind !== 'offer' || this.busyWith(offerer)) return;
     const self = this.host.replica()?.self ?? this.newcomer?.self;
     if (self === undefined) return;
     const forwarded: Forwarded = {
@@ -351,7 +351,9 @@ export class HandshakeRunner implements CameraListener {
     const forwarded = this.forwarded.find(
       ({ handshake, peer }) => handshake.state === 'offerSent' && peer.compare(answerer) === 0,
     );
-    if (answer instanceof Invalid || forwarded?.link === undefined) return;
+    if (answer instanceof Invalid || answer.kind !== 'answer' || forwarded?.link === undefined) {
+      return;
+    }
     this.ports.transport.acceptAnswer(forwarded.link, toDescription(answer));
     forwarded.handshake = forwarded.handshake.on('answerRead');
   }
@@ -556,11 +558,11 @@ export class HandshakeRunner implements CameraListener {
    * The other device swapped roles alone: its fresh offer, read where its
    * answer was awaited, stands for the swap (DR-04, SC-11).
    */
-  private takeTheirSwap(offer: ConnectionData): void {
+  private takeTheirSwap(offer: LinkData): void {
     void this.answer(this.begin('scanning', 'participant', true, true), offer);
   }
 
-  private async answer(flow: QrHandshakeFlow, offer: ConnectionData): Promise<void> {
+  private async answer(flow: QrHandshakeFlow, offer: LinkData): Promise<void> {
     const { link, description } = await this.ports.transport.acceptOffer(toDescription(offer));
     // An answer code holds the connection data alone.
     const code = encodeConnectionData(description, 'answer', '');
@@ -646,7 +648,7 @@ function showsCode(screen: HandshakeScreen): boolean {
 }
 
 /** The offer in a code: an offer's URL, its fragment, or the base64url text alone. */
-function readOffer(text: string): ConnectionData | undefined {
+function readOffer(text: string): LinkData | undefined {
   const mark = text.indexOf(OFFER_MARK);
   const fragment = mark === -1 ? text.replace(/^o=/u, '') : text.slice(mark + OFFER_MARK.length);
   const data = decodeConnectionData(fragment);

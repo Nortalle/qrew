@@ -3,9 +3,17 @@ export {
   type ConnectionKind,
   decodeConnectionData,
   encodeConnectionData,
+  encodeRefusal,
   Impossible,
   Invalid,
+  isCompatible,
+  type LinkData,
+  type LinkKind,
+  type ProtocolVersions,
+  type RefusalData,
   toDescription,
+  type UpdateSide,
+  whoMustUpdate,
 } from './protocol/connection-data.ts';
 export type {
   Camera,

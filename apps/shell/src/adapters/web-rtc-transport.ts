@@ -171,7 +171,8 @@ function carriesRealAddress(offer: string): boolean {
   // An offer without a UDP host candidate cannot be carried at all.
   if (text instanceof Impossible) return false;
   const data = decodeConnectionData(text);
-  return !(data instanceof Invalid) && data.candidates.some(({ family }) => family !== 'mdns');
+  if (data instanceof Invalid || data.kind === 'refusal') return false;
+  return data.candidates.some(({ family }) => family !== 'mdns');
 }
 
 /** The local description once ICE gathering is complete, or with the candidates gathered within the limit. */

@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { fromBase64Url, toBase64Url } from './base64url.ts';
 import {
-  type ConnectionData,
   decodeConnectionData,
   encodeConnectionData,
+  encodeRefusal,
   Impossible,
+  isCompatible,
+  type LinkData,
   QR_CAPACITY,
   Invalid,
   toDescription,
+  whoMustUpdate,
 } from './connection-data.ts';
 import { OLDEST_COMPATIBLE, PROTOCOL_VERSION } from './constants.ts';
 import {
@@ -80,10 +83,11 @@ const hostCandidates = (description: string) =>
 
 const encode = (...parts: number[][]) => toBase64Url(Uint8Array.from(parts.flat()));
 
-function decoded(text: string | Impossible): ConnectionData {
+function decoded(text: string | Impossible): LinkData {
   if (typeof text !== 'string') throw new Error(text.reason);
   const data = decodeConnectionData(text);
   if (data instanceof Invalid) throw new Error(data.reason);
+  if (data.kind === 'refusal') throw new Error('a refusal');
   return data;
 }
 
@@ -317,7 +321,8 @@ describe('decodeConnectionData refuses what is not connection data', () => {
     ['text that is not base64url', '!!!!'],
     ['fewer than 3 bytes', encode(versions)],
     ['the kind 0', encode([...versions, 0], ufrag, pwd, fingerprint, [1], ipv4)],
-    ['the kind refusal, which this slice does not read', encode([...versions, 3])],
+    ['a refusal with a setup role', encode([...versions, 0b0111])],
+    ['a refusal followed by more bytes', encode([...versions, 3], ufrag)],
     ['the setup role 3', encode([...versions, 0b1101], ufrag, pwd, fingerprint, [1], ipv4)],
     ['reserved bits set', encode([...versions, 0b10001], ufrag, pwd, fingerprint, [1], ipv4)],
     ['a user fragment of 3 bytes', encode(header, [3, 97, 98, 99], pwd, fingerprint, [1], ipv4)],
@@ -348,5 +353,58 @@ describe('decodeConnectionData refuses what is not connection data', () => {
     expect(decodeConnectionData(encode(header, ufrag, pwd, fingerprint, [1], ipv4))).toMatchObject({
       candidates: [{ family: 'ipv4', port: 5000 }],
     });
+  });
+});
+
+/** This build's versions. */
+const OWN = { version: PROTOCOL_VERSION, oldestCompatible: OLDEST_COMPATIBLE };
+/** A build whose version is below this build's oldest compatible one. */
+const OLDER = { version: OLDEST_COMPATIBLE - 1, oldestCompatible: OLDEST_COMPATIBLE - 1 };
+/** A build whose oldest compatible version is above this build's version. */
+const NEWER = { version: PROTOCOL_VERSION + 1, oldestCompatible: PROTOCOL_VERSION + 1 };
+
+/** A Chromium offer whose first two bytes are these versions, as another build makes it. */
+function offerAt({ version, oldestCompatible }: typeof OWN): string {
+  const text = encodeConnectionData(CHROMIUM_OFFER, 'offer');
+  const bytes = fromBase64Url(typeof text === 'string' ? text : '') ?? new Uint8Array();
+  return toBase64Url(Uint8Array.from([version, oldestCompatible, ...bytes.subarray(2)]));
+}
+
+describe('SC-13, DR-09: protocol versions', () => {
+  it("isCompatible: each version is at least the other one's oldest compatible", () => {
+    expect(isCompatible(OWN, OWN)).toBe(true);
+    expect(isCompatible(OWN, OLDER)).toBe(false);
+    expect(isCompatible(OWN, NEWER)).toBe(false);
+    expect(
+      isCompatible(OWN, { version: PROTOCOL_VERSION + 1, oldestCompatible: OLDEST_COMPATIBLE }),
+    ).toBe(true);
+  });
+
+  it("whoMustUpdate: the side whose version is below the other one's oldest compatible", () => {
+    expect(whoMustUpdate(OWN, OLDER)).toBe('other');
+    expect(whoMustUpdate(OWN, NEWER)).toBe('own');
+  });
+
+  it("encodeRefusal: only this build's two versions and the kind refusal", () => {
+    expect(Array.from(fromBase64Url(encodeRefusal()) ?? [])).toEqual([
+      PROTOCOL_VERSION,
+      OLDEST_COMPATIBLE,
+      3,
+    ]);
+    expect(decodeConnectionData(encodeRefusal())).toEqual({ versions: OWN, kind: 'refusal' });
+  });
+
+  it('SC-13: a build refuses connection data whose version is below its OLDEST_COMPATIBLE, and names the other device as the one to update', () => {
+    const data = decodeConnectionData(offerAt(OLDER));
+    if (data instanceof Invalid) throw new Error(data.reason);
+    expect(data.versions).toEqual(OLDER);
+    expect(isCompatible(OWN, data.versions)).toBe(false);
+    expect(whoMustUpdate(OWN, data.versions)).toBe('other');
+  });
+
+  it('SC-13: a version 1 offer, as a slice 4 build makes it, is refused', () => {
+    const data = decodeConnectionData(offerAt({ version: 1, oldestCompatible: 1 }));
+    if (data instanceof Invalid) throw new Error(data.reason);
+    expect(isCompatible(OWN, data.versions)).toBe(false);
   });
 });

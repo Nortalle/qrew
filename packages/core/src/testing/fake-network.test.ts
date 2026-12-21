@@ -69,6 +69,7 @@ function carried(description: string, kind: 'offer' | 'answer'): string {
   if (typeof encoded !== 'string') throw new Error(encoded.reason);
   const data = decodeConnectionData(encoded);
   if (data instanceof Invalid) throw new Error(data.reason);
+  if (data.kind === 'refusal') throw new Error('a refusal');
   return toDescription(data);
 }
 

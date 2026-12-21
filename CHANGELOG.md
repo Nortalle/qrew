@@ -259,6 +259,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     slice 5 changes the entries' fields (message protocol, Choices); the
     tests that wrote version 1 write the constants, and the fixtures that
     carried it are made at version 2.
+  - The protocol reads and writes a refusal code, its maker's two
+    versions and the kind refusal (`encodeRefusal`), and tells whether
+    two builds are compatible (`isCompatible`) and which one must update
+    (`whoMustUpdate`) (SC-13, DR-09).
 
 ### Changed
 

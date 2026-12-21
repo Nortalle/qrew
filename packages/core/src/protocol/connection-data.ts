@@ -1,7 +1,12 @@
 import { fromBase64Url, toBase64Url } from './base64url.ts';
 import { OLDEST_COMPATIBLE, PROTOCOL_VERSION } from './constants.ts';
 
-export type ConnectionKind = 'offer' | 'answer';
+/** The kinds of connection data: a refusal carries only its maker's versions (message protocol, Versioning). */
+export type ConnectionKind = 'offer' | 'answer' | 'refusal';
+/** The kinds that carry a description. */
+export type LinkKind = Exclude<ConnectionKind, 'refusal'>;
+/** Which device must update Qrew when two versions are incompatible (SC-13). */
+export type UpdateSide = 'own' | 'other';
 export type DtlsSetup = 'actpass' | 'active' | 'passive';
 export type AddressFamily = 'ipv4' | 'ipv6' | 'mdns';
 
@@ -18,9 +23,9 @@ export interface Candidate {
 }
 
 /** One end's connection data, in the compact form of ADR-0016. */
-export interface ConnectionData {
+export interface LinkData {
   readonly versions: ProtocolVersions;
-  readonly kind: ConnectionKind;
+  readonly kind: LinkKind;
   readonly setup: DtlsSetup;
   readonly ufrag: string;
   readonly pwd: string;
@@ -28,6 +33,17 @@ export interface ConnectionData {
   readonly fingerprint: Uint8Array;
   readonly candidates: readonly Candidate[];
 }
+
+/** A refusal code: its maker's versions and the kind refusal, nothing more (SC-13). */
+export interface RefusalData {
+  readonly versions: ProtocolVersions;
+  readonly kind: 'refusal';
+}
+
+export type ConnectionData = LinkData | RefusalData;
+
+/** This build's versions (message protocol, Constants). */
+const OWN: ProtocolVersions = { version: PROTOCOL_VERSION, oldestCompatible: OLDEST_COMPATIBLE };
 
 /** Text that is not connection data. */
 export class Invalid {
@@ -39,8 +55,8 @@ export class Impossible {
   constructor(readonly reason: string) {}
 }
 
-const KIND_BITS: Readonly<Record<ConnectionKind, number>> = { offer: 1, answer: 2 };
-const KINDS: readonly (ConnectionKind | undefined)[] = [undefined, 'offer', 'answer'];
+const KIND_BITS: Readonly<Record<ConnectionKind, number>> = { offer: 1, answer: 2, refusal: 3 };
+const KINDS: readonly (ConnectionKind | undefined)[] = [undefined, 'offer', 'answer', 'refusal'];
 const SETUPS: readonly DtlsSetup[] = ['actpass', 'active', 'passive'];
 const FAMILIES: readonly AddressFamily[] = ['ipv4', 'ipv6', 'mdns'];
 const ADDRESS_BYTES: Readonly<Record<AddressFamily, number>> = { ipv4: 4, ipv6: 16, mdns: 16 };
@@ -64,7 +80,7 @@ export const QR_CAPACITY = 213;
  */
 export function encodeConnectionData(
   description: string,
-  kind: ConnectionKind,
+  kind: LinkKind,
   qrPrefix?: string,
 ): string | Impossible {
   const lines = description.split(/\r?\n/);
@@ -138,6 +154,11 @@ export function decodeConnectionData(text: string): ConnectionData | Invalid {
   if (kind === undefined || setup === undefined || kindAndSetup >> 4 !== 0) {
     return new Invalid('kind or setup role');
   }
+  if (kind === 'refusal') {
+    // A refusal carries only its first three bytes, its setup bits 0.
+    if (kindAndSetup !== KIND_BITS.refusal || !reader.done) return new Invalid('refusal');
+    return { versions: { version, oldestCompatible }, kind };
+  }
   const ufrag = reader.iceText(UFRAG);
   const pwd = reader.iceText(PWD);
   const fingerprint = reader.take(FINGERPRINT_BYTES);
@@ -168,8 +189,23 @@ export function decodeConnectionData(text: string): ConnectionData | Invalid {
   };
 }
 
+/** This build's refusal code: its two versions and the kind refusal (SC-13). */
+export function encodeRefusal(): string {
+  return toBase64Url(Uint8Array.from([OWN.version, OWN.oldestCompatible, KIND_BITS.refusal]));
+}
+
+/** Two builds can work together when each one's version is at least the other one's oldest compatible (Versioning). */
+export function isCompatible(own: ProtocolVersions, other: ProtocolVersions): boolean {
+  return own.version >= other.oldestCompatible && other.version >= own.oldestCompatible;
+}
+
+/** The side whose version is below the other one's oldest compatible, when isCompatible is false (SC-13). */
+export function whoMustUpdate(own: ProtocolVersions, other: ProtocolVersions): UpdateSide {
+  return own.version < other.oldestCompatible ? 'own' : 'other';
+}
+
 /** The minimal data-channel description that the browser accepts, non-trickle (D-14). */
-export function toDescription(data: ConnectionData): string {
+export function toDescription(data: LinkData): string {
   const fingerprint = Array.from(data.fingerprint, (byte) => hex(byte).toUpperCase()).join(':');
   return [
     'v=0',
