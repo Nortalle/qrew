@@ -265,7 +265,13 @@ export class LeadershipRunner {
     if (this.role !== 'catchingUp' || this.source?.member.compare(sender) !== 0) return;
     if (replica === undefined || app === undefined) return;
     const { epoch, leader } = replica.session;
-    const session = Session.restore({ ...body, epoch, leader, limits: app.limits() });
+    const session = Session.restore({
+      ...body,
+      baseLastAction: body.lastAction,
+      epoch,
+      leader,
+      limits: app.limits(),
+    });
     const adopted = replica.adoptAfterResync(session, e, forkPointOf(replica.session, session));
     if (typeof adopted === 'string') return;
     this.host.keep(replica.record(adopted), adopted.events);

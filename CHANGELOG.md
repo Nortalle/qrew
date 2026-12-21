@@ -410,6 +410,11 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
   - A follower drops a late resync Snapshot, one whose last entry its log
     holds with only the sender's own entries after it, and adopts one
     that cuts back entries numbered by a former leader (DR-03).
+  - Welcome and Snapshot carry the sender's last action entry
+    (lastAction, or none), which the receiver keeps with its base
+    (baseLastAction) and its record saves; Session.summary gives a
+    group's summary, its lastAction from the log, else from the base
+    (DR-15, SC-28).
 
 ### Changed
 

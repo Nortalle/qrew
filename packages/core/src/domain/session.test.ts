@@ -705,3 +705,42 @@ describe('Session, disconnections and returns', () => {
     expect(paused.number(action(ben, 1, 'x'), listApp)).toBe('paused');
   });
 });
+
+describe('Session.summary', () => {
+  it("SC-28, DR-15: `summary` gives the last action entry of the log as `lastAction`, else the base's `baseLastAction` kept from the snapshot, none when neither; a session's snapshot carries its `/lastAction`", () => {
+    const none = anaBenChloe();
+    expect(none.summary([ana.id]).lastAction).toBeUndefined();
+    const withAction = numbered(none, action(ben, 1, 'x')).session;
+    const last = new LogPoint(withAction.last.n, withAction.last.entryEpoch);
+    expect(withAction.summary([ana.id]).lastAction).toEqual(last);
+    const later = withAction.disconnect(chloe, listApp).session;
+    expect(later.lastAction).toEqual(last);
+    // A follower welcomed after it: its log starts at the snapshot base, the base keeping lastAction.
+    const { id, appId, limits, leader, members, history, appState } = later;
+    const parts = {
+      id,
+      appId,
+      limits,
+      epoch: later.epoch,
+      leader,
+      members,
+      last: later.last,
+      history,
+      appState,
+    };
+    const welcomed = Session.restore({ ...parts, baseLastAction: later.lastAction });
+    expect(welcomed.log).toEqual([]);
+    expect(welcomed.baseLastAction).toEqual(last);
+    expect(welcomed.summary([ana.id]).lastAction).toEqual(last);
+  });
+
+  it('SC-24: `summary` counts the followers given, with the epoch, leader, last sequence number, history and the members that left', () => {
+    const session = anaBenChloe().remove(chloe, listApp).session;
+    const summary = session.summary([ana.id, ben]);
+    expect(summary).toMatchObject({ size: 2, lastSequence: session.last.n });
+    expect(summary.epoch).toEqual(session.epoch);
+    expect(summary.leader.compare(ana.id)).toBe(0);
+    expect(summary.history).toEqual(session.history);
+    expect(summary.left.map((id) => id.compare(chloe))).toEqual([0]);
+  });
+});

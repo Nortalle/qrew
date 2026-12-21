@@ -481,7 +481,11 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
     const newcomer = this.handshake.welcomed(link);
     if (newcomer === undefined) return;
     const app = new AppAdapter(contract);
-    const session = Session.restore({ ...snapshot, limits: app.limits() });
+    const session = Session.restore({
+      ...snapshot,
+      baseLastAction: snapshot.lastAction,
+      limits: app.limits(),
+    });
     this.tell('youJoined', {});
     this.join(app, Replica.welcome(newcomer.self, session));
   }

@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { AppLimits } from '../domain/app-limits.ts';
 import type { AppStep } from '../domain/app-step.ts';
 import { DisplayName } from '../domain/display-name.ts';
+import { EntryEpoch } from '../domain/entry-epoch.ts';
+import { Epoch } from '../domain/epoch.ts';
+import { LogPoint } from '../domain/log-point.ts';
 import { Participant } from '../domain/participant.ts';
 import { ParticipantId } from '../domain/participant-id.ts';
 import { Replica } from '../domain/replica.ts';
@@ -46,6 +49,7 @@ describe('encodeReplica', () => {
       app: 'test-app',
       members: [{ id: 'AQEBAQEBAQEBAQEBAQEBAQ', displayName: 'Ana', status: 'connected' }],
       leader: 'AQEBAQEBAQEBAQEBAQEBAQ',
+      baseLastAction: null,
       started: true,
       appState: { actions: [] },
     });
@@ -55,5 +59,18 @@ describe('encodeReplica', () => {
     const encoded = JSON.parse(encodeReplica(replica(2)));
     expect(encoded.started).toBe(false);
     expect(encoded).not.toHaveProperty('appState');
+  });
+
+  it("DR-15: keeps the base's `baseLastAction`, present or none", () => {
+    expect(JSON.parse(encodeReplica(replica(1))).baseLastAction).toBeNull();
+    const { session } = replica(1);
+    const { id, appId, limits, epoch, leader, members, last, history, appState } = session;
+    const baseLastAction = new LogPoint(3, new EntryEpoch(Epoch.FIRST, self));
+    const parts = { id, appId, limits, epoch, leader, members, last, history, appState };
+    const welcomed = Replica.welcome(self, Session.restore({ ...parts, baseLastAction }));
+    expect(JSON.parse(encodeReplica(welcomed)).baseLastAction).toEqual({
+      n: 3,
+      epoch: { epoch: 1, leader: 'AQEBAQEBAQEBAQEBAQEBAQ' },
+    });
   });
 });

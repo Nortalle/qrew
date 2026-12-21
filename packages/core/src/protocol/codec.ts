@@ -16,7 +16,10 @@ import { MAX_ACTION_SIZE, MAX_APP_STATE_SIZE, MAX_MESSAGE_SIZE } from './constan
 import { decodeUtf8, encodeUtf8 } from './utf8.ts';
 
 /** A session as Welcome and Snapshot carry it; the receiver's own app gives the limits. */
-export type Snapshot = Omit<SessionParts, 'limits'>;
+export type Snapshot = Omit<SessionParts, 'limits' | 'baseLastAction'> & {
+  /** The sender's last action entry up to its last entry, none if it knows of none (DR-15). */
+  readonly lastAction?: LogPoint | undefined;
+};
 
 export interface JoinRequestBody {
   readonly participant: ParticipantId;
@@ -308,6 +311,10 @@ function encodeSnapshot(snapshot: Snapshot): unknown {
     leader: toBase64Url(snapshot.leader.bytes),
     lastSequence: snapshot.last.n,
     lastEntryEpoch: encodeEntryEpoch(snapshot.last.entryEpoch),
+    lastAction:
+      snapshot.lastAction === undefined
+        ? null
+        : { n: snapshot.lastAction.n, epoch: encodeEntryEpoch(snapshot.lastAction.entryEpoch) },
     history: snapshot.history.map(({ entryEpoch, from }) => ({
       ...encodeEntryEpoch(entryEpoch),
       from,
@@ -546,9 +553,20 @@ function readSnapshot(body: Readonly<Record<string, unknown>>): Snapshot {
       readInteger(body.lastSequence, 'lastSequence', 0, MAX_INTEGER),
       readEntryEpoch(body.lastEntryEpoch, 'lastEntryEpoch'),
     ),
+    lastAction: readLastAction(body.lastAction),
     history: readList(body.history, 'history', 0, MAX_HISTORY).map(readEpochStart),
     appState: started ? readAppJson(body.appState, 'appState', MAX_APP_STATE_SIZE) : undefined,
   };
+}
+
+/** A snapshot's lastAction: required, {n, epoch} or null for none (message protocol, Snapshot). */
+function readLastAction(value: unknown): LogPoint | undefined {
+  if (value === null) return undefined;
+  const action = readRecord(value, 'a snapshot lastAction');
+  return new LogPoint(
+    readInteger(action.n, 'a lastAction sequence number', 1, MAX_INTEGER),
+    readEntryEpoch(action.epoch, 'a lastAction entry epoch'),
+  );
 }
 
 function readLastEntry(body: Readonly<Record<string, unknown>>): LastEntryBody {

@@ -14,6 +14,7 @@ import type {
 } from './entry.ts';
 import { EntryEpoch } from './entry-epoch.ts';
 import { Epoch } from './epoch.ts';
+import type { GroupSummary } from './group-summary.ts';
 import { LogPoint } from './log-point.ts';
 import { Participant } from './participant.ts';
 import type { ParticipantId } from './participant-id.ts';
@@ -30,6 +31,11 @@ export interface SessionParts {
   readonly last: LogPoint;
   readonly history: readonly EpochStart[];
   readonly appState: AppJson | undefined;
+  /**
+   * The last action entry up to the base, kept from the snapshot's
+   * lastAction; none for a new session (message protocol, Snapshot, DR-15).
+   */
+  readonly baseLastAction?: LogPoint;
 }
 
 /** The most entries that one Entries message carries (message protocol, Messages). */
@@ -84,6 +90,42 @@ export class Session {
   /** The last entry of the log, else the snapshot point. */
   get last(): LogPoint {
     return this.parts.last;
+  }
+
+  get baseLastAction(): LogPoint | undefined {
+    return this.parts.baseLastAction;
+  }
+
+  /**
+   * The last action entry of the log, else the base's baseLastAction: the
+   * group summary's lastAction (D-15) and the one that a snapshot of this
+   * session carries.
+   */
+  get lastAction(): LogPoint | undefined {
+    const entry = this.log.findLast(({ kind }) => kind === 'action');
+    return entry === undefined ? this.baseLastAction : new LogPoint(entry.n, entry.entryEpoch);
+  }
+
+  /**
+   * What this group tells of itself when two groups are linked again: the
+   * followers given, its leader included, its epoch, leader, last sequence
+   * number, epoch history and lastAction, and the members that left in its
+   * log (message protocol, Group summary).
+   */
+  summary(followers: readonly ParticipantId[]): GroupSummary {
+    const left = this.log.flatMap((entry) =>
+      entry.kind === 'participantLeft' ? [entry.subject] : [],
+    );
+    const { lastAction } = this;
+    return {
+      size: followers.length,
+      epoch: this.epoch,
+      leader: this.leader,
+      lastSequence: this.last.n,
+      history: this.history,
+      ...(lastAction === undefined ? {} : { lastAction }),
+      left,
+    };
   }
 
   /**

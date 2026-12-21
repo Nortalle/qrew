@@ -73,6 +73,7 @@ const WELCOME = {
     leader: ANA,
     lastSequence: 1,
     lastEntryEpoch: FIRST,
+    lastAction: null,
     history: [{ ...FIRST, from: 1 }],
     started: true,
     appState: { actions: [] },
@@ -820,6 +821,22 @@ describe('SC-24, SC-28: a returning participant and its group summary', () => {
     expect(message.body.group?.lastAction?.entryEpoch.leader.compare(ana)).toBe(0);
     expect(message.body.rejoin?.lastSequence).toBe(4);
     expect(message.body.group?.left.map((member) => member.compare(ana))).toEqual([0]);
+  });
+
+  it("round trips a `Welcome`'s and a `Snapshot`'s `lastAction`, present or none, and refuses one without it", () => {
+    const last = { n: 1, epoch: FIRST };
+    for (const message of [WELCOME, SNAPSHOT]) {
+      expect(reEncoded(message)).toEqual(message);
+      const present = changed(message, 'body.lastAction', last);
+      expect(reEncoded(present)).toEqual(present);
+      const decodedOne = decoded(present);
+      if (decodedOne instanceof Invalid || decodedOne.t !== message.t)
+        throw new Error(`expected a ${message.t}`);
+      if (decodedOne.t !== 'Welcome' && decodedOne.t !== 'Snapshot') throw new Error('a snapshot');
+      expect(decodedOne.body.lastAction?.n).toBe(1);
+      expect(decoded(changed(message, 'body.lastAction', undefined))).toBeInstanceOf(Invalid);
+      expect(decoded(changed(present, 'body.lastAction.n', 0))).toBeInstanceOf(Invalid);
+    }
   });
 
   it.each([

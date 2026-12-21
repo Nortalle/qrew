@@ -290,7 +290,11 @@ export class ActionPipeline {
     const app = this.host.app();
     if (replica === undefined || app === undefined) return;
     if (isLate(replica.session, snapshot)) return;
-    const session = Session.restore({ ...snapshot, limits: app.limits() });
+    const session = Session.restore({
+      ...snapshot,
+      baseLastAction: snapshot.lastAction,
+      limits: app.limits(),
+    });
     const adopted = replica.adoptAfterResync(session, e, forkPointOf(replica.session, session));
     if (typeof adopted === 'string') return;
     this.resyncing = false;
