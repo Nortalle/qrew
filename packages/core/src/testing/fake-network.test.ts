@@ -99,6 +99,25 @@ describe('FakeNetwork descriptions', () => {
   });
 });
 
+describe('FakeNetwork.openLinks', () => {
+  it("gives a device's open links, and no longer once closed", async () => {
+    const clock = new FakeClock();
+    const network = new FakeNetwork(clock);
+    const ana = network.addDevice('Ana');
+    const ben = network.addDevice('Ben');
+    const offer = await ana.createOffer();
+    const answer = await ben.acceptOffer(offer.description);
+    expect(network.openLinks('Ana')).toEqual([]);
+    ana.acceptAnswer(offer.link, answer.description);
+    clock.advance(0);
+    expect(network.openLinks('Ana')).toEqual([offer.link]);
+    expect(network.openLinks('Ben')).toEqual([answer.link]);
+    ben.close(answer.link);
+    clock.advance(0);
+    expect(network.openLinks('Ana')).toEqual([]);
+  });
+});
+
 describe('FakeNetwork.holdInChecks', () => {
   it('keeps the links of a device in their connectivity checks, so that they never open (SC-10)', async () => {
     const clock = new FakeClock();

@@ -2,6 +2,7 @@ import { SessionLogic, type ViewState } from '@qrew/core';
 import { FakeWorld, TEST_OFFER_PREFIX } from '@qrew/core/testing';
 import { TestAppLogic } from '@qrew/test-app';
 import { describe, expect, it } from 'vitest';
+import { device, join } from './devices.ts';
 
 describe('Create a session', () => {
   it('SC-01: The creator of a session is its first leader', () => {
@@ -48,5 +49,23 @@ describe('Create a session', () => {
     expect(app.minParticipants - connected.length).toBe(1);
     // And the app does not run yet
     expect(shown?.appState).toBeUndefined();
+  });
+
+  it('SC-03: An app starts once it has its minimum number of participants', async () => {
+    // Given Ana has created a session with an app that accepts from 2 to 4 participants
+    const world = new FakeWorld();
+    const ana = device(world, 'Ana', 1, 2, 4);
+    const ben = device(world, 'Ben', 2, 2, 4);
+    ana.logic.createSession('test-app');
+    ana.logic.setDisplayName('Ana');
+    expect(ana.shown().appState).toBeUndefined();
+
+    // When Ben joins the session
+    await join(world, ana, ben, 'Ben');
+
+    // Then the app runs on Ana's and Ben's devices
+    const initial = new TestAppLogic(2, 4).initialState();
+    expect(ana.shown()).toMatchObject({ screen: 'session', appId: 'test-app', appState: initial });
+    expect(ben.shown()).toMatchObject({ screen: 'session', appId: 'test-app', appState: initial });
   });
 });

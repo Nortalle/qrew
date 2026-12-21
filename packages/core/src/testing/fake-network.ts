@@ -60,6 +60,13 @@ export class FakeNetwork {
     this.held.add(device);
   }
 
+  /** The links of this device that are open. */
+  openLinks(device: string): LinkId[] {
+    return [...this.links.values()].flatMap(({ offerer, answerer, open }) =>
+      [offerer, answerer].flatMap((end) => (open && end?.device.name === device ? [end.link] : [])),
+    );
+  }
+
   /** The links of this device that complete from now on open again (SC-11). */
   stopHolding(device: string): void {
     this.held.delete(device);

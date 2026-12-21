@@ -1,0 +1,57 @@
+import { SessionLogic, type ViewState } from '@qrew/core';
+import { type FakeDevice, type FakeWorld, TEST_OFFER_PREFIX } from '@qrew/core/testing';
+import { TestAppLogic } from '@qrew/test-app';
+
+/** One device of an integration test: the session logic on the world's fakes, with what it shows. */
+export interface Device extends FakeDevice {
+  readonly logic: SessionLogic;
+  readonly shown: () => ViewState;
+}
+
+/** A device whose registry holds the test app with these limits. */
+export function device(world: FakeWorld, name: string, seed: number, min = 1, max = 8): Device {
+  const fakes = world.device(name, seed);
+  const logic = new SessionLogic(fakes.ports, [new TestAppLogic(min, max)], TEST_OFFER_PREFIX);
+  let shown: ViewState | undefined;
+  logic.subscribe({ changed: (state) => (shown = state) });
+  return {
+    ...fakes,
+    logic,
+    shown: () => {
+      if (shown === undefined) throw new Error(`${name} shows nothing`);
+      return shown;
+    },
+  };
+}
+
+/** The code that a device shows. */
+export function code(shower: Device): string {
+  const shown = shower.shown().code;
+  if (shown === undefined) throw new Error(`no code on ${shower.shown().screen}`);
+  return shown;
+}
+
+/** The reader's camera reads a code. */
+export async function read(world: FakeWorld, reader: Device, text: string): Promise<void> {
+  reader.camera.play([{ kind: 'codeRead', text }]);
+  await world.settle();
+}
+
+/** The fragment of an offer's URL, as the phone's camera app opens it. */
+export const fragment = (url: string): string => url.slice(url.indexOf('#') + 1);
+
+/** The newcomer joins the participant's session through one QR handshake, with the phone's camera app. */
+export async function join(
+  world: FakeWorld,
+  participant: Device,
+  newcomer: Device,
+  name: string,
+): Promise<void> {
+  participant.logic.inviteSomeone();
+  await world.settle();
+  newcomer.logic.joinFromOffer(fragment(code(participant)));
+  newcomer.logic.setDisplayName(name);
+  await world.settle();
+  participant.logic.readACode();
+  await read(world, participant, code(newcomer));
+}
