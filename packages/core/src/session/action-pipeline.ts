@@ -50,6 +50,12 @@ export class ActionPipeline {
    * protocol, Catching up).
    */
   private keptAside: KeptAside[] = [];
+  /**
+   * On a follower, its pending proposal was refused with paused: it goes
+   * again, with the same counter, once an entry or a Snapshot shows the
+   * app running (DR-17).
+   */
+  private refusedPaused = false;
 
   constructor(
     private readonly mesh: MeshRunner,
@@ -93,7 +99,8 @@ export class ActionPipeline {
     const refusal = this.number(replica, { proposer: sender, counter, payload: action });
     if (refusal === 'rules' || refusal === 'paused') {
       const body = { counter, reason: refusal };
-      this.lastRefusals.set(proposer, body);
+      // A proposal refused while paused comes again once the app runs, to be validated then (DR-17).
+      if (refusal === 'rules') this.lastRefusals.set(proposer, body);
       this.mesh.sendTo(sender, { t: 'ActionRefused', body });
     }
   }
@@ -106,6 +113,7 @@ export class ActionPipeline {
   forget(): void {
     this.keptAside = [];
     this.lastRefusals.clear();
+    this.refusedPaused = false;
   }
 
   /**
@@ -156,6 +164,8 @@ export class ActionPipeline {
       this.mesh.broadcast({ t: 'Entry', body: applied.entry }, participant);
     }
     this.mesh.send(link, { t: 'Welcome', body: welcomed.session }, participant);
+    // The group may have its minimum again: its own pending proposal is numbered (DR-17).
+    if (replica.session.isPaused() && !welcomed.session.isPaused()) this.underWay();
   }
 
   /**
@@ -185,7 +195,9 @@ export class ActionPipeline {
     if (replica === undefined) return;
     const applied = replica.refused(counter, reason, e);
     if (typeof applied === 'string') return;
-    this.settled(replica, replica.record(applied), applied.events);
+    const after = replica.record(applied);
+    if (after.pending?.counter === counter && reason === 'paused') this.refusedPaused = true;
+    this.settled(replica, after, applied.events);
   }
 
   /**
@@ -202,6 +214,7 @@ export class ActionPipeline {
     if (leader.compare(replica.self) !== 0) {
       this.keptAside = [];
       this.lastRefusals.clear();
+      this.refusedPaused = false;
       if (replica.pending !== undefined) this.send(leader, replica.pending);
       return;
     }
@@ -215,11 +228,22 @@ export class ActionPipeline {
     }
   }
 
-  /** Keeps the replica that a command gave; if its pending proposal changed, the new one goes. */
+  /**
+   * Keeps the replica that a command gave; if its pending proposal changed,
+   * the new one goes; one refused with paused goes again, with the same
+   * counter, once the app runs (DR-17).
+   */
   private settled(before: Replica, after: Replica, events: readonly DomainEvent[]): void {
     this.host.keep(after, events);
     const { pending } = after;
-    if (pending !== undefined && pending.counter !== before.pending?.counter) this.underWay();
+    const running = after.session.started && !after.session.isPaused();
+    if (pending !== undefined && pending.counter !== before.pending?.counter) {
+      this.refusedPaused = false;
+      this.underWay();
+    } else if (pending !== undefined && this.refusedPaused && running) {
+      this.refusedPaused = false;
+      this.underWay();
+    }
   }
 
   /**
@@ -239,6 +263,8 @@ export class ActionPipeline {
       }
       if (this.host.catchingUp()) return;
       const refusal = this.number(replica, pending);
+      // Paused once started: its own stays pending, neither numbered nor refused (DR-17, D-16).
+      if (refusal === 'paused' && replica.session.isPaused()) return;
       if (refusal !== undefined) {
         const refused = replica.refused(pending.counter, refusal, replica.session.epoch);
         // Its own epoch is never older than itself.

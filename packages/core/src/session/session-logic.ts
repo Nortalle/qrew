@@ -54,7 +54,13 @@ const CHANGE_MEMBERS_OR_ROUTES: ReadonlySet<Envelope['t']> = new Set([
 
 export class SessionLogic implements SessionApi, TransportListener, VisibilityListener {
   private readonly listeners = new Set<StateListener>();
-  private state: ViewState = { screen: 'shell', participants: [], feedback: true, messages: [] };
+  private state: ViewState = {
+    screen: 'shell',
+    participants: [],
+    paused: false,
+    feedback: true,
+    messages: [],
+  };
   /** The device's saved record, as last loaded or saved; sound and vibration start on (sc-07-scanning). */
   private record: SavedRecord = { feedback: true };
   /** The session being created, until the creator chooses a display name. */
@@ -437,6 +443,7 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
     const base: ViewState = {
       screen: 'shell',
       participants: replica === undefined ? [] : participants(replica),
+      paused: replica?.session.isPaused() ?? false,
       feedback,
       messages: this.messages,
       ...(language === undefined ? {} : { language }),

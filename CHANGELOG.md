@@ -357,6 +357,11 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
     silent before its own kept proposals; every device says "Chloe is
     disconnected", and the participants list gives each status in words
     with how many are disconnected (SC-22, DR-17).
+  - While the app is paused, a pending proposal stays pending: the
+    leader numbers its own once the group has its minimum again, and a
+    follower refused with paused sends its own again, with the same
+    counter, once an entry shows the app running; the session screen
+    shows the waiting state meanwhile (DR-17, D-16).
 
 ### Changed
 

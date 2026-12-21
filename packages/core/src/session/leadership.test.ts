@@ -410,6 +410,92 @@ describe('SessionLogic, disconnections', () => {
   });
 });
 
+/** A session of an app whose minimum is this, with these devices joined in order through the first. */
+async function pausingSession(min: number, names: readonly string[]) {
+  const pausingApp: AppContract<Json> = { ...listApp, minParticipants: min };
+  const world = new FakeWorld();
+  const devices = names.map((name, at) =>
+    deviceIn(world, name, at + 1, [pausingApp], new MemoryStorage()),
+  );
+  const [first, ...others] = devices;
+  if (first === undefined) throw new Error('expected a device');
+  await sessionOf(first, names[0] ?? '');
+  for (const [at, other] of others.entries()) await joinThrough(first, other, names[at + 1] ?? '');
+  return { world, devices };
+}
+
+describe('SessionLogic, a paused app', () => {
+  it("DR-17: alone below the app's minimum, a new leader keeps its pending proposal pending, neither numbered nor refused, and numbers it once the group has its minimum again", async () => {
+    const { world, devices } = await pausingSession(2, ['Ana', 'Ben', 'Chloe']);
+    const [ana, ben, chloe] = devices;
+    if (ana === undefined || ben === undefined || chloe === undefined) fail('expected devices');
+    // Chloe leaves first, so that Ana and Ben are the app's minimum.
+    chloe.logic.leave();
+    await world.pass(LEAVE_GRACE);
+    const own = ben.logic.replica?.session.last.n ?? fail('expected a replica');
+    world.network.silence('Ana');
+    ben.logic.proposeAction('mine');
+    await world.pass(SILENCE_TIMEOUT + ELECTION_WAIT + HEARTBEAT_INTERVAL);
+    expect(follows(ben, ben)).toBe(true);
+    expect(entriesAfter(ben, own)).toEqual(['participantDisconnected']);
+    expect(ben.logic.replica?.session.isPaused()).toBe(true);
+    expect(ben.shown()?.paused).toBe(true);
+    expect(ben.logic.replica?.proposals.map(({ payload }) => payload)).toEqual(['mine']);
+    const dan = deviceIn(
+      world,
+      'Dan',
+      4,
+      [{ ...listApp, minParticipants: 2 }],
+      new MemoryStorage(),
+    );
+    await joinThrough(ben, dan, 'Dan');
+    expect(entriesAfter(ben, own)).toEqual([
+      'participantDisconnected',
+      'participantJoined',
+      'mine',
+    ]);
+    expect(ben.logic.replica?.proposals).toEqual([]);
+  });
+
+  it("DR-17: a follower's proposal to a paused leader is refused with `paused`; the follower keeps it pending and sends it again, with the same counter, once an entry shows the app no longer paused, where it is numbered once", async () => {
+    const { world, devices } = await pausingSession(3, ['Ana', 'Ben', 'Chloe']);
+    const [ana, ben] = devices;
+    if (ana === undefined || ben === undefined) fail('expected devices');
+    const own = ana.logic.replica?.session.last.n ?? fail('expected a replica');
+    world.network.silence('Chloe');
+    await world.pass(SILENCE_TIMEOUT + HEARTBEAT_INTERVAL);
+    expect(ana.logic.replica?.session.isPaused()).toBe(true);
+    const fromBen = sentBy(ben);
+    const fromAna = sentBy(ana);
+    ben.logic.proposeAction('by Ben');
+    await world.settle();
+    expect(fromAna().filter(({ t }) => t === 'ActionRefused')).toEqual([
+      expect.objectContaining({ body: { counter: 1, reason: 'paused' } }),
+    ]);
+    expect(ben.logic.replica?.proposals.map(({ counter }) => counter)).toEqual([1]);
+    const dan = deviceIn(
+      world,
+      'Dan',
+      4,
+      [{ ...listApp, minParticipants: 3 }],
+      new MemoryStorage(),
+    );
+    await joinThrough(ana, dan, 'Dan');
+    expect(entriesAfter(ana, own)).toEqual([
+      'participantDisconnected',
+      'participantJoined',
+      'by Ben',
+    ]);
+    expect(entriesAfter(ben, own)).toEqual(entriesAfter(ana, own));
+    expect(ben.logic.replica?.proposals).toEqual([]);
+    expect(
+      fromBen()
+        .filter(({ t }) => t === 'ProposeAction')
+        .map(({ body }) => body['counter']),
+    ).toEqual([1, 1]);
+  });
+});
+
 describe('SessionLogic, the entries held with a kept `EpochStarted`', () => {
   it('SC-28: the entries held with a kept `EpochStarted` are 16 at most, later ones dropped', async () => {
     const { world, ana, ben, chloe } = await sessionWith(3);

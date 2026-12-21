@@ -149,6 +149,25 @@ describe('Replica, proposals', () => {
   });
 });
 
+describe('Replica, while the app is paused', () => {
+  it('DR-17: keeps its pending proposal when the leader refuses it with paused while the app is paused, and forgets it with paused before the app starts', () => {
+    const pausing = new AppLimits(2, 8);
+    const [id, appId, , creator] = anaAlone();
+    const notStarted = Session.create(id, appId, pausing, creator, app).session;
+    const admitted = notStarted.admit(ben, name('Ben'), false, app);
+    if (typeof admitted === 'string') return fail('an admission');
+    const alone = admitted.session.disconnect(ana, app).session;
+    expect(alone.isPaused()).toBe(true);
+    const paused = Replica.welcome(ben, alone).propose('while paused');
+    const keptRefusal = refusal(paused, 1, 'paused');
+    expect(keptRefusal.events).toEqual([]);
+    expect(kept(paused.record(keptRefusal))).toEqual([1]);
+    const early = Replica.welcome(ben, notStarted).propose('too early');
+    expect(kept(early.record(refusal(early, 1, 'paused')))).toEqual([]);
+    return undefined;
+  });
+});
+
 describe('Replica, with failover', () => {
   it('SC-20: a refusal from an older epoch is dropped', () => {
     const { leader } = bensReplica();

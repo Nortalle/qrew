@@ -74,7 +74,8 @@ export function SessionScreen({ api, state, app }: SessionScreenProps) {
   const connected = state.participants.filter((participant) => participant.connected).length;
   const missing = Math.max(app.contract.minParticipants - connected, 0);
   const disconnected = state.participants.length - connected;
-  const waiting = state.appState === undefined;
+  // Before the app starts, or paused below its minimum, as for a new session (DR-17).
+  const waiting = state.appState === undefined || state.paused;
   const participants = state.participants.map(toAppParticipant);
   const own = state.participants.find(({ isLocal }) => isLocal);
   const local = own === undefined ? undefined : toAppParticipant(own);

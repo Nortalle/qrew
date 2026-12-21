@@ -69,6 +69,8 @@ export interface ViewState {
   readonly appId?: string;
   readonly appState?: AppJson;
   readonly participants: readonly ParticipantView[];
+  /** The app started, and fewer members than its minimum are connected: the screens show the waiting state (DR-17). */
+  readonly paused: boolean;
   /** The language chosen on this device; absent: the browser's (SC-32). */
   readonly language?: Language;
   /** Sound and vibration while reading a code (DR-05). */

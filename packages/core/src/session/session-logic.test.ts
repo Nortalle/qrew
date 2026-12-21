@@ -10,6 +10,7 @@ describe('SessionLogic, creating a session', () => {
     expect(device().shown()).toEqual({
       screen: 'shell',
       participants: [],
+      paused: false,
       feedback: true,
       messages: [],
     });
@@ -97,7 +98,13 @@ describe('SessionLogic, the language', () => {
   it('SC-32: gives no language until one is chosen, so that the browser is followed', async () => {
     const { logic, shown } = device();
     await logic.resumeAfterReload();
-    expect(shown()).toEqual({ screen: 'shell', participants: [], feedback: true, messages: [] });
+    expect(shown()).toEqual({
+      screen: 'shell',
+      participants: [],
+      paused: false,
+      feedback: true,
+      messages: [],
+    });
   });
 
   it('SC-33: the chosen language saved, and given again by the Session API after a reload', async () => {
@@ -148,7 +155,13 @@ describe('SessionLogic, the language', () => {
     };
     const { logic, shown } = device(unreadable);
     await logic.resumeAfterReload();
-    expect(shown()).toEqual({ screen: 'shell', participants: [], feedback: true, messages: [] });
+    expect(shown()).toEqual({
+      screen: 'shell',
+      participants: [],
+      paused: false,
+      feedback: true,
+      messages: [],
+    });
   });
 });
 
@@ -172,6 +185,7 @@ describe('SessionLogic, a record saved by an older build', () => {
     expect(shown()).toEqual({
       screen: 'shell',
       participants: [],
+      paused: false,
       feedback: false,
       messages: [],
       language: 'fr',
