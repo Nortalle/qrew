@@ -144,6 +144,8 @@ package "protocol (depends on domain)" {
     Entry. An action entry's subject
     and counter are written from its
     Action's proposer and counter.
+    previous: the entry's previous,
+    an entry epoch like epoch.
   end note
   class EntriesBody <<value object>>
   class GroupSummaryBody <<value object>>

@@ -374,6 +374,12 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Platform message protocol and design, during step 5c's code: each entry
+  carries the entry epoch of the entry before it (`previous`), and a
+  follower applies the next entry only when its own last entry has that
+  entry epoch, else it resyncs (Raft's log matching), so that a follower
+  that missed a new leader's entry no longer applies the next one on its
+  diverged log; `ResyncRequest`'s body is given as its fields.
 - Platform design, mockups and slice plan, during step 5c's code: SC-23's
   screen follows what the device hears, not its replica's entries: a
   member that hears no other member shows `sc-23-disconnected`, the others
