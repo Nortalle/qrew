@@ -1,4 +1,10 @@
-import { ELECTION_WAIT, ENTRIES_WAIT, LINK_OPEN_TIMEOUT, SILENCE_TIMEOUT } from '@qrew/core';
+import {
+  ELECTION_WAIT,
+  ENTRIES_WAIT,
+  LEAVE_GRACE,
+  LINK_OPEN_TIMEOUT,
+  SILENCE_TIMEOUT,
+} from '@qrew/core';
 import { FakeWorld } from '@qrew/core/testing';
 import type { Json } from '@qrew/sdk';
 import { describe, expect, it, vi } from 'vitest';
@@ -336,6 +342,57 @@ describe('Failover', () => {
     expect(before.map(({ screen, camera, code }) => [screen, camera, code])).toEqual([
       ['session', false, undefined],
       ['session', false, undefined],
+    ]);
+  });
+
+  it('SC-19: The participant with the highest seniority replaces a leader who leaves', async () => {
+    const world = new FakeWorld();
+    // Given Ana, Ben and Chloe joined a session in that order
+    const devices = await joinedInThatOrder(world, 3);
+    const [ana, ben, chloe] = devices;
+    if (ana === undefined || ben === undefined || chloe === undefined)
+      throw new Error('expected three devices');
+    // And Ana is the leader
+    expect(leads(ana, devices)).toBe(true);
+    const left = ana.logic.replica?.self;
+    const named: unknown[] = [];
+    onArrival(chloe, (t, { body }) => {
+      if (t === 'EpochStarted')
+        named.push(Object.entries(body ?? {}).find(([k]) => k === 'members')?.[1]);
+    });
+
+    // When Ana leaves
+    ana.logic.leave();
+    await world.settle();
+    // Then within 10 seconds Ben is the leader of a new epoch: at once, Ana neither ranked nor named
+    expect(leads(ben, [ben, chloe])).toBe(true);
+    expect([epochOf(ben), epochOf(chloe)]).toEqual([2, 2]);
+    expect(named).toEqual([[idOf(ben), idOf(chloe)]]);
+    // Ben's first entry of epoch 2 removes Ana, on both replicas
+    for (const member of [ben, chloe]) {
+      const firstOfEpoch2 = member.logic.replica?.session.log.find(
+        ({ epoch }) => epoch.number === 2,
+      );
+      expect(firstOfEpoch2).toMatchObject({ kind: 'participantLeft', subject: left });
+      expect(member.shown().participants.map(({ displayName }) => displayName)).toEqual([
+        'Ben',
+        'Chloe',
+      ]);
+    }
+    await world.pass(LEAVE_GRACE);
+
+    // And Ben and Chloe go on with the app without any QR handshake
+    ben.logic.proposeAction({ by: 'Ben' });
+    chloe.logic.proposeAction({ by: 'Chloe' });
+    await world.settle();
+    for (const member of [ben, chloe]) {
+      expect(appliedActions(member)).toEqual([{ by: 'Ben' }, { by: 'Chloe' }]);
+    }
+    // Their own link stays, Ana's are closed, and neither shows a code nor runs its camera.
+    expect(handshakes(world, [ana, ben, chloe])).toEqual([
+      { links: 0, code: undefined, camera: false, screen: 'shell' },
+      { links: 1, code: undefined, camera: false, screen: 'session' },
+      { links: 1, code: undefined, camera: false, screen: 'session' },
     ]);
   });
 

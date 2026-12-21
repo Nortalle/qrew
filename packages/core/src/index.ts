@@ -28,6 +28,7 @@ export {
   ELECTION_WAIT,
   ENTRIES_WAIT,
   JOIN_RETRY,
+  LEAVE_GRACE,
   LINK_OPEN_TIMEOUT,
   SILENCE_TIMEOUT,
 } from './protocol/constants.ts';
