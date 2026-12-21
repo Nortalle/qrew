@@ -137,7 +137,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   handshake participant, with no other QR handshake (SC-08), and whose
   connection data are carried whole, never trimmed to a QR code's capacity:
   the device that publishes a local address offers, else the smaller
-  participant identifier (DR-02).
+  participant identifier (DR-02). A device forgets a link that closes and, if
+  it knew who was at its other end, tells the others its links again.
 
 ### Changed
 

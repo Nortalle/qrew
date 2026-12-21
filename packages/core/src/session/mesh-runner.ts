@@ -8,9 +8,9 @@ import { Invalid } from '../protocol/connection-data.ts';
 import { PROTOCOL_VERSION } from '../protocol/constants.ts';
 
 /**
- * The message types that go to everyone a participant reaches (message
- * protocol, Messages): a message without `to` of another type, a newcomer's
- * JoinRequest, goes to its QR handshake participant only.
+ * The message types that go to everyone a participant reaches, of those
+ * that exist so far (message protocol, Relays): a JoinRequest, which has no
+ * `to` until its QR handshake participant forwards it, is never relayed to everyone.
  */
 const TO_EVERYONE: ReadonlySet<Message['t']> = new Set(['LinkState', 'Entry']);
 
@@ -90,7 +90,24 @@ export class MeshRunner {
     const open = this.links.get(link.value);
     if (open === undefined) return;
     open.peer = peer;
+    this.tellLinks();
+  }
+
+  /**
+   * Tells this device's links to everyone it reaches (LinkState): once the
+   * peer of a link is known, when a link whose peer was known closes, and
+   * when a forwarded handshake ends relayed (message protocol, LinkState).
+   */
+  tellLinks(): void {
     this.broadcast({ t: 'LinkState', body: { links: this.peers() } });
+  }
+
+  /** A link closed: this device forgets it and, if it knew who was at its other end, tells its links. */
+  linkClosed(link: LinkId): void {
+    const closed = this.links.get(link.value);
+    if (closed === undefined) return;
+    this.links.delete(link.value);
+    if (closed.peer !== undefined) this.tellLinks();
   }
 
   /** The participant at the other end of an open link, once known. */

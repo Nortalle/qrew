@@ -176,8 +176,8 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
     this.mesh.message(link, bytes);
   }
 
-  linkClosed(): void {
-    // Closed links matter once a session runs over several devices (SC-22).
+  linkClosed(link: LinkId): void {
+    this.mesh.linkClosed(link);
   }
 
   hidden(): void {

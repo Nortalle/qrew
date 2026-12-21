@@ -241,6 +241,28 @@ describe('MeshRunner', () => {
     expect(received.at(-1)?.id).toBe(1);
   });
 
+  it('SC-09: tells its links again when asked, as when a forwarded link did not open', () => {
+    const { mesh, sent } = anasMeshWith(ben, chloe);
+    mesh.tellLinks();
+    expect(sentJson(sent).map(({ link: on, t, body }) => [on, t, body])).toEqual([
+      [1, 'LinkState', { links: [BEN, CHLOE] }],
+      [2, 'LinkState', { links: [BEN, CHLOE] }],
+    ]);
+  });
+
+  it('SC-09: forgets a link that closes and tells its links, without it', () => {
+    const { mesh, sent } = anasMeshWith(ben, chloe);
+    mesh.linkOpen({ value: 3 });
+    mesh.linkClosed({ value: 3 });
+    mesh.linkClosed({ value: 4 });
+    expect(sent).not.toHaveBeenCalled();
+    mesh.linkClosed({ value: 2 });
+    expect([mesh.linkedWith(ben), mesh.linkedWith(chloe)]).toEqual([true, false]);
+    expect(sentJson(sent).map(({ link: on, t, body }) => [on, t, body])).toEqual([
+      [1, 'LinkState', { links: [BEN] }],
+    ]);
+  });
+
   it('Protocol: Transport and encoding: drops and counts a message that fails validation, and gives the others', () => {
     const { mesh, received } = bensMesh();
     mesh.message(link, encodeUtf8('{"v":1}'));
