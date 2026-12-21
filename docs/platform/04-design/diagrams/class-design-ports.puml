@@ -183,8 +183,8 @@ note right of FakeNetwork
   holdInChecks: the device's links that complete
   from then on stay in their checks on both ends
   and never open (SC-10 on both devices, SC-11,
-  DR-04, SC-36 to keep the linking screen; SC-09
-  and SC-15 planned).
+  DR-04, SC-36 to keep the linking screen, SC-09,
+  DR-02; SC-15 planned).
   cutOff: nothing passes on the device's links
   that complete from then on: they never open and
   no check reaches their answerer, while the

@@ -60,7 +60,7 @@ export class FakeNetwork {
   /**
    * The links of this device that complete from now on stay in their connectivity checks,
    * on both ends, and never open (SC-10 on both devices, SC-11, DR-04, SC-36 to keep the
-   * linking screen; SC-09 and SC-15 planned).
+   * linking screen; SC-09, DR-02; SC-15 planned).
    */
   holdInChecks(device: string): void {
     this.held.add(device);

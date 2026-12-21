@@ -332,10 +332,11 @@ C8 (the step-by-step process) ask for no test.
   cut a link (both ends see it close); fail a link before it opens (with a
   reason); hold a link in connectivity checks so that it never opens
   (`LINK_OPEN_TIMEOUT`; SC-10 on both devices, SC-11, DR-04, SC-36 to keep
-  the linking screen; SC-09 and SC-15 planned, SC-09's integration test
-  holding Ben's links after Ben joins and before Chloe joins, so that the
+  the linking screen; SC-09 and DR-02, SC-09's integration test holding
+  Ben's links after Ben joins and before Chloe joins, so that the
   forwarded link between them stays in its checks while Chloe's QR link
-  with Ana opens); cut a device off, so that its links
+  with Ana opens, and DR-02's holding Ana's links after Ben joins; SC-15
+  planned); cut a device off, so that its links
   never open and no check reaches their answerer while their offerer checks
   (R-03, DR-04, SC-10); let the held or cut-off links that complete
   afterwards open (`stopHolding`); silence a device, whose messages are
