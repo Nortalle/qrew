@@ -62,18 +62,25 @@ end note
 chloeTr ->> anaTr : EpochStarted {members: [Chloe, Dan, Ana, Ben]} (envelope e: 3)
 anaTr ->> benTr : EpochStarted (relayed by Ana)
 chloeTr ->> danTr : EpochStarted
-note over benLogic, anaLogic : Named in members, and the merge kept\nChloe's branch: Ana and Ben follow Chloe.\nTheir EpochAck only confirms it: Chloe\ncatches up from her own group only.
+note over benLogic, anaLogic : Named in members, and the merge kept\nChloe's branch: Ana and Ben follow Chloe.\nTheir EpochAck only confirms it: Chloe\ncatches up from its own group only.
 anaTr ->> chloeTr : EpochAck (Ana's, and Ben's relayed)
 danTr ->> chloeTr : EpochAck
 chloeTr ->> danTr : Entry {participant-rejoined: Ana}, Entry {participant-rejoined: Ben}
+chloeTr ->> anaTr : Entry {participant-rejoined: Ana}, Entry {participant-rejoined: Ben}
+anaTr ->> benTr : Entries relayed by Ana
 note over chloeLogic : Ana and Ben move to the end of the list,\nin their group's seniority order.
+note over benLogic, anaLogic
+  Before their merge Snapshot, Ana and Ben keep
+  Chloe's entries aside and send no ResyncRequest;
+  Chloe would answer none from them meanwhile.
+end note
 chloeTr ->> anaTr : Snapshot (to: Ana)
 anaTr ->> anaLogic : message Snapshot
-note over anaLogic : Checks its own log after the fork point: entry 13\nholds Ben's action, none of Ana's, and Ana had no\nproposal waiting: Ana is not told; replaces its replica.
+note over anaLogic : Checks its own log after the fork point: entry 13\nholds Ben's action, none of Ana's, and Ana had no\nproposal waiting: Ana is not told; replaces its replica,\nthen applies the entries kept aside that follow it.
 chloeTr ->> anaTr : Snapshot (to: Ben)
 anaTr ->> benTr : Snapshot (relayed)
 benTr ->> benLogic : message Snapshot
-note over benLogic : Checks its own log after the fork point:\nentry 13 holds his action: discarded.\nDrops any proposal waiting; replaces its replica.
+note over benLogic : Checks its own log after the fork point:\nentry 13 holds Ben's action: discarded.\nDrops any proposal waiting; replaces its replica,\nthen applies the entries kept aside that follow it.
 benLogic ->> benScreens : state: app state of the kept branch;\nyour actions were discarded (mockup sc-28-actions-discarded)
 note over benScreens, danTr : Ana, Ben, Chloe and Dan show the app state of the kept branch (SC-28).
 ref over benTr, danTr

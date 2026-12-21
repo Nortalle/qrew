@@ -374,6 +374,14 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Platform message protocol, after the review of step 5c's design: a
+  participant of a merge's discarded branch keeps the kept leader's entries
+  aside and sends no `ResyncRequest` until its merge `Snapshot`, which the
+  leader does not replace by a resync; a device resumed after a reload
+  starts an epoch of its own before it numbers or sends a summary; a
+  follower applies `Entries` that answer a foreign entry and drops a resync
+  `Snapshot` it no longer needs; an `Entries` page is cut to fit
+  `MAX_MESSAGE_SIZE`.
 - Platform requirements: SC-23 says that the device is disconnected from
   the others, not that the participant is, since a device cannot tell which
   side lost the network.
