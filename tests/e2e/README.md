@@ -4,7 +4,10 @@ Playwright and playwright-bdd tests of the features in `features/`:
 
 - `steps/`: step definitions;
 - `harness/`: the end-to-end harness, one frame per device, with the fakes;
-- `criteria/` and `rules/`: tests of a success criterion or a rule;
+- `criteria/` and `rules/`: tests of a success criterion or a rule; those
+  of `rules/` run on the shipped build, but `rules/harness/`, whose rules
+  need linked devices, runs on the harness (project
+  `rules-harness-chromium`);
 - `shipped/`: tests of the shipped build, and the real link's test page,
   built beside it and never deployed; `deployed-https.spec.ts` runs only
   against the deployed site (project `deployed`, C4);

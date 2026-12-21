@@ -117,6 +117,12 @@ export default defineConfig<HarnessOptions>({
       use: { ...devices['Desktop Chrome'], ...CAMERA_FILMING_A_CODE, baseURL: SHIPPED },
     },
     {
+      // The rules that need linked devices, on the harness's fake network (slice 4's plan).
+      name: 'rules-harness-chromium',
+      testDir: 'tests/e2e/rules/harness',
+      use: { ...devices['Desktop Chrome'], baseURL: HARNESS },
+    },
+    {
       // Chromium only: Firefox and WebKit open no link on the test machines (strategy, Browser adapters).
       name: 'real-link-chromium',
       testDir: 'tests/e2e/shipped',
