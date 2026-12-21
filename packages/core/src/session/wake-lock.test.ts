@@ -42,7 +42,7 @@ describe('DR-06: SessionLogic, the screen kept on', () => {
     expect([ana.wakeLock.held, ben.wakeLock.held]).toEqual([false, false]);
   });
 
-  it('keeps the screen on while the answer stays beside the offer to swap roles (DR-04)', async () => {
+  it('DR-04: keeps the screen on while the answer stays beside the offer to swap roles', async () => {
     const { world, ana, ben } = await twoDevices();
     ana.logic.inviteSomeone();
     await world.settle();

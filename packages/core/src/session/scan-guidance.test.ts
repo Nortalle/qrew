@@ -57,6 +57,7 @@ describe('SC-36, DR-05: ScanGuidance', () => {
     scan.frame(IN_VIEW, true);
     clock.advance(HALF_A_SECOND - 1);
     scan.frame(IN_VIEW, true);
+    expect(feedback.given).toEqual(['tone codeInView']);
     clock.advance(1);
     scan.frame(IN_VIEW, true);
     expect(feedback.given).toEqual(['tone codeInView', 'tone codeInView']);

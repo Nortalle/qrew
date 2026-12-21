@@ -214,6 +214,27 @@ describe('SessionLogic, the QR handshake', () => {
     expect(screens(ana, ben)).toEqual(['session', 'session']);
   });
 
+  it('DR-04: counts LINK_OPEN_TIMEOUT from the checks once they start, not from the answer shown', async () => {
+    const { world, ana, ben } = await twoDevices();
+    world.network.holdInChecks('Ben');
+    await answerShown(world, ana, ben);
+    await world.pass(LINK_OPEN_TIMEOUT / 2);
+    await anaReadsTheAnswer(world, ana, ben);
+    expect(screens(ana, ben)).toEqual(['linking', 'linking']);
+    await world.pass(LINK_OPEN_TIMEOUT / 2 + 1);
+    expect(screens(ana, ben)).toEqual(['linking', 'linking']);
+  });
+
+  it('DR-04: shows the linking screen when a check reaches the answer after the offer to swap roles', async () => {
+    const { world, ana, ben } = await twoDevices();
+    world.network.holdInChecks('Ben');
+    await answerShown(world, ana, ben);
+    await world.pass(LINK_OPEN_TIMEOUT);
+    expect(screens(ana, ben)).toEqual(['offerShown', 'answerSwapOffered']);
+    await anaReadsTheAnswer(world, ana, ben);
+    expect(screens(ana, ben)).toEqual(['linking', 'linking']);
+  });
+
   it('SC-10: offers to swap roles on both devices when the link does not open within LINK_OPEN_TIMEOUT', async () => {
     const { world, ana, ben } = await twoDevices();
     world.network.holdInChecks('Ben');
