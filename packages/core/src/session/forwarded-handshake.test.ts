@@ -3,8 +3,9 @@ import type { LinkId, Opened } from '../ports/transport.ts';
 import { Epoch } from '../domain/epoch.ts';
 import { toBase64Url } from '../protocol/base64url.ts';
 import { encodeMessage } from '../protocol/codec.ts';
+import { encodeConnectionData } from '../protocol/connection-data.ts';
 import { LEAVE_GRACE, LINK_OPEN_TIMEOUT, PROTOCOL_VERSION } from '../protocol/constants.ts';
-import { decodeUtf8 } from '../protocol/utf8.ts';
+import { decodeUtf8, encodeUtf8 } from '../protocol/utf8.ts';
 import type { FakeTransport } from '../testing/fake-network.ts';
 import { FakeWorld } from '../testing/fake-world.ts';
 import { MemoryStorage } from '../testing/memory-storage.ts';
@@ -220,6 +221,46 @@ describe('SessionLogic, a forwarded offer that comes before the entry that admit
     await world.settle();
     expect(ben.logic.replica?.session.members).toHaveLength(3);
     expect(closes).toHaveBeenCalledTimes(1);
+  });
+});
+
+/** The same envelope under another sender and identifier, carrying this offer: from a participant that is never admitted. */
+function resent(bytes: Uint8Array, from: string, id: number, data: string): Uint8Array {
+  const envelope: Record<string, unknown> = JSON.parse(decodeUtf8(bytes) ?? '');
+  return encodeUtf8(JSON.stringify({ ...envelope, from, id, body: { data } }));
+}
+
+/** A fresh offer of the device's transport, as a forwarded offer carries it. */
+async function freshOffer(device: TestDevice): Promise<string> {
+  const { description } = await device.transport.createOffer();
+  const data = encodeConnectionData(description, 'offer');
+  if (typeof data !== 'string') throw new Error('expected connection data');
+  return data;
+}
+
+describe('SessionLogic, a forwarded offer from a participant that is never admitted', () => {
+  it('SC-08, SC-09: the answerer drops its entry once the handshake ends relayed, and answers a later offer from it', async () => {
+    const world = new FakeWorld();
+    const ana = await sessionOf(deviceWith(world, 'Ana', 1), 'Ana');
+    const ben = deviceWith(world, 'Ben', 2);
+    const chloe = deviceWith(world, 'Chloe', 3, true);
+    await joinThrough(ana, ben, 'Ben');
+    // Chloe's offer to Ben is held, then comes again under a sender that no entry admits.
+    const offer = hold(ben, carries('ForwardedOffer'));
+    await joinThrough(ana, chloe, 'Chloe');
+    const [link, bytes] = offer.held[0] ?? [];
+    if (link === undefined || bytes === undefined) throw new Error('expected a held offer');
+    const stranger = toBase64Url(new Uint8Array(16).fill(9));
+    const sent = vi.spyOn(ben.transport, 'send');
+    const answers = () => envelopes(sent).filter(({ t }) => t === 'ForwardedAnswer');
+    offer.receive(link, resent(bytes, stranger, 2_000_000, await freshOffer(chloe)));
+    await world.settle();
+    expect(answers()).toHaveLength(1);
+
+    await world.pass(LINK_OPEN_TIMEOUT);
+    offer.receive(link, resent(bytes, stranger, 2_000_001, await freshOffer(chloe)));
+    await world.settle();
+    expect(answers()).toHaveLength(2);
   });
 });
 

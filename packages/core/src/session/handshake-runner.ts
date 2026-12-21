@@ -278,7 +278,9 @@ export class HandshakeRunner implements CameraListener {
    * Drops the entry of a participant that is no longer a member, closing its
    * link and cancelling its timer if its handshake was under way (SC-29);
    * the entry of a newcomer whose offer came before the entry that admits
-   * it stays, since it is not a member yet (SC-08). Starts the forwarded
+   * it stays while under way or linked, since it is not a member yet
+   * (SC-08), and goes once it ended relayed, as endRelayed drops it then.
+   * Starts the forwarded
    * handshakes in which this member offers: one with each member it has no
    * link and no entry with, and a route to (SC-08, DR-02); an entry that
    * ended relayed stays, so the pair is offered once.
@@ -289,7 +291,8 @@ export class HandshakeRunner implements CameraListener {
     const { members } = replica.session;
     const now = members.map(({ id }) => id);
     const left = this.forwarded.filter(
-      ({ peer }) => among(this.members, peer) && !among(now, peer),
+      ({ peer, handshake }) =>
+        !among(now, peer) && (among(this.members, peer) || handshake.state === 'relayed'),
     );
     this.members = now;
     for (const forwarded of left) this.drop(forwarded);
@@ -444,6 +447,11 @@ export class HandshakeRunner implements CameraListener {
     forwarded.handshake = forwarded.handshake.on('linkFailed');
     forwarded.link = undefined;
     if (link !== undefined) this.ports.transport.close(link);
+    // A participant that is not a member keeps no entry, so that its offer is answered again.
+    const members = this.host.replica()?.session.members;
+    if (members !== undefined && !members.some(({ id }) => id.compare(forwarded.peer) === 0)) {
+      this.forwarded.splice(this.forwarded.indexOf(forwarded), 1);
+    }
     this.mesh.tellLinks();
   }
 
