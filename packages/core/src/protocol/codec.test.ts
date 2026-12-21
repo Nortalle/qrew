@@ -9,8 +9,9 @@ import { Session } from '../domain/session.ts';
 import { SessionId } from '../domain/session-id.ts';
 import { toBase64Url } from './base64url.ts';
 import { decodeMessage, type Envelope, encodeMessage } from './codec.ts';
-import { Invalid } from './connection-data.ts';
+import { encodeConnectionData, Impossible, Invalid } from './connection-data.ts';
 import { MAX_ACTION_SIZE, MAX_APP_STATE_SIZE, MAX_MESSAGE_SIZE } from './constants.ts';
+import { CHROMIUM_ANSWER, CHROMIUM_OFFER } from './fixtures/playwright-descriptions.ts';
 import { decodeUtf8, encodeUtf8 } from './utf8.ts';
 
 const ANA = 'AQEBAQEBAQEBAQEBAQEBAQ';
@@ -87,6 +88,25 @@ const ENTRY = {
 
 const LINK_STATE = { ...ENVELOPE, t: 'LinkState', body: { links: [ANA, SESSION] } };
 
+/** Connection data as an offer or answer code holds it, from a recorded description. */
+function data(description: string, kind: 'offer' | 'answer'): string {
+  const encoded = encodeConnectionData(description, kind, '');
+  return encoded instanceof Impossible ? fail(`${kind} data`) : encoded;
+}
+const FORWARDED_OFFER = {
+  ...ENVELOPE,
+  to: ANA,
+  t: 'ForwardedOffer',
+  body: { data: data(CHROMIUM_OFFER, 'offer') },
+};
+const FORWARDED_ANSWER = {
+  ...ENVELOPE,
+  from: ANA,
+  to: BEN,
+  t: 'ForwardedAnswer',
+  body: { data: data(CHROMIUM_ANSWER, 'answer') },
+};
+
 const bytes = (value: unknown) => encodeUtf8(JSON.stringify(value));
 const decoded = (value: unknown) => decodeMessage(bytes(value));
 const json = (encoded: Uint8Array): unknown => JSON.parse(decodeUtf8(encoded) ?? fail('UTF-8'));
@@ -124,6 +144,8 @@ describe('encodeMessage and decodeMessage', () => {
     ['ProposeAction', PROPOSE_ACTION],
     ['Entry', ENTRY],
     ['LinkState', LINK_STATE],
+    ['ForwardedOffer', FORWARDED_OFFER],
+    ['ForwardedAnswer', FORWARDED_ANSWER],
   ])('give back a %s as the message protocol writes it', (_, message) => {
     expect(reEncoded(message)).toEqual(message);
   });
@@ -295,6 +317,17 @@ describe('Protocol: Transport and encoding: decodeMessage drops what fails valid
     ['a link that is not an identifier', 'body.links.0', 'Ana'],
   ])('LinkState with %s', (_, path, value) => {
     expect(decoded(changed(LINK_STATE, path, value))).toBeInstanceOf(Invalid);
+  });
+
+  it.each([
+    ['ForwardedOffer', 'answer data', FORWARDED_OFFER, FORWARDED_ANSWER.body.data],
+    ['ForwardedAnswer', 'offer data', FORWARDED_ANSWER, FORWARDED_OFFER.body.data],
+    ['ForwardedOffer', 'data that is not connection data', FORWARDED_OFFER, 'AAAA'],
+    ['ForwardedOffer', 'data that is not text', FORWARDED_OFFER, 7],
+    ['ForwardedAnswer', 'no data', FORWARDED_ANSWER, undefined],
+    ['ForwardedOffer', 'data above 256 characters', FORWARDED_OFFER, 'A'.repeat(257)],
+  ])('%s with %s', (_, __, message, value) => {
+    expect(decoded(changed(message, 'body.data', value))).toBeInstanceOf(Invalid);
   });
 
   it('accepts a LinkState without any link', () => {

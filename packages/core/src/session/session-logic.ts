@@ -35,7 +35,16 @@ interface Creating {
   named?: true;
 }
 
+/** The messages after which this device may have a new member, or a new route to one. */
+const CHANGE_MEMBERS_OR_ROUTES: ReadonlySet<Envelope['t']> = new Set([
+  'JoinRequest',
+  'Welcome',
+  'Entry',
+  'LinkState',
+]);
+
 /** Runs one device's part of a session through the ports. */
+
 export class SessionLogic implements SessionApi, TransportListener, VisibilityListener {
   private readonly listeners = new Set<StateListener>();
   private state: ViewState = { screen: 'shell', participants: [], feedback: true, messages: [] };
@@ -65,6 +74,7 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
     this.handshake = new HandshakeRunner(ports, offerPrefix, this.mesh, {
       changed: () => this.show(),
       feedbackOn: () => this.record.feedback,
+      replica: () => this.current,
     });
     ports.transport.listen(this);
     ports.visibility.listen(this);
@@ -187,7 +197,13 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
       this.welcomed(link, envelope.body);
     } else if (envelope.t === 'Entry') {
       this.follow(envelope.from, envelope.body);
+    } else if (envelope.t === 'ForwardedOffer') {
+      void this.handshake.offered(envelope.from, link, envelope.body.data);
+    } else if (envelope.t === 'ForwardedAnswer') {
+      this.handshake.answered(envelope.from, envelope.body.data);
     }
+    // A new member, or a new route to one, may start a forwarded handshake (SC-08).
+    if (CHANGE_MEMBERS_OR_ROUTES.has(envelope.t)) this.handshake.reconcile();
   }
 
   /**

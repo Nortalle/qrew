@@ -58,6 +58,10 @@ describe('SessionLogic, joining through any participant', () => {
       expect(device.shown()?.screen).toBe('session');
       expect(names(device)).toEqual(['Ana', 'Ben', 'Dan']);
     }
+    // Dan's forwarded handshake with Ana linked them, through Ben.
+    for (const name of ['Ana', 'Ben', 'Dan']) {
+      expect(world.network.openLinks(name)).toHaveLength(2);
+    }
     // Only the leader numbered Dan's entry, once.
     expect(ana.logic.replica?.session.last.n).toBe(2);
     const leader = ana.logic.replica?.self;
@@ -66,5 +70,39 @@ describe('SessionLogic, joining through any participant', () => {
     expect(ben.shown()?.messages).toMatchObject([
       { code: 'participantJoined', values: { name: 'Dan' } },
     ]);
+  });
+});
+
+/** Whether the first device's participant identifier is the smaller one. */
+function isSmaller(first: TestDevice, other: TestDevice): boolean {
+  const [self, peer] = [first, other].map((member) => member.logic.replica?.self);
+  if (self === undefined || peer === undefined) throw new Error('expected two members');
+  return self.compare(peer) < 0;
+}
+
+describe('SessionLogic, which device offers in a forwarded handshake', () => {
+  it.each([
+    ['the member that publishes a real address offers, not the newcomer', true, false],
+    ['the newcomer that publishes a real address offers, not the member', false, true],
+    ['if both publish one, the smaller participant identifier offers', true, true],
+    ['if neither publishes one, the smaller participant identifier offers', false, false],
+  ])('SC-08, DR-02: %s', async (_, benPublishes, chloePublishes) => {
+    const world = new FakeWorld();
+    const ana = await sessionOf(deviceWith(world, 'Ana', 1), 'Ana');
+    const ben = deviceWith(world, 'Ben', 2, benPublishes);
+    const chloe = deviceWith(world, 'Chloe', 3, chloePublishes);
+    await joinThrough(ana, ben, 'Ben');
+    const offers = [ben, chloe].map((member) => vi.spyOn(member.transport, 'createOffer'));
+    // Chloe joins through Ana: the forwarded handshake links her with Ben, through Ana.
+    await joinThrough(ana, chloe, 'Chloe');
+
+    const benOffers = benPublishes === chloePublishes ? isSmaller(ben, chloe) : benPublishes;
+    expect(offers.map((spy) => spy.mock.calls.length)).toEqual([
+      benOffers ? 1 : 0,
+      benOffers ? 0 : 1,
+    ]);
+    for (const name of ['Ana', 'Ben', 'Chloe']) {
+      expect(world.network.openLinks(name)).toHaveLength(2);
+    }
   });
 });

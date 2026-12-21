@@ -1,5 +1,10 @@
 import { SessionLogic, type ViewState } from '@qrew/core';
-import { type FakeDevice, type FakeWorld, TEST_OFFER_PREFIX } from '@qrew/core/testing';
+import {
+  type FakeDevice,
+  type FakeWorld,
+  MemoryStorage,
+  TEST_OFFER_PREFIX,
+} from '@qrew/core/testing';
 import { TestAppLogic } from '@qrew/test-app';
 
 /** One device of an integration test: the session logic on the world's fakes, with what it shows. */
@@ -8,9 +13,19 @@ export interface Device extends FakeDevice {
   readonly shown: () => ViewState;
 }
 
-/** A device whose registry holds the test app with these limits. */
-export function device(world: FakeWorld, name: string, seed: number, min = 1, max = 8): Device {
-  const fakes = world.device(name, seed);
+/**
+ * A device whose registry holds the test app with these limits;
+ * publishesRealAddress: whether its offers carry a local address (DR-02).
+ */
+export function device(
+  world: FakeWorld,
+  name: string,
+  seed: number,
+  min = 1,
+  max = 8,
+  publishesRealAddress = false,
+): Device {
+  const fakes = world.device(name, seed, new MemoryStorage(), publishesRealAddress);
   const logic = new SessionLogic(fakes.ports, [new TestAppLogic(min, max)], TEST_OFFER_PREFIX);
   let shown: ViewState | undefined;
   logic.subscribe({ changed: (state) => (shown = state) });

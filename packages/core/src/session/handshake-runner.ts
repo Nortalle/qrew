@@ -1,5 +1,7 @@
 import type { DisplayName } from '../domain/display-name.ts';
+import { ForwardedHandshake } from '../domain/forwarded-handshake.ts';
 import type { ParticipantId } from '../domain/participant-id.ts';
+import type { Replica } from '../domain/replica.ts';
 import type { CameraListener, Frame, PreviewHandle } from '../ports/camera.ts';
 import type { TimerId } from '../ports/clock.ts';
 import type { LinkId } from '../ports/transport.ts';
@@ -51,6 +53,16 @@ export interface HandshakeHost {
   changed(): void;
   /** Sound and vibration are on (DR-05). */
   feedbackOn(): boolean;
+  /** This device's replica, once it is a member. */
+  replica(): Replica | undefined;
+}
+
+/** One forwarded handshake of this device, with the participant at the other end. */
+interface Forwarded {
+  handshake: ForwardedHandshake;
+  readonly peer: ParticipantId;
+  /** The link it opens, once the transport gives it. */
+  link?: LinkId;
 }
 
 interface QrHandshakeFlow {
@@ -76,6 +88,12 @@ interface QrHandshakeFlow {
 const OFFER_MARK = '#o=';
 
 /**
+ * Runs one device's part of its forwarded handshakes (SC-08, DR-02): the
+ * device that DR-02 chooses offers to each member it has no link with,
+ * through the relays of its route, and the other answers by the way the
+ * offer came. Without a link to the other end, the pair stays as it is
+ * until a relay carries its messages (SC-09).
+ *
  * Runs one device's part of a QR handshake (SC-06, SC-07, SC-10, SC-11):
  * the camera before the offer (DR-01), no time limit on reading a code
  * (DR-04), the screen kept on while a code is shown or read (DR-06), and the
@@ -86,6 +104,8 @@ const OFFER_MARK = '#o=';
  */
 export class HandshakeRunner implements CameraListener {
   private qr: QrHandshakeFlow | undefined;
+  /** At most one per other member: MAX_PARTICIPANTS - 1. */
+  private readonly forwarded: Forwarded[] = [];
   private newcomer: Newcomer | undefined;
   /** Whether the newcomer publishes a real address, from its throwaway offer (DR-02). */
   private realAddress: Promise<boolean> | undefined;
@@ -216,10 +236,68 @@ export class HandshakeRunner implements CameraListener {
   }
 
   linkOpen(link: LinkId): void {
+    const forwarded = this.forwarded.find((each) => each.link?.value === link.value);
+    if (forwarded !== undefined) {
+      forwarded.handshake = forwarded.handshake.on('linkOpen');
+      // Naming the link's peer sends this device's LinkState.
+      this.mesh.identify(link, forwarded.peer);
+      return;
+    }
     const flow = this.flowOf(link);
     if (flow === undefined) return;
     this.cancelTimer(flow);
     if (flow.side === 'newcomer') void this.requestToJoin(flow, link);
+  }
+
+  /**
+   * Starts the forwarded handshakes in which this member offers: one with
+   * each member it has no link with, no handshake with yet, and a route to
+   * (SC-08, DR-02).
+   */
+  reconcile(): void {
+    const replica = this.host.replica();
+    if (replica === undefined) return;
+    const { members } = replica.session;
+    const self = members.find((member) => member.id.compare(replica.self) === 0);
+    if (self === undefined) return;
+    for (const member of members) {
+      if (member === self || this.busyWith(member.id)) continue;
+      const handshake = ForwardedHandshake.between(self, member);
+      if (handshake.offerer.compare(self.id) !== 0 || !this.mesh.reaches(member.id)) continue;
+      const forwarded: Forwarded = { handshake, peer: member.id };
+      this.forwarded.push(forwarded);
+      void this.offer(forwarded);
+    }
+  }
+
+  /** The other end's offer, which this device answers by the way it came. */
+  async offered(offerer: ParticipantId, arrival: LinkId, data: string): Promise<void> {
+    const offer = decodeConnectionData(data);
+    if (offer instanceof Invalid || this.busyWith(offerer)) return;
+    const self = this.host.replica()?.self ?? this.newcomer?.self;
+    if (self === undefined) return;
+    const forwarded: Forwarded = {
+      handshake: ForwardedHandshake.answered(offerer, self),
+      peer: offerer,
+    };
+    this.forwarded.push(forwarded);
+    const { link, description } = await this.ports.transport.acceptOffer(toDescription(offer));
+    forwarded.link = link;
+    const answer = encodeConnectionData(description, 'answer', '');
+    // An answer that no message can carry leaves the pair without a link (SC-09).
+    if (answer instanceof Impossible) return;
+    this.mesh.send(arrival, { t: 'ForwardedAnswer', body: { data: answer } }, offerer);
+  }
+
+  /** The other end's answer to this device's offer. */
+  answered(answerer: ParticipantId, data: string): void {
+    const answer = decodeConnectionData(data);
+    const forwarded = this.forwarded.find(
+      ({ handshake, peer }) => handshake.state === 'offerSent' && peer.compare(answerer) === 0,
+    );
+    if (answer instanceof Invalid || forwarded?.link === undefined) return;
+    this.ports.transport.acceptAnswer(forwarded.link, toDescription(answer));
+    forwarded.handshake = forwarded.handshake.on('answerRead');
   }
 
   /** The newcomer is welcomed on this link: the handshake ends, and gives who joined. */
@@ -240,6 +318,24 @@ export class HandshakeRunner implements CameraListener {
   /** The page is visible again: the browser released the screen lock when it was hidden (DR-06). */
   visible(): void {
     if (this.screenKeptOn) void this.ports.wakeLock.keepScreenOn();
+  }
+
+  /** Whether this device has a link, or a forwarded handshake under way, with the participant. */
+  private busyWith(peer: ParticipantId): boolean {
+    return (
+      this.mesh.linkedWith(peer) ||
+      this.forwarded.some((forwarded) => forwarded.peer.compare(peer) === 0)
+    );
+  }
+
+  /** Sends this device's offer to the other end, through the relays of its route. */
+  private async offer(forwarded: Forwarded): Promise<void> {
+    const { link, description } = await this.ports.transport.createOffer();
+    forwarded.link = link;
+    const offer = encodeConnectionData(description, 'offer', '');
+    // An offer that no message can carry leaves the pair without a link (SC-09).
+    if (offer instanceof Impossible) return;
+    this.mesh.sendTo(forwarded.peer, { t: 'ForwardedOffer', body: { data: offer } });
   }
 
   /** Ends the flow under way, if any, and starts this one. */

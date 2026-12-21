@@ -126,7 +126,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that the others told, and relays unchanged a message that names another
   participant. A newcomer may join through a QR handshake with any
   participant: one that is not the leader forwards the newcomer's request
-  to the leader, and the leader's Welcome comes back by the same route.
+  to the leader, and the leader's Welcome comes back by the same route. The
+  newcomer then links with every other participant through forwarded
+  handshakes (`ForwardedOffer`, `ForwardedAnswer`) that go through its QR
+  handshake participant, with no other QR handshake (SC-08): the device that
+  publishes a real address offers, else the smaller participant identifier
+  (DR-02).
 
 ### Changed
 

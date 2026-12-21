@@ -9,7 +9,7 @@ import { ParticipantId } from '../domain/participant-id.ts';
 import type { SessionParts } from '../domain/session.ts';
 import { SessionId } from '../domain/session-id.ts';
 import { fromBase64Url, toBase64Url } from './base64url.ts';
-import { Invalid } from './connection-data.ts';
+import { type ConnectionKind, decodeConnectionData, Invalid } from './connection-data.ts';
 import { MAX_ACTION_SIZE, MAX_APP_STATE_SIZE, MAX_MESSAGE_SIZE } from './constants.ts';
 import { decodeUtf8, encodeUtf8 } from './utf8.ts';
 
@@ -27,6 +27,11 @@ export interface JoinRequestBody {
 export interface LinkStateBody {
   /** The participants that the sender has a direct link with. */
   readonly links: readonly ParticipantId[];
+}
+
+export interface ForwardedBody {
+  /** The connection data, base64url, as an offer or answer code holds it (message protocol, Connection data). */
+  readonly data: string;
 }
 
 export interface ProposeActionBody {
@@ -49,7 +54,9 @@ export type Message =
   | { readonly t: 'Welcome'; readonly body: Snapshot }
   | { readonly t: 'ProposeAction'; readonly body: ProposeActionBody }
   | { readonly t: 'Entry'; readonly body: Entry }
-  | { readonly t: 'LinkState'; readonly body: LinkStateBody };
+  | { readonly t: 'LinkState'; readonly body: LinkStateBody }
+  | { readonly t: 'ForwardedOffer'; readonly body: ForwardedBody }
+  | { readonly t: 'ForwardedAnswer'; readonly body: ForwardedBody };
 
 /** A data channel message (message protocol, Envelope). */
 export type Envelope = Head & Message;
@@ -59,6 +66,8 @@ const MAX_VERSION = 255;
 const MAX_APP_ID = 64;
 const MAX_HISTORY = 16;
 const IDENTIFIER_BYTES = 16;
+/** ForwardedOffer's and ForwardedAnswer's data (message protocol, Messages). */
+const MAX_FORWARDED_DATA = 256;
 
 export function encodeMessage(envelope: Envelope): Uint8Array {
   const { v, id, from, to, e } = envelope;
@@ -85,6 +94,9 @@ function encodeBody(message: Message): unknown {
       return encodeEntry(message.body);
     case 'LinkState':
       return { links: message.body.links.map((peer) => toBase64Url(peer.bytes)) };
+    case 'ForwardedOffer':
+    case 'ForwardedAnswer':
+      return message.body;
     default: {
       // JoinRequest, the only type left.
       const { participant, displayName, realAddress } = message.body;
@@ -185,6 +197,10 @@ function decodeEnvelope(json: unknown): Envelope {
         body: { links: links.map((peer) => readParticipant(peer, 'a link')) },
       };
     }
+    case 'ForwardedOffer':
+      return { ...head, t: message.t, body: { data: readConnectionData(body.data, 'offer') } };
+    case 'ForwardedAnswer':
+      return { ...head, t: message.t, body: { data: readConnectionData(body.data, 'answer') } };
     default:
       throw new Refused('an unknown type');
   }
@@ -256,6 +272,16 @@ function readEpochStart(item: unknown): EpochStart {
     epoch: readEpoch(start.epoch, 'a history epoch'),
     from: readInteger(start.from, 'a history sequence number', 1, MAX_INTEGER),
   };
+}
+
+/** Connection data of this kind, base64url, at most MAX_FORWARDED_DATA characters. */
+function readConnectionData(value: unknown, kind: ConnectionKind): string {
+  if (typeof value !== 'string' || value.length > MAX_FORWARDED_DATA) {
+    throw new Refused(`data above ${MAX_FORWARDED_DATA} characters, or not text`);
+  }
+  const data = decodeConnectionData(value);
+  if (data instanceof Invalid || data.kind !== kind) throw new Refused(`data that is no ${kind}`);
+  return value;
 }
 
 function readRecord(value: unknown, what: string): Readonly<Record<string, unknown>> {

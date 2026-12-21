@@ -1,0 +1,50 @@
+import type { Participant } from './participant.ts';
+import type { ParticipantId } from './participant-id.ts';
+
+/**
+ * Where a forwarded handshake stands (SC-08). Its refusal comes with SC-13,
+ * and the relay that carries the messages of a pair without a link with SC-09.
+ */
+export type ForwardedHandshakeState = 'offerSent' | 'linking' | 'linked';
+
+/** What happens to a forwarded handshake, on either device of the pair. */
+export type HandshakeEvent = 'answerRead' | 'linkOpen';
+
+const NEXT: Readonly<Record<HandshakeEvent, ForwardedHandshakeState>> = {
+  answerRead: 'linking',
+  linkOpen: 'linked',
+};
+
+/** The handshake that links a newcomer with a participant through the newcomer's QR handshake participant. */
+export class ForwardedHandshake {
+  private constructor(
+    readonly offerer: ParticipantId,
+    readonly answerer: ParticipantId,
+    readonly state: ForwardedHandshakeState,
+  ) {}
+
+  /** The pair's handshake, its offer sent by the device that DR-02 chooses. */
+  static between(a: Participant, b: Participant): ForwardedHandshake {
+    const offerer = ForwardedHandshake.chooseOfferer(a, b);
+    const answerer = offerer === a.id ? b.id : a.id;
+    return new ForwardedHandshake(offerer, answerer, 'offerSent');
+  }
+
+  /** The handshake as its answerer sees it once it has answered the offer: the link opens next. */
+  static answered(offerer: ParticipantId, answerer: ParticipantId): ForwardedHandshake {
+    return new ForwardedHandshake(offerer, answerer, 'linking');
+  }
+
+  /**
+   * DR-02: the device that publishes a real address offers; if both do, or
+   * neither does, the one with the smaller participant identifier.
+   */
+  static chooseOfferer(a: Participant, b: Participant): ParticipantId {
+    if (a.realAddress !== b.realAddress) return a.realAddress ? a.id : b.id;
+    return a.id.compare(b.id) < 0 ? a.id : b.id;
+  }
+
+  on(event: HandshakeEvent): ForwardedHandshake {
+    return new ForwardedHandshake(this.offerer, this.answerer, NEXT[event]);
+  }
+}
