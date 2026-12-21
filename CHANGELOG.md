@@ -415,6 +415,19 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
     (baseLastAction) and its record saves; Session.summary gives a
     group's summary, its lastAction from the log, else from the base
     (DR-15, SC-28).
+  - A disconnected participant comes back through a QR handshake with
+    any participant: "Read a code" in a session reads the other's code,
+    and its JoinRequest carries rejoin and the summary of its group of
+    one. The leader answers with its GroupSummary, one merge at a time
+    (busy otherwise), and every device keeps the branch that D-15
+    chooses: the kept leader starts a higher epoch, numbers
+    participant-rejoined, moving the returner last, and sends the other
+    group its merge Snapshot, whose membership entries numbered alone are
+    discarded silently and whose kept proposals follow it; until then the
+    other group keeps the kept leader's entries aside and sends no
+    ResyncRequest but one JOIN_RETRY after the decision. SC-23's state
+    and the QR handshake screens end at the merge's outcome, with
+    "Connected to the others again" (SC-22, SC-23, SC-24, DR-03).
 
 ### Changed
 

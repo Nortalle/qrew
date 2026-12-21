@@ -75,6 +75,12 @@ export class ActionPipeline {
   private resyncing = false;
   /** Its log diverged from its leader's: every later entry is kept aside until the Snapshot (F12). */
   private diverged = false;
+  /**
+   * A merge kept the other group's branch: the kept leader's entries are
+   * kept aside, with no ResyncRequest and no proposal sent, until its merge
+   * Snapshot (Linking groups again, step 4).
+   */
+  private mergeWait = false;
 
   constructor(
     private readonly mesh: MeshRunner,
@@ -136,6 +142,34 @@ export class ActionPipeline {
     this.afterGap = [];
     this.resyncing = false;
     this.diverged = false;
+    this.mergeWait = false;
+  }
+
+  /** A merge kept the other group's branch: this device waits for its merge Snapshot (step 4). */
+  awaitMerge(): void {
+    this.mergeWait = true;
+    this.resyncing = false;
+    this.diverged = false;
+  }
+
+  /**
+   * Its merge Snapshot was adopted: the entries kept aside that follow it
+   * are applied, a gap left resynced, and its pending proposal, if kept,
+   * goes to the kept leader that it follows (step 5, DR-03).
+   */
+  merged(): void {
+    this.mergeWait = false;
+    this.resyncing = false;
+    this.diverged = false;
+    const last = this.host.replica()?.session.last.n ?? 0;
+    this.afterGap = this.afterGap.filter(({ entry }) => entry.n > last);
+    this.keptAside = [];
+    this.lastRefusals.clear();
+    this.refusedPaused = false;
+    const replica = this.host.replica();
+    if (replica !== undefined) this.routeChanged(replica.session.leader);
+    this.applyKeptAside();
+    if (this.afterGap.length > 0) this.requestResync();
   }
 
   /**
@@ -148,7 +182,7 @@ export class ActionPipeline {
   routeChanged(member: ParticipantId): void {
     const replica = this.host.replica();
     const pending = replica?.pending;
-    if (replica === undefined || pending === undefined) return;
+    if (replica === undefined || pending === undefined || this.mergeWait) return;
     const { leader } = replica.session;
     if (leader.compare(member) === 0 && leader.compare(replica.self) !== 0) {
       this.send(leader, pending);
@@ -200,7 +234,7 @@ export class ActionPipeline {
    * one goes; then the entries kept aside that follow are applied.
    */
   entry(entry: Entry, e: Epoch): void {
-    if (this.diverged) {
+    if (this.diverged || this.mergeWait) {
       this.keepAside(entry, e);
       return;
     }
@@ -217,6 +251,7 @@ export class ActionPipeline {
    * (SC-22, message protocol, Ordering, duplicates and loss).
    */
   entries({ entries }: EntriesBody, e: Epoch): void {
+    if (this.mergeWait) return;
     this.resyncing = false;
     this.diverged = false;
     for (const entry of entries) this.apply(entry, e);
@@ -340,6 +375,8 @@ export class ActionPipeline {
       this.lastRefusals.clear();
       this.refusedPaused = false;
       this.resyncing = false;
+      // Its proposals follow the merge Snapshot, which they wait for (step 5).
+      if (this.mergeWait) return;
       if (replica.pending !== undefined) this.send(leader, replica.pending);
       // The entries kept with its EpochStarted may leave a gap, which the new leader fills (F12).
       if (this.afterGap.length > 0 || this.diverged) this.requestResync();
@@ -426,7 +463,7 @@ export class ActionPipeline {
   /** Sends the leader ResyncRequest with its last entry, one at a time. */
   private requestResync(): void {
     const replica = this.host.replica();
-    if (replica === undefined || this.resyncing) return;
+    if (replica === undefined || this.resyncing || this.mergeWait) return;
     const { leader, last } = replica.session;
     if (leader.compare(replica.self) === 0) return;
     this.resyncing = true;

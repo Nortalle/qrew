@@ -1,22 +1,26 @@
-import type { DomainEvent } from '../domain/applied.ts';
+import type { Applied, DomainEvent } from '../domain/applied.ts';
+import { Branches } from '../domain/branches.ts';
 import type { Entry } from '../domain/entry.ts';
 import { Epoch } from '../domain/epoch.ts';
+import type { GroupSummary } from '../domain/group-summary.ts';
 import { Leadership } from '../domain/leadership.ts';
 import { LogPoint } from '../domain/log-point.ts';
 import type { ParticipantId } from '../domain/participant-id.ts';
 import type { Replica } from '../domain/replica.ts';
 import { ENTRIES_PAGE, Session } from '../domain/session.ts';
 import type { Clock, TimerId } from '../ports/clock.ts';
+import type { LinkId } from '../ports/transport.ts';
 import { toBase64Url } from '../protocol/base64url.ts';
 import {
   type EntriesBody,
   type EpochStartedBody,
   fitsInMessage,
   type HeartbeatBody,
+  type JoinRequestBody,
   type LastEntryBody,
   type Snapshot,
 } from '../protocol/codec.ts';
-import { ELECTION_WAIT, ENTRIES_WAIT } from '../protocol/constants.ts';
+import { ELECTION_WAIT, ENTRIES_WAIT, JOIN_RETRY } from '../protocol/constants.ts';
 import { type ActionPipeline, forkPointOf } from './action-pipeline.ts';
 import type { AppAdapter } from './app-adapter.ts';
 import type { MeshRunner } from './mesh-runner.ts';
@@ -31,6 +35,29 @@ export interface LeadershipHost {
   keep(replica: Replica, events: readonly DomainEvent[]): void;
   /** Whether this device's page is hidden: it is away in its own eyes, and ranks nobody (DR-07). */
   hidden(): boolean;
+  /**
+   * A merge reached its outcome on this device: its merge Snapshot, or its
+   * own EpochStarted when its branch is kept (Linking groups again, step 4).
+   */
+  merged(): void;
+}
+
+/**
+ * A merge under way on this device (message protocol, Linking groups
+ * again): the summaries it has, one per leader; on the leader that a
+ * returning participant's JoinRequest reached, that participant and the
+ * link it came by; once decided against its own group, the kept leader, the
+ * higher of the two epochs, and JOIN_RETRY, after which it asks for its
+ * merge Snapshot.
+ */
+interface Merge {
+  summaries: GroupSummary[];
+  /** The members of this device's own group, itself included, when it leads it. */
+  readonly followers: readonly ParticipantId[];
+  readonly returner?: { readonly body: JoinRequestBody; readonly link: LinkId };
+  keptLeader?: ParticipantId;
+  above?: Epoch;
+  timer?: TimerId;
 }
 
 /**
@@ -38,7 +65,8 @@ export interface LeadershipHost {
  * leader, or leads one that has caught up; it is a candidate in an
  * election, waiting for the first in rank to start its epoch (or, its page
  * hidden, for any epoch that names it); or it leads a new epoch and catches
- * up. Merging comes with slice 5.
+ * up. A merge decides between two groups linked again (Linking groups
+ * again).
  */
 type Role = 'leader' | 'follower' | 'candidate' | 'catchingUp';
 
@@ -92,6 +120,12 @@ export class LeadershipRunner {
   private heldEpoch: Started | undefined;
   /** The entries that heldEpoch's sender numbered meanwhile, in their order. */
   private heldEntries: { readonly entry: Entry; readonly e: Epoch }[] = [];
+  /** The merge under way, one at a time (Linking groups again). */
+  private merge: Merge | undefined;
+  /** As a merge's kept leader, the summary it sent each participant of the other group, for a repeat. */
+  private readonly mergedIn = new Map<string, GroupSummary>();
+  /** The returning participants' JoinRequests that reached it while it caught up, in their order. */
+  private rejoinsAside: { readonly link: LinkId; readonly body: JoinRequestBody }[] = [];
 
   constructor(
     private readonly mesh: MeshRunner,
@@ -144,6 +178,9 @@ export class LeadershipRunner {
    */
   forget(): void {
     this.settle('follower');
+    this.endMerge();
+    this.mergedIn.clear();
+    this.rejoinsAside = [];
     this.leaving.clear();
     this.knownEpoch = Epoch.FIRST;
     this.heldEpoch = undefined;
@@ -203,6 +240,7 @@ export class LeadershipRunner {
     if (!includes(body.members, replica.self)) return;
     const { leader, epoch } = replica.session;
     const free =
+      this.awaitsMergeFrom(sender) ||
       this.role === 'candidate' ||
       this.host.hidden() ||
       !this.canLead(leader) ||
@@ -307,6 +345,285 @@ export class LeadershipRunner {
     if (this.role !== 'catchingUp' || this.source?.member.compare(member) !== 0) return;
     if (this.mesh.reaches(member)) this.requestEntries();
     else this.giveUp();
+  }
+
+  /**
+   * A member that comes back starts its merge: the summary of the group it
+   * comes from, a group of one when it hears no other member, which its
+   * JoinRequest carries; the same one again for a repeat (Linking groups
+   * again, step 1).
+   */
+  returning(): GroupSummary | undefined {
+    const replica = this.host.replica();
+    if (replica === undefined) return undefined;
+    const own = this.merge?.summaries.find(
+      (one) => one.leader.compare(replica.session.leader) === 0,
+    );
+    if (own !== undefined) return own;
+    const followers = this.ownGroup(replica);
+    const summary = replica.session.summary(followers);
+    this.endMerge();
+    this.merge = { summaries: [summary], followers };
+    return summary;
+  }
+
+  /**
+   * On the leader, a returning participant's JoinRequest, which carries the
+   * summary of its group: kept aside while it catches up; refused with busy
+   * during another merge; otherwise it sends its own group's summary to the
+   * participant and both summaries to its group, then decides (Linking
+   * groups again, steps 1 and 2). A repeat gets the same answer.
+   */
+  joinRequest(link: LinkId, body: JoinRequestBody): void {
+    const replica = this.host.replica();
+    const { group, participant } = body;
+    if (replica === undefined || group === undefined) return;
+    if (this.role === 'catchingUp') {
+      this.rejoinsAside.push({ link, body });
+      return;
+    }
+    const merge = this.merge;
+    if (merge !== undefined) {
+      if (merge.returner?.body.participant.compare(participant) === 0) {
+        const own = merge.summaries[0];
+        if (own !== undefined) this.mesh.send(link, { t: 'GroupSummary', body: own }, participant);
+      } else {
+        this.mesh.send(link, { t: 'JoinRefused', body: { reason: 'busy' } }, participant);
+      }
+      return;
+    }
+    const sent = this.mergedIn.get(key(participant));
+    if (sent !== undefined) {
+      // Its GroupSummary or its merge Snapshot was lost: both go again.
+      this.mesh.send(link, { t: 'GroupSummary', body: sent }, participant);
+      this.mesh.send(link, { t: 'Snapshot', body: replica.session }, participant);
+      return;
+    }
+    const followers = this.ownGroup(replica);
+    const own = replica.session.summary(followers);
+    this.merge = { summaries: [own, group], followers, returner: { body, link } };
+    this.mesh.send(link, { t: 'GroupSummary', body: own }, participant);
+    this.mesh.broadcast({ t: 'GroupSummary', body: own }, participant);
+    this.mesh.broadcast({ t: 'GroupSummary', body: group }, participant);
+    this.decide();
+  }
+
+  /**
+   * A GroupSummary of a group linked again: kept, one per leader; once this
+   * device has its own group's and the other's, it decides.
+   */
+  groupSummary(summary: GroupSummary): void {
+    const replica = this.host.replica();
+    if (replica === undefined) return;
+    // With no merge under way, only its own leader's summary of its current epoch starts one.
+    const starts =
+      summary.leader.compare(replica.session.leader) === 0 &&
+      summary.epoch.number === replica.session.epoch.number;
+    if (this.merge === undefined && !starts) return;
+    const merge = this.merge ?? { summaries: [], followers: [] };
+    this.merge = merge;
+    if (merge.keptLeader !== undefined) return;
+    if (merge.summaries.some(({ leader }) => leader.compare(summary.leader) === 0)) return;
+    merge.summaries.push(summary);
+    this.decide();
+  }
+
+  /** Whether this device waits for its merge Snapshot from this kept leader (step 4). */
+  awaitsMergeFrom(sender: ParticipantId): boolean {
+    return this.merge?.keptLeader?.compare(sender) === 0;
+  }
+
+  /**
+   * The kept leader's Snapshot in the merge's epoch, the first one being
+   * the merge's: adopted at the fork point (Replica.adoptAfterMerge), its
+   * kept proposals following it unless its log held an action entry after
+   * the fork point; then this device follows the kept leader, and the
+   * merge reaches its outcome (Linking groups again, steps 4 and 5).
+   */
+  mergeSnapshot(sender: ParticipantId, body: Snapshot, e: Epoch): void {
+    const replica = this.host.replica();
+    const app = this.host.app();
+    const above = this.merge?.above;
+    if (replica === undefined || app === undefined || above === undefined) return;
+    if (!this.awaitsMergeFrom(sender) || !above.isOlderThan(e)) return;
+    const session = Session.restore({
+      ...body,
+      baseLastAction: body.lastAction,
+      limits: app.limits(),
+    });
+    const adopted = replica.adoptAfterMerge(session, e, forkPointOf(replica.session, session));
+    if (typeof adopted === 'string') return;
+    this.host.keep(adopted.replica, adopted.applied.events);
+    if (this.knownEpoch.isOlderThan(e)) this.knownEpoch = e;
+    this.settle('follower');
+    this.heldEpoch = undefined;
+    this.heldEntries = [];
+    this.endMerge();
+    this.pipeline.merged();
+    this.host.merged();
+  }
+
+  /**
+   * On the leader, a ResyncRequest from a participant of a merge's other
+   * group, whose merge Snapshot may have been lost: its Snapshot goes again,
+   * the merge's (step 4). Whether it answered.
+   */
+  resyncRequest(sender: ParticipantId): boolean {
+    const replica = this.host.replica();
+    if (replica === undefined || !this.mergedIn.has(key(sender))) return false;
+    this.mesh.sendTo(sender, { t: 'Snapshot', body: replica.session });
+    return true;
+  }
+
+  /**
+   * With both summaries, every device decides the same way (D-15): the
+   * kept leader starts the merge's epoch; a device of the kept group goes
+   * on; a device of the other group follows the kept leader, keeps its
+   * entries aside until its merge Snapshot and asks for it JOIN_RETRY
+   * after the decision, again after each such wait (steps 2 to 4).
+   */
+  private decide(): void {
+    const replica = this.host.replica();
+    const merge = this.merge;
+    if (replica === undefined || merge === undefined) return;
+    const { leader } = replica.session;
+    const own = merge.summaries.find((one) => one.leader.compare(leader) === 0);
+    const other = merge.summaries.find((one) => one.leader.compare(leader) !== 0);
+    if (own === undefined || other === undefined) return;
+    const kept = Branches.chooseKeptBranch(own, other);
+    if (kept.leader.compare(replica.self) === 0) {
+      this.keepBranch(replica, merge, own, other);
+      return;
+    }
+    if (kept === own) {
+      // Its own leader leads the merge's epoch, which it follows as any epoch.
+      this.endMerge();
+      return;
+    }
+    merge.keptLeader = other.leader;
+    merge.above = own.epoch.isOlderThan(other.epoch) ? other.epoch : own.epoch;
+    this.pipeline.awaitMerge();
+    this.askForMergeSnapshot(merge);
+  }
+
+  /** JOIN_RETRY after the decision, and after each such wait, a ResyncRequest asks for the merge Snapshot. */
+  private askForMergeSnapshot(merge: Merge): void {
+    merge.timer = this.clock.setTimer(JOIN_RETRY, () => {
+      const replica = this.host.replica();
+      const kept = merge.keptLeader;
+      if (this.merge !== merge || replica === undefined || kept === undefined) return;
+      const { last } = replica.session;
+      this.mesh.sendTo(kept, {
+        t: 'ResyncRequest',
+        body: { lastSequence: last.n, lastEntryEpoch: last.entryEpoch },
+      });
+      this.askForMergeSnapshot(merge);
+    });
+  }
+
+  /**
+   * Its branch is kept: it starts an epoch higher than both and names its
+   * group and the other's participants; it numbers participant-rejoined for
+   * each of them, in their seniority order, and participant-left for each
+   * member that the other group saw leave; it sends each its merge
+   * Snapshot. Its own group's logs extend no further than its own, a
+   * caught-up leader's: it has caught up (steps 4 and 6).
+   */
+  private keepBranch(replica: Replica, merge: Merge, own: GroupSummary, other: GroupSummary): void {
+    const others = this.otherGroup(replica, merge, other);
+    const above = own.epoch.isOlderThan(other.epoch) ? other.epoch : own.epoch;
+    const started = replica.session.startEpoch(
+      replica.self,
+      this.knownEpoch.isOlderThan(above) ? above : this.knownEpoch,
+    );
+    this.host.keep(replica.record(started), started.events);
+    this.knownEpoch = started.session.epoch;
+    this.settle('leader');
+    const { last } = started.session;
+    const members = [...merge.followers, ...others];
+    this.mesh.broadcast({
+      t: 'EpochStarted',
+      body: { members, lastSequence: last.n, lastEntryEpoch: last.entryEpoch },
+    });
+    for (const id of others)
+      this.number((session, app) => session.readmit(id, this.realAddressOf(merge, id), app));
+    for (const id of other.left) {
+      const member = this.host.replica()?.session.members.some((one) => one.id.compare(id) === 0);
+      if (member === true && id.compare(replica.self) !== 0) {
+        this.number((session, app) => session.remove(id, app));
+      }
+    }
+    const snapshot = this.host.replica()?.session;
+    if (snapshot !== undefined) {
+      for (const id of others) {
+        this.mergedIn.set(key(id), own);
+        const link = merge.returner?.link;
+        if (!this.mesh.reaches(id) && link !== undefined) {
+          this.mesh.send(link, { t: 'Snapshot', body: snapshot }, id);
+        } else {
+          this.mesh.sendTo(id, { t: 'Snapshot', body: snapshot });
+        }
+      }
+    }
+    this.endMerge();
+    this.host.merged();
+    this.pipeline.leaderChanged();
+  }
+
+  /** As the leader, numbers an entry with this command and sends it to everyone it reaches. */
+  private number(command: (session: Session, app: AppAdapter) => Applied): void {
+    const replica = this.host.replica();
+    const app = this.host.app();
+    if (replica === undefined || app === undefined) return;
+    const applied = command(replica.session, app);
+    this.host.keep(replica.record(applied), applied.events);
+    if (applied.entry !== undefined) this.mesh.broadcast({ t: 'Entry', body: applied.entry });
+  }
+
+  /** Whether the returning participant, or a member of its replica, publishes its real address (DR-02). */
+  private realAddressOf(merge: Merge, id: ParticipantId): boolean {
+    const { returner } = merge;
+    if (returner?.body.participant.compare(id) === 0) return returner.body.realAddress;
+    const member = this.host.replica()?.session.members.find((one) => one.id.compare(id) === 0);
+    return member?.realAddress ?? false;
+  }
+
+  /**
+   * The participants of the other group, in seniority order: its leader
+   * alone for a group of one; otherwise the members heard that are not of
+   * its own group (step 4).
+   */
+  private otherGroup(replica: Replica, merge: Merge, other: GroupSummary): ParticipantId[] {
+    const ours = (id: ParticipantId) => includes(merge.followers, id);
+    const members = replica.session.members.map(({ id }) => id);
+    const theirs =
+      other.size === 1
+        ? [other.leader]
+        : members.filter((id) => !ours(id) && this.mesh.isHeard(id));
+    const rank = (id: ParticipantId) => {
+      const at = members.findIndex((member) => member.compare(id) === 0);
+      return at === -1 ? members.length : at;
+    };
+    return theirs.toSorted((a, b) => rank(a) - rank(b));
+  }
+
+  /**
+   * The members of this device's group, itself included: as its leader,
+   * the connected members it hears; as a follower, itself alone.
+   */
+  private ownGroup(replica: Replica): ParticipantId[] {
+    if (!this.isLeader(replica.self)) return [replica.self];
+    return replica.session.members.flatMap(({ id, status }) =>
+      id.compare(replica.self) === 0 || (status === 'connected' && this.mesh.isHeard(id))
+        ? [id]
+        : [],
+    );
+  }
+
+  /** The merge ends: its timer cancelled. */
+  private endMerge(): void {
+    if (this.merge?.timer !== undefined) this.clock.cancelTimer(this.merge.timer);
+    this.merge = undefined;
   }
 
   /** Whether the member is the leader that this device follows, as a follower with no election under way. */
@@ -495,6 +812,9 @@ export class LeadershipRunner {
     this.removeLeaving();
     this.disconnectSilent();
     this.pipeline.leaderChanged();
+    const aside = this.rejoinsAside;
+    this.rejoinsAside = [];
+    for (const { link, body } of aside) this.joinRequest(link, body);
   }
 
   /**

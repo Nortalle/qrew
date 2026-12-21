@@ -129,7 +129,8 @@ export type Message =
   | { readonly t: 'EntriesRequest'; readonly body: LastEntryBody }
   | { readonly t: 'Entries'; readonly body: EntriesBody }
   | { readonly t: 'ResyncRequest'; readonly body: LastEntryBody }
-  | { readonly t: 'Snapshot'; readonly body: Snapshot };
+  | { readonly t: 'Snapshot'; readonly body: Snapshot }
+  | { readonly t: 'GroupSummary'; readonly body: GroupSummary };
 
 /** A data channel message (message protocol, Envelope). */
 export type Envelope = Head & Message;
@@ -204,6 +205,8 @@ function encodeBody(message: Message): unknown {
     case 'EntriesRequest':
     case 'ResyncRequest':
       return encodeLastEntry(message.body);
+    case 'GroupSummary':
+      return encodeGroupSummary(message.body);
     default: {
       // JoinRequest, the only type left.
       const { participant, displayName, realAddress, rejoin, group } = message.body;
@@ -431,6 +434,8 @@ function decodeEnvelope(json: unknown): Envelope {
     }
     case 'Snapshot':
       return { ...head, t: message.t, body: readSnapshot(body) };
+    case 'GroupSummary':
+      return { ...head, t: message.t, body: readGroupSummary(body) };
     default:
       throw new Refused('an unknown type');
   }

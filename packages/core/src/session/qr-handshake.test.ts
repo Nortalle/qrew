@@ -441,10 +441,11 @@ describe('SessionLogic, the QR handshake', () => {
     expect(other.shown()?.screen).toBe('session');
   });
 
-  it("does not open the camera view from a session's screen", async () => {
+  it("SC-24: opens the camera view from a session's screen, where a member comes back through the code it reads", async () => {
     const { ana } = await twoDevices();
     ana.logic.readACode();
-    expect(ana.shown()?.screen).toBe('session');
+    await ana.settle();
+    expect(ana.shown()?.screen).toBe('scanning');
   });
 });
 

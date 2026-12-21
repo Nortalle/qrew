@@ -1,5 +1,6 @@
 import type { DisplayName } from '../domain/display-name.ts';
 import { ForwardedHandshake, type ForwardedHandshakeState } from '../domain/forwarded-handshake.ts';
+import type { GroupSummary } from '../domain/group-summary.ts';
 import type { HandshakeFailure } from '../domain/handshake-failure.ts';
 import type { ParticipantId } from '../domain/participant-id.ts';
 import type { Replica } from '../domain/replica.ts';
@@ -74,6 +75,12 @@ export interface HandshakeHost {
   replica(): Replica | undefined;
   /** Tells a status message on the screen that comes next (SC-12). */
   announce(code: MessageCode, values: Readonly<Record<string, string>>): void;
+  /**
+   * A member that comes back through this QR handshake: the summary of the
+   * group it comes from, which its JoinRequest carries and its merge starts
+   * from (message protocol, Linking groups again, step 1).
+   */
+  returning(): GroupSummary | undefined;
 }
 
 /**
@@ -519,6 +526,23 @@ export class HandshakeRunner implements CameraListener {
     this.changed();
   }
 
+  /** The leader's GroupSummary reached a member that comes back: it asks no more (JOIN_RETRY). */
+  summaryReceived(): void {
+    const flow = this.qr;
+    if (flow?.side === 'newcomer') this.cancelTimer(flow);
+  }
+
+  /**
+   * A merge reached its outcome: the QR handshake screens end, on the
+   * member that came back as on the participant whose code it read; the
+   * link stays, as the session's (SC-24).
+   */
+  mergeEnded(): void {
+    if (this.qr === undefined) return;
+    this.end(false);
+    this.changed();
+  }
+
   /** The participant's newcomer on this link was admitted: the handshake ends. */
   admitted(link: LinkId): void {
     if (this.flowOf(link)?.side === 'participant') this.end(false);
@@ -727,7 +751,8 @@ export class HandshakeRunner implements CameraListener {
       return;
     }
     flow.offerJustRead = true;
-    if (flow.side === 'participant') {
+    // A member that comes back keeps its display name: it answers at once (SC-24).
+    if (flow.side === 'participant' || this.host.replica() !== undefined) {
       void this.answer(flow, offer);
       return;
     }
@@ -812,8 +837,16 @@ export class HandshakeRunner implements CameraListener {
     this.changed();
   }
 
-  /** The newcomer asks the leader to join, again after JOIN_RETRY until Welcome. */
+  /**
+   * The newcomer asks the leader to join, again after JOIN_RETRY until
+   * Welcome; a member that comes back, with rejoin and the summary of its
+   * group, until GroupSummary (SC-24, message protocol, JoinRequest).
+   */
   private async requestToJoin(flow: QrHandshakeFlow, link: LinkId): Promise<void> {
+    if (this.host.replica() !== undefined) {
+      this.requestToRejoin(flow, link);
+      return;
+    }
     const newcomer = this.newcomer;
     if (newcomer === undefined || this.realAddress === undefined) return;
     // Whether it publishes a real address decides who offers in its forwarded handshakes (DR-02).
@@ -829,6 +862,26 @@ export class HandshakeRunner implements CameraListener {
       },
     });
     flow.timer = this.ports.clock.setTimer(JOIN_RETRY, () => void this.requestToJoin(flow, link));
+  }
+
+  /** A member that comes back sends its JoinRequest, again after JOIN_RETRY until GroupSummary. */
+  private requestToRejoin(flow: QrHandshakeFlow, link: LinkId): void {
+    const replica = this.host.replica();
+    const group = this.host.returning();
+    const self = replica?.session.members.find(({ id }) => id.compare(replica.self) === 0);
+    if (replica === undefined || group === undefined || self === undefined) return;
+    const { last, id } = replica.session;
+    this.mesh.send(link, {
+      t: 'JoinRequest',
+      body: {
+        participant: self.id,
+        displayName: self.displayName,
+        realAddress: self.realAddress,
+        rejoin: { session: id, lastSequence: last.n, lastEntryEpoch: last.entryEpoch },
+        group,
+      },
+    });
+    flow.timer = this.ports.clock.setTimer(JOIN_RETRY, () => this.requestToRejoin(flow, link));
   }
 
   /**

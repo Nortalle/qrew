@@ -823,6 +823,19 @@ describe('SC-24, SC-28: a returning participant and its group summary', () => {
     expect(message.body.group?.left.map((member) => member.compare(ana))).toEqual([0]);
   });
 
+  it('round trips a `GroupSummary`, its `lastAction` present or none (Group summary)', () => {
+    const summary = { ...ENVELOPE, from: ANA, t: 'GroupSummary', body: GROUP };
+    expect(reEncoded(summary)).toEqual(summary);
+    const none = changed(summary, 'body.lastAction', undefined);
+    expect(reEncoded(none)).toEqual(none);
+    const message = decoded(summary);
+    if (message instanceof Invalid || message.t !== 'GroupSummary')
+      throw new Error('expected a GroupSummary');
+    expect(message.body.size).toBe(1);
+    expect(message.body.leader.compare(ben)).toBe(0);
+    expect(decoded(changed(summary, 'body.size', 9))).toBeInstanceOf(Invalid);
+  });
+
   it("round trips a `Welcome`'s and a `Snapshot`'s `lastAction`, present or none, and refuses one without it", () => {
     const last = { n: 1, epoch: FIRST };
     for (const message of [WELCOME, SNAPSHOT]) {

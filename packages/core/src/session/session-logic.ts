@@ -116,6 +116,7 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
       feedbackOn: () => this.record.feedback,
       replica: () => this.current,
       announce: (code, values) => this.tell(code, values),
+      returning: () => this.leadership.returning(),
     });
     this.pipeline = new ActionPipeline(this.mesh, {
       replica: () => this.current,
@@ -128,6 +129,7 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
       app: () => this.app,
       keep: (replica, events) => this.keep(replica, events),
       hidden: () => ports.visibility.isHidden(),
+      merged: () => this.merged(),
     });
     ports.transport.listen(this);
     ports.visibility.listen(this);
@@ -177,9 +179,8 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
     if (this.current !== undefined) this.handshake.invite();
   }
 
+  /** In a session, "Read a code" brings this device back through the code read (SC-24). */
   readACode(): void {
-    // In a session, "Read a code" links the groups of a network split again (SC-28).
-    if (this.current !== undefined && this.handshake.state === undefined) return;
     if (this.current === undefined) this.endGrace();
     this.handshake.readACode();
   }
@@ -320,6 +321,10 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
       void this.handshake.offered(envelope.from, link, envelope.body.data);
     } else if (envelope.t === 'ForwardedAnswer') {
       this.handshake.answered(envelope.from, envelope.body.data);
+    } else if (envelope.t === 'GroupSummary') {
+      // A member that comes back has its answer: it asks no more (JOIN_RETRY).
+      this.handshake.summaryReceived();
+      this.leadership.groupSummary(envelope.body);
     } else {
       this.toLeadership(envelope);
     }
@@ -346,6 +351,18 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
     const replica = this.current;
     if (!this.disconnected || this.ownEpoch || replica === undefined) return false;
     return this.mesh.isHeard(replica.session.leader) && !this.hearsNoMember();
+  }
+
+  /**
+   * A merge reached its outcome: the QR handshake screens end, the
+   * forwarded handshakes start with the members it has no link with, and
+   * a device disconnected from the others is so no more (SC-23, SC-24).
+   */
+  private merged(): void {
+    this.handshake.mergeEnded();
+    this.handshake.reconcile();
+    if (this.disconnected) this.reconnected();
+    else this.show();
   }
 
   /** The device is no longer disconnected from the others, and says so (SC-23, SC-24). */
@@ -378,7 +395,11 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
   private toLeadership(envelope: Envelope): void {
     const { from, e } = envelope;
     const repairs = this.fromLeader(envelope) && !this.leadership.catchingUp();
-    if (envelope.t === 'Away') this.leadership.awayOf(from);
+    if (envelope.t === 'Snapshot' && this.leadership.awaitsMergeFrom(from)) {
+      this.leadership.mergeSnapshot(from, envelope.body, e);
+    } else if (envelope.t === 'ResyncRequest' && this.leadership.resyncRequest(from)) {
+      // A participant of a merge's other group asked for its merge Snapshot again.
+    } else if (envelope.t === 'Away') this.leadership.awayOf(from);
     else if (envelope.t === 'Leave') this.leadership.leaveOf(from);
     else if (envelope.t === 'Back') this.leadership.backOf(from);
     else if (envelope.t === 'Heartbeat') this.heartbeat(envelope);
@@ -413,9 +434,13 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
   private joinRequest(link: LinkId, envelope: Envelope & { readonly t: 'JoinRequest' }): void {
     const replica = this.current;
     if (replica === undefined) return;
-    const { leader } = replica.session;
-    if (leader.compare(replica.self) === 0) this.pipeline.admit(link, envelope.body);
-    else this.mesh.forward(leader, envelope);
+    const { leader, members } = replica.session;
+    const { group, participant } = envelope.body;
+    const returns = group !== undefined && members.some(({ id }) => id.compare(participant) === 0);
+    if (leader.compare(replica.self) !== 0) this.mesh.forward(leader, envelope);
+    // A member that comes back starts a merge, keeping its place (SC-24, SC-26).
+    else if (returns) this.leadership.joinRequest(link, envelope.body);
+    else this.pipeline.admit(link, envelope.body);
   }
 
   /**
@@ -449,6 +474,9 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
       if (kind === 'participantCameBack') {
         const member = replica.session.members.find(({ id }) => id.compare(participant) === 0);
         if (member !== undefined) this.tell('participantBack', { name: member.displayName.text });
+        // The QR handshake that brought it back ends (SC-24).
+        const link = this.mesh.linkTo(participant);
+        if (link !== undefined) this.handshake.admitted(link);
       }
       // The disconnections that its group of one numbers, and its own, tell nothing: no text names the side that lost the network (SC-23).
       if (

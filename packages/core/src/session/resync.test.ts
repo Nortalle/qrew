@@ -4,11 +4,17 @@ import { EntryEpoch } from '../domain/entry-epoch.ts';
 import { Epoch } from '../domain/epoch.ts';
 import type { ParticipantId } from '../domain/participant-id.ts';
 import { encodeMessage } from '../protocol/codec.ts';
-import { HEARTBEAT_INTERVAL, PROTOCOL_VERSION } from '../protocol/constants.ts';
+import {
+  HEARTBEAT_INTERVAL,
+  JOIN_RETRY,
+  PROTOCOL_VERSION,
+  SILENCE_TIMEOUT,
+} from '../protocol/constants.ts';
 import { decodeUtf8 } from '../protocol/utf8.ts';
 import { FakeWorld } from '../testing/fake-world.ts';
 import { MemoryStorage } from '../testing/memory-storage.ts';
 import {
+  codeOf,
   deviceIn,
   joinThrough,
   listApp,
@@ -278,5 +284,52 @@ describe('SessionLogic, a follower whose log is repaired', () => {
     ben.logic.message(link, encodeMessage({ ...envelope, t: 'Snapshot', body: late }));
     expect(lastOf(ben)).toEqual(after);
     expect(entriesAfter(ben, late.last.n)).toEqual(['kept']);
+  });
+});
+
+/** Every link of Ben's closes, and he leads a group of one once the others are silent. */
+async function cutOff(world: FakeWorld, ben: TestDevice): Promise<void> {
+  for (const link of world.network.openLinks('Ben')) ben.transport.close(link);
+  await world.pass(SILENCE_TIMEOUT + 2 * HEARTBEAT_INTERVAL);
+}
+
+/** Ben comes back through a QR handshake with the participant, reading its code. */
+async function comeBack(world: FakeWorld, ben: TestDevice, participant: TestDevice): Promise<void> {
+  participant.logic.inviteSomeone();
+  await world.settle();
+  ben.logic.readACode();
+  await world.settle();
+  ben.camera.play([{ kind: 'codeRead', text: codeOf(participant) }]);
+  await world.settle();
+  participant.logic.readACode();
+  participant.camera.play([{ kind: 'codeRead', text: codeOf(ben) }]);
+  await world.settle();
+}
+
+describe("SessionLogic, a participant of a merge's discarded branch", () => {
+  it("SC-24, SC-28: keeps the kept leader's entries aside and sends no `ResyncRequest` until its merge `Snapshot`; one whose merge `Snapshot` was lost sends `ResyncRequest` `JOIN_RETRY` after the decision, again after each such wait, and adopts the answering `Snapshot` as the merge's (`adoptAfterMerge`), then applies the entries that follow it", async () => {
+    const { world, ana, ben } = await session();
+    await cutOff(world, ben);
+    world.network.drop('Ana', 'Ben', ['Snapshot']);
+    const requests = sentBy(ben, 'ResyncRequest');
+    await comeBack(world, ben, ana);
+    ana.logic.proposeAction('during');
+    await world.settle();
+    // The kept leader's entries wait aside: no ResyncRequest before JOIN_RETRY.
+    expect(requests()).toHaveLength(0);
+    expect(ben.shown()?.disconnected).toBe(true);
+    await world.pass(JOIN_RETRY);
+    expect(requests()).toHaveLength(1);
+    await world.pass(JOIN_RETRY);
+    expect(requests()).toHaveLength(2);
+    world.network.restore('Ana');
+    ana.logic.proposeAction('after');
+    await world.pass(JOIN_RETRY);
+    expect(ben.shown()?.disconnected).toBe(false);
+    expect(ben.shown()?.messages.map(({ code }) => code)).toContain('connectedAgain');
+    expect(ben.shown()?.messages.map(({ code }) => code)).not.toContain('actionsDiscarded');
+    expect(lastOf(ben)).toEqual(lastOf(ana));
+    expect(ben.logic.replica?.session.appState).toEqual(ana.logic.replica?.session.appState);
+    world.network.restore('Ben');
   });
 });
