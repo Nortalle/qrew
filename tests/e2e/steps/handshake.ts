@@ -15,7 +15,7 @@ export const CONTROLS = {
   swap: /^(Swap roles|Échanger les rôles)$/u,
 } as const;
 
-const SESSION_SCREENS = /^sc-(17-session-running|02-waiting)$/u;
+export const SESSION_SCREENS = /^sc-(17-session-running|02-waiting)$/u;
 
 export function screenOf(device: FrameLocator) {
   return device.locator('[data-screen]');

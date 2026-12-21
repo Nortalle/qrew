@@ -93,5 +93,30 @@
   "swap_roles": "Échanger les rôles",
   "message_you_joined": "Vous avez rejoint la session",
   "message_participant_joined": "{name} a rejoint la session",
-  "message_participant_left": "{name} a quitté la session"
+  "message_participant_left": "{name} a quitté la session",
+  "refused_title": "Impossible de rejoindre",
+  "refused_heading": "Vous ne pouvez pas rejoindre cette session",
+  "session_full": [
+    {
+      "declarations": ["input max", "local maxPlural = max: plural"],
+      "selectors": ["maxPlural"],
+      "match": {
+        "maxPlural=one": "La session est complète : {max} participant sur {max}.",
+        "maxPlural=other": "La session est complète : {max} participants sur {max}."
+      }
+    }
+  ],
+  "session_full_why": "Les participants déconnectés gardent leur place, pour pouvoir revenir.",
+  "back_to_home": "Retour à l’écran d’accueil",
+  "versions_newcomer_own": "Vos versions de Qrew sont incompatibles : mettez à jour Qrew sur cet appareil. Tournez votre écran vers la caméra de l’appareil qui a montré le code, pour qu’il l’explique aussi.",
+  "versions_newcomer_other": "Vos versions de Qrew sont incompatibles : mettez à jour Qrew sur l’autre appareil. Tournez votre écran vers la caméra de l’appareil qui a montré le code, pour qu’il l’explique aussi.",
+  "versions_newcomer_next_own": "Pour le mettre à jour, fermez Qrew dans tous les onglets de cet appareil, rouvrez-le, puis réessayez.",
+  "versions_newcomer_next_other": "Pour le mettre à jour, fermez Qrew dans tous les onglets de l’autre appareil, rouvrez-le, puis réessayez.",
+  "versions_refusal_alt": "Code QR qui indique à l’autre appareil que les versions sont incompatibles",
+  "versions_participant_heading": "Le nouveau venu ne peut pas rejoindre",
+  "versions_participant_own": "Vos versions de Qrew sont incompatibles : mettez à jour Qrew sur cet appareil.",
+  "versions_participant_other": "Vos versions de Qrew sont incompatibles : mettez à jour Qrew sur l’appareil du nouveau venu.",
+  "versions_participant_next_own": "Pour le mettre à jour, fermez Qrew dans tous les onglets de cet appareil, rouvrez-le, puis réessayez.",
+  "versions_participant_next_other": "Pour le mettre à jour, fermez Qrew dans tous les onglets de l’appareil du nouveau venu, rouvrez-le, puis réessayez.",
+  "back_to_session": "Retour à la session"
 }

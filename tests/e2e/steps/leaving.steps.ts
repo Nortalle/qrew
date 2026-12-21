@@ -2,7 +2,15 @@ import { expect, type Page } from '@playwright/test';
 import { LEAVE_GRACE } from '@qrew/core';
 import { appArea, listedActions, proposeAtOnce } from './actions.ts';
 import { Given, type Harness, Then, When } from './fixtures.ts';
-import { CONTROLS, createSession, join, listedNames, reach } from './handshake.ts';
+import {
+  CONTROLS,
+  createSession,
+  join,
+  listedNames,
+  reach,
+  SESSION_SCREENS,
+  screenOf,
+} from './handshake.ts';
 
 /** The participant leaves from the Session menu, at once: its device shows the home screen (SC-29). */
 async function leave(page: Page, harness: Harness, name: string): Promise<void> {
@@ -44,7 +52,13 @@ Then(
 
 Then('{word} is not a participant of the session', async ({ harness }, name: string) => {
   for (const other of harness.heard) {
-    await expect.poll(async () => listedNames(harness.device(other))).not.toContain(name);
+    // A participant still on a QR handshake's screen lists no one (SC-12, SC-13).
+    const onSession = SESSION_SCREENS.test(
+      (await screenOf(harness.device(other)).getAttribute('data-screen')) ?? '',
+    );
+    if (onSession) {
+      await expect.poll(async () => listedNames(harness.device(other))).not.toContain(name);
+    }
     expect((await harness.state(other)).participants.map(({ displayName }) => displayName)).toEqual(
       harness.heard,
     );

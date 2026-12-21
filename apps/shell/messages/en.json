@@ -93,5 +93,30 @@
   "swap_roles": "Swap roles",
   "message_you_joined": "You joined the session",
   "message_participant_joined": "{name} joined",
-  "message_participant_left": "{name} left"
+  "message_participant_left": "{name} left",
+  "refused_title": "Cannot join",
+  "refused_heading": "You cannot join this session",
+  "session_full": [
+    {
+      "declarations": ["input max", "local maxPlural = max: plural"],
+      "selectors": ["maxPlural"],
+      "match": {
+        "maxPlural=one": "The session is full: {max} of {max} participant.",
+        "maxPlural=other": "The session is full: {max} of {max} participants."
+      }
+    }
+  ],
+  "session_full_why": "Disconnected participants keep their place, so they can come back.",
+  "back_to_home": "Back to the home screen",
+  "versions_newcomer_own": "Your Qrew versions are incompatible: update Qrew on this device. Turn your screen toward the camera of the device that showed the code, so that it explains this too.",
+  "versions_newcomer_other": "Your Qrew versions are incompatible: update Qrew on the other device. Turn your screen toward the camera of the device that showed the code, so that it explains this too.",
+  "versions_newcomer_next_own": "To update it, close Qrew in every tab on this device, open it again, then try again.",
+  "versions_newcomer_next_other": "To update it, close Qrew in every tab on the other device, open it again, then try again.",
+  "versions_refusal_alt": "QR code telling the other device that the versions are incompatible",
+  "versions_participant_heading": "The newcomer cannot join",
+  "versions_participant_own": "Your Qrew versions are incompatible: update Qrew on this device.",
+  "versions_participant_other": "Your Qrew versions are incompatible: update Qrew on the newcomer’s device.",
+  "versions_participant_next_own": "To update it, close Qrew in every tab on this device, open it again, then try again.",
+  "versions_participant_next_other": "To update it, close Qrew in every tab on the newcomer’s device, open it again, then try again.",
+  "back_to_session": "Back to the session"
 }

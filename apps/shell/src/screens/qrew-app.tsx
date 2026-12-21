@@ -11,6 +11,7 @@ import {
   SwapOfferedScreen,
 } from './handshake-screens.tsx';
 import { HomeScreen } from './home-screen.tsx';
+import { ExplainedScreen } from './refusal-screens.tsx';
 import { SessionScreen } from './session-screen.tsx';
 
 export interface QrewAppProps {
@@ -45,6 +46,7 @@ function screenOf(state: ViewState | undefined, api: SessionApi, apps: readonly 
     case 'answerSwapOffered':
     case 'scanning':
     case 'swapOffered':
+    case 'explained':
       return state.handshake === undefined ? null : handshakeScreen(api, state, state.handshake);
     case 'session': {
       const app = apps.find(({ contract }) => contract.id === state.appId);
@@ -63,6 +65,8 @@ function handshakeScreen(api: SessionApi, state: ViewState, handshake: Handshake
       return <ScanningScreen api={api} state={state} handshake={handshake} />;
     case 'swapOffered':
       return <SwapOfferedScreen api={api} handshake={handshake} />;
+    case 'explained':
+      return <ExplainedScreen api={api} state={state} handshake={handshake} />;
     default:
       return <CodeShownScreen api={api} state={state} handshake={handshake} />;
   }

@@ -278,6 +278,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     say which device must update (`ownMustUpdate`, `otherMustUpdate`)
     (SC-13). K2's camera films an answer at version 2 and waits for the
     linking screen.
+  - The refusal screens, in English and French: the session full
+    (`sc-12-refused-newcomer`, the count a plural form), the newcomer's
+    incompatible versions with its refusal code (`sc-13-versions-
+newcomer`) and the participant's (`sc-13-versions-participant`);
+    SC-12 and SC-13 run end to end.
 
 ### Changed
 

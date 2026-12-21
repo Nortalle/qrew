@@ -13,6 +13,10 @@ export class Harness {
   readonly silenced: string[] = [];
   /** The devices whose participant left the session (SC-19, SC-29). */
   readonly left: string[] = [];
+  /** The newcomers that the session refused (SC-12, SC-13). */
+  readonly refused: string[] = [];
+  /** The devices whose Qrew version is incompatible with the others' (SC-13). */
+  readonly incompatible: string[] = [];
   /** The epoch of the device that a step silenced or made leave, just before (SC-19). */
   epochBefore?: number;
   /** The registry of the devices opened from now on: the same app as the session's (ADR-0029). */
@@ -109,9 +113,12 @@ export class Harness {
     this.silenced.push(name);
   }
 
-  /** The devices of the session that hear each other, the silenced ones and those that left left out. */
+  /** The devices of the session that hear each other, the silenced ones, those that left and those refused left out. */
   get heard(): string[] {
-    return this.names.filter((name) => !this.silenced.includes(name) && !this.left.includes(name));
+    return this.names.filter(
+      (name) =>
+        !this.silenced.includes(name) && !this.left.includes(name) && !this.refused.includes(name),
+    );
   }
 
   openLinks(name: string): Promise<number> {
