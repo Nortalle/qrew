@@ -50,6 +50,8 @@ export interface MeshHost {
   heartbeat(): HeartbeatBody | undefined;
   /** Nothing arrived from the member, by any route, for SILENCE_TIMEOUT (SC-19, DR-07). */
   silent(member: ParticipantId): void;
+  /** A JoinRefused full left on this link, sent or forwarded by this device (SC-12). */
+  refusalSent(link: LinkId, max: number): void;
 }
 
 /** An open link of this device; its peer once known. */
@@ -117,7 +119,9 @@ export class MeshRunner {
   /** Sends a message on one link, to the participant that `to` names, if any. */
   send(link: LinkId, message: Message, to?: ParticipantId): void {
     const bytes = this.encode(message, to);
-    if (bytes !== undefined) this.transport.send(link, bytes);
+    if (bytes === undefined) return;
+    this.transport.send(link, bytes);
+    this.tellRefusal(link, message);
   }
 
   /** Sends one message to every participant that this device has a link with, except one. */
@@ -214,7 +218,16 @@ export class MeshRunner {
    */
   forward(to: ParticipantId, envelope: Envelope): void {
     const link = this.nextHop(to);
-    if (link !== undefined) this.transport.send(link, encodeMessage({ ...envelope, to }));
+    if (link === undefined) return;
+    this.transport.send(link, encodeMessage({ ...envelope, to }));
+    this.tellRefusal(link, envelope);
+  }
+
+  /** A JoinRefused full that leaves on a link is told to the host; busy is not (SC-12). */
+  private tellRefusal(link: LinkId, message: Message): void {
+    if (message.t === 'JoinRefused' && message.body.reason === 'full') {
+      this.host.refusalSent(link, message.body.max);
+    }
   }
 
   message(link: LinkId, bytes: Uint8Array): void {

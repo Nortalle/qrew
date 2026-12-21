@@ -33,7 +33,14 @@ export interface HandshakeView {
 }
 
 /** One status message of the mockups; the shell's catalogs give its text (SC-34). */
-export type MessageCode = 'youJoined' | 'participantJoined' | 'participantLeft';
+export type MessageCode =
+  | 'youJoined'
+  | 'participantJoined'
+  | 'participantLeft'
+  /** The newcomer could not join, the session full: values.max, the app's maximum (SC-12). */
+  | 'newcomerRefusedFull'
+  /** The newcomer could not join: the QR link closed before its admission (step 5a). */
+  | 'newcomerLinkClosed';
 
 export interface StatusMessage {
   readonly id: number;

@@ -22,6 +22,7 @@ import {
 } from '../protocol/connection-data.ts';
 import {
   JOIN_RETRY,
+  LEAVE_GRACE,
   LINK_OPEN_TIMEOUT,
   OLDEST_COMPATIBLE,
   PROTOCOL_VERSION,
@@ -29,7 +30,7 @@ import {
 import type { MeshRunner } from './mesh-runner.ts';
 import type { Ports } from './ports.ts';
 import { type GuidanceMessage, ScanGuidance } from './scan-guidance.ts';
-import type { HandshakeSide, Screen } from './view-state.ts';
+import type { HandshakeSide, MessageCode, Screen } from './view-state.ts';
 
 export type HandshakeScreen = Extract<
   Screen,
@@ -70,6 +71,8 @@ export interface HandshakeHost {
   feedbackOn(): boolean;
   /** This device's replica, once it is a member. */
   replica(): Replica | undefined;
+  /** Tells a status message on the screen that comes next (SC-12). */
+  announce(code: MessageCode, values: Readonly<Record<string, string>>): void;
 }
 
 /**
@@ -103,6 +106,8 @@ interface QrHandshakeFlow {
   /** The newcomer's offer read, until it chooses its display name. */
   offer?: LinkData;
   checking: boolean;
+  /** The flow's link opened: on the participant's side, its close before admission ends the flow (step 5a). */
+  opened?: boolean;
   /** LINK_OPEN_TIMEOUT, from the answer shown or the checks started, then JOIN_RETRY. */
   timer?: TimerId;
   /** What the explained screen tells (SC-12 to SC-16). */
@@ -151,6 +156,8 @@ export class HandshakeRunner implements CameraListener {
    */
   private members: readonly ParticipantId[] = [];
   private newcomer: Newcomer | undefined;
+  /** A refused newcomer's link that the newcomer should close: closed here LEAVE_GRACE later (SC-12). */
+  private readonly lingering = new Map<number, TimerId>();
   /** Whether the newcomer publishes a real address, from its throwaway offer (DR-02). */
   private realAddress: Promise<boolean> | undefined;
   private screenKeptOn = false;
@@ -300,13 +307,45 @@ export class HandshakeRunner implements CameraListener {
     const flow = this.flowOf(link);
     if (flow === undefined) return;
     this.cancelTimer(flow);
+    flow.opened = true;
     if (flow.side === 'newcomer') void this.requestToJoin(flow, link);
   }
 
-  /** A forwarded handshake's link closed: its entry ends, and a later one may link the pair (SC-09). */
+  /**
+   * A forwarded handshake's link closed: its entry ends, and a later one may
+   * link the pair (SC-09). The participant's QR link that had opened and
+   * that its flow still holds closed before admission: the newcomer
+   * cancelled, closed its page, or the network dropped; the flow ends with
+   * newcomerLinkClosed. The runner forgets a link before closing it itself,
+   * so its own closes end nothing.
+   */
   linkClosed(link: LinkId): void {
+    this.cancelLinger(link);
     const forwarded = this.forwardedOn(link);
     if (forwarded !== undefined) this.forwarded.splice(this.forwarded.indexOf(forwarded), 1);
+    const flow = this.flowOf(link);
+    if (flow?.side !== 'participant' || flow.opened !== true) return;
+    flow.link = undefined;
+    this.endTold('newcomerLinkClosed', {});
+  }
+
+  /**
+   * A JoinRefused full left on this link, which this device leads or
+   * routes: the participant's QR flow on that link ends without closing it,
+   * so that the refusal leaves, and the session screen tells why, with the
+   * app's maximum (SC-12). The newcomer closes the link; one still open
+   * LEAVE_GRACE later is closed here.
+   */
+  newcomerRefused(link: LinkId, max: number): void {
+    const flow = this.flowOf(link);
+    if (flow?.side !== 'participant') return;
+    flow.link = undefined;
+    this.endTold('newcomerRefusedFull', { max: String(max) });
+    const timer = this.ports.clock.setTimer(LEAVE_GRACE, () => {
+      this.lingering.delete(link.value);
+      this.ports.transport.close(link);
+    });
+    this.lingering.set(link.value, timer);
   }
 
   /**
@@ -352,6 +391,8 @@ export class HandshakeRunner implements CameraListener {
    */
   forget(): void {
     for (const forwarded of this.forwarded.splice(0)) this.stop(forwarded);
+    for (const timer of this.lingering.values()) this.ports.clock.cancelTimer(timer);
+    this.lingering.clear();
     this.members = [];
     this.cancel();
   }
@@ -661,8 +702,9 @@ export class HandshakeRunner implements CameraListener {
   /** The explained screen tells which device must update; the flow's link, if any, closes (SC-13). */
   private explainVersions(flow: QrHandshakeFlow, other: ProtocolVersions): void {
     this.cancelTimer(flow);
-    if (flow.link !== undefined) this.ports.transport.close(flow.link);
+    const { link } = flow;
     flow.link = undefined;
+    if (link !== undefined) this.ports.transport.close(link);
     flow.code = undefined;
     flow.offer = undefined;
     flow.screen = 'explained';
@@ -724,12 +766,28 @@ export class HandshakeRunner implements CameraListener {
 
   private linkDidNotOpen(flow: QrHandshakeFlow): void {
     flow.timer = undefined;
-    if (flow.link !== undefined) this.ports.transport.close(flow.link);
+    const { link } = flow;
     flow.link = undefined;
+    flow.opened = false;
+    if (link !== undefined) this.ports.transport.close(link);
     flow.code = undefined;
     flow.checking = false;
     flow.screen = 'swapOffered';
     this.changed();
+  }
+
+  /** The participant's flow ends, its link left open or already gone, and the session screen tells why. */
+  private endTold(code: MessageCode, values: Readonly<Record<string, string>>): void {
+    this.end(false);
+    this.host.announce(code, values);
+    this.changed();
+  }
+
+  private cancelLinger(link: LinkId): void {
+    const timer = this.lingering.get(link.value);
+    if (timer === undefined) return;
+    this.ports.clock.cancelTimer(timer);
+    this.lingering.delete(link.value);
   }
 
   private flowOf(link: LinkId): QrHandshakeFlow | undefined {

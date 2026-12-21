@@ -33,6 +33,9 @@ const messageTexts: Record<MessageCode, (values: Message['values']) => string> =
   youJoined: () => m.message_you_joined(),
   participantJoined: ({ name = '' }) => m.message_participant_joined({ name }),
   participantLeft: ({ name = '' }) => m.message_participant_left({ name }),
+  // The maximum comes as decimal text; the catalog's plural form takes a number (SC-12).
+  newcomerRefusedFull: ({ max = '0' }) => m.message_newcomer_refused_full({ max: Number(max) }),
+  newcomerLinkClosed: () => m.message_newcomer_link_closed(),
 };
 
 const textOf = ({ code, values }: Message) => messageTexts[code](values);
@@ -42,7 +45,14 @@ const messageIcons: Record<MessageCode, StatusIcon> = {
   youJoined: 'info',
   participantJoined: 'info',
   participantLeft: 'brokenLink',
+  newcomerRefusedFull: 'warning',
+  newcomerLinkClosed: 'warning',
 };
+
+/** The session screen's status line for a status message, with its icon (sc-17-session-running). */
+export function SessionStatus({ message }: { readonly message: Message }) {
+  return <StatusMessage icon={messageIcons[message.code]}>{textOf(message)}</StatusMessage>;
+}
 
 /** A participant as the app contract gives it to the app's view: its opaque id, name and status. */
 const toAppParticipant = ({ id, displayName, connected }: ParticipantView): AppParticipant => ({

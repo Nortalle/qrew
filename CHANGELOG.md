@@ -288,6 +288,13 @@ newcomer`) and the participant's (`sc-13-versions-participant`);
     refused whatever follows, text outside the frame is no code, and the
     in-page scanner takes an offer only with its `#o=` mark (SC-13,
     DR-05).
+  - The participant whose QR handshake brought a refused newcomer goes
+    back to the session screen once the `JoinRefused` full leaves on its
+    QR link, whether it leads or routes it, with "The newcomer could not
+    join: the session is full, 8 of 8 participants." (a plural form),
+    closing the link `LEAVE_GRACE` later if the newcomer has not; a QR
+    link that closes before admission ends the flow with "The newcomer
+    could not join: the link closed." (SC-12).
 
 ### Changed
 

@@ -4,6 +4,7 @@ import { ProgressBar, useLocale } from 'react-aria-components';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { apps } from '../apps.ts';
 import { getLocale } from '../paraglide/runtime.js';
+import { SessionStatus } from '../screens/session-screen.tsx';
 import { m } from './index.ts';
 import { Localization } from './localization.tsx';
 
@@ -43,6 +44,11 @@ afterEach(() => {
   root = undefined;
 });
 
+/** A session screen's status line for a newcomer who could not join (SC-12). */
+const status = (code: 'newcomerRefusedFull' | 'newcomerLinkClosed', values = {}) => (
+  <SessionStatus message={{ id: 1, code, values, dismissible: false }} />
+);
+
 describe('Localization', () => {
   it("DR-14: sets the catalogs, React Aria and the page's lang to one language, without a reload", () => {
     const into = container();
@@ -76,4 +82,34 @@ describe('Localization', () => {
     show('en', into, view());
     expect(into.textContent).toBe('Add an actionNo action yet.');
   });
+
+  it.each([
+    [
+      'en',
+      8,
+      'The newcomer could not join: the session is full, 8 of 8 participants.',
+      'The newcomer could not join: the session is full, 1 of 1 participant.',
+      'The newcomer could not join: the link closed.',
+    ],
+    [
+      'fr',
+      8,
+      'Le nouveau venu n’a pas pu rejoindre\u202f: la session est complète, 8 participants sur 8.',
+      'Le nouveau venu n’a pas pu rejoindre\u202f: la session est complète, 1 participant sur 1.',
+      'Le nouveau venu n’a pas pu rejoindre\u202f: la liaison s’est fermée.',
+    ],
+  ] as const)(
+    'SC-12: gives the session screen the statuses of a newcomer who could not join, in %s, with plural forms and the warning icon',
+    (language, max, full, single, closed) => {
+      const into = container();
+      show(language, into, status('newcomerRefusedFull', { max: String(max) }));
+      expect(into.textContent).toBe(full);
+      const icon = into.querySelector('[role="status"] svg path')?.getAttribute('d');
+      expect(icon).toMatch(/^M10 2\.5/u);
+      show(language, into, status('newcomerRefusedFull', { max: '1' }));
+      expect(into.textContent).toBe(single);
+      show(language, into, status('newcomerLinkClosed'));
+      expect(into.textContent).toBe(closed);
+    },
+  );
 });

@@ -344,3 +344,14 @@ Then('they say which device must update Qrew', async ({ harness }) => {
       ),
   ).toBeVisible();
 });
+
+Then(
+  "{word}'s device says that the newcomer could not join because the session is full",
+  async ({ page, harness }, name: string) => {
+    await reach(page, harness, name, 'sc-17-session-running');
+    const { maxParticipants } = harness.setup;
+    await expect(statusOf(harness, name)).toHaveText(
+      `The newcomer could not join: the session is full, ${maxParticipants} of ${maxParticipants} participants.`,
+    );
+  },
+);

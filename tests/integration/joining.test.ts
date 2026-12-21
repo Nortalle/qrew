@@ -254,6 +254,12 @@ describe('Join a session', () => {
         failure: 'sessionFull',
         max: limit,
       });
+      // And the participant's device, which leads or routes the refusal, says why
+      expect(participant.shown().screen).toBe('session');
+      expect(participant.shown().messages.at(-1)).toMatchObject({
+        code: 'newcomerRefusedFull',
+        values: { max: String(limit) },
+      });
       // And Eva is not a participant of the session: her link is closed, and she asks no more
       expect(world.network.openLinks('Eva')).toHaveLength(0);
       for (const member of members) expect(member.shown().participants).toHaveLength(limit);

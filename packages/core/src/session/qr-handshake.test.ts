@@ -2,14 +2,17 @@ import type { AppContract, Json } from '@qrew/sdk';
 import { describe, expect, it, vi } from 'vitest';
 import { fromBase64Url, toBase64Url } from '../protocol/base64url.ts';
 import { decodeConnectionData, encodeRefusal } from '../protocol/connection-data.ts';
+import type { LinkId } from '../ports/transport.ts';
+import { decodeUtf8 } from '../protocol/utf8.ts';
 import {
   JOIN_RETRY,
+  LEAVE_GRACE,
   LINK_OPEN_TIMEOUT,
   OLDEST_COMPATIBLE,
   PROTOCOL_VERSION,
 } from '../protocol/constants.ts';
 import { FakeWorld, TEST_OFFER_PREFIX } from '../testing/fake-world.ts';
-import { deviceIn, listApp, type TestDevice } from '../testing/test-device.ts';
+import { deviceIn, joinThrough, listApp, type TestDevice } from '../testing/test-device.ts';
 
 const MINUTE = 60_000;
 const pairApp: AppContract<Json> = {
@@ -632,5 +635,150 @@ describe('DR-05, SC-36: SessionLogic, the scan guidance', () => {
     await anaReadsTheAnswer(world, ana, ben);
     expect(ana.feedback.given).toEqual([]);
     expect((await ana.ports.storage.load())?.feedback).toBe(false);
+  });
+});
+
+/** An app of one participant at most: a session of one is full (SC-12). */
+const soloApp: AppContract<Json> = {
+  ...listApp,
+  id: 'solo',
+  minParticipants: 1,
+  maxParticipants: 1,
+};
+
+/** Holds the messages of this type that arrive at the device, until released. */
+function hold(device: TestDevice, type: string) {
+  const held: [LinkId, Uint8Array][] = [];
+  const receive = device.logic.message.bind(device.logic);
+  const spy = vi.spyOn(device.logic, 'message').mockImplementation((link, bytes) => {
+    const { t }: { t?: unknown } = JSON.parse(decodeUtf8(bytes) ?? '');
+    if (t === type) held.push([link, bytes]);
+    else receive(link, bytes);
+  });
+  const release = () => {
+    spy.mockRestore();
+    for (const [link, bytes] of held.splice(0)) receive(link, bytes);
+  };
+  return { held, release };
+}
+
+const statuses = (device: TestDevice) =>
+  device.shown()?.messages.map(({ code, values }) => ({ code, values }));
+
+/** Ana's session of the solo app, full, and Ben who tries to join it. */
+async function fullSession() {
+  const world = new FakeWorld();
+  const ana = await anasSession(world, soloApp);
+  const ben = deviceIn(world, 'Ben', 2, [soloApp]);
+  return { world, ana, ben };
+}
+
+describe('SC-12: SessionLogic, the participant whose QR handshake brought a refused newcomer', () => {
+  it('goes back to the session with newcomerRefusedFull and the maximum, without closing the link, and closes one still open LEAVE_GRACE later', async () => {
+    const { world, ana, ben } = await fullSession();
+    // Ben's device does not close its link, as a page that hangs.
+    vi.spyOn(ben.transport, 'close').mockImplementation(() => undefined);
+    const closes = vi.spyOn(ana.transport, 'close');
+    await answerShown(world, ana, ben);
+    await anaReadsTheAnswer(world, ana, ben);
+    expect(ana.shown()?.screen).toBe('session');
+    expect(statuses(ana)).toEqual([{ code: 'newcomerRefusedFull', values: { max: '1' } }]);
+    expect(ben.shown()?.handshake).toMatchObject({ failure: 'sessionFull', max: 1 });
+    expect(closes).not.toHaveBeenCalled();
+    await world.pass(LEAVE_GRACE - 1);
+    expect(closes).not.toHaveBeenCalled();
+    await world.pass(1);
+    expect(closes).toHaveBeenCalledTimes(1);
+  });
+
+  it('changes nothing when the newcomer closes the link after the refusal', async () => {
+    const { world, ana, ben } = await fullSession();
+    const closes = vi.spyOn(ana.transport, 'close');
+    await answerShown(world, ana, ben);
+    await anaReadsTheAnswer(world, ana, ben);
+    expect(world.network.openLinks('Ana')).toHaveLength(0);
+    expect(statuses(ana)).toEqual([{ code: 'newcomerRefusedFull', values: { max: '1' } }]);
+    await world.pass(LEAVE_GRACE);
+    expect(closes).not.toHaveBeenCalled();
+    expect(ana.shown()?.screen).toBe('session');
+  });
+
+  it('gives no status and no flow back to a participant that cancelled before the refusal', async () => {
+    const { world, ana, ben } = await fullSession();
+    const request = hold(ana, 'JoinRequest');
+    await answerShown(world, ana, ben);
+    await anaReadsTheAnswer(world, ana, ben);
+    expect(request.held.length).toBeGreaterThan(0);
+    ana.logic.cancelHandshake();
+    request.release();
+    await world.settle();
+    expect(ana.shown()?.screen).toBe('session');
+    expect(statuses(ana)).toEqual([]);
+  });
+
+  it('leaves newcomerLinkClosed when the refusal comes after the link closed', async () => {
+    const { world, ana, ben } = await fullSession();
+    const request = hold(ana, 'JoinRequest');
+    await answerShown(world, ana, ben);
+    await anaReadsTheAnswer(world, ana, ben);
+    ben.logic.cancelHandshake();
+    await world.settle();
+    request.release();
+    await world.settle();
+    expect(ana.shown()?.screen).toBe('session');
+    expect(statuses(ana)).toEqual([{ code: 'newcomerLinkClosed', values: {} }]);
+  });
+});
+
+describe('SessionLogic, the participant whose QR link closes before admission', () => {
+  it('ends the flow with newcomerLinkClosed', async () => {
+    const { world, ana, ben } = await twoDevices();
+    const request = hold(ana, 'JoinRequest');
+    await answerShown(world, ana, ben);
+    await anaReadsTheAnswer(world, ana, ben);
+    expect(request.held.length).toBeGreaterThan(0);
+    ben.logic.cancelHandshake();
+    await world.settle();
+    expect(ana.shown()?.screen).toBe('session');
+    expect(statuses(ana)).toEqual([{ code: 'newcomerLinkClosed', values: {} }]);
+  });
+
+  it('tells nothing after a cancel, a role swap or LINK_OPEN_TIMEOUT, which close the link themselves', async () => {
+    const { world, ana, ben } = await twoDevices();
+    world.network.holdInChecks('Ana');
+    await answerShown(world, ana, ben);
+    await anaReadsTheAnswer(world, ana, ben);
+    await world.pass(LINK_OPEN_TIMEOUT);
+    expect(ana.shown()?.screen).toBe('swapOffered');
+    ana.logic.swapRoles();
+    await world.settle();
+    ana.logic.cancelHandshake();
+    await world.settle();
+    expect(ana.shown()?.screen).toBe('session');
+    expect(statuses(ana)).toEqual([]);
+  });
+
+  it('tells newcomerLinkClosed, then that the newcomer joined, when the entry comes after the link closed', async () => {
+    const { world, ana, ben } = await twoDevices();
+    const chloe = deviceIn(world, 'Chloe', 3, [listApp]);
+    await joinThrough(ana, chloe, 'Chloe');
+    // Ben joins through Chloe; Ana's entry reaches Chloe after Ben's link with her closed.
+    const entry = hold(chloe, 'Entry');
+    const welcome = hold(ben, 'Welcome');
+    chloe.logic.inviteSomeone();
+    await world.settle();
+    ben.logic.joinFromOffer(fragmentOf(codeOf(chloe)));
+    ben.logic.setDisplayName('Ben');
+    await world.settle();
+    chloe.logic.readACode();
+    await read(world, chloe, codeOf(ben));
+    expect(entry.held.length).toBeGreaterThan(0);
+    ben.logic.cancelHandshake();
+    await world.settle();
+    expect(statuses(chloe)).toEqual([{ code: 'newcomerLinkClosed', values: {} }]);
+    entry.release();
+    await world.settle();
+    expect(statuses(chloe)).toEqual([{ code: 'participantJoined', values: { name: 'Ben' } }]);
+    welcome.release();
   });
 });

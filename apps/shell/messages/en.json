@@ -118,5 +118,16 @@
   "versions_participant_other": "Your Qrew versions are incompatible: update Qrew on the newcomer’s device.",
   "versions_participant_next_own": "To update it, close Qrew in every tab on this device, open it again, then try again.",
   "versions_participant_next_other": "To update it, close Qrew in every tab on the newcomer’s device, open it again, then try again.",
-  "back_to_session": "Back to the session"
+  "back_to_session": "Back to the session",
+  "message_newcomer_refused_full": [
+    {
+      "declarations": ["input max", "local maxPlural = max: plural"],
+      "selectors": ["maxPlural"],
+      "match": {
+        "maxPlural=one": "The newcomer could not join: the session is full, {max} of {max} participant.",
+        "maxPlural=other": "The newcomer could not join: the session is full, {max} of {max} participants."
+      }
+    }
+  ],
+  "message_newcomer_link_closed": "The newcomer could not join: the link closed."
 }

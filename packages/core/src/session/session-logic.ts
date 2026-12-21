@@ -92,11 +92,13 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
         return { leader, lastSequence: last.n, lastEntryEpoch: last.epoch };
       },
       silent: (member) => this.leadership.silenceOf(member),
+      refusalSent: (link, max) => this.handshake.newcomerRefused(link, max),
     });
     this.handshake = new HandshakeRunner(ports, offerPrefix, this.mesh, {
       changed: () => this.show(),
       feedbackOn: () => this.record.feedback,
       replica: () => this.current,
+      announce: (code, values) => this.tell(code, values),
     });
     this.pipeline = new ActionPipeline(this.mesh, {
       replica: () => this.current,

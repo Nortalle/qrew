@@ -36,6 +36,7 @@ function meshOf(self: ParticipantId | null = ben) {
   const received: Envelope[] = [];
   const routes: ParticipantId[] = [];
   const silent: ParticipantId[] = [];
+  const refusals: [number, number][] = [];
   const mesh = new MeshRunner(transport, world.clock, {
     self: () => self ?? undefined,
     epoch: () => Epoch.FIRST,
@@ -44,8 +45,9 @@ function meshOf(self: ParticipantId | null = ben) {
     routeChanged: (member) => routes.push(member),
     heartbeat: () => undefined,
     silent: (member) => silent.push(member),
+    refusalSent: (on, max) => refusals.push([on.value, max]),
   });
-  return { world, mesh, received, routes, silent, sent: vi.spyOn(transport, 'send') };
+  return { world, mesh, received, routes, silent, refusals, sent: vi.spyOn(transport, 'send') };
 }
 const bensMesh = meshOf;
 
@@ -368,6 +370,50 @@ const ownIds = (device: TestDevice, sent: ReturnType<ReturnType<typeof sentFrom>
 };
 
 const leaderOf = (device: TestDevice) => device.logic.replica?.session.leader;
+
+/** A JoinRefused from Ana to Eve, as it arrives on a link. */
+const refusalTo = (reason: 'full' | 'busy') =>
+  encodeMessage({
+    v: PROTOCOL_VERSION,
+    id: 11,
+    from: ana,
+    to: eve,
+    e: Epoch.FIRST,
+    t: 'JoinRefused',
+    body: reason === 'full' ? { reason, max: 8 } : { reason },
+  });
+
+describe('SC-12: MeshRunner, a JoinRefused full that leaves on a link', () => {
+  it('tells refusalSent of one it sends, with its link and the maximum', () => {
+    const { mesh, refusals } = bensMesh();
+    mesh.send({ value: 3 }, { t: 'JoinRefused', body: { reason: 'full', max: 2 } }, eve);
+    expect(refusals).toEqual([[3, 2]]);
+  });
+
+  it('tells refusalSent of one it forwards on the link to the newcomer', () => {
+    const { mesh, refusals, sent } = bensMesh();
+    mesh.linkOpen({ value: 1 });
+    mesh.identify({ value: 1 }, ana);
+    mesh.linkOpen({ value: 2 });
+    mesh.identify({ value: 2 }, eve);
+    sent.mockClear();
+    mesh.message({ value: 1 }, refusalTo('full'));
+    expect(sentJson(sent).map(({ link: on, t }) => [on, t])).toEqual([[2, 'JoinRefused']]);
+    expect(refusals).toEqual([[2, 8]]);
+  });
+
+  it('tells nothing of a forward with no route, nor of busy', () => {
+    const { mesh, refusals } = bensMesh();
+    mesh.linkOpen({ value: 1 });
+    mesh.identify({ value: 1 }, ana);
+    mesh.message({ value: 1 }, refusalTo('full'));
+    mesh.linkOpen({ value: 2 });
+    mesh.identify({ value: 2 }, eve);
+    mesh.message({ value: 1 }, refusalTo('busy'));
+    mesh.send({ value: 2 }, { t: 'JoinRefused', body: { reason: 'busy' } }, eve);
+    expect(refusals).toEqual([]);
+  });
+});
 
 describe('MeshRunner, a device that leaves', () => {
   it('SC-29: forgets the members of a session LEAVE_GRACE after leaving it, so that a device that joins it again holds no member away whose Back it missed', async () => {
