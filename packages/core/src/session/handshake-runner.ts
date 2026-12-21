@@ -3,7 +3,7 @@ import { ForwardedHandshake, type ForwardedHandshakeState } from '../domain/forw
 import type { HandshakeFailure } from '../domain/handshake-failure.ts';
 import type { ParticipantId } from '../domain/participant-id.ts';
 import type { Replica } from '../domain/replica.ts';
-import type { CameraListener, Frame, PreviewHandle } from '../ports/camera.ts';
+import type { CameraFailure, CameraListener, Frame, PreviewHandle } from '../ports/camera.ts';
 import type { TimerId } from '../ports/clock.ts';
 import type { LinkId } from '../ports/transport.ts';
 import {
@@ -124,6 +124,13 @@ const among = (ids: readonly ParticipantId[], peer: ParticipantId) =>
 const OWN_VERSIONS: ProtocolVersions = {
   version: PROTOCOL_VERSION,
   oldestCompatible: OLDEST_COMPATIBLE,
+};
+
+/** The failure that the explained screen tells for each reason the camera gives (SC-14, SC-16). */
+const CAMERA_FAILURES: Readonly<Record<CameraFailure, HandshakeFailure>> = {
+  denied: 'cameraDenied',
+  missing: 'cameraMissing',
+  inAppBrowser: 'inAppBrowser',
 };
 
 /** Marks an offer in its URL, `<origin>/qrew/#o=` (message protocol, Offer as a URL). */
@@ -628,11 +635,16 @@ export class HandshakeRunner implements CameraListener {
     if (closeLink && flow.link !== undefined) this.ports.transport.close(flow.link);
   }
 
-  /** Resolves whether the camera runs for this flow; a failure is explained with SC-14. */
+  /**
+   * Resolves whether the camera runs for this flow. A camera that does not
+   * start is explained, on any device and at a role swap too, and ends this
+   * device's handshake (SC-14, SC-16).
+   */
   private async startCamera(flow: QrHandshakeFlow): Promise<boolean> {
     const preview = await this.ports.camera.start();
-    if (this.qr !== flow || typeof preview === 'string') {
-      if (this.qr === flow) this.cancel();
+    if (this.qr !== flow) return false;
+    if (typeof preview === 'string') {
+      this.explain(flow, CAMERA_FAILURES[preview]);
       return false;
     }
     flow.preview = preview;

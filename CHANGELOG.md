@@ -306,6 +306,10 @@ newcomer`) and the participant's (`sc-13-versions-participant`);
   - A newcomer whose QR link closes before it has joined the session
     stops asking to join and is told why (`linkClosedBeforeJoining`),
     its Try again starting over as "Join a session" (SC-14).
+  - A camera that does not start is explained on any device, the
+    newcomer's or a participant's, and at a role swap too, as refused,
+    missing or blocked by an in-app browser, instead of quietly ending
+    the handshake (SC-14, SC-16).
 
 ### Changed
 

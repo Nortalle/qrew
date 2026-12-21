@@ -96,7 +96,8 @@ describe('SessionLogic, the QR handshake', () => {
     ana.logic.inviteSomeone();
     await world.settle();
     expect(createOffer).not.toHaveBeenCalled();
-    expect(ana.shown()?.screen).toBe('session');
+    // From step 5b, the refused camera is explained (SC-14).
+    expect(ana.shown()?.screen).toBe('explained');
   });
 
   it("SC-07: a newcomer joins through a QR handshake, with his phone's camera app", async () => {
@@ -814,4 +815,75 @@ describe('SC-14: SessionLogic, the newcomer whose QR link closes before Welcome'
     await world.settle();
     expect(ben.shown()).toMatchObject({ screen: 'scanning', handshake: { side: 'newcomer' } });
   });
+});
+
+describe('SC-14, SC-16: SessionLogic, a camera that does not start', () => {
+  it.each([
+    ['denied', 'cameraDenied'],
+    ['missing', 'cameraMissing'],
+    ['inAppBrowser', 'inAppBrowser'],
+  ] as const)('explains a newcomer camera %s as %s', async (reason, failure) => {
+    const world = new FakeWorld();
+    const ben = deviceIn(world, 'Ben', 2, [listApp]);
+    ben.camera.fail(reason);
+    ben.logic.readACode();
+    await world.settle();
+    expect(ben.shown()).toMatchObject({
+      screen: 'explained',
+      handshake: { side: 'newcomer', failure },
+    });
+  });
+
+  it.each([
+    ['denied', 'cameraDenied'],
+    ['missing', 'cameraMissing'],
+    ['inAppBrowser', 'inAppBrowser'],
+  ] as const)(
+    "explains a participant's camera %s as %s, showing no offer, the session kept",
+    async (reason, failure) => {
+      const { world, ana } = await twoDevices();
+      ana.camera.fail(reason);
+      const offers = vi.spyOn(ana.transport, 'createOffer');
+      ana.logic.inviteSomeone();
+      await world.settle();
+      expect(ana.shown()).toMatchObject({
+        screen: 'explained',
+        handshake: { side: 'participant', failure },
+      });
+      expect(offers).not.toHaveBeenCalled();
+      expect(ana.shown()?.participants).toHaveLength(1);
+    },
+  );
+
+  it('starts a new invitation when the participant tries again, the session kept', async () => {
+    const { world, ana } = await twoDevices();
+    ana.camera.fail('denied');
+    ana.logic.inviteSomeone();
+    await world.settle();
+    ana.camera.fail(undefined);
+    ana.logic.inviteSomeone();
+    await world.settle();
+    expect(ana.shown()).toMatchObject({ screen: 'offerShown', handshake: { side: 'participant' } });
+  });
+
+  it.each(['newcomer', 'participant'] as const)(
+    "ends the %s's handshake when its camera fails at a role swap",
+    async (side) => {
+      const { world, ana, ben } = await twoDevices();
+      world.network.holdInChecks('Ben');
+      await answerShown(world, ana, ben);
+      await anaReadsTheAnswer(world, ana, ben);
+      await world.pass(LINK_OPEN_TIMEOUT);
+      expect(screens(ana, ben)).toEqual(['swapOffered', 'swapOffered']);
+      const device = side === 'newcomer' ? ben : ana;
+      device.camera.fail('denied');
+      device.logic.swapRoles();
+      await world.settle();
+      expect(device.shown()).toMatchObject({
+        screen: 'explained',
+        handshake: { side, rolesSwapped: true, failure: 'cameraDenied' },
+      });
+      expect(world.network.openLinks(device === ben ? 'Ben' : 'Ana')).toEqual([]);
+    },
+  );
 });
