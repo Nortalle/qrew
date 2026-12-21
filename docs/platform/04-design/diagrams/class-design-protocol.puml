@@ -140,10 +140,11 @@ package "protocol (depends on domain)" {
   class GroupSummaryBody <<value object>>
 
   class Constants <<utility>> {
-    + {static} PROTOCOL_VERSION = 1
-    + {static} OLDEST_COMPATIBLE = 1
+    + {static} PROTOCOL_VERSION = 2
+    + {static} OLDEST_COMPATIBLE = 2
     + {static} HEARTBEAT_INTERVAL = 1 s
     + {static} SILENCE_TIMEOUT = 4 s
+    + {static} LINK_SILENCE = 2 s
     + {static} ELECTION_WAIT = 2 s
     + {static} ENTRIES_WAIT = 1 s
     + {static} LINK_OPEN_TIMEOUT = 15 s

@@ -55,7 +55,8 @@ end
 note over anaDomain, chloeDomain
   D-15: same size (2 and 2), then the higher epoch: 2.
   Fork point: the last sequence number numbered in the
-  same epoch in both histories: 10.
+  same entry epoch (number and leader) in both
+  histories: 10.
 end note
 
 chloeTr ->> anaTr : EpochStarted {members: [Chloe, Dan, Ana, Ben]} (envelope e: 3)

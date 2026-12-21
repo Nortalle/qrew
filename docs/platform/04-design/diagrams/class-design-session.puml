@@ -340,7 +340,9 @@ package "session (application service)" {
     read at once; a tone at most every 0.5 s
     while a code is in view, a tone and a
     vibration when it is read, unless switched
-    off (DR-05).
+    off (DR-05). From slice 5, the handshake
+    runner passes a code that the handshake
+    ignores as a frame with no code (DR-04).
   end note
 
   class MeshRunner {
@@ -375,6 +377,17 @@ package "session (application service)" {
     told to its host's silent; a member marked away is
     silent only once no route reaches it (DR-07); LinkState,
     routes and relays; message identifiers against copies.
+    nextId: drawn at random from 1 to 2^30 (Random port)
+    when the runner is made, at each page load, so that a
+    reload repeats no identifier that receivers keep
+    (SC-25). A link to a member not away is quiet when a
+    timer of its own, started at its lastArrival, the
+    peer's becoming a member or its Back, runs
+    LINK_SILENCE out, until a message arrives on it: left
+    out of LinkState (tellLinks when one becomes quiet or
+    carries again) and of this device's own routes, kept
+    open, still used by broadcast, and still a link for
+    the forwarded handshakes (no offer).
     Message: a MessageType with its MessageBody
     (class-design-protocol). send: on one link; sendTo:
     through the relays of the route to the participant;
@@ -417,12 +430,15 @@ package "session (application service)" {
   class Link {
     + link : LinkId {readOnly}
     + peer : ParticipantId [0..1]
+    + lastArrival : number
   }
   note bottom of Link
     An open link of this device, kept
     by the mesh runner; peer: the
     participant at its other end,
-    once known (identify).
+    once known (identify);
+    lastArrival: when a message
+    last arrived on it (Clock).
   end note
 
   class LeadershipRunner {
@@ -437,7 +453,7 @@ package "session (application service)" {
     - knownEpoch : Epoch
     - source : ParticipantId [0..1]
     - heldEpoch : Envelope [0..1]
-    - heldEntries : Envelope[*] {ordered}
+    - heldEntries : Envelope[0..16] {ordered}
     + catchingUp() : boolean
     + silenceOf(member : ParticipantId) : void
     + awayOf(member : ParticipantId) : void
@@ -496,7 +512,14 @@ package "session (application service)" {
     and not away, it is kept as heldEpoch: the
     highest epoch, then the sender with the higher
     seniority; newerEntry keeps that sender's
-    entries in heldEntries meanwhile. If that
+    entries in heldEntries meanwhile, 16 at most
+    (one Entries page): it drops later ones, and
+    resync fills their gap once it follows. An
+    EpochStarted with the epoch number of the
+    leader it follows, from another leader, named
+    or not, means that two groups meet (Session.
+    follow takes no second leader of one number;
+    merges in slice 5). If that
     leader is still heard SILENCE_TIMEOUT after it
     arrived, two groups meet; a Heartbeat whose
     leader is heldEpoch's sender, in its epoch,
@@ -507,7 +530,10 @@ package "session (application service)" {
     heard with the longest log acknowledged, if
     after its own. It sends the source
     EntriesRequest with its last entry, again when
-    routeChanged names the source. entries applies
+    routeChanged names the source, ENTRIES_WAIT
+    counting from the first request for each page,
+    so that route changes do not extend it (K4:
+    9 s at worst). entries applies
     a page (Session.applyEntry), sends each entry
     as Entry to everyone and asks for the next
     one; snapshot adopts the source's Snapshot
@@ -578,8 +604,13 @@ package "session (application service)" {
     order (Replica.propose, DR-03); none is dropped.
     Only the first, pending, is under way: the
     leader numbers its own at once (kept aside while
-    it catches up), another participant sends
-    ProposeAction to the leader.
+    it catches up; kept pending while the app is
+    paused, until the group has its minimum again or
+    a merge's Snapshot, from slice 5), another
+    participant sends ProposeAction to the leader;
+    refused with paused, it keeps its pending one and
+    sends it again once an entry or a Snapshot shows
+    the app no longer paused (DR-17, from slice 5).
     Once the pending one is numbered (its counter at
     most this device's lastCounter in the session
     recorded, by an entry or a Snapshot) or refused,
@@ -601,9 +632,10 @@ package "session (application service)" {
     the envelope's epoch, goes to the domain as the
     sender's epoch, which drops older epochs from
     SC-20 (slice 4, the failover step). entry is
-    applied (applyEntry). refused: the replica
-    forgets its pending proposal if counter names it
-    (Replica.refused), then proposes the next; no
+    applied (applyEntry). refused: with rules, the
+    replica forgets its pending proposal if counter
+    names it (Replica.refused), then proposes the
+    next; with paused, it keeps it (slice 5); no
     participant applies the refused action, and the
     app is not told (SC-18).
     leaderChanged: the leadership runner calls it

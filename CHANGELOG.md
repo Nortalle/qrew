@@ -257,6 +257,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Platform design, glossary and slice plan, before slice 5's code: the first
+  message identifier is drawn at random at each page load; a participant that
+  comes back with no action entry after the merge's fork point keeps its
+  proposals and sends the pending one again, the membership entries it
+  numbered alone discarded silently, a new leader numbering
+  `participant-disconnected` for the members already silent before its own
+  kept proposals, which a paused leader keeps pending; a direct link silent
+  for `LINK_SILENCE` (2 s) is quiet, left out of `LinkState` and routes and
+  kept open, and `ENTRIES_WAIT` counts from the first request for each page;
+  an entry epoch (`EntryEpoch`) names its leader, a second leader of one epoch
+  number makes two groups meet, and `PROTOCOL_VERSION` and `OLDEST_COMPATIBLE`
+  become 2, a record saved by slice 4 counting as no saved session; the
+  entries held with a kept `EpochStarted` are bounded at one page; a code that
+  the handshake ignores gives no "Code read."; the glossary terms Entry epoch
+  and Quiet link; slice 5 is ordered into steps 5a to 5f.
 - Design, after the second implementation review of slice 4: the message
   protocol's `LEAVE_GRACE` and `Leave` rows and the leave sequence say that
   a device that creates or joins a session within `LEAVE_GRACE` closes its

@@ -55,11 +55,12 @@ package "domain (depends on nothing)" {
     admit, and applyEntry of a participantJoined entry on a
     follower, start it when the minimum is first reached (SC-03).
     isPaused: started, and fewer connected members than limits.min (D-16).
-    follow accepts a higher epoch, or the same epoch from a leader
-    with a higher seniority; the session logic decides when to call it.
-    holds: the point is base or an entry of the log, with the same
-    number and entry epoch, so that the entries after it extend this
-    log (EntriesRequest, ResyncRequest).
+    follow accepts a higher epoch only: a second leader of the same
+    epoch number makes two groups meet (message protocol); the session
+    logic decides when to call it. Entry epochs compare with
+    EntryEpoch.equals (applyEntry's duplicate and diverged, history). holds: the point is base or an entry of
+    the log, with the same number and entry epoch, so that the entries
+    after it extend this log (EntriesRequest, ResyncRequest).
   end note
 
   class Participant <<entity>> {
@@ -99,10 +100,16 @@ package "domain (depends on nothing)" {
     refuse it; the next becomes pending (DR-03, SC-18). It
     drops them all when its events discard them (SC-28).
     refused gives actionRefused only when counter is
-    pending's, and refuses an older epoch's (SC-20).
+    pending's, and refuses an older epoch's (SC-20); with
+    the reason paused it keeps pending (DR-17, slice 5).
     adoptAfterMerge gives actionsDiscarded when the log
-    holds an own action after forkPoint, or proposals are
-    kept (SC-28). adoptAfterResync, for a Snapshot that
+    holds an own action after forkPoint, or holds an action
+    entry after it while proposals are kept, and then drops
+    them (SC-28); with no action entry after forkPoint, as
+    after a disconnection or a page reload, membership
+    entries discarded silently, it keeps the proposals as
+    adoptAfterResync does (SC-24, SC-25, DR-03).
+    adoptAfterResync, for a Snapshot that
     answers a ResyncRequest or an EntriesRequest, gives
     actionsDiscarded only when the log holds an own action
     after forkPoint, and keeps the proposals as record
@@ -111,7 +118,7 @@ package "domain (depends on nothing)" {
 
   class Entry <<value object>> {
     + n : number
-    + epoch : Epoch
+    + entryEpoch : EntryEpoch
     + kind : EntryKind
     + subject : ParticipantId [0..1]
     + displayName : DisplayName [0..1]
@@ -156,7 +163,7 @@ package "domain (depends on nothing)" {
     + payload : AppJson
   }
   class EpochStart <<value object>> {
-    + epoch : Epoch
+    + entryEpoch : EntryEpoch
     + from : number
   }
   interface AppStep {

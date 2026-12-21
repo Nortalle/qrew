@@ -77,6 +77,7 @@ ScanGuidance ..> Clock
 MeshRunner ..> Transport
 MeshRunner ..> Codec
 MeshRunner ..> Clock
+MeshRunner ..> Random
 MeshRunner ..> Mesh : withLinks, routeTo
 MeshRunner ..> MeshHost : self, epoch, seniority,\nreceived, routeChanged,\nheartbeat, silent
 LeadershipRunner ..> Session : startEpoch, follow,\napplyEntry, entriesAfter,\nholds, readmit, remove

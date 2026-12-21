@@ -34,8 +34,12 @@ anaTr ->> chloeTr : Entry {participant-disconnected: Ben}
 note over anaLogic, chloeLogic : Status disconnected; Ben keeps his place (SC-26).\nAna's and Chloe's devices show it (SC-22).
 note over benLogic
   Nothing from anyone for SILENCE_TIMEOUT: Ben leads
-  a group of one in epoch 2, below the app's minimum,
-  so the app is paused and he numbers no action (D-16).
+  a group of one in epoch 2. Once caught up, Ben's
+  device numbers participant-disconnected for the
+  others, before its own kept proposals (Catching up):
+  below the app's minimum, the app is paused, no action
+  is numbered, and Ben's pending proposal stays pending
+  (D-16, DR-17).
 end note
 benLogic ->> benScreens : state: you are disconnected (SC-23)
 
@@ -69,8 +73,10 @@ note over anaLogic : A return is a merge of a group of one\n(Linking groups agai
 ref over benScreens, anaDomain
   Merging two groups (sequence-merge), with Ana's group (Ana, Chloe) and Ben's group of one in epoch 2:
   D-15 keeps Ana's group by size; Ana starts epoch 3, numbers participant-rejoined for Ben, who moves to the end
-  of the list (SC-21) under the same display name, and sends him a Snapshot through Chloe; Ben was paused (D-16),
-  so none of his actions is discarded; his device shows the current app state (SC-24, SC-25), and the forwarded
-  handshakes link him with Ana
+  of the list (SC-21) under the same display name, and sends Ben a Snapshot through Chloe. Ben's group of one was
+  paused (D-16): its log holds no action entry after the fork point, only the participant-disconnected entries that
+  Ben's device numbered alone, which are discarded without a word, so no action of Ben's is discarded: the kept
+  proposals of Ben's record follow the Snapshot, and Ben's device sends the pending one to Ana once it follows Ana
+  (DR-03). Ben's device shows the current app state (SC-24, SC-25), and the forwarded handshakes link Ben with Ana
 end ref
 @enduml

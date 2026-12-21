@@ -24,11 +24,29 @@ package "domain (depends on nothing)" {
     + next() : Epoch
     + isOlderThan(other : Epoch) : boolean
   }
+  class EntryEpoch <<value object>> {
+    + epoch : Epoch
+    + leader : ParticipantId
+    + equals(other : EntryEpoch) : boolean
+  }
+  note right of EntryEpoch
+    The epoch in which an entry was numbered
+    and the leader that numbered it (glossary):
+    equals when both the epoch number and the
+    leader are the same. Used by Entry, LogPoint
+    and EpochStart (class-design-domain).
+  end note
   class LogPoint <<value object>> {
     + n : number
-    + epoch : Epoch
+    + entryEpoch : EntryEpoch
     + isAfter(other : LogPoint) : boolean
   }
+  note right of LogPoint
+    A position in a log, with the entry epoch
+    of its entry; the empty log's base, n = 0,
+    has epoch 1 and the creator. isAfter
+    compares the epoch number, then n.
+  end note
   class GroupSummary <<value object>> {
     + size : number {1 to AppLimits.MAX_PARTICIPANTS}
     + epoch : Epoch
@@ -66,7 +84,8 @@ package "domain (depends on nothing)" {
     D-15: more participants, then the
     higher epoch, then the smaller leader
     identifier. forkPoint: the last sequence
-    number numbered in the same epoch in both.
+    number numbered in the same entry epoch,
+    number and leader, in both.
   end note
   class DisplayNames <<domain service>> {
     + {static} defaultDisplayName(members : Participant[0..8]) : DisplayName
@@ -89,6 +108,7 @@ DisplayNames ..> Participant
 
 ParticipantId -[hidden]down- SessionId
 SessionId -[hidden]down- DisplayName
-Epoch -[hidden]down- LogPoint
+Epoch -[hidden]down- EntryEpoch
+EntryEpoch -[hidden]down- LogPoint
 Language -[hidden]down- AppJson
 @enduml

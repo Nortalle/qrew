@@ -27,6 +27,13 @@ end note
 
 == A network split separates Ana and Ben from Chloe and Dan (SC-27) ==
 
+note over anaTr, danTr
+  The links between the two groups may stay open: after LINK_SILENCE with nothing
+  arriving on them, each end finds them quiet and leaves them out of its LinkState,
+  so that no route crosses them; they stay open, and are told again if they carry
+  messages again, when the two groups meet (message protocol, Relays).
+end note
+
 note over anaLogic : Still hears Ben: stays leader of epoch 1.
 note over chloeLogic : Ana silent for SILENCE_TIMEOUT:\nelection among those heard (Chloe, Dan).
 chloeLogic -> chloeDomain : chooseLeader(presentParticipants)
@@ -43,10 +50,10 @@ end
 note over anaTr, danTr : Each group has its minimum, so each accepts actions (D-16).
 par
   benTr ->> anaTr : ProposeAction
-  anaTr ->> benTr : Entry {n: 13, epoch: 1, kind: action, subject: Ben}
+  anaTr ->> benTr : Entry {n: 13, epoch: {epoch: 1, leader: Ana}, kind: action, subject: Ben}
 else
   danTr ->> chloeTr : ProposeAction
-  chloeTr ->> danTr : Entry {n: 13, epoch: 2, kind: action, subject: Dan}
+  chloeTr ->> danTr : Entry {n: 13, epoch: {epoch: 2, leader: Chloe}, kind: action, subject: Dan}
 end
 
 == Chloe comes back through a reconnection with Ana (SC-28) ==
