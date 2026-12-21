@@ -622,10 +622,11 @@ links), ADR-0012 and ADR-0013 for the new components.
   the adapter project was not run before those commits. From slice 5, the
   adapter project runs before each commit that touches `apps/shell`,
   `apps/test-app` or `packages/ui-kit`, and before each slice's merge.
-- Two design changes came after the code that needed them, with no review
+- Three design changes came after the code that needed them, with no review
   report of their own: `9ff8f13` (the heartbeat's epoch and three sets in
-  `class-design-session`) and `ff6bf26` (the `Forwarded` note); the slice's
-  implementation review read them. Main-level tests came in commits after
+  `class-design-session`), `ff6bf26` (the `Forwarded` note) and `b862360`
+  (the session classes after `f0b3e62` and `8cc6a92`); the slice's
+  implementation reviews read them. Main-level tests came in commits after
   their code: SC-19's integration test (`980940d`) after `f94343f`, and
   SC-29's integration and end-to-end tests (`30cfd2d`, `0976972`) after
   `0aeabf6` and `923bc06`.

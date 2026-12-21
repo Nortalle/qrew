@@ -257,6 +257,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Design, after the second implementation review of slice 4: the message
+  protocol's `LEAVE_GRACE` and `Leave` rows and the leave sequence say that
+  a device that creates or joins a session within `LEAVE_GRACE` closes its
+  old links at once; the session logic cancels the grace's timer; the
+  handshake runner's `members` hold at most 8; `reconcile` runs after
+  `Entries` and `EpochStarted` too, and drops the forwarded entry of a
+  participant that is not a member and that no reconcile saw as one once
+  its handshake ends relayed (SC-08, SC-29).
 - Design, from the code of slice 4's leaving step (SC-29): a device that
   leaves sends `Leave`, then its leadership runner, action pipeline and
   handshake runner forget what they kept of the session (`forget`: the role,

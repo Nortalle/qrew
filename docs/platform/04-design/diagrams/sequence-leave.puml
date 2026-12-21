@@ -42,7 +42,7 @@ else
 end
 benLogic -> benStorage : save(record without the session)
 benStorage --> benLogic
-note over benLogic : Keeps the language and the sound and vibration choice,\nso that a reload does not resume the session it left.\nForgets the session at once, and after LEAVE_GRACE (1 s)\ncloses each open link (close(link)) and forgets its members.
+note over benLogic : Keeps the language and the sound and vibration choice,\nso that a reload does not resume the session it left.\nForgets the session at once, and after LEAVE_GRACE (1 s)\ncloses each open link (close(link)) and forgets its members,\nor at once when it creates or joins a session before.
 benLogic ->> benScreens : state: the shell
 anaTr ->> anaLogic : message Leave
 anaLogic -> anaDomain : remove(Ben, app)

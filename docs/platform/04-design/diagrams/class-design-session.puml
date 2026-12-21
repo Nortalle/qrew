@@ -105,7 +105,7 @@ package "session (application service)" {
   class HandshakeRunner {
     - newcomer : Newcomer [0..1] {until Welcome}
     - realAddress : Promise<boolean> [0..1] {until Welcome}
-    - members : ParticipantId [0..*]
+    - members : ParticipantId [0..8]
     + /newcomerSelf : ParticipantId [0..1]
     + invite() : void
     + joinFromOffer(fragment : string) : void
@@ -187,8 +187,8 @@ package "session (application service)" {
     gives it, the link it opens (SC-08). peer: the end
     of handshake that is not this device, kept for
     lookups. reconcile, which the session logic calls
-    after each JoinRequest, Welcome, Snapshot, Entry
-    or LinkState, starts one with each
+    after each JoinRequest, Welcome, Snapshot, Entry,
+    Entries, EpochStarted or LinkState, starts one with each
     member that this device has no link and no entry
     with, that a route reaches, and to which DR-02 makes
     it the offerer: createOffer, then ForwardedOffer
@@ -205,8 +205,12 @@ package "session (application service)" {
     that is no longer a member (SC-29), closing its
     link and cancelling its timer if its handshake was
     under way; the entry of a newcomer whose offer
-    came before the entry that admits it stays, since
-    it is not a member yet (SC-08).
+    came before the entry that admits it stays while
+    its handshake is under way or linked, since it is
+    not a member yet (SC-08). The entry of a
+    participant that is not a member, and that no
+    reconcile saw as one, goes once its handshake ends
+    relayed: at that end, or at the next reconcile.
     HandshakeRunner.forget drops them all
     when this device leaves (SC-29).
     offered answers an offer by the link it came on;
