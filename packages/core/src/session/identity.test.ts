@@ -7,11 +7,12 @@ import { testDevice } from '../testing/test-device.ts';
 describe('The participant identifier', () => {
   it('DR-16: is 128 random bits drawn when the creator joins, saved with the replica', async () => {
     const storage = new MemoryStorage();
-    const { logic } = testDevice(storage, 3);
+    const { logic, settle } = testDevice(storage, 3);
     logic.createSession('list');
     expect(await storage.load()).toBeUndefined();
 
     logic.setDisplayName('Ana');
+    await settle();
 
     const replica = logic.replica;
     if (replica === undefined) throw new Error('expected a session');

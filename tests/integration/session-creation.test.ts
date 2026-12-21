@@ -5,10 +5,11 @@ import { describe, expect, it } from 'vitest';
 import { device, join } from './devices.ts';
 
 describe('Create a session', () => {
-  it('SC-01: The creator of a session is its first leader', () => {
+  it('SC-01: The creator of a session is its first leader', async () => {
     // Given Ana has opened Qrew
+    const world = new FakeWorld();
     const ana = new SessionLogic(
-      new FakeWorld().device('Ana', 1).ports,
+      world.device('Ana', 1).ports,
       [new TestAppLogic(1, 8)],
       TEST_OFFER_PREFIX,
     );
@@ -18,6 +19,7 @@ describe('Create a session', () => {
     // When Ana creates a session with an app that accepts from 1 to 8 participants
     ana.createSession('test-app');
     ana.setDisplayName('Ana');
+    await world.settle();
 
     // Then Ana is the only participant of the session
     expect(shown?.participants).toEqual([
@@ -32,16 +34,18 @@ describe('Create a session', () => {
     expect(shown?.appState).toEqual(new TestAppLogic(1, 8).initialState());
   });
 
-  it('SC-02: An app waits for its minimum number of participants', () => {
+  it('SC-02: An app waits for its minimum number of participants', async () => {
     // Given Ana has opened Qrew
     const app = new TestAppLogic(2, 4);
-    const ana = new SessionLogic(new FakeWorld().device('Ana', 1).ports, [app], TEST_OFFER_PREFIX);
+    const world = new FakeWorld();
+    const ana = new SessionLogic(world.device('Ana', 1).ports, [app], TEST_OFFER_PREFIX);
     let shown: ViewState | undefined;
     ana.subscribe({ changed: (state) => (shown = state) });
 
     // When Ana creates a session with an app that accepts from 2 to 4 participants
     ana.createSession('test-app');
     ana.setDisplayName('Ana');
+    await world.settle();
 
     // Then Ana's device shows that 1 more participant is needed
     expect(shown?.screen).toBe('session');
@@ -58,6 +62,8 @@ describe('Create a session', () => {
     const ben = device(world, 'Ben', 2, 2, 4);
     ana.logic.createSession('test-app');
     ana.logic.setDisplayName('Ana');
+    await world.settle();
+    expect(ana.shown()).toMatchObject({ screen: 'session' });
     expect(ana.shown().appState).toBeUndefined();
 
     // When Ben joins the session

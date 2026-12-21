@@ -19,21 +19,27 @@ export const listApp: AppContract<Json> = {
 export interface TestDevice extends FakeDevice {
   readonly logic: SessionLogic;
   readonly shown: () => ViewState | undefined;
+  /** Settles the device's world. */
+  readonly settle: () => Promise<void>;
 }
 
-/** A device of this world: for the session logic's unit tests only (not exported). */
+/**
+ * A device of this world: for the session logic's unit tests only (not
+ * exported). publishesRealAddress: whether its offers carry a local address (DR-02).
+ */
 export function deviceIn(
   world: FakeWorld,
   name: string,
   seed: number,
   apps: readonly AppContract<Json>[] = [listApp],
   storage: Storage = new MemoryStorage(),
+  publishesRealAddress = false,
 ): TestDevice {
-  const fakes = world.device(name, seed, storage);
+  const fakes = world.device(name, seed, storage, publishesRealAddress);
   const logic = new SessionLogic(fakes.ports, apps, TEST_OFFER_PREFIX);
   let shown: ViewState | undefined;
   logic.subscribe({ changed: (state) => (shown = state) });
-  return { ...fakes, logic, shown: () => shown };
+  return { ...fakes, logic, shown: () => shown, settle: () => world.settle() };
 }
 
 /** One device alone, in a world of its own. */

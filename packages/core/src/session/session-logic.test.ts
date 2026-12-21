@@ -28,10 +28,11 @@ describe('SessionLogic, creating a session', () => {
     expect(shown()?.screen).toBe('shell');
   });
 
-  it('creates the session under the display name, with the app started', () => {
-    const { logic, shown } = device();
+  it('creates the session under the display name, with the app started', async () => {
+    const { logic, shown, settle } = device();
     logic.createSession('list');
     logic.setDisplayName('  Ana ');
+    await settle();
     expect(shown()).toMatchObject({
       screen: 'session',
       appId: 'list',
@@ -41,20 +42,41 @@ describe('SessionLogic, creating a session', () => {
     expect(shown()?.participants[0]?.id).toMatch(/^[\w-]{22}$/);
   });
 
-  it('I-03: gives a creator who chose no name a default one', () => {
-    const { logic, shown } = device();
+  it('I-03: gives a creator who chose no name a default one', async () => {
+    const { logic, shown, settle } = device();
     logic.createSession('list');
     logic.setDisplayName('');
+    await settle();
     expect(shown()?.participants[0]?.displayName).toBe('Participant 1');
   });
 
-  it('goes back to the home screen when the creator cancels', () => {
-    const { logic, shown } = device();
+  it('goes back to the home screen when the creator cancels', async () => {
+    const { logic, shown, settle } = device();
     logic.createSession('list');
     logic.cancelHandshake();
     expect(shown()?.screen).toBe('shell');
     logic.setDisplayName('Ana');
+    await settle();
     expect(logic.replica).toBeUndefined();
+  });
+
+  it('creates no session when the creator cancels before its throwaway offer is read (DR-02)', async () => {
+    const { logic, shown, settle } = device();
+    logic.createSession('list');
+    logic.setDisplayName('Ana');
+    logic.cancelHandshake();
+    await settle();
+    expect(logic.replica).toBeUndefined();
+    expect(shown()?.screen).toBe('shell');
+  });
+
+  it('creates one session when the creator confirms its display name twice', async () => {
+    const { logic, shown, settle } = device();
+    logic.createSession('list');
+    logic.setDisplayName('Ana');
+    logic.setDisplayName('Ana');
+    await settle();
+    expect(shown()?.participants).toHaveLength(1);
   });
 
   it('stops telling a listener that unsubscribed', () => {
@@ -92,11 +114,12 @@ describe('SessionLogic, the language', () => {
 
   it('SC-33: keeps the language on every screen, and the session in the record', async () => {
     const storage = new MemoryStorage();
-    const { logic, shown } = device(storage);
+    const { logic, shown, settle } = device(storage);
     logic.setLanguage('fr');
     logic.createSession('list');
     expect(shown()?.language).toBe('fr');
     logic.setDisplayName('Ana');
+    await settle();
     expect(shown()).toMatchObject({ screen: 'session', language: 'fr' });
     logic.setLanguage('en');
     const record = await storage.load();

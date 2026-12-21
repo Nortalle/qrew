@@ -88,6 +88,8 @@ const OFFER_MARK = '#o=';
 export class HandshakeRunner implements CameraListener {
   private qr: QrHandshakeFlow | undefined;
   private newcomer: Newcomer | undefined;
+  /** Whether the newcomer publishes a real address, from its throwaway offer (DR-02). */
+  private realAddress: Promise<boolean> | undefined;
   private screenKeptOn = false;
   private readonly guidance: ScanGuidance;
 
@@ -163,6 +165,8 @@ export class HandshakeRunner implements CameraListener {
     const flow = this.qr;
     if (flow?.screen !== 'displayName' || flow.offer === undefined) return;
     this.newcomer = newcomer;
+    // Joining starts the throwaway offer of DR-02; a failure counts as no.
+    this.realAddress = this.ports.transport.publishesRealAddress().catch(() => false);
     flow.offerJustRead = false;
     void this.answer(flow, flow.offer);
   }
@@ -181,6 +185,7 @@ export class HandshakeRunner implements CameraListener {
   cancel(): void {
     this.end(true);
     this.newcomer = undefined;
+    this.realAddress = undefined;
     this.changed();
   }
 
@@ -210,7 +215,7 @@ export class HandshakeRunner implements CameraListener {
     const flow = this.flowOf(link);
     if (flow === undefined) return;
     this.cancelTimer(flow);
-    if (flow.side === 'newcomer') this.requestToJoin(flow, link);
+    if (flow.side === 'newcomer') void this.requestToJoin(flow, link);
   }
 
   /** The newcomer is welcomed on this link: the handshake ends, and gives who joined. */
@@ -219,6 +224,7 @@ export class HandshakeRunner implements CameraListener {
     if (this.flowOf(link)?.side !== 'newcomer' || newcomer === undefined) return undefined;
     this.end(false);
     this.newcomer = undefined;
+    this.realAddress = undefined;
     return newcomer;
   }
 
@@ -358,20 +364,22 @@ export class HandshakeRunner implements CameraListener {
   }
 
   /** The newcomer asks the leader to join, again after JOIN_RETRY until Welcome. */
-  private requestToJoin(flow: QrHandshakeFlow, link: LinkId): void {
+  private async requestToJoin(flow: QrHandshakeFlow, link: LinkId): Promise<void> {
     const newcomer = this.newcomer;
-    if (newcomer === undefined) return;
+    if (newcomer === undefined || this.realAddress === undefined) return;
+    // Whether it publishes a real address decides who offers in its forwarded handshakes (DR-02).
+    const realAddress = await this.realAddress;
+    if (this.qr !== flow) return;
     const { self, displayName } = newcomer;
     this.mesh.send(link, self, Epoch.FIRST, {
       t: 'JoinRequest',
-      // Whether it publishes its real address matters to forwarded handshakes (DR-02).
       body: {
         participant: self,
         ...(displayName === undefined ? {} : { displayName }),
-        realAddress: false,
+        realAddress,
       },
     });
-    flow.timer = this.ports.clock.setTimer(JOIN_RETRY, () => this.requestToJoin(flow, link));
+    flow.timer = this.ports.clock.setTimer(JOIN_RETRY, () => void this.requestToJoin(flow, link));
   }
 
   private linkDidNotOpen(flow: QrHandshakeFlow): void {

@@ -25,14 +25,22 @@ const IDENTIFIER_BYTES = 16;
 /** A record that cannot be saved or read counts as one that vanished: the device would join as a newcomer (DR-10). */
 const ignore = () => undefined;
 
+/** A session being created: its app, and whether the creator publishes a real address (DR-02). */
+interface Creating {
+  readonly app: AppAdapter;
+  readonly realAddress: Promise<boolean>;
+  /** The creator chose a display name: the session is created once realAddress is known. */
+  named?: true;
+}
+
 /** Runs one device's part of a session through the ports. */
 export class SessionLogic implements SessionApi, TransportListener, VisibilityListener {
   private readonly listeners = new Set<StateListener>();
   private state: ViewState = { screen: 'shell', participants: [], feedback: true, messages: [] };
   /** The device's saved record, as last loaded or saved; sound and vibration start on (sc-07-scanning). */
   private record: SavedRecord = { feedback: true };
-  /** The app of the session being created, until the creator chooses a display name. */
-  private creating: AppAdapter | undefined;
+  /** The session being created, until the creator chooses a display name. */
+  private creating: Creating | undefined;
   /** The app of the session this device takes part in. */
   private app: AppAdapter | undefined;
   private current: Replica | undefined;
@@ -68,7 +76,9 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
   createSession(appId: string): void {
     const app = this.apps.find((candidate) => candidate.id === appId);
     if (app === undefined) return;
-    this.creating = new AppAdapter(app);
+    // Creating counts as joining (I-03): the throwaway offer of DR-02 starts now; a failure counts as no.
+    const realAddress = this.ports.transport.publishesRealAddress().catch(() => false);
+    this.creating = { app: new AppAdapter(app), realAddress };
     this.show();
   }
 
@@ -85,18 +95,10 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
       this.handshake.answerAs(chosen === undefined ? { self } : { self, displayName: chosen });
       return;
     }
-    const app = this.creating;
-    if (app === undefined) return;
-    this.creating = undefined;
-    const self = this.newIdentifier();
-    const creator = new Participant(
-      self,
-      chosen ?? DisplayNames.defaultDisplayName([]),
-      'connected',
-    );
-    const sessionId = new SessionId(this.ports.random.bytes(IDENTIFIER_BYTES));
-    const { session } = Session.create(sessionId, app.app.id, app.limits(), creator, app);
-    this.join(app, Replica.welcome(self, session));
+    const creating = this.creating;
+    if (creating === undefined || creating.named) return;
+    creating.named = true;
+    void this.create(creating, chosen);
   }
 
   inviteSomeone(): void {
@@ -212,6 +214,21 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
     const session = Session.restore({ ...snapshot, limits: app.limits() });
     this.tell('youJoined', {});
     this.join(app, Replica.welcome(newcomer.self, session));
+  }
+
+  /** The creator is the first member, once it knows whether it publishes a real address (DR-02). */
+  private async create(creating: Creating, chosen: DisplayName | undefined): Promise<void> {
+    const realAddress = await creating.realAddress;
+    // The creator may have cancelled meanwhile.
+    if (this.creating !== creating) return;
+    this.creating = undefined;
+    const { app } = creating;
+    const self = this.newIdentifier();
+    const name = chosen ?? DisplayNames.defaultDisplayName([]);
+    const creator = new Participant(self, name, 'connected', 0, realAddress);
+    const sessionId = new SessionId(this.ports.random.bytes(IDENTIFIER_BYTES));
+    const { session } = Session.create(sessionId, app.app.id, app.limits(), creator, app);
+    this.join(app, Replica.welcome(self, session));
   }
 
   private join(app: AppAdapter, replica: Replica): void {
