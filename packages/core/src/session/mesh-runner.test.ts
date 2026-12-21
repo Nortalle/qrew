@@ -408,6 +408,8 @@ describe('MeshRunner, a device that leaves', () => {
     await joinThrough(chloePhone, benPhone, 'Ben');
     expect(world.network.openLinks('Ana')).toEqual([]);
     expect(world.network.openLinks('Ben')).toHaveLength(1);
+    // His Leave reached Ana before: her session shows him left.
+    expect(anaPhone.logic.replica?.session.members).toHaveLength(1);
 
     await world.pass(LEAVE_GRACE);
     expect(world.network.openLinks('Ben')).toHaveLength(1);
@@ -431,6 +433,8 @@ describe('MeshRunner, a device that leaves', () => {
     benPhone.logic.leave();
     await sessionOf(benPhone, 'Ben');
     expect(world.network.openLinks('Ben')).toEqual([]);
+    // His Leave reached Ana before: her session shows him left.
+    expect(anaPhone.logic.replica?.session.members).toHaveLength(1);
     await joinThrough(benPhone, chloePhone, 'Chloe');
     await world.pass(LEAVE_GRACE);
     expect(world.network.openLinks('Ben')).toHaveLength(1);
