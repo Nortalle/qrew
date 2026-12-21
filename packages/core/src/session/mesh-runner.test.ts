@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { DisplayName } from '../domain/display-name.ts';
 import { Epoch } from '../domain/epoch.ts';
 import { ParticipantId } from '../domain/participant-id.ts';
 import type { Envelope } from '../protocol/codec.ts';
@@ -52,8 +53,34 @@ const arriving = (from: ParticipantId, to?: ParticipantId) =>
     body: { participant: from, realAddress: false },
   });
 
-const linkState = (from: ParticipantId, links: readonly ParticipantId[]) =>
-  encodeMessage({ v: 1, id: 3, from, e: Epoch.FIRST, t: 'LinkState', body: { links } });
+const linkState = (from: ParticipantId, links: readonly ParticipantId[], id = 3) =>
+  encodeMessage({ v: 1, id, from, e: Epoch.FIRST, t: 'LinkState', body: { links } });
+
+/** The participant-joined entry of Dan, as Ben would send it if he led. */
+function bensEntry() {
+  const displayName = DisplayName.of('Dan');
+  if (displayName === undefined) throw new Error('expected a display name');
+  const body = {
+    n: 2,
+    epoch: Epoch.FIRST,
+    kind: 'participantJoined',
+    subject: dan,
+    displayName,
+    realAddress: false,
+  } as const;
+  return encodeMessage({ v: 1, id: 4, from: ben, e: Epoch.FIRST, t: 'Entry', body });
+}
+
+/** A mesh runner of Ana's, with an open link to each of these peers, numbered from 1. */
+function anasMeshWith(...peers: ParticipantId[]) {
+  const runner = meshOf(ana);
+  peers.forEach((peer, at) => {
+    runner.mesh.linkOpen({ value: at + 1 });
+    runner.mesh.identify({ value: at + 1 }, peer);
+  });
+  runner.sent.mockClear();
+  return runner;
+}
 
 describe('MeshRunner', () => {
   it('numbers the messages it sends, from 1', () => {
@@ -158,6 +185,60 @@ describe('MeshRunner', () => {
     mesh.message({ value: 1 }, arriving(ben, dan));
     mesh.sendTo(dan, join);
     expect([sent.mock.calls.length, received.length, mesh.reaches(dan)]).toEqual([0, 0, false]);
+  });
+
+  it.each([
+    ['a LinkState', () => linkState(ben, [ana, dan])],
+    ['an Entry', bensEntry],
+  ])(
+    'SC-09: relays %s, a message to everyone, unchanged, to each participant that has no direct link with its sender',
+    (_, message) => {
+      const { mesh, received, sent } = anasMeshWith(ben, chloe, dan);
+      // Ben told his links to Dan and to Ana; Chloe has none with him.
+      mesh.message({ value: 1 }, linkState(ben, [ana, dan], 1));
+      sent.mockClear();
+      const bytes = message();
+      mesh.message({ value: 1 }, bytes);
+      expect(sent.mock.calls).toEqual([[{ value: 2 }, bytes]]);
+      expect(received).toHaveLength(2);
+    },
+  );
+
+  it('SC-09: relays a message to everyone to each participant when its sender has told no links yet', () => {
+    const { mesh, sent } = anasMeshWith(ben, chloe, dan);
+    mesh.message({ value: 1 }, bensEntry());
+    expect(sent.mock.calls.map(([on]) => on.value)).toEqual([2, 3]);
+  });
+
+  it("SC-09: relays no newcomer's JoinRequest, which goes to its QR handshake participant only", () => {
+    const { mesh, received, sent } = anasMeshWith(ben);
+    mesh.linkOpen({ value: 2 });
+    mesh.message({ value: 2 }, arriving(chloe));
+    expect(sent).not.toHaveBeenCalled();
+    expect(received.map(({ t }) => t)).toEqual(['JoinRequest']);
+  });
+
+  it('SC-09: drops a copy of a message it saw before, from the same sender with the same identifier', () => {
+    const { mesh, received, sent } = anasMeshWith(ben, chloe);
+    mesh.message({ value: 2 }, linkState(chloe, [ana, ben], 5));
+    mesh.message({ value: 1 }, linkState(chloe, [ana, ben], 5));
+    mesh.message({ value: 1 }, linkState(ben, [ana, chloe], 5));
+    mesh.message({ value: 2 }, linkState(chloe, [ana, ben], 6));
+    expect(received.map(({ from, id }) => [from.bytes[0], id])).toEqual([
+      [3, 5],
+      [2, 5],
+      [3, 6],
+    ]);
+    expect(sent).not.toHaveBeenCalled();
+  });
+
+  it("SC-09: keeps each sender's last 256 identifiers against copies", () => {
+    const { mesh, received } = anasMeshWith(ben);
+    for (let id = 1; id <= 257; id += 1) mesh.message({ value: 1 }, linkState(ben, [ana], id));
+    mesh.message({ value: 1 }, linkState(ben, [ana], 2));
+    mesh.message({ value: 1 }, linkState(ben, [ana], 1));
+    expect(received).toHaveLength(258);
+    expect(received.at(-1)?.id).toBe(1);
   });
 
   it('Protocol: Transport and encoding: drops and counts a message that fails validation, and gives the others', () => {

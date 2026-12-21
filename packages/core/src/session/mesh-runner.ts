@@ -2,9 +2,20 @@ import type { Epoch } from '../domain/epoch.ts';
 import { Mesh } from '../domain/mesh.ts';
 import type { ParticipantId } from '../domain/participant-id.ts';
 import type { LinkId, Transport } from '../ports/transport.ts';
+import { toBase64Url } from '../protocol/base64url.ts';
 import { decodeMessage, type Envelope, encodeMessage, type Message } from '../protocol/codec.ts';
 import { Invalid } from '../protocol/connection-data.ts';
 import { PROTOCOL_VERSION } from '../protocol/constants.ts';
+
+/**
+ * The message types that go to everyone a participant reaches (message
+ * protocol, Messages): a message without `to` of another type, a newcomer's
+ * JoinRequest, goes to its QR handshake participant only.
+ */
+const TO_EVERYONE: ReadonlySet<Message['t']> = new Set(['LinkState', 'Entry']);
+
+/** How many identifiers of each sender a device keeps against copies (message protocol, Envelope). */
+const SEEN_PER_SENDER = 256;
 
 /** What the mesh runner asks of the session logic. */
 export interface MeshHost {
@@ -25,11 +36,13 @@ interface Link {
 
 /**
  * This device's links: it numbers the messages it sends, checks those it
- * receives, and knows the participant at the other end of each open link
- * once that participant is known. It tells its links to the others
- * (LinkState), routes a message to a participant it has no link with
- * through the links they told, and relays unchanged a message that names
- * another participant (message protocol, Relays).
+ * receives, drops the copies that come by another route, and knows the
+ * participant at the other end of each open link once that participant is
+ * known. It tells its links to the others (LinkState), routes a message to a
+ * participant it has no link with through the links they told, relays
+ * unchanged a message that names another participant, and passes a message
+ * to everyone on to the participants that its sender has no link with
+ * (message protocol, Relays).
  */
 export class MeshRunner {
   private nextId = 1;
@@ -37,6 +50,8 @@ export class MeshRunner {
   private readonly links = new Map<number, Link>();
   /** The links that the other participants told. */
   private mesh = Mesh.EMPTY;
+  /** The identifiers of the last messages from each sender, by its base64url identifier. */
+  private readonly seen = new Map<string, readonly number[]>();
 
   constructor(
     private readonly transport: Transport,
@@ -123,6 +138,7 @@ export class MeshRunner {
       this.dropped += 1;
       return;
     }
+    if (this.seenBefore(envelope)) return;
     const self = this.host.self();
     const { to, from } = envelope;
     if (to !== undefined && (self === undefined || to.compare(self) !== 0)) {
@@ -136,7 +152,31 @@ export class MeshRunner {
       const namesSelf = self !== undefined && links.some((peer) => peer.compare(self) === 0);
       if (namesSelf && this.peerOf(link) === undefined) this.identify(link, from);
     }
+    if (TO_EVERYONE.has(envelope.t)) this.relay(from, bytes);
     this.host.received(link, envelope);
+  }
+
+  /**
+   * Passes a message to everyone on, unchanged, to each participant that
+   * has no direct link with its sender, as far as the sender told its links;
+   * the copies that this makes are dropped by their identifier (message
+   * protocol, Relays).
+   */
+  private relay(sender: ParticipantId, bytes: Uint8Array): void {
+    const told = this.mesh.lists.find(({ owner }) => owner.compare(sender) === 0)?.peers ?? [];
+    for (const { link, peer } of this.links.values()) {
+      if (peer === undefined || peer.compare(sender) === 0) continue;
+      if (!told.some((linked) => linked.compare(peer) === 0)) this.transport.send(link, bytes);
+    }
+  }
+
+  /** Whether a message with the same sender and identifier came before, among the sender's last ones. */
+  private seenBefore({ from, id }: Envelope): boolean {
+    const sender = toBase64Url(from.bytes);
+    const ids = this.seen.get(sender) ?? [];
+    if (ids.includes(id)) return true;
+    this.seen.set(sender, [...ids.slice(1 - SEEN_PER_SENDER), id]);
+    return false;
   }
 
   /** The participants that this device has a link with. */
