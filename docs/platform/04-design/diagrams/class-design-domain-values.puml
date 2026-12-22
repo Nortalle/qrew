@@ -48,13 +48,23 @@ package "domain (depends on nothing)" {
     compares the epoch number, then n.
   end note
   class GroupSummary <<value object>> {
-    + members : ParticipantId[1..8] {ordered, unique}
+    + members : GroupMember[1..8] {ordered, unique}
     + epoch : Epoch
     + leader : ParticipantId
     + lastSequence : number
     + lastAction : LogPoint [0..1]
     + left : ParticipantId[0..8]
   }
+  class GroupMember <<value object>> {
+    + participant : ParticipantId
+    + displayName : DisplayName
+    + realAddress : boolean
+  }
+  note bottom of GroupMember
+    A member of a group summary, with what
+    participant-joined needs when the kept
+    replica does not hold it (step 4).
+  end note
   class AppLimits <<value object>> {
     + {static} MAX_PARTICIPANTS = 8
     + min : number

@@ -477,6 +477,12 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Message protocol, design and slice plan: a group summary's members carry
+  their display name and `realAddress`; the kept leader of a merge numbers
+  `participant-joined` for a member admitted in the other group during the
+  split, after the `participant-rejoined` entries, and refuses with `full`
+  the newest such members that the app's maximum leaves out, which forget
+  the session (SC-28, SC-12).
 - Platform mockups: the French name of the Dismiss button, « Fermer le
   message », and "Read a code" in the Session menu whenever a participant
   is disconnected, this device or another (SC-28).

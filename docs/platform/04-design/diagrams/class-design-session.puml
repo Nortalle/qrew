@@ -776,7 +776,13 @@ package "session (application service)" {
     had heard that leader, at once even while it catches
     up; dropped when it names itself, during another
     merge, or when it names the leader and epoch of a
-    summary in mergedIn. With no merge under way,
+    summary in mergedIn. Over the app's maximum: at the
+    decision, the kept leader leaves out of EpochStarted
+    and of its entries the members to be joined that do
+    not fit, the last of the other summary's members
+    first, and sends each JoinRefused full; that device
+    shows SC-12's text, forgets the session and closes
+    its links LEAVE_GRACE later. With no merge under way,
     another leader's summary starts step 1 on the
     leader, and a follower keeps it in summaryAside for
     SILENCE_TIMEOUT, so that its own leader's summary
@@ -810,8 +816,11 @@ package "session (application service)" {
     other summary, whose JOIN_RETRY or resync timer sends
     it again, and refuses another returner with busy.
     Once caught up, it numbers participant-rejoined for
-    each of the other summary's members, in its order,
-    and participant-left for its left, sends each of
+    each of the other summary's members that its replica
+    holds, in its order, then participant-joined for
+    each it does not hold (Session.admit, with the
+    summary's display name and realAddress), then
+    participant-left for its left, sends each of
     those members its merge Snapshot (by the returner's
     link when no route reaches it), keeps each in
     mergedIn, and is leader (host's merged).
