@@ -13,5 +13,7 @@ declare global {
     qrewDevices: DeviceLink;
     /** The element this device's frame last focused: the page's focus is in one frame only (strategy, End-to-end harness). */
     qrewLastFocused?: Element;
+    /** The screen checks' number for each status text node seen, so that a repeated message counts as a change (I-14). */
+    qrewTextNodes?: { readonly ids: WeakMap<Node, number>; next: number };
   }
 }

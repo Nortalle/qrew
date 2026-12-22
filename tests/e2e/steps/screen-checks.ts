@@ -21,13 +21,30 @@ function look(frame: Frame): Promise<Seen> {
       document.hasFocus() || last?.isConnected !== true ? document.activeElement : last;
     return {
       screen: document.querySelector('[data-screen]')?.getAttribute('data-screen') ?? null,
-      // Every status of the screen: its message and the language switch's (I-14).
-      status: Array.from(document.querySelectorAll('[role="status"]'), (s) => s.textContent).join(
-        '\n',
-      ),
+      // Every status of the screen: its message and the language switch's (I-14). Each message's
+      // text node has a number, so that a message told again, a new node with the same text, is a
+      // change: a live region announces it again.
+      status: Array.from(document.querySelectorAll('[role="status"]'), (s) => {
+        const nodes = (window.qrewTextNodes ??= { ids: new WeakMap(), next: 1 });
+        const text = s.querySelector('span')?.firstChild;
+        if (text === null || text === undefined) return s.textContent;
+        let id = nodes.ids.get(text);
+        if (id === undefined) {
+          id = nodes.next++;
+          nodes.ids.set(text, id);
+        }
+        return `${s.textContent}#${id}`;
+      }).join('\n'),
       focus: active === null ? '' : `${active.tagName}#${active.id}:${active.textContent ?? ''}`,
     };
   });
+}
+
+/** The element that the device's frame focuses, as the checks compare it (I-14). */
+export async function focusOf(page: Page, name: string): Promise<string> {
+  const frame = page.frame({ name });
+  if (frame === null) throw new Error(`${name}'s device is not open`);
+  return (await look(frame)).focus;
 }
 
 /**

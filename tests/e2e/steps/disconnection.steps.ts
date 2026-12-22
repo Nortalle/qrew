@@ -2,6 +2,7 @@ import { expect, type Page } from '@playwright/test';
 import { HEARTBEAT_INTERVAL, SILENCE_TIMEOUT } from '@qrew/core';
 import { appArea, listedActions, proposeAtOnce } from './actions.ts';
 import { Given, type Harness, Then, When } from './fixtures.ts';
+import { checkChangedFrames } from './screen-checks.ts';
 import {
   aimAtAnswer,
   CONTROLS,
@@ -108,6 +109,25 @@ Then(
     );
     await expect(device.getByRole('button', { name: READ_A_CODE })).toBeVisible();
     expect(await device.locator('html').evaluate(() => document.title)).toBe('Disconnected – Qrew');
+    // An action tried meanwhile is not kept: "Paused until the connection is back" below the
+    // status, announced again at each try, a new text in the same region (sc-23-disconnected, I-14).
+    const add = appArea(device).getByRole('button', { name: 'Add an action' });
+    const paused = device
+      .getByRole('status')
+      .filter({ hasText: 'Paused until the connection is back' })
+      .locator('span');
+    await add.click();
+    await expect(paused).toHaveCount(1);
+    await expect(add).toBeFocused();
+    await checkChangedFrames(page, harness, { focusCheckedOn: name });
+    const first = await paused.evaluateHandle((span) => span.firstChild);
+    await add.click();
+    await expect
+      .poll(() => paused.evaluate((span, before) => span.firstChild !== before, first))
+      .toBe(true);
+    // The hook's check: a change, announced without moving the focus.
+    await checkChangedFrames(page, harness);
+    await expect(listedActions(device)).resolves.toEqual([]);
   },
 );
 
