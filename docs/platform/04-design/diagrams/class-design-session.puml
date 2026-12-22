@@ -687,6 +687,15 @@ package "session (application service)" {
     gets participant-rejoined (Session.readmit, the entry
     sent to everyone), no merge; its own ResyncRequest,
     answered as any member's, fills a gap first.
+    heartbeat, epochStarted, groupSummary, joinRequest:
+    the leader it follows shown leading an epoch above
+    its own (its Heartbeat naming itself, its summary or
+    its JoinRequest's group, its EpochStarted not naming
+    this device), with no merge under way here: it
+    resumed after a reload, its leadership ends at once,
+    as at its silence, and it is put in gone (message
+    protocol, A leader that resumed); a leader drops a
+    JoinRequest whose group names it in an older epoch.
     heartbeat: a Heartbeat
     from the leader it follows that names another
     leader, in a newer epoch, starts its election

@@ -513,6 +513,12 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Message protocol and design: a follower that hears the leader it
+  follows leading an epoch above its own, with no merge under way, counts
+  that leader as resumed after a reload and its leadership as ended at
+  once, as at its silence, so that a leader that reloads and reads a code
+  at once comes back (SC-25); a leader drops a `JoinRequest` whose `group`
+  names it in an older epoch.
 - Message protocol and design: a leader that hears a member it lists
   disconnected, whose `Heartbeat` names this leader in its epoch, numbers
   `participant-rejoined` for it with no merge, so that a member numbered
