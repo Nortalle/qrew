@@ -477,6 +477,13 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Message protocol, design and slice plan: a group summary lists its
+  `members`, the participants that follow its leader, in seniority order,
+  and no longer carries a `size`, D-15 counting the members; the kept
+  leader numbers `participant-rejoined` for the other summary's members,
+  names both summaries' members in `EpochStarted` and sends each of the
+  other's members its merge `Snapshot`, replacing 5c's guess of the other
+  group (SC-28, DR-15).
 - Design classes and test strategy brought in line with the page reload's
   code: `Codec.decodeReplica` takes the limits of the device's own apps,
   `Replica.resume` and `Session.restore` rebuild the saved replica,

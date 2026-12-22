@@ -35,13 +35,14 @@ note over anaLogic
   no Welcome; refuses any other
   JoinRequest with busy meanwhile.
 end note
-anaTr ->> benTr : GroupSummary {size: 2, lastAction: 13 of epoch 1, epoch: 1, leader: Ana, history}
-anaTr ->> chloeTr : GroupSummary {size: 2, lastAction: 13 of epoch 1, epoch: 1, leader: Ana, history}
-chloeTr ->> anaTr : GroupSummary {size: 2, lastAction: 13 of epoch 2, epoch: 2, leader: Chloe, history}
+anaTr ->> benTr : GroupSummary {members: [Ana, Ben], lastAction: 13 of epoch 1, epoch: 1, leader: Ana, history}
+anaTr ->> chloeTr : GroupSummary {members: [Ana, Ben], lastAction: 13 of epoch 1, epoch: 1, leader: Ana, history}
+chloeTr ->> anaTr : GroupSummary {members: [Chloe, Dan], lastAction: 13 of epoch 2, epoch: 2, leader: Chloe, history}
 anaTr ->> benTr : GroupSummary (Chloe's, relayed by Ana)
 chloeTr ->> danTr : GroupSummary (Ana's and Chloe's)
 note over benTr, danTr
-  Sizes count the participants that follow each leader, before the link.
+  members lists the participants that follow each leader, before the link;
+  their number is the group's size.
   Every device now has both summaries and decides the same way.
 end note
 
@@ -53,7 +54,7 @@ else
   chloeDomain --> chloeLogic : Chloe's group
 end
 note over anaDomain, chloeDomain
-  D-15: same size (2 and 2), then the later last
+  D-15: same size (2 members each), then the later last
   action: entry 13 of epoch 2.
   Fork point: the last sequence number numbered in the
   same entry epoch (number and leader) in both
@@ -70,7 +71,7 @@ danTr ->> chloeTr : EpochAck
 chloeTr ->> danTr : Entry {participant-rejoined: Ana}, Entry {participant-rejoined: Ben}
 chloeTr ->> anaTr : Entry {participant-rejoined: Ana}, Entry {participant-rejoined: Ben}
 anaTr ->> benTr : Entries relayed by Ana
-note over chloeLogic : Ana and Ben move to the end of the list,\nin their group's seniority order.
+note over chloeLogic : Ana and Ben, the members of Ana's summary,\nmove to the end of the list in that order.
 note over benLogic, anaLogic
   Before their merge Snapshot, Ana and Ben keep
   Chloe's entries aside and send no ResyncRequest;

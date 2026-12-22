@@ -742,9 +742,12 @@ package "session (application service)" {
     A merge under way on this device, one at a time
     (message protocol, Linking groups again), which the
     leadership runner's merging tells. summaries: one
-    per leader. followers: the members of its own group,
-    itself included, when it leads it: the connected
-    members it hears; as a follower, itself alone.
+    per leader. followers: its own summary's members:
+    when it leads its group, itself and the connected
+    members it hears, in seniority order, without those
+    that follow another leader (the returner, a member
+    whose Heartbeat names another leader); as a
+    follower, itself alone.
     returner: on the leader that a returning
     participant's JoinRequest reached, that request and
     the link it came by. Once decided against its own
@@ -773,10 +776,11 @@ package "session (application service)" {
     current epoch starts one; with both summaries, it
     decides (D-15, Branches.chooseKeptBranch). Its
     branch kept, the leader starts an epoch above both,
-    sends EpochStarted naming both groups, numbers
-    participant-rejoined for the other group in its
-    seniority order and participant-left for its left,
-    sends each its merge Snapshot (by the returner's
+    sends EpochStarted naming both summaries' members,
+    each once, numbers participant-rejoined for each of
+    the other summary's members, in its order, and
+    participant-left for its left, sends each of those
+    members its merge Snapshot (by the returner's
     link when no route reaches it), keeps each in
     mergedIn, and is leader (host's merged).
     MergedIn: the other group's summary that it merged
