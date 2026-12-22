@@ -176,15 +176,6 @@ describe('Network split', () => {
       for (const other of ['Chloe', 'Dan']) world.network.carryAgain(one, other);
     }
     await world.pass(10_000);
-    console.log(
-      'DBG',
-      JSON.stringify([fromBen(), fromDan(), fromChloe(), fromAna()]),
-      [ana, ben, chloe, dan].map((m) => [
-        m.shown().participants.find((p) => p.isLocal)?.id,
-        m.logic.replica && Buffer.from(m.logic.replica.session.leader.bytes).toString('base64url'),
-        epochOf(m),
-      ]),
-    );
     expect(fromBen()).toContain('GroupSeen');
     expect(fromDan()).toContain('GroupSeen');
     expect(fromChloe()).toContain('GroupSummary');
