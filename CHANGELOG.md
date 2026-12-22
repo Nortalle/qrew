@@ -523,8 +523,13 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
   stays in the rule it depends on, and no topic code is a prefix or a
   one-letter variant of another. The ordering table cites its rules, whose
   text follows it, and the topic rules they restate, a debt that its
-  introduction states for the coming protocol change. The
-  `architecture-and-adr` skill asks for rule IDs.
+  introduction states for the coming protocol change. The IDs are fixed
+  from this version on: a removed rule keeps its ID marked "Removed.", a
+  rule whose meaning changes takes a new ID, a split keeps the ID on one
+  part; `scripts/check-traceability.mjs` fails on an ID defined twice, on
+  close topic codes and on a cited ID that no rule has. The
+  `architecture-and-adr` skill asks for rule IDs and its reviewer checks
+  them (A10).
 - Traceability matrix: each table names a row's test files by level only,
   and the row's ID links to a section under it with the test titles and
   notes, a scenario's diagrams and mockups and what a rule checks, word

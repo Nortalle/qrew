@@ -12,10 +12,26 @@ decides when to send it. The sequence diagrams (part 3) show the exchanges in
 order.
 
 Each normative rule has a stable identifier, `P-<TOPIC>-<nn>` (for example
-`P-ELECT-02`), that code comments, tests and diagrams can cite. The rules
-are grouped by topic in the sections below. An identifier is never
-renumbered or reused: a new rule takes the next number of its topic, and a
-removed rule leaves a gap. The tables (constants, values, fields and
+`P-ELECT-02`), that code comments, tests and diagrams can cite. A rule
+stands alone: a sentence that depends on another stays in that rule's
+paragraph. The rules are grouped by topic in the sections below; their
+numbers are identifiers, not reading order. The identifiers are fixed as
+this version gives them, and from it on, one is never renumbered or reused:
+
+- a new rule takes the next number of its topic;
+- a removed rule keeps its identifier, followed by "Removed." and the
+  identifier of the rule that replaces it, if any, so that a citation never
+  points at nothing;
+- a rule whose meaning changes takes a new identifier, and the old one is
+  marked removed;
+- a rule split in two keeps its identifier on one part, and the other part
+  takes a new one; rules merged into one keep the identifier of the first,
+  and the others are marked removed.
+
+`scripts/check-traceability.mjs` fails if an identifier is defined twice,
+if a topic code is a prefix or a one-letter variant of another, or if a
+file of the repository cites an identifier that no rule has (reviewer
+reports aside, which keep the identifiers of their time). The tables (constants, values, fields and
 messages) are normative too, cited by their row, for example the
 `JoinRequest` row; the [Ordering table](#ordering-duplicates-and-loss)
 indexes the receiver's rules by situation. [Choices and the options not

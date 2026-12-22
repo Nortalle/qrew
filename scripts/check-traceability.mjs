@@ -10,6 +10,10 @@
 //   a file written without its folder).
 // - The end-to-end selection holds exactly the written rows that name a
 //   feature file, and the desktop selection is part of it.
+// - The message protocol's rule IDs, `P-<TOPIC>-<nn>`: each is defined once,
+//   no topic code is a prefix or a one-letter variant of another, and every
+//   rule ID that the repository cites is defined (reviewer reports aside:
+//   they keep the IDs of their time).
 // - Each row whose first cell links to a section has that section, a
 //   `### <link text>` heading; each section has a row; a section names the
 //   same test files as its row's cell.
@@ -18,6 +22,7 @@ import { basename, join } from 'node:path';
 import { DESKTOP, WRITTEN } from '../tests/e2e/selection.ts';
 
 const ID = String.raw`[A-Z]+(?:-[A-Z]+)*-?\d+`;
+const PROTOCOL = 'docs/platform/04-design/message-protocol.md';
 const MATRICES = ['docs/platform/05-testing/traceability.md', ...appMatrices()];
 const TEST_FILE = /`[^`]*\.(?:test|spec)\.tsx?`|`[^`]*\.feature`/;
 const FEATURE_FILE = /`[^`]*\.feature`/;
@@ -132,6 +137,50 @@ function cellNames(tests, file) {
   );
 }
 
+/** Whether two topic codes differ by one letter: one changed, added or removed. */
+function oneLetterApart(a, b) {
+  if (a.length === b.length) return [...a].filter((letter, at) => letter !== b[at]).length === 1;
+  const [short, long] = a.length < b.length ? [a, b] : [b, a];
+  if (long.length - short.length !== 1) return false;
+  return [...long].some((_, at) => long.slice(0, at) + long.slice(at + 1) === short);
+}
+
+/** Problems with the protocol's rule IDs: duplicates, close topic codes, citations of no rule. */
+function ruleProblems() {
+  const defined = [...readFileSync(PROTOCOL, 'utf8').matchAll(/\*\*(P-[A-Z]+-\d{2})\.\*\*/g)].map(
+    ([, id]) => id,
+  );
+  const problems = defined
+    .filter((id, at) => defined.indexOf(id) !== at)
+    .map((id) => `${PROTOCOL}: the rule ID ${id} is defined twice`);
+  const topics = [...new Set(defined.map((id) => id.split('-')[1]))];
+  topics.forEach((a, at) => {
+    for (const b of topics.slice(at + 1)) {
+      if (a.startsWith(b) || b.startsWith(a) || oneLetterApart(a, b)) {
+        problems.push(`${PROTOCOL}: the topic codes P-${a} and P-${b} are too close`);
+      }
+    }
+  });
+  const known = new Set(defined);
+  const cited = [
+    ...files('docs', (name) => /\.(?:md|puml)$/.test(name)).filter(
+      (file) => !file.startsWith(join('docs', 'reviews')),
+    ),
+    ...['apps', 'packages', 'tests', 'features'].flatMap((folder) =>
+      files(folder, (name) => /\.(?:tsx?|feature)$/.test(name)),
+    ),
+    ...files('.claude', (name) => name.endsWith('.md')),
+    'CHANGELOG.md',
+  ];
+  for (const file of cited) {
+    for (const [id] of readFileSync(file, 'utf8').matchAll(/\bP-[A-Z]+-\d{2}\b/g)) {
+      if (!known.has(id))
+        problems.push(`${file}: cites the rule ID ${id}, which the protocol lacks`);
+    }
+  }
+  return problems;
+}
+
 function files(folder, keep) {
   return readdirSync(folder, { withFileTypes: true }).flatMap((entry) => {
     if (SKIPPED_FOLDERS.has(entry.name)) return [];
@@ -172,7 +221,7 @@ const cited = titleCitations();
 const citedIds = new Set(cited.map(({ id }) => id));
 const tags = featureTags();
 const selected = new Set(WRITTEN);
-const problems = MATRICES.flatMap(sectionProblems);
+const problems = [...MATRICES.flatMap(sectionProblems), ...ruleProblems()];
 
 for (const { id, matrix, tests, status } of all) {
   if (status !== 'written' || !TEST_FILE.test(tests)) continue;
