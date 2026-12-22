@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Reviewer report of the as-is diagrams, checked against the code: it
+  confirms by a scratch test that a merge kept by its own leader can stay
+  for ever and keep two groups apart.
 - `docs/platform/04-design/as-is-notes.md`: where the code and the design
   documents differ, transitions that look missing, duplicated or tangled
   code, each runner's size, and the test-side findings, as input for a
