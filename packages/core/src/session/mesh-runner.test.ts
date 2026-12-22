@@ -396,6 +396,39 @@ describe('MeshRunner', () => {
     expect(told()).toEqual([1, 2, 3].map((on) => [on, [BEN, CHLOE]]));
   });
 
+  it('SC-27: a quiet link that carries messages again is a link change, as a new link: the end on which it was quiet sends its `LinkState` again, its peer, whose `LinkState` names it again, sends its own again, the routes over it change (`routeChanged`), and a `LinkState` that changes nothing sends none', async () => {
+    const { world, mesh, sent, routes } = anasMeshWith(ben, chloe);
+    const told = () =>
+      sent.mock.calls.flatMap(([on, bytes]) => {
+        const { t, from, body } = JSON.parse(String.fromCharCode(...bytes));
+        return t === 'LinkState' && from === toBase64Url(ana.bytes) ? [[on.value, body.links]] : [];
+      });
+    // Ben tells his links with Ana and Chloe; then only Ben's link carries messages, Chloe's goes quiet.
+    mesh.message({ value: 1 }, linkState(ben, [ana, chloe], 3));
+    mesh.message({ value: 2 }, linkState(chloe, [ana, ben], 3));
+    await world.pass(HEARTBEAT_INTERVAL);
+    mesh.message({ value: 1 }, linkState(ben, [ana, chloe], 4));
+    await world.pass(LINK_SILENCE - HEARTBEAT_INTERVAL);
+    expect(told()).toEqual([1, 2].map((on) => [on, [BEN]]));
+    // The end on which it was quiet: a message on it tells it again, and Chloe's route is direct again.
+    sent.mockClear();
+    routes.splice(0);
+    mesh.message({ value: 2 }, linkState(chloe, [ana, ben], 5));
+    expect(told()).toEqual([1, 2].map((on) => [on, [BEN, CHLOE]]));
+    expect(routes.map((member) => member.bytes[0])).toEqual([3]);
+    // The other end: Ben, who had left Ana's link out, names it again on it; Ana tells her links again.
+    mesh.message({ value: 1 }, linkState(ben, [chloe], 6));
+    sent.mockClear();
+    mesh.message({ value: 1 }, linkState(ben, [ana, chloe], 7));
+    expect(told()).toEqual([1, 2].map((on) => [on, [BEN, CHLOE]]));
+    // A LinkState that names Ana as the one before did sends none, nor one relayed from elsewhere.
+    sent.mockClear();
+    mesh.message({ value: 1 }, linkState(ben, [ana, chloe], 8));
+    mesh.message({ value: 2 }, linkState(dan, [chloe], 3));
+    mesh.message({ value: 2 }, linkState(dan, [ana, chloe], 4));
+    expect(told()).toEqual([]);
+  });
+
   it('DR-07: a member away from which nothing arrives for `SILENCE_TIMEOUT` is silent only once no route reaches it', async () => {
     const { world, mesh, silent } = anasMeshWith(ben, chloe);
     const told = () => silent.splice(0).map((member) => member.bytes[0]);

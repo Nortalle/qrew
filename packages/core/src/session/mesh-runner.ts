@@ -67,13 +67,15 @@ export interface MeshHost {
 /**
  * An open link of this device; its peer once known; whether it is quiet,
  * nothing having arrived on it for LINK_SILENCE, and the timer that counts
- * it, while its peer is a member not away (message protocol, Relays).
+ * it, while its peer is a member not away; whether the peer's last
+ * LinkState left it out (message protocol, Relays).
  */
 interface Link {
   readonly link: LinkId;
   peer?: ParticipantId;
   quiet: boolean;
   timer?: TimerId;
+  leftOut?: boolean;
 }
 
 /**
@@ -291,6 +293,12 @@ export class MeshRunner {
         // On a QR handshake's link, the newcomer learns its peer from the peer's LinkState.
         const namesSelf = self !== undefined && links.some((peer) => peer.compare(self) === 0);
         if (namesSelf && this.peerOf(link) === undefined) this.name(link, from);
+        // A link that its peer names again after leaving it out is a link change: both ends tell it (Relays).
+        const told = this.openLinkTo(from);
+        if (told !== undefined) {
+          if (namesSelf && told.leftOut === true) this.tellLinks();
+          told.leftOut = !namesSelf;
+        }
       });
     }
     if (envelope.t === 'Away') this.away.add(toBase64Url(from.bytes));
