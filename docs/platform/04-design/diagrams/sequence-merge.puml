@@ -24,7 +24,8 @@ end box
 
 note over benScreens, danTr
   Linking groups again in the message protocol. Starts when a JoinRequest carries a group summary (a reconnection,
-  sequence-network-split and sequence-reconnection) or when a Heartbeat shows another live leader (a former leader,
+  sequence-network-split and sequence-reconnection), when a follower's GroupSeen tells its leader that two groups meet
+  (links that stayed open, sequence-network-split), or when a Heartbeat shows another live leader (a former leader,
   sequence-failover). Port events reach the session logic through callbacks that the port declares; the screens are
   told through the subscribe() listener. One device per participant, named in each lifeline.
   Here Ana and Chloe are linked again; each group numbered an action as entry 13.

@@ -477,6 +477,12 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Message protocol, design and slice plan: a follower that hears two
+  groups meet tells its leader with a new message, `GroupSeen {leader,
+epoch}`, again after `SILENCE_TIMEOUT` until a merge starts; the leader
+  starts the merge as if it had heard that leader; another leader's
+  `GroupSummary` makes two groups meet too, a follower keeping it aside
+  until its own leader's summary comes; `PROTOCOL_VERSION` stays 2 (SC-28).
 - Message protocol, design and slice plan: a group summary lists its
   `members`, the participants that follow its leader, in seniority order,
   and no longer carries a `size`, D-15 counting the members; the kept

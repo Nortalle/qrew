@@ -66,7 +66,8 @@ package "session (application service)" {
     and Back when it is visible again, which it also passes to the
     leadership runner's visible (DR-07). The leadership runner
     receives Away (awayOf), Back (backOf), Leave (leaveOf),
-    Heartbeat, EpochStarted, EpochAck and EntriesRequest;
+    Heartbeat, EpochStarted, EpochAck, EntriesRequest and,
+    on the leader, GroupSeen;
     Entries and Snapshot from its source while it catches up; and
     an Entry from a leader of a newer epoch that this device does
     not follow yet (newerEntry). From the leader it follows, each
@@ -599,6 +600,8 @@ package "session (application service)" {
     - heldEntries : Envelope[0..16] {ordered}
     - mergedIn : Map<ParticipantId, MergedIn>
     - rejoinsAside : RejoinAside[*] {ordered}
+    - seen : GroupSeen [0..1]
+    - summaryAside : GroupSummary [0..1]
     + catchingUp() : boolean
     + silenceOf(member : ParticipantId) : void
     + awayOf(member : ParticipantId) : void
@@ -614,6 +617,7 @@ package "session (application service)" {
     + snapshot(sender : ParticipantId, body : MessageBody, e : Epoch) : void
     + routeChanged(member : ParticipantId) : void
     + groupSummary(body : MessageBody) : void
+    + groupSeen(sender : ParticipantId, body : MessageBody) : void
     + joinRequest(link : LinkId, body : MessageBody) : void
     + returning() : GroupSummary [0..1]
     + newHandshake() : void
@@ -760,7 +764,23 @@ package "session (application service)" {
   end note
   note as MergeRules
     How the leadership runner merges (message protocol,
-    Linking groups again). returning, on a member that
+    Linking groups again). Two groups meet (heartbeat,
+    epochStarted, groupSummary: a message from a member
+    that shows another live leader): the leader starts
+    step 1, its summary to everyone; a follower with no
+    merge under way sends its leader GroupSeen, the other
+    leader and its epoch, kept in seen with a
+    SILENCE_TIMEOUT timer, after which it sends it again
+    while it still hears that group and no merge has
+    started. groupSeen, on the leader: step 1 as if it
+    had heard that leader, at once even while it catches
+    up; dropped when it names itself, during another
+    merge, or when it names the leader and epoch of a
+    summary in mergedIn. With no merge under way,
+    another leader's summary starts step 1 on the
+    leader, and a follower keeps it in summaryAside for
+    SILENCE_TIMEOUT, so that its own leader's summary
+    finds it. returning, on a member that
     comes back, gives the summary of its group, a group
     of one when it hears no other member, and the same
     one for a repeat; it starts the merge.

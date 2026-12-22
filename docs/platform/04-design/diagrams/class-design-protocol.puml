@@ -131,6 +131,7 @@ package "protocol (depends on domain)" {
     ResyncRequest
     Snapshot
     GroupSummary
+    GroupSeen
     Leave
   }
   abstract class MessageBody <<value object>>

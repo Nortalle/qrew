@@ -56,14 +56,25 @@ else
   chloeTr ->> danTr : Entry {n: 13, epoch: {epoch: 2, leader: Chloe}, kind: action, subject: Dan}
 end
 
-== Chloe comes back through a reconnection with Ana (SC-28) ==
-
+alt Chloe comes back through a reconnection with Ana (SC-28)
 ref over anaTr, chloeTr
   QR handshake between Chloe and Ana, up to the open link (sequence-qr-handshake)
 end ref
 chloeTr ->> anaTr : JoinRequest {participant, rejoin, group: summary of Chloe's group}
+else The link between Ben and Dan, which stayed open, carries messages again (SC-28)
+danTr ->> benTr : Heartbeat {leader: Chloe, ...} (envelope e: 2)
+note over benTr : A member that follows another live leader:\ntwo groups meet; Ben follows Ana, with no merge under way.
+benTr ->> anaTr : GroupSeen {leader: Chloe, epoch: 2}
+benTr ->> danTr : Heartbeat {leader: Ana, ...} (envelope e: 1)
+danTr ->> chloeTr : GroupSeen {leader: Ana, epoch: 1}
+note over anaLogic, chloeLogic
+  Each leader runs step 1 as if it had heard the other: it sends its GroupSummary
+  to everyone it reaches. If a GroupSeen is lost, or its leader is busy with another
+  merge, Ben or Dan sends it again SILENCE_TIMEOUT later while the groups still meet.
+end note
+end
 ref over anaLogic, danTr
-  Merging two groups (sequence-merge): D-15 keeps Chloe's branch by epoch;
-  Ben is told that his actions were discarded; all four show the kept app state
+  Merging two groups (sequence-merge): D-15 keeps Chloe's branch by its later last action;
+  Ben is told that its actions were discarded; all four show the kept app state
 end ref
 @enduml
