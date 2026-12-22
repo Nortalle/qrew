@@ -1,4 +1,4 @@
-import { HEARTBEAT_INTERVAL } from '@qrew/core';
+import { HEARTBEAT_INTERVAL, LINK_OPEN_TIMEOUT } from '@qrew/core';
 import { FakeWorld } from '@qrew/core/testing';
 import { describe, expect, it } from 'vitest';
 import { type Device, device, join, typesReceived } from './devices.ts';
@@ -242,6 +242,35 @@ describe('Network split', () => {
       expect(epochOf(member)).toBe(epochOf(leader));
     }
     expect(epochOf(leader)).toBeGreaterThanOrEqual(3);
+  });
+
+  it('SC-28: a pair whose forwarded handshake ended relayed before the split links once the groups are linked again', async () => {
+    const world = new FakeWorld();
+    const devices = NAMES.slice(0, 4).map((name, at) => device(world, name, at + 1));
+    const [ana, ben, chloe, dan] = four(devices);
+    ana.logic.createSession('test-app');
+    ana.logic.setDisplayName('Ana');
+    await world.settle();
+    await join(world, ana, ben, 'Ben');
+    // Ben's forwarded handshake with Chloe never opens its link: it ends relayed (SC-09).
+    world.network.holdInChecks('Ben');
+    await join(world, ana, chloe, 'Chloe');
+    await world.pass(LINK_OPEN_TIMEOUT);
+    world.network.stopHolding('Ben');
+    await join(world, ana, dan, 'Dan');
+    await world.pass(HEARTBEAT_INTERVAL);
+    expect(world.network.openLinks('Ben')).toHaveLength(2);
+    split(world, ['Ana', 'Ben'], ['Chloe', 'Dan']);
+    await world.pass(10_000);
+    for (const one of ['Ana', 'Ben']) {
+      for (const other of ['Chloe', 'Dan']) world.network.carryAgain(one, other);
+    }
+    await world.pass(15_000);
+    const [leader] = devices.filter((member) => follows(member, member));
+    if (leader === undefined) throw new Error('expected a leader');
+    for (const member of devices) expect(follows(member, leader)).toBe(true);
+    expect(world.network.openLinks('Ben')).toHaveLength(3);
+    expect(world.network.openLinks('Chloe')).toHaveLength(3);
   });
 
   it("SC-28, SC-12: an app of maximum 3, a session of two split, each group admitting a newcomer: once the groups are linked again, the other group's newcomer is refused, shows `fullAfterMerge` and has left, the three others follow one leader and show the kept branch's app state", async () => {
