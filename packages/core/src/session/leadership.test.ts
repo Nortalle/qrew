@@ -1463,6 +1463,83 @@ describe('SessionLogic, two groups that meet', () => {
   });
 });
 
+describe('SessionLogic, a kept leader that catches up from its own follower', () => {
+  it("SC-28: a kept leader whose own follower holds entries that it does not catches up from that follower before it numbers `participant-rejoined` or sends a merge `Snapshot`, so that the merge `Snapshot` holds them; meanwhile it drops a `JoinRequest` and a `ResyncRequest` from a member of the other summary, refuses another returner with `busy`, and keeps no `mergedIn` record; once caught up, the other group's next `ResyncRequest` gets its merge `Snapshot`", async () => {
+    const { world, ana, ben, chloe, dan } = await sessionWith(4);
+    split(world, ['Ana', 'Ben', 'Chloe'], ['Dan']);
+    await world.pass(10_000);
+    // Ana's action reaches Chloe, not Ben, and Ana goes silent: Ben leads, Chloe's EpochAck lost.
+    world.network.drop('Ana', 'Ben', ['Entry']);
+    ana.logic.proposeAction('by Ana');
+    await world.settle();
+    world.network.silence('Ana');
+    world.network.drop('Chloe', 'Ben', ['EpochAck']);
+    while (!follows(ben, ben)) await world.pass(100);
+    world.network.carryAgain('Chloe', 'Ben');
+    const before = ben.logic.replica?.session.last.n ?? fail('expected a replica');
+    expect(entriesAfter(chloe, before)).toEqual(['by Ana']);
+    const bens = sentBy(ben);
+    // Once Ben has started the merge's epoch, before Chloe's EpochAck reaches him, Dan and Ana ask him.
+    let meanwhile: Sent[] | undefined;
+    const send = Object.getPrototypeOf(ben.transport).send.bind(ben.transport);
+    vi.spyOn(ben.transport, 'send').mockImplementation((link, bytes) => {
+      send(link, bytes);
+      const sent: Sent & { readonly e: number } = JSON.parse(decodeUtf8(bytes) ?? '');
+      if (sent.t !== 'EpochStarted' || sent.e !== 3 || meanwhile !== undefined) return;
+      meanwhile = [];
+      world.clock.setTimer(0, () => {
+        const asked = sentBy(ben);
+        const group = (device: TestDevice, to?: TestDevice) =>
+          device.logic.replica?.session.summary([idOf(device)], to && idOf(to)) ?? fail('replica');
+        arrives(world, ben, 'Ben', dan, epoch(2), {
+          t: 'JoinRequest',
+          body: { participant: idOf(dan), realAddress: false, group: group(dan, ben) },
+        });
+        arrives(world, ben, 'Ben', dan, epoch(2), { t: 'ResyncRequest', body: lastBody(dan) });
+        arrives(world, ben, 'Ben', ana, epoch(1), {
+          t: 'JoinRequest',
+          body: { participant: idOf(ana), realAddress: false, group: group(ana) },
+        });
+        meanwhile = asked();
+        expect(ben.logic.replica?.session.last.n).toBe(before);
+      });
+    });
+    // The split ends for Ben's group: the two groups meet while Ben, a new leader, still catches up.
+    // Ben's Snapshots to Dan are lost.
+    world.network.carryAgain('Ben', 'Dan');
+    world.network.carryAgain('Chloe', 'Dan');
+    world.network.drop('Ben', 'Dan', ['Snapshot']);
+    world.network.drop('Chloe', 'Dan', ['Snapshot']);
+    await world.pass(3000);
+    expect(epochOf(ben)).toBe(3);
+    // Meanwhile: nothing to Dan, busy to Ana, nothing numbered.
+    expect(
+      (meanwhile ?? fail('expected the merge')).flatMap(({ t, to, body }) =>
+        t === 'LinkState' ? [] : [[t, to, body]],
+      ),
+    ).toEqual([['JoinRefused', encodedId(ana), { reason: 'busy' }]]);
+    // Ben catches up from Chloe first, then numbers Dan rejoined and sends him the merge Snapshot.
+    const kinds = typesOf(bens());
+    expect(sentTo(bens(), 'EntriesRequest')).toEqual([encodedId(chloe)]);
+    expect(kinds.indexOf('EntriesRequest')).toBeLessThan(kinds.indexOf('Snapshot'));
+    expect(entriesAfter(ben, before).slice(0, 2)).toEqual(['by Ana', 'participantRejoined']);
+    expect(sentTo(bens(), 'Snapshot')).toEqual([encodedId(dan)]);
+    // Its merge Snapshot ends at Ana's action.
+    const snapshot = bens().find(({ t }) => t === 'Snapshot') ?? fail('expected a Snapshot');
+    expect(snapshot.body['lastAction']).toEqual({
+      n: before + 1,
+      epoch: { epoch: 1, leader: encodedId(ana) },
+    });
+    // Dan's next ResyncRequest, JOIN_RETRY after the decision, gets the merge Snapshot, which he adopts.
+    world.network.restore('Dan');
+    const after = sentBy(ben);
+    await world.pass(JOIN_RETRY);
+    expect(sentTo(after(), 'Snapshot')).toEqual([encodedId(dan)]);
+    expect(follows(dan, ben)).toBe(true);
+    expect(dan.shown()?.appState).toEqual(ben.shown()?.appState);
+  });
+});
+
 describe("SessionLogic, a device in both summaries without the kept leader's `EpochStarted`", () => {
   it("SC-28: a device in both summaries of a decided merge whose kept leader's `EpochStarted` is lost, that leader still heard, sends it `ResyncRequest` `JOIN_RETRY` after the decision, again after each such wait; the kept leader answers with that `EpochStarted` again, `to` set to that device, which follows it and ends its part of the merge; a `ResyncRequest` in the merge's epoch gets no `EpochStarted`", async () => {
     const { world, ana, ben, chloe, dan } = await sessionWith(4);
