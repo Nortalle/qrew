@@ -817,14 +817,16 @@ package "session (application service)" {
     merge under way sends its leader GroupSeen, the other
     leader and its epoch, kept in seen with a
     SILENCE_TIMEOUT timer, after which it sends it again
-    while it still hears that group and no merge has
-    started. groupSeen, on the leader: step 1 as if it
+    while it still hears that group, that leader's latest
+    Heartbeat (beats) still naming itself, and no merge
+    has started. groupSeen, on the leader: step 1 as if it
     had heard that leader, at once even while it catches
     up, the pairs rule included (meetAsLeader: only the
     smallest live leader starts, with the next smallest); dropped when it names itself, during another
     merge, when it names the leader and epoch of a
     summary in mergedIn, or when that leader's last
-    Heartbeat names this leader in its epoch; a device
+    Heartbeat (beats) names another leader than itself,
+    this one or any other; a device
     that does not lead drops every GroupSeen.
     Over the app's maximum: at the
     decision, the kept leader asks Session.mergeAdmission

@@ -513,6 +513,11 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Message protocol and design: a follower repeats `GroupSeen` only while
+  the named device's latest message shows that it leads, and a leader
+  drops a `GroupSeen` naming a device whose last `Heartbeat` names another
+  leader, so that a stale one no longer holds a merge with a partner that
+  leads nothing.
 - Message protocol and design: a follower that hears the leader it
   follows leading an epoch above its own, with no merge under way, counts
   that leader as resumed after a reload and its leadership as ended at
