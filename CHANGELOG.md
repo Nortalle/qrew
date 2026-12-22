@@ -467,6 +467,10 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
   sends on it its messages to everyone, so that the relays carry messages
   across a link that stopped carrying them before `SILENCE_TIMEOUT`; a
   message on it tells it and uses it again (SC-27).
+- A new leader's `ENTRIES_WAIT` counts from its first request for each
+  page: a request sent again on a route change, a link that becomes quiet
+  or carries again included, does not count it again, so that route
+  changes keep K4's worst case at 9 s.
 
 ### Changed
 

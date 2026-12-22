@@ -395,10 +395,13 @@ export class LeadershipRunner {
     else this.requestEntries();
   }
 
-  /** The route to the member changed: a source is asked again, or given up when no route reaches it. */
+  /**
+   * The route to the member changed: a source is asked again, within the
+   * same ENTRIES_WAIT, or given up when no route reaches it (Catching up).
+   */
   routeChanged(member: ParticipantId): void {
     if (this.role !== 'catchingUp' || this.source?.member.compare(member) !== 0) return;
-    if (this.mesh.reaches(member)) this.requestEntries();
+    if (this.mesh.reaches(member)) this.requestEntries(true);
     else this.giveUp();
   }
 
@@ -927,8 +930,13 @@ export class LeadershipRunner {
     else this.giveUp();
   }
 
-  /** Asks the source for the page after its own last entry, and waits ENTRIES_WAIT for it. */
-  private requestEntries(): void {
+  /**
+   * Asks the source for the page after its own last entry, and waits
+   * ENTRIES_WAIT for it, counted from the first request for that page: a
+   * request sent again on a route change does not count it again, so that
+   * route changes do not extend it (Catching up, K4).
+   */
+  private requestEntries(again = false): void {
     const last = this.host.replica()?.session.last;
     const source = this.source;
     if (last === undefined || source === undefined) return;
@@ -936,7 +944,7 @@ export class LeadershipRunner {
       t: 'EntriesRequest',
       body: { lastSequence: last.n, lastEntryEpoch: last.entryEpoch },
     });
-    this.wait(ENTRIES_WAIT, () => this.giveUp());
+    if (!again || this.timer === undefined) this.wait(ENTRIES_WAIT, () => this.giveUp());
   }
 
   /** A source that no route reaches, or that does not answer: the next longest log, or its own. */

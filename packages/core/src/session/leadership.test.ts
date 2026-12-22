@@ -575,7 +575,8 @@ describe('SessionLogic, a new leader catching up', () => {
     await world.settle();
     expect(requests(chloe).length).toBeGreaterThan(1);
     expect(requests(dan)).toHaveLength(0);
-    await world.pass(ENTRIES_WAIT - 1);
+    // ENTRIES_WAIT counts from the first request for the page, not from the route change (K4).
+    await world.pass(ENTRIES_WAIT / 2 - 1);
     expect(requests(dan)).toHaveLength(0);
     await world.pass(1);
     // Chloe given up, Ben fetches Dan's shorter log, then leads, Ana disconnected.
@@ -585,6 +586,39 @@ describe('SessionLogic, a new leader catching up', () => {
     ben.logic.proposeAction('third');
     await world.settle();
     expect(ben.logic.replica?.session.last.n).toBe(own + 3);
+  });
+
+  it('K4: a source whose route changes without closing, a link becoming quiet then carrying again, is given up `ENTRIES_WAIT` after the first request for each page', async () => {
+    const { world, ana, ben, chloe, dan } = await longerLogs();
+    // Ben's and Chloe's link carries nothing either way: quiet at both ends, Dan relays between them.
+    world.network.drop('Chloe', 'Ben');
+    world.network.drop('Ben', 'Chloe');
+    world.network.drop('Chloe', 'Dan', ['Entries']);
+    const sent = sentBy(ben);
+    const requests = (to: TestDevice) =>
+      sent().filter(({ t, to: receiver }) => t === 'EntriesRequest' && receiver === encodedId(to));
+    // Ana's links close: no route goes through her.
+    closeAll(ana, 'Ana', world);
+    await world.pass(SILENCE_TIMEOUT);
+    expect(follows(dan, ben)).toBe(true);
+    expect(requests(chloe)).toHaveLength(1);
+    const first = world.clock.now();
+
+    // Halfway, their link carries messages again, Chloe's answers still lost: Ben asks again, directly.
+    await world.pass(ENTRIES_WAIT / 2);
+    world.network.restore('Chloe');
+    world.network.drop('Chloe', 'Ben', ['Entries']);
+    world.network.drop('Chloe', 'Dan', ['Entries']);
+    chloe.visibility.hide();
+    await world.settle();
+    chloe.visibility.show();
+    await world.settle();
+    expect(requests(chloe).length).toBeGreaterThan(1);
+    // Chloe is given up ENTRIES_WAIT after the first request, for Dan's shorter log.
+    await world.pass(first + ENTRIES_WAIT - 1 - world.clock.now());
+    expect(requests(dan)).toHaveLength(0);
+    await world.pass(1);
+    expect(requests(dan)).toHaveLength(1);
   });
 
   it('SC-19: a new leader gives up at once a source that no route reaches, as it chooses its source or once the route to it is gone', async () => {
