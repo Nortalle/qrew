@@ -758,7 +758,9 @@ package "session (application service)" {
     latest per leader, a pair once both name each other in to;
     partner: the other leader of the pair, which its
     summary's to and, on a leader, its Heartbeat's
-    merging name until the merge ends. followers: its own summary's members:
+    merging name until the merge ends or is dropped,
+    the decision and the kept leader's catching up
+    included. followers: its own summary's members:
     when it leads its group, itself and the connected
     members it hears, in seniority order, without those
     that follow another leader (the returner, a member
@@ -825,9 +827,10 @@ package "session (application service)" {
     leader's own summary alone; otherwise it sends
     its own summary to the returner and both to its
     group, then decides. A returner whose merge holds
-    only its own summary ends it when a summary names
-    its own leader in its epoch: nothing to merge
-    (mergeEnded, no message shown).
+    only its own summary ends it when a summary with no
+    to names its own leader in its epoch: nothing to
+    merge (mergeEnded, no message shown); its leader's
+    summary with a to starts its part as a follower.
     groupSummary: kept, the latest per leader, a later
     one replacing the earlier until the decision; with no merge
     under way, only its own leader's summary of its

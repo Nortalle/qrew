@@ -477,6 +477,11 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Message protocol and design: `merging` names the partner until the merge
+  ends or is dropped, the decision included; the "nothing to merge" answer
+  to a returner carries no `to`, and a summary of its leader with a `to`
+  makes it a follower of a real merge (second design review of 5e, G4,
+  G6).
 - Message protocol, design and slice plan: a leader's undecided merge
   lasts only on evidence of its partner, its summary or its `Heartbeat`
   naming this leader in `merging`, and ends `SILENCE_TIMEOUT` after its
