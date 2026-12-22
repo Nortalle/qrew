@@ -273,7 +273,7 @@ const statusOf = (harness: Harness, name: string) =>
 
 Then("{word}'s device tells her that the session is full", sessionFull);
 
-Then("{word}'s device tells him that the session is full", sessionFull);
+Then("{word}'s device says that the session is full", sessionFull);
 
 /** The newcomer's device says that the session is full, with the app's maximum (sc-12-refused-newcomer). */
 async function sessionFull(

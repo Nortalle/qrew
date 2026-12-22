@@ -446,6 +446,7 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- SC-26 says that Dan's device "says that the session is full", where it said "tells him": the scenarios give their personas no gendered pronoun.
 - Slice plan: three notes for 5c's producer from the third review of its
   design (the returner left out of the kept leader's size and named once
   in `EpochStarted`, `isHeard` for a kept leader that joined later).

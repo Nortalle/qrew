@@ -42,5 +42,5 @@ Feature: Disconnection and resume
     Given the session runs an app that accepts at most 3 participants
     And Ben is disconnected
     When Dan tries to join the session through a QR handshake with Ana
-    Then Dan's device tells him that the session is full
+    Then Dan's device says that the session is full
     And Ben is still a participant of the session
