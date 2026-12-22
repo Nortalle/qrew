@@ -1599,6 +1599,56 @@ describe('SessionLogic, GroupSeen', () => {
   });
 });
 
+describe('SessionLogic, GroupSeen again, while catching up, and the smaller identifier', () => {
+  it('SC-28: a follower sends its leader `GroupSeen` again `SILENCE_TIMEOUT` later while it still hears that group and no merge has started; a leader starts step 1 on a `GroupSeen` at once even while it catches up; a leader whose identifier is the larger starts nothing on it', async () => {
+    const { world, ana, ben, dan } = await sessionWith(4);
+    world.network.silence('Chloe');
+    await danSilent(world);
+    // Ben hears Dan lead, every second; Ana never gets Ben's GroupSeen, nor Dan's messages.
+    world.network.drop('Ben', 'Ana', ['GroupSeen']);
+    arrives(world, ben, 'Ben', dan, epoch(2), linksOf([ana, ben]));
+    const bens = sentBy(ben);
+    const seen = () => bens().filter(({ t, from }) => t === 'GroupSeen' && from === encodedId(ben));
+    for (let second = 0; second <= SILENCE_TIMEOUT / HEARTBEAT_INTERVAL; second += 1) {
+      arrives(world, ben, 'Ben', dan, epoch(2), leading(dan));
+      await world.pass(HEARTBEAT_INTERVAL);
+    }
+    expect(seen().map(({ to, body }) => [to, body])).toEqual(
+      [1, 2].map(() => [encodedId(ana), { leader: encodedId(dan), epoch: 2 }]),
+    );
+
+    // Chloe, a new leader still catching up (Dan's EpochAck lost), starts at once on a GroupSeen naming Ben.
+    const other = await sessionWith(4);
+    other.world.network.silence('Ana');
+    other.world.network.silence('Ben');
+    other.world.network.drop('Dan', 'Chloe', ['EpochAck']);
+    while (!follows(other.chloe, other.chloe)) await other.world.pass(100);
+    const chloes = sentBy(other.chloe);
+    arrives(other.world, other.chloe, 'Chloe', other.dan, epoch(epochOf(other.chloe) ?? 1), {
+      t: 'GroupSeen',
+      body: { leader: idOf(other.ben), epoch: epoch(1) },
+    });
+    const own = chloes().filter(
+      ({ t, from }) => t === 'GroupSummary' && from === encodedId(other.chloe),
+    );
+    expect(own.map(({ body }) => body['to'])).toContain(encodedId(other.ben));
+
+    // Chloe leading her group of a split, larger than Ana: a GroupSeen naming Ana starts nothing.
+    const third = await sessionWith(4);
+    split(third.world, ['Ana', 'Ben'], ['Chloe', 'Dan']);
+    await third.world.pass(10_000);
+    const thirds = sentBy(third.chloe);
+    arrives(third.world, third.chloe, 'Chloe', third.dan, epoch(2), {
+      t: 'GroupSeen',
+      body: { leader: idOf(third.ana), epoch: epoch(1) },
+    });
+    await third.world.pass(HEARTBEAT_INTERVAL);
+    expect(
+      thirds().filter(({ t, from }) => t === 'GroupSummary' && from === encodedId(third.chloe)),
+    ).toEqual([]);
+  });
+});
+
 /** A Heartbeat of this member as the leader of its own group in that epoch, naming a partner in `merging`. */
 const leading = (member: TestDevice, merging?: TestDevice): Message => ({
   t: 'Heartbeat',
@@ -1714,6 +1764,47 @@ describe('SessionLogic, an undecided merge', () => {
     await world.pass(100 + HEARTBEAT_INTERVAL);
     expect(shown()).toBeNull();
     expect(epochOf(ana)).toBe(1);
+  });
+
+  it("SC-28: a partner whose `Heartbeat` names another leader frees the leader's undecided merge `SILENCE_TIMEOUT` after its last evidence; SC-24: a merge that a returner's view started, its named leader silent, ends the same way though the returner is heard, after which the leader refuses no returner with `busy`, and the returner's `JOIN_RETRY` goes on until the merge's outcome, its group then merged with the leader's", async () => {
+    const { world, ana, ben, chloe, dan } = await sessionWith(4);
+    world.network.silence('Chloe');
+    await danSilent(world);
+    // Dan's links, told again, name Ben: Ana passes nothing of Dan's on to him.
+    arrives(world, ana, 'Ana', dan, epoch(2), linksOf([ana, ben]));
+    const anas = sentBy(ana);
+    const shown = () => mergingOf(anas()).at(-1);
+    // Dan leads and names Ana in merging, then follows Chloe: his last evidence frees Ana later.
+    arrives(world, ana, 'Ana', dan, epoch(2), leading(dan));
+    arrives(world, ana, 'Ana', dan, epoch(2), leading(dan, ana));
+    await world.pass(1000);
+    arrives(world, ana, 'Ana', dan, epoch(3), {
+      t: 'Heartbeat',
+      body: { leader: idOf(chloe), ...lastBody(dan) },
+    });
+    await world.pass(SILENCE_TIMEOUT - 1000 - 100);
+    expect(shown()).toBe(encodedId(dan));
+    await world.pass(100 + HEARTBEAT_INTERVAL);
+    expect(shown()).toBeNull();
+
+    // SC-24: Ana alone; Ben leads Chloe, then goes silent while Chloe, still following him, reads Ana's code.
+    const other = await sessionWith(3);
+    await cutOff(other.world, other.ana, 'Ana');
+    expect(follows(other.chloe, other.ben)).toBe(true);
+    other.world.network.silence('Ben');
+    const others = sentBy(other.ana);
+    const chloes = sentBy(other.chloe);
+    await comeBack(other.world, other.chloe, other.ana);
+    await other.world.pass(HEARTBEAT_INTERVAL);
+    expect(mergingOf(others()).at(-1)).toBe(encodedId(other.ben));
+    await other.world.pass(SILENCE_TIMEOUT);
+    expect(mergingOf(others()).at(-1)).toBeNull();
+    expect(sentTo(others(), 'JoinRefused')).toEqual([]);
+    // Chloe's JoinRequest goes again JOIN_RETRY later; she leads once Ben is silent for her, and they merge.
+    await other.world.pass(10_000);
+    expect(typesOf(chloes()).filter((t) => t === 'JoinRequest').length).toBeGreaterThanOrEqual(2);
+    expect(follows(other.chloe, other.ana) || follows(other.ana, other.chloe)).toBe(true);
+    expect(typesOf(others())).not.toContain('JoinRefused');
   });
 
   it("SC-28: a follower's merge started by its leader's summary ends undecided when its leader's `Heartbeat` names no partner in `merging`; after it, it sends `GroupSeen` again", async () => {
