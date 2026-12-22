@@ -114,6 +114,15 @@ window.qrewHarness = {
   holdInChecks: (name) => world.network.holdInChecks(name),
   cutOff: (name) => world.network.cutOff(name),
   silence: (name) => world.network.silence(name),
+  carryAgain: (one, other) => world.network.carryAgain(one, other),
+  split: (one, other) => {
+    for (const a of one) {
+      for (const b of other) {
+        world.network.drop(a, b);
+        world.network.drop(b, a);
+      }
+    }
+  },
   disconnect: (name) => {
     const { transport } = device(name).fakes;
     for (const link of world.network.openLinks(name)) transport.close(link);

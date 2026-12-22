@@ -11,6 +11,8 @@ export class Harness {
   readonly names: string[] = [];
   /** The devices that a step silenced: nothing passes between them and the others (SC-19). */
   readonly silenced: string[] = [];
+  /** The groups of each network split, whose devices hear nothing of each other (SC-27, SC-28). */
+  readonly splits: (readonly [readonly string[], readonly string[]])[] = [];
   /** The devices whose participant left the session (SC-19, SC-29). */
   readonly left: string[] = [];
   /** The newcomers that the session refused (SC-12, SC-13). */
@@ -143,6 +145,27 @@ export class Harness {
     this.silenced.push(name);
   }
 
+  /** Nothing passes between the two groups from now on, their links open (SC-27, SC-28). */
+  async split(one: readonly string[], other: readonly string[]): Promise<void> {
+    await this.page.evaluate(([a, b]) => window.qrewHarness.split(a, b), [one, other] as const);
+    this.splits.push([one, other]);
+  }
+
+  /**
+   * Two devices on either side of a split are on one network again, for a
+   * QR handshake between them: their messages pass, on any link (SC-28).
+   */
+  async meetAcrossSplit(one: string, other: string): Promise<void> {
+    const across = this.splits.some(
+      ([a, b]) => (a.includes(one) && b.includes(other)) || (a.includes(other) && b.includes(one)),
+    );
+    if (across)
+      await this.page.evaluate(([a, b]) => window.qrewHarness.carryAgain(a, b), [
+        one,
+        other,
+      ] as const);
+  }
+
   /** Every link of the device closes; it is silent to the others until it comes back (SC-22, SC-24). */
   async disconnect(name: string): Promise<void> {
     await this.page.evaluate((d) => window.qrewHarness.disconnect(d), name);
@@ -151,7 +174,8 @@ export class Harness {
 
   /** The device came back: the others hear it again (SC-24). */
   cameBack(name: string): void {
-    this.silenced.splice(this.silenced.indexOf(name), 1);
+    const at = this.silenced.indexOf(name);
+    if (at !== -1) this.silenced.splice(at, 1);
   }
 
   /** The devices of the session that hear each other, the silenced ones, those that left and those refused left out. */

@@ -128,8 +128,17 @@ async function comeBack(
   returner: string,
   participant: string,
 ): Promise<void> {
+  await harness.meetAcrossSplit(returner, participant);
   await showOffer(page, harness, participant);
-  await harness.device(returner).getByRole('button', { name: READ_A_CODE }).click();
+  const device = harness.device(returner);
+  const primary = device.getByRole('button', { name: READ_A_CODE });
+  if (await primary.isVisible()) {
+    await primary.click();
+  } else {
+    // Not disconnected itself, but others are: "Read a code" is in the Session menu (SC-28).
+    await device.getByRole('button', { name: CONTROLS.session }).click();
+    await device.getByRole('menuitem', { name: READ_A_CODE }).click();
+  }
   await reach(page, harness, returner, 'sc-07-scanning');
   await readCode(harness, returner, participant);
   await reach(page, harness, returner, 'sc-07-answer-shown');
@@ -143,8 +152,14 @@ async function comeBack(
 When(
   '{word} comes back through a reconnection with {word}',
   async ({ page, harness }, returner: string, participant: string) => {
+    const cutOff = harness.silenced.includes(returner);
     await comeBack(page, harness, returner, participant);
-    await expect(statusesOf(harness, returner)).toHaveText('Connected to the others again');
+    if (cutOff) {
+      await expect(statusesOf(harness, returner)).toHaveText('Connected to the others again');
+      return;
+    }
+    // A leader of the other group of a split: the merge ends once the kept leader caught up and numbered it (SC-28).
+    for (let second = 0; second < 6; second += 1) await harness.pass(HEARTBEAT_INTERVAL);
   },
 );
 

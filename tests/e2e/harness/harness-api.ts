@@ -52,6 +52,10 @@ export interface HarnessApi {
   cutOff(name: string): void;
   /** Nothing passes between the device and the others, its links open (SC-19). */
   silence(name: string): void;
+  /** Nothing passes between a device of one group and a device of the other, their links open (SC-27, SC-28). */
+  split(one: readonly string[], other: readonly string[]): void;
+  /** The messages between these two devices pass again, both ways, on any link (SC-28). */
+  carryAgain(one: string, other: string): void;
   /** Every open link of the device closes: nothing passes between it and the others (SC-22). */
   disconnect(name: string): void;
   openLinks(name: string): number;
