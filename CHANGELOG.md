@@ -437,6 +437,10 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Message protocol, design and slice plan, after the third review of 5c's
+  design: a merge's repeat compares the epoch, leader and `lastSequence` of
+  the summary merged, and the kept leader drops its record of a merge only
+  once the participant's last entry is in the merge's entry epoch.
 - Message protocol, design and slice plan: a follower of a merge's kept
   group ends its part of the merge at the `EpochStarted` it follows, even
   with one summary of the two.

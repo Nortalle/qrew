@@ -750,13 +750,14 @@ package "session (application service)" {
     MergedIn: the other group's summary that it
     merged and its own that it sent. A later
     joinRequest of a participant in mergedIn is a
-    repeat only when its group has the epoch and
-    leader of the summary merged: its own summary and
-    its Snapshot go again; any other starts a new
-    merge. The record goes once that participant
-    follows it (its Heartbeat names this device in
-    the merge's epoch or a later one) or is numbered
-    disconnected (step 4). Its own leader's branch
+    repeat only when its group has the epoch, leader
+    and lastSequence of the summary merged: its own
+    summary and its Snapshot go again; any other
+    starts a new merge. The record goes once that
+    participant adopted its merge Snapshot (its
+    Heartbeat's last entry in the merge's entry epoch
+    or a later one; naming this device is not
+    enough) or is numbered disconnected (step 4). Its own leader's branch
         kept, the merge ends and it follows that leader's
     EpochStarted as any. A follower of the kept group
     ends its merge at the EpochStarted it follows
