@@ -477,6 +477,9 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Platform mockups: the French name of the Dismiss button, « Fermer le
+  message », and "Read a code" in the Session menu whenever a participant
+  is disconnected, this device or another (SC-28).
 - Message protocol, design and slice plan: a participant that still
   follows a leader and reads a code, its summary of one naming that
   leader, starts no merge: the leader answers with its own summary, and
