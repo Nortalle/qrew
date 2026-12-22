@@ -437,6 +437,8 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- `sequence-merge`: D-15 decided by the later last action, `lastAction` in
+  the summaries, and traced to SC-24 for the abandoned merge.
 - Message protocol, design and slice plan: one rule for a merge's kept
   leader that vanishes: a device decided against its own branch abandons
   the merge at the kept leader's silence, before any election and with no

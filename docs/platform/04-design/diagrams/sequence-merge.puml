@@ -1,6 +1,6 @@
 @startuml
 title Merging two groups: one branch is kept
-' Traces: SC-28
+' Traces: SC-24, SC-28
 skinparam shadowing false
 skinparam defaultFontName sans-serif
 skinparam sequenceMessageAlign center
@@ -35,9 +35,9 @@ note over anaLogic
   no Welcome; refuses any other
   JoinRequest with busy meanwhile.
 end note
-anaTr ->> benTr : GroupSummary {size: 2, epoch: 1, leader: Ana, history}
-anaTr ->> chloeTr : GroupSummary {size: 2, epoch: 1, leader: Ana, history}
-chloeTr ->> anaTr : GroupSummary {size: 2, epoch: 2, leader: Chloe, history}
+anaTr ->> benTr : GroupSummary {size: 2, lastAction: 13 of epoch 1, epoch: 1, leader: Ana, history}
+anaTr ->> chloeTr : GroupSummary {size: 2, lastAction: 13 of epoch 1, epoch: 1, leader: Ana, history}
+chloeTr ->> anaTr : GroupSummary {size: 2, lastAction: 13 of epoch 2, epoch: 2, leader: Chloe, history}
 anaTr ->> benTr : GroupSummary (Chloe's, relayed by Ana)
 chloeTr ->> danTr : GroupSummary (Ana's and Chloe's)
 note over benTr, danTr
@@ -53,7 +53,8 @@ else
   chloeDomain --> chloeLogic : Chloe's group
 end
 note over anaDomain, chloeDomain
-  D-15: same size (2 and 2), then the higher epoch: 2.
+  D-15: same size (2 and 2), then the later last
+  action: entry 13 of epoch 2.
   Fork point: the last sequence number numbered in the
   same entry epoch (number and leader) in both
   histories: 10.
