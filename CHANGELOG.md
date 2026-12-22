@@ -477,6 +477,10 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Framing and message protocol: D-15's precision of 2026-12-22 is worded as
+  decided during slice 5 under the maintainer's standing go for Step 6,
+  and Choices states the accepted cost of a refused device that leaves
+  before a kept leader vanishes (second design review of 5e, G7).
 - `sequence-network-split` and the message protocol's ordering table: with
   links that stayed open, only the leader with the smaller identifier
   starts the merge, the other on the summary that names it (second design

@@ -994,8 +994,9 @@ as a newcomer, its language and sound choice kept (DR-10).
   breaks rings only most of the time.
 
 - **Over the app's maximum, the other group's newest are refused, named
-  in the kept leader's `EpochStarted`.** Chosen during 5e's design review
-  with the maintainer, recorded under D-15 (made precise on 2026-12-22),
+  in the kept leader's `EpochStarted`.** Decided on 2026-12-22 during slice
+  5's design review, under the maintainer's standing go for Step 6, and
+  recorded under D-15 (made precise on 2026-12-22),
   before any build of slice 5 is deployed, so `PROTOCOL_VERSION` stays 2.
   A disconnected participant keeps its place, so only newcomers admitted
   in both groups during the split can exceed the maximum, which makes the
@@ -1013,6 +1014,14 @@ as a newcomer, its language and sound choice kept (DR-10).
   kept group whose app is running; keeping everyone over the maximum, which
   an app whose rules fix the number of participants cannot take; refusing
   the merge, which leaves two groups of one session that never link again.
+  A known cost, accepted: the kept leader sends `EpochStarted` before it
+  catches up, so a refused device may leave and the kept leader vanish
+  afterwards; the others of its group then abandon the merge and go on
+  with their own log, a place free, and the device has left a session
+  that would have kept it. Leaving only once an entry or a `Heartbeat`
+  shows the kept leader caught up in the merge's epoch would keep it, at
+  the cost of one more condition for a case that needs both groups to
+  have admitted newcomers and the kept leader to vanish within seconds.
 
 ## Versioning
 
