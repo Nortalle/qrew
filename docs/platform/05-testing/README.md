@@ -269,7 +269,8 @@ and ADR-0010 for K4 and K5. The harness is how:
   that the matrix lacks. A row checked by a CI job, a review or another row's
   test is not searched for a citing test. It also fails if a row's linked ID
   has no section, if a section has no row, or if a section names other test
-  files than its row's cell.
+  files than its row's cell. It reports, without failing, each test file
+  whose titles cite an ID whose row does not name that file.
 - A test that realizes a scenario cites its ID: the Gherkin tag (`@SC-17`) for
   an executed feature, its title `<ID>: <scenario name>` otherwise (for
   example `SC-17: Every action is applied in the leader's order`). A test of a

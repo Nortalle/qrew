@@ -6,14 +6,15 @@
 //   or, for a feature file, the scenario's tag selected for the end-to-end run.
 // - Every ID that a test title cites is a row of a matrix.
 // - Reported, not failed: each test file whose titles cite an ID that the
-//   ID's rows do not name in their test cell.
+//   ID's rows do not name in their test cell (by path, or by base name for
+//   a file written without its folder).
 // - The end-to-end selection holds exactly the written rows that name a
 //   feature file, and the desktop selection is part of it.
 // - Each row whose first cell links to a section has that section, a
 //   `### <link text>` heading; each section has a row; a section names the
 //   same test files as its row's cell.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { DESKTOP, WRITTEN } from '../tests/e2e/selection.ts';
 
 const ID = String.raw`[A-Z]+(?:-[A-Z]+)*-?\d+`;
@@ -67,7 +68,7 @@ function anchor(heading) {
 
 /** The set of backticked test files in a text. */
 function testFiles(text) {
-  return new Set(text.match(new RegExp(TEST_FILE.source, 'g')) ?? []);
+  return new Set(text.match(/`[^`]*\.(?:test|spec|contract)\.tsx?`|`[^`]*\.feature`/g) ?? []);
 }
 
 /** Problems between a matrix's linked rows and the sections under its tables. */
@@ -122,6 +123,13 @@ function sectionProblems(matrix) {
     if (!linked.has(heading)) problems.push(`${matrix}: the section ${heading} has no row`);
   }
   return problems;
+}
+
+/** Whether a test cell names a file, by its path or, written without a folder, by its base name. */
+function cellNames(tests, file) {
+  return [...tests.matchAll(/`([^`]+)`/g)].some(
+    ([, path]) => path === file || (!path.includes('/') && path === basename(file)),
+  );
 }
 
 function files(folder, keep) {
@@ -187,7 +195,7 @@ const unnamed = [
       .filter(
         ({ id, file }) =>
           all.some((row) => row.id === id) &&
-          !all.some((row) => row.id === id && row.tests.includes(`\`${file}\``)),
+          !all.some((row) => row.id === id && cellNames(row.tests, file)),
       )
       .map(({ id, file }) => `${id}: ${file}`),
   ),
