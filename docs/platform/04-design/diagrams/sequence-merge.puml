@@ -36,15 +36,16 @@ note over anaLogic
   no Welcome; refuses any other
   JoinRequest with busy meanwhile.
 end note
-anaTr ->> benTr : GroupSummary {members: [Ana, Ben], lastAction: 13 of epoch 1, epoch: 1, leader: Ana, history}
-anaTr ->> chloeTr : GroupSummary {members: [Ana, Ben], lastAction: 13 of epoch 1, epoch: 1, leader: Ana, history}
-chloeTr ->> anaTr : GroupSummary {members: [Chloe, Dan], lastAction: 13 of epoch 2, epoch: 2, leader: Chloe, history}
+anaTr ->> benTr : GroupSummary {members: [Ana, Ben], lastAction: 13 of epoch 1, epoch: 1, leader: Ana, to: Chloe, history}
+anaTr ->> chloeTr : GroupSummary {members: [Ana, Ben], lastAction: 13 of epoch 1, epoch: 1, leader: Ana, to: Chloe, history}
+chloeTr ->> anaTr : GroupSummary {members: [Chloe, Dan], lastAction: 13 of epoch 2, epoch: 2, leader: Chloe, to: Ana, history}
 anaTr ->> benTr : GroupSummary (Chloe's, relayed by Ana)
 chloeTr ->> danTr : GroupSummary (Ana's and Chloe's)
 note over benTr, danTr
   members lists the participants that follow each leader, before the link;
-  their number is the group's size.
-  Every device now has both summaries and decides the same way.
+  their number is the group's size. Each names the other leader in to:
+  a pair, the only two summaries a device decides on (a third leader's
+  is dropped meanwhile). Every device now has the pair and decides the same way.
 end note
 
 par

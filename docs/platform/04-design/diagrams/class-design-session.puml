@@ -736,6 +736,7 @@ package "session (application service)" {
   }
   class Merge {
     + summaries : GroupSummary[0..2]
+    + partner : ParticipantId [0..1]
     + followers : ParticipantId[0..8] {readOnly}
     + returner : RejoinAside [0..1] {readOnly}
     + keptLeader : ParticipantId [0..1]
@@ -746,7 +747,10 @@ package "session (application service)" {
     A merge under way on this device, one at a time
     (message protocol, Linking groups again), which the
     leadership runner's merging tells. summaries: one
-    per leader. followers: its own summary's members:
+    per leader, a pair once both name each other in to;
+    partner: the other leader of the pair, which its
+    summary's to and, on a leader, its Heartbeat's
+    merging name until the merge ends. followers: its own summary's members:
     when it leads its group, itself and the connected
     members it hears, in seniority order, without those
     that follow another leader (the returner, a member
@@ -809,8 +813,20 @@ package "session (application service)" {
     (mergeEnded, no message shown).
     groupSummary: kept, one per leader; with no merge
     under way, only its own leader's summary of its
-    current epoch starts one; with both summaries, it
-    decides (D-15, Branches.chooseKeptBranch). Its
+    current epoch starts one, or, on a leader, one that
+    names it in to (its sender the partner); a leader
+    drops one naming another leader in to, and a third
+    leader's during a merge. Pairs: a merge joins two
+    groups; without a JoinRequest only the leader with
+    the smaller identifier starts it, and none starts
+    one with a leader whose Heartbeat names another
+    partner in merging; a leader whose partner's
+    summary or Heartbeat names another partner drops its
+    merge (unpaired) and starts again while the groups
+    meet. With a pair (each to naming the other's
+    leader, or a returner's own summary and the one
+    naming it), it decides (D-15,
+    Branches.chooseKeptBranch). Its
     branch kept, the leader starts an epoch above both,
     sends EpochStarted naming both summaries' members,
     each once, and catches up from its own group first

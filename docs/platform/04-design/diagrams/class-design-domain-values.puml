@@ -51,6 +51,7 @@ package "domain (depends on nothing)" {
     + members : GroupMember[1..8] {ordered, unique}
     + epoch : Epoch
     + leader : ParticipantId
+    + to : ParticipantId [0..1] {not leader}
     + lastSequence : number
     + lastAction : LogPoint [0..1]
     + left : ParticipantId[0..8]

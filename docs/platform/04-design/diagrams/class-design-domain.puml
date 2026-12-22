@@ -32,7 +32,7 @@ package "domain (depends on nothing)" {
     + follow(leader : ParticipantId, epoch : Epoch, sender : Epoch) : Applied | EntryRefusal
     + adopt(snapshot : Session, sender : Epoch) : Applied | EntryRefusal
     + isPaused() : boolean
-    + summary(members : ParticipantId[1..8]) : GroupSummary
+    + summary(members : ParticipantId[1..8], to : ParticipantId [0..1]) : GroupSummary
     + entriesAfter(n : number, fits : Predicate<Entry[1..16]>) : Entry[0..16]
     + holds(point : LogPoint) : boolean
   }

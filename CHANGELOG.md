@@ -477,6 +477,13 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Message protocol, design and slice plan: a merge joins a pair of groups.
+  A group summary names its partner (`to`), a leader's `Heartbeat` names
+  it while the merge is undecided (`merging`), only the leader with the
+  smaller identifier starts a merge without a `JoinRequest`, a third
+  leader's summary is dropped during a merge, and an unpaired leader drops
+  its merge and starts again; three groups or more merge pair by pair
+  (design review of 5e, F2).
 - Message protocol, design and slice plan: a returning participant that
   still follows a leader sends as its `group` its view of that leader's
   group, that leader among its members, so that the summary passes
