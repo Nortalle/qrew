@@ -99,6 +99,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   build, with a check that only English and French strings ship.
 - Reviewer reports of slice 2: implementation, test strategy, class
   diagrams, architecture.
+- Reviewer reports of slice 5: mockups and test strategy of the error
+  cases, and the liveness rules after the end-of-slice code review; their
+  findings feed the coming refactoring design.
 - Platform QR connection (Step 6, slice 3): a newcomer joins a session
   through one QR handshake with a participant, by the phone's camera app
   (the offer's URL) or the in-page scanner, under a display name or the
