@@ -477,6 +477,10 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Platform mockups: the failure texts of `fullAfterMerge`, in English and
+  French, for a member refused when the groups are linked again over the
+  app's maximum, on `sc-14-handshake-failure`'s layout (design review of
+  5e, F7).
 - Framing: D-15 made precise on 2026-12-22: when groups linked again would
   exceed the app's maximum, the newest participants that the other group
   admitted during the split are refused and told why; this needs both
