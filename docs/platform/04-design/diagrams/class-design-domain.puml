@@ -139,7 +139,8 @@ package "domain (depends on nothing)" {
     them itself.
     refused gives actionRefused only when counter is
     pending's, and refuses an older epoch's (SC-20); with
-    the reason paused it keeps pending (DR-17, slice 5).
+    the reason paused while the session is paused, it
+    keeps pending (DR-17, slice 5).
     adoptAfterMerge gives actionsDiscarded when the log
     holds an own action after forkPoint, or holds an action
     entry after it while proposals are kept, and then
@@ -188,7 +189,6 @@ package "domain (depends on nothing)" {
     diverged
     gap
     olderEpoch
-    newerEpoch
   }
   enum Refusal {
     full
@@ -231,7 +231,7 @@ package "domain (depends on nothing)" {
 
   class DomainEvent <<domain event>> {
     + kind : DomainEventKind
-    + participant : ParticipantId [0..1]
+    + participant : ParticipantId
     + reason : Refusal [0..1]
   }
   enum DomainEventKind {

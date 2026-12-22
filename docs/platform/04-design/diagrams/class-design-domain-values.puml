@@ -11,6 +11,13 @@ package "domain (depends on nothing)" {
     + bytes : Uint8Array {16 bytes}
     + compare(other : ParticipantId) : -1 | 0 | 1
   }
+  note right of ParticipantId
+    No equals and no key: callers compare
+    with compare(...) === 0, and key sets
+    and maps by toBase64Url(bytes), a string
+    (as-is notes, section 3), whereas
+    EntryEpoch and LogPoint have equals.
+  end note
   class SessionId <<value object>> {
     + bytes : Uint8Array {16 bytes}
   }
@@ -20,7 +27,9 @@ package "domain (depends on nothing)" {
     + {static} of(text : string) : DisplayName [0..1]
   }
   class Epoch <<value object>> {
+    + {static} FIRST : Epoch = 1
     + number : number {1 to 2^31 - 1}
+    + {static} of(number : number) : Epoch [0..1]
     + next() : Epoch
     + isOlderThan(other : Epoch) : boolean
   }
@@ -39,13 +48,16 @@ package "domain (depends on nothing)" {
   class LogPoint <<value object>> {
     + n : number
     + entryEpoch : EntryEpoch
+    + {static} start(creator : ParticipantId) : LogPoint
     + isAfter(other : LogPoint) : boolean
+    + equals(other : LogPoint) : boolean
   }
   note right of LogPoint
     A position in a log, with the entry epoch
     of its entry; the empty log's base, n = 0,
-    has epoch 1 and the creator. isAfter
-    compares the epoch number, then n.
+    has epoch 1 and the creator (start). isAfter
+    compares the epoch number, then n; equals
+    compares n and the entry epoch.
   end note
   class GroupSummary <<value object>> {
     + epoch : Epoch
@@ -83,8 +95,8 @@ package "domain (depends on nothing)" {
     + max : number {min <= max <= MAX_PARTICIPANTS}
   }
   enum Language <<value object>> {
-    english
-    french
+    en
+    fr
   }
   class AppJson <<datatype>>
   note bottom of AppJson

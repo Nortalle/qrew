@@ -31,7 +31,10 @@ package "domain" {
   interface AppStep
 }
 package "protocol" {
-  class Codec <<utility>>
+  class "codec.ts" as Codec <<module>>
+  class "connection-data.ts" as ConnectionData <<module>>
+  class "replica-encoding.ts" as ReplicaEncoding <<module>>
+  class "base64url.ts" as Base64Url <<module>>
 }
 package "ports" {
   interface TransportListener
@@ -55,27 +58,29 @@ SessionLogic ..|> VisibilityListener
 HandshakeRunner ..|> CameraListener
 AppAdapter ..|> AppStep
 
-SessionLogic ..> Session : create
+SessionLogic ..> Session : create, restore
 SessionLogic ..> DisplayNames
 SessionLogic ..> Transport : listen,\npublishesRealAddress
 SessionLogic ..> Storage
 SessionLogic ..> Visibility
 SessionLogic ..> Random
 SessionLogic ..> Clock : setTimer,\ncancelTimer\n(LEAVE_GRACE)
-SessionLogic ..> Codec : encodeReplica
+SessionLogic ..> ReplicaEncoding : encodeReplica,\ndecodeReplica
+SessionLogic ..> ConnectionData : Invalid
 SessionLogic ..> Replica : welcome
 HandshakeRunner ..> Transport
 HandshakeRunner ..> Camera
 HandshakeRunner ..> WakeLock
 HandshakeRunner ..> Clock
-HandshakeRunner ..> Codec
+HandshakeRunner ..> ConnectionData : encode and decode\nconnection data, refusal,\nversions
 HandshakeRunner ..> MeshRunner : send, sendTo, identify,\nlinkedWith, reaches, tellLinks
 HandshakeRunner ..> ForwardedHandshake : between,\nanswered, on
 HandshakeRunner ..> HandshakeHost : changed, feedbackOn,\nreplica, announce, returning,\nmerging, starting
 ScanGuidance ..> Feedback
 ScanGuidance ..> Clock
 MeshRunner ..> Transport
-MeshRunner ..> Codec
+MeshRunner ..> Codec : encodeMessage,\ndecodeMessage
+MeshRunner ..> ConnectionData : Invalid
 MeshRunner ..> Clock
 MeshRunner ..> Random
 MeshRunner ..> Mesh : withLinks, routeTo
@@ -86,9 +91,11 @@ LeadershipRunner ..> Branches : chooseKeptBranch
 LeadershipRunner ..> Clock
 LeadershipRunner ..> MeshRunner : send, broadcast, sendTo,\nisHeard, isAway, reaches
 LeadershipRunner ..> LeadershipHost : replica, app, keep, hidden,\nmerged, mergeAbandoned,\nrefusedInMerge
-LeadershipRunner ..> ActionPipeline : leaderChanged, entry,\nawaitMerge, merged,\nmergeAbandoned, forkPointOf
+LeadershipRunner ..> ActionPipeline : leaderChanged, entry,\nawaitMerge, merged,\nmergeAbandoned; the module's\nfunction forkPointOf
+LeadershipRunner ..> Codec : fitsInMessage
 LeadershipRunner ..> Replica : adoptAfterMerge,\nadoptAfterResync, record
-ActionPipeline ..> Session : admit, number,\napplyEntry, entriesAfter,\nholds
+ActionPipeline ..> Session : admit, number,\napplyEntry, entriesAfter,\nholds, restore
+ActionPipeline ..> Codec : fitsInMessage
 ActionPipeline ..> MeshRunner : broadcast,\nsendTo, send
 ActionPipeline ..> AppAdapter : passes as AppStep
 ActionPipeline ..> Replica : propose, record,\nrefused, adoptAfterResync
@@ -110,5 +117,14 @@ note top of SessionLogic
   runner asks of it (class-design-session);
   the action pipeline's commands change
   this device's replica through its keep.
+  forkPointOf is an exported function of
+  action-pipeline.ts, not a method.
+end note
+note bottom of Base64Url
+  toBase64Url(id.bytes) keys the identifier
+  sets and maps of SessionLogic, MeshRunner,
+  LeadershipRunner, ActionPipeline and
+  AppAdapter: edges left out to keep the
+  picture readable.
 end note
 @enduml

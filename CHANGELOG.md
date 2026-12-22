@@ -529,6 +529,13 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- As-is domain class diagrams brought in line with the code (review F02,
+  F03, F15): no `newerEpoch` refusal, `Language` literals `en` and `fr`, a
+  domain event's participant required, a `paused` refusal kept only while
+  the session is paused, `Epoch.FIRST`, `Epoch.of`, `LogPoint.start` and
+  `LogPoint.equals`, and a note that `ParticipantId` has no `equals`. The
+  session uses diagram draws the protocol's four modules and the missing
+  uses of `fitsInMessage`, `decodeReplica` and `Session.restore` (F16).
 - The session and domain class diagrams describe the code as it is: the
   step 5g design (log and history bounds, merges one pair after another,
   readmitting a disconnected follower, a resumed leader's old leadership,
