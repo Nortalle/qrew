@@ -843,6 +843,13 @@ package "session (application service)" {
     JoinRequest or a ResyncRequest from a member of the
     other summary, whose JOIN_RETRY or resync timer sends
     it again, and refuses another returner with busy.
+    A participant in both summaries counts in its own
+    only: taken out of the other's before it numbers,
+    sends and records, and never its source. A device
+    in both applies the decision as of the kept group;
+    one in neither treats itself as disconnected: no
+    merge Snapshot awaited, an epoch of its own above
+    the merge's at once, back by the return path.
     Once caught up, it numbers participant-rejoined for
     each of the other summary's members that its replica
     holds, in its order, then participant-joined for

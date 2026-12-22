@@ -477,6 +477,10 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Message protocol, design and slice plan: a participant in both summaries
+  of a decided merge counts in the kept leader's own list only, and one in
+  neither treats itself as disconnected and comes back by the return path
+  (design review of 5e, F5).
 - Message protocol, design and slice plan: a follower's undecided merge
   ends when its leader's `Heartbeat` shows no merge, or `SILENCE_TIMEOUT`
   after its leader's latest summary without the partner's; it keeps the

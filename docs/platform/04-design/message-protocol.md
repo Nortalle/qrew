@@ -564,7 +564,8 @@ to have stayed open (SC-28):
    epoch, the shorter log's last sequence number.
 4. **Kept leader.** The leader of the kept branch starts an epoch higher than
    both and sends `EpochStarted` to both groups; it names the `members` of
-   both summaries, each once, but not those over the app's maximum (below).
+   both summaries, each once (a participant in both lists counts in its own
+   only, below), but not those over the app's maximum (below).
    It then catches up from its own group first,
    as any new leader ([Catching up](#catching-up)): a follower of its own
    group may hold entries that it does not, when the merge came while it
@@ -582,6 +583,26 @@ to have stayed open (SC-28):
    `participant-left` for each member named in the other summary's `left`.
    It sends a `Snapshot` to each of those participants and keeps its record
    of each (below); then it does what any leader does once caught up.
+
+   **Members in both summaries or in neither.** Each summary is what its
+   leader knows at one instant, so a participant that changed leader just
+   before, in the election race of an epoch number for example, can be in
+   both lists, and one that its leader did not reach can be in neither.
+   D-15 counts each list as given, which every device reads the same. After
+   the decision, a participant in both counts in the kept leader's own list
+   only: the kept leader takes it out of the other summary's `members`
+   before it numbers, sends and records, so that it gets no
+   `participant-rejoined`, no merge `Snapshot` and no record, and it names
+   it once in `EpochStarted`; it takes no such participant as its source
+   while it catches up, since its log may hold the other branch. That
+   device applies the decision as a member of the kept group, whatever
+   leader it followed: it follows the `EpochStarted`, awaits no merge
+   `Snapshot`, and resync repairs its log if it diverged. A device in
+   neither list of a decided merge treats itself as disconnected: it awaits
+   no merge `Snapshot`, drops the summaries, and starts an epoch of its own
+   at once, above the merge's, as the leader of its group of one; it comes
+   back by the return path, a new merge, which Two groups meet starts while
+   it hears the kept group, or a QR handshake.
    **Over the maximum.** When the members of its replica and those to be
    joined would exceed the app's maximum, the kept leader decides at the
    decision, before its `EpochStarted`, which members to be joined are
@@ -726,6 +747,7 @@ is discarded.
 | A leader's partner whose summary or `Heartbeat` (`merging`) names another partner                                         | The leader is unpaired: it drops its merge, and starts one again when the groups still meet and that leader's `Heartbeat` names no other partner; three groups or more merge pair by pair (step 1, pairs).                                                                                                                                                                                                                                                                                                                                                 |
 | Two leaders that meet without a `JoinRequest`                                                                             | Only the one with the smaller identifier starts the merge; the other starts it on a summary that names it in `to` (step 1, pairs).                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | A follower's merge under way, not decided yet                                                                             | It keeps the latest summary of each leader, and ends its part undecided when its leader's `Heartbeat` names no partner in `merging`, or `SILENCE_TIMEOUT` after its leader's latest summary without the partner's; then it sends `GroupSeen` again if the groups still meet (step 1).                                                                                                                                                                                                                                                                      |
+| A participant in both summaries of a decided merge, or in neither                                                         | In both: it counts in the kept leader's own list only, which gives it no `participant-rejoined`, no merge `Snapshot`, no record and no role as source; it follows the `EpochStarted` and resyncs if its log diverged. In neither: it treats itself as disconnected, starts an epoch of its own above the merge's as a group of one, and comes back by the return path (step 4).                                                                                                                                                                            |
 | An `Entry` from another leader of the epoch number of the leader it follows                                               | Drops it: two groups meet ([epoch rules](#epochs-and-leaders)), and the merge decides.                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | A `Welcome` or a `Snapshot` whose `session` is not the receiving member's own                                             | Drops it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | A returning participant's `JoinRequest` whose `rejoin.session` is not the receiver's session                              | Its QR handshake participant, leader or not, answers `JoinRefused` with `otherSession` at once, before it identifies the link's peer or relays anything on it; a leader that receives one makes the same check first ([`JoinRequest`](#messages)).                                                                                                                                                                                                                                                                                                         |
