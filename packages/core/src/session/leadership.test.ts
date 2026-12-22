@@ -1620,3 +1620,88 @@ describe('SessionLogic, pairs', () => {
     expect(answer.body['to']).toBe(encodedId(ana));
   });
 });
+
+describe('SessionLogic, an undecided merge', () => {
+  it("SC-28: a leader's undecided merge lasts only on evidence of its partner: with its starting summary lost (`drop`), it drops the merge `SILENCE_TIMEOUT` after that summary and sends a new one once the partner names no other partner; a partner whose `Heartbeat` names it in `merging` keeps it, then frees it `SILENCE_TIMEOUT` after that last evidence, while another leader's `Heartbeat` and a participant's presence do not keep the merge", async () => {
+    const { world, ana, chloe, dan } = await sessionWith(4);
+    world.network.silence('Chloe');
+    await danSilent(world);
+    const anas = sentBy(ana);
+    const shown = () => mergingOf(anas()).at(-1);
+    const fromDan = (message: Message) => arrives(world, ana, 'Ana', dan, epoch(2), message);
+    // Dan leads: Ana starts, and her summary never reaches him.
+    fromDan(leading(dan));
+    const started = world.clock.now();
+    await world.pass(SILENCE_TIMEOUT - 100);
+    expect(shown()).toBe(encodedId(dan));
+    await world.pass(100 + HEARTBEAT_INTERVAL);
+    expect(shown()).toBeNull();
+    expect(world.clock.now() - started).toBeLessThan(SILENCE_TIMEOUT + 2 * HEARTBEAT_INTERVAL);
+    // Dan still leads and names no partner: a new merge, which his Heartbeat naming Ana keeps.
+    fromDan(leading(dan));
+    await world.pass(2000);
+    fromDan(leading(dan, ana));
+    // Chloe leading and Ben's presence keep nothing.
+    await world.pass(2000);
+    arrives(world, ana, 'Ana', chloe, epoch(3), leading(chloe));
+    await world.pass(SILENCE_TIMEOUT - 2000 - 100);
+    expect(shown()).toBe(encodedId(dan));
+    await world.pass(100 + HEARTBEAT_INTERVAL);
+    expect(shown()).toBeNull();
+    expect(epochOf(ana)).toBe(1);
+  });
+
+  it("SC-28: a follower's merge started by its leader's summary ends undecided when its leader's `Heartbeat` names no partner in `merging`; after it, it sends `GroupSeen` again", async () => {
+    const { world, ana, ben, dan } = await sessionWith(4);
+    world.network.silence('Chloe');
+    await danSilent(world);
+    // Ben hears Dan lead, and tells Ana; Ana's GroupSeen is lost.
+    world.network.drop('Ben', 'Ana', ['GroupSeen']);
+    const bens = sentBy(ben);
+    const seen = () => bens().filter(({ t }) => t === 'GroupSeen');
+    arrives(world, ben, 'Ben', dan, epoch(2), leading(dan));
+    expect(seen()).toHaveLength(1);
+    // A summary of Ana's naming Dan starts Ben's part; Ana's next Heartbeat names no partner and ends it.
+    const own = ana.logic.replica?.session.summary([idOf(ana), idOf(ben)], idOf(dan));
+    arrives(world, ben, 'Ben', ana, epoch(1), {
+      t: 'GroupSummary',
+      body: own ?? fail('expected a replica'),
+    });
+    arrives(world, ben, 'Ben', dan, epoch(2), leading(dan));
+    await world.pass(HEARTBEAT_INTERVAL + 100);
+    expect(seen()).toHaveLength(2);
+  });
+
+  it("SC-24: a participant that still follows its leader reads a code while another participant is disconnected: its `JoinRequest`'s `group`, its view of its leader's group, lists that leader among its `members`, names it in its epoch and passes validation; the leader answers with its own `GroupSummary` alone, numbers nothing, refuses no later returner with `busy`, and the participant ends its merge at that summary, `JOIN_RETRY` stopped and no message shown", async () => {
+    const { world, ana, ben, chloe } = await sessionWith(3);
+    await cutOff(world, chloe, 'Chloe');
+    const before = ana.logic.replica?.session.last.n ?? fail('expected a replica');
+    const codes = codesOf(ben);
+    const anas = sentBy(ana);
+    const bens = sentBy(ben);
+    await comeBack(world, ben, ana);
+    const request = bens().find(({ t }) => t === 'JoinRequest') ?? fail('expected a JoinRequest');
+    expect(request.body).toMatchObject({
+      group: {
+        leader: encodedId(ana),
+        epoch: 1,
+        members: expect.arrayContaining([expect.objectContaining({ participant: encodedId(ana) })]),
+      },
+    });
+    expect(ana.logic.droppedMessages).toBe(0);
+    const answers = anas().filter(({ t }) => t === 'GroupSummary');
+    expect(answers.map(({ to, body }) => [to, body['to']])).toEqual([[encodedId(ben), undefined]]);
+    expect(typesOf(anas())).not.toContain('EpochStarted');
+    expect(ana.logic.replica?.session.last.n).toBe(before);
+    expect(ben.shown()?.screen).toBe('session');
+    expect(codesOf(ben)).toEqual(codes);
+    await world.pass(2 * JOIN_RETRY);
+    expect(bens().filter(({ t }) => t === 'JoinRequest')).toHaveLength(1);
+    // Chloe comes back through Ana: no busy, one merge.
+    const refusals = sentBy(ana);
+    await comeBack(world, chloe, ana);
+    await world.pass(ELECTION_WAIT + HEARTBEAT_INTERVAL);
+    expect(refusals().filter(({ t }) => t === 'JoinRefused')).toEqual([]);
+    for (const member of [ben, chloe]) expect(follows(member, ana)).toBe(true);
+  });
+});
