@@ -406,11 +406,14 @@ check comes first (DR-03): an action that the old leader numbered and that
 reached only a participant with a longer log is then in the new leader's
 log, and is not numbered twice.
 
-After a merge, the kept leader catches up from its own group only: the
+After a merge, the kept leader catches up from its own group only, the
+members of its own summary, before it numbers the merge's entries: the
 participants of the discarded branch, a former leader among them
-([Former leader](#epochs-and-leaders)), receive a `Snapshot`
-([Linking groups again](#linking-groups-again)), and their `EpochAck` only
-confirms that they follow.
+([Former leader](#epochs-and-leaders)), receive a `Snapshot` once it has
+caught up ([Linking groups again](#linking-groups-again), step 4), and
+their `EpochAck` only confirms that they follow. Meanwhile it drops their
+`JoinRequest` and `ResyncRequest` messages, which their timers send again,
+rather than keep them aside.
 
 ## Relays
 
@@ -497,12 +500,20 @@ to have stayed open (SC-28):
    and leader, in both logs; when both histories end in the same entry
    epoch, the shorter log's last sequence number.
 4. **Kept leader.** The leader of the kept branch starts an epoch higher than
-   both and sends `EpochStarted` to both groups. It numbers
+   both and sends `EpochStarted` to both groups; it names the `members` of
+   both summaries, each once. It then catches up from its own group first,
+   as any new leader ([Catching up](#catching-up)): a follower of its own
+   group may hold entries that it does not, when the merge came while it
+   was catching up. The merge stays under way until it has caught up: it
+   numbers nothing for the merge and sends no merge `Snapshot` before; it
+   drops a `JoinRequest` or a `ResyncRequest` from a participant of the
+   other group, whose `JOIN_RETRY` or resync timer sends it again, and
+   refuses another returner with `busy`. Once caught up, it numbers
    `participant-rejoined` for each participant that the other summary's
    `members` lists, in that order, the other group's seniority, and
-   `participant-left` for each member named in its `left`. It sends a
-   `Snapshot` to each of those participants. Its `EpochStarted` names the
-   `members` of both summaries, each once. From the
+   `participant-left` for each member named in its `left`, sends a
+   `Snapshot` to each of those participants and keeps its record of each
+   (below); then it does what any leader does once caught up. From the
    decision to that `Snapshot`, a participant of the other group keeps the
    kept leader's entries aside and sends no `ResyncRequest`: the first
    `Snapshot` from the kept leader in the merge's epoch is the merge's
@@ -631,6 +642,7 @@ is discarded.
 | A merge under way, not decided yet, on a leader that hears neither its returner nor any participant of the other group for `SILENCE_TIMEOUT` | The leader drops the merge, and answers the next returner as with no merge under way (step 1). Once decided against its own branch, the row above applies.                                                                                                                                                                                                                                                                                                                                                                                                 |
 | Two groups meeting, heard by a follower with no merge under way                                                                              | It sends `GroupSeen` to its leader, naming the other leader and its epoch, and again `SILENCE_TIMEOUT` later while it still hears that group and no merge has started ([Two groups meet](#epochs-and-leaders)).                                                                                                                                                                                                                                                                                                                                            |
 | A `GroupSeen` on the leader                                                                                                                  | With no merge under way, step 1, as if it had heard that leader itself, at once even while it catches up. Dropped when it names the leader itself, during another merge, or when it names the leader and epoch of a summary still in its records of a merge (step 4).                                                                                                                                                                                                                                                                                      |
+| A `JoinRequest` or a `ResyncRequest` from a participant of the other group, while the kept leader of the merge catches up                    | Dropped: its `JOIN_RETRY` or resync timer sends it again, and once caught up, the kept leader numbers the merge's entries and sends the merge `Snapshot` (step 4).                                                                                                                                                                                                                                                                                                                                                                                         |
 | Another leader's `GroupSummary`, from a member, with no merge under way                                                                      | A leader starts step 1 and keeps it as the other summary; a follower keeps it aside for `SILENCE_TIMEOUT`, for the merge that its own leader's summary starts.                                                                                                                                                                                                                                                                                                                                                                                             |
 | An `Entry` from another leader of the epoch number of the leader it follows                                                                  | Drops it: two groups meet ([epoch rules](#epochs-and-leaders)), and the merge decides.                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | A `Welcome` or a `Snapshot` whose `session` is not the receiving member's own                                                                | Drops it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |

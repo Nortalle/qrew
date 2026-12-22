@@ -797,10 +797,16 @@ package "session (application service)" {
     decides (D-15, Branches.chooseKeptBranch). Its
     branch kept, the leader starts an epoch above both,
     sends EpochStarted naming both summaries' members,
-    each once, numbers participant-rejoined for each of
-    the other summary's members, in its order, and
-    participant-left for its left, sends each of those
-    members its merge Snapshot (by the returner's
+    each once, and catches up from its own group first
+    (role catchingUp, named: its own summary's members),
+    the merge still under way: meanwhile it drops a
+    JoinRequest or a ResyncRequest from a member of the
+    other summary, whose JOIN_RETRY or resync timer sends
+    it again, and refuses another returner with busy.
+    Once caught up, it numbers participant-rejoined for
+    each of the other summary's members, in its order,
+    and participant-left for its left, sends each of
+    those members its merge Snapshot (by the returner's
     link when no route reaches it), keeps each in
     mergedIn, and is leader (host's merged).
     MergedIn: the other group's summary that it merged

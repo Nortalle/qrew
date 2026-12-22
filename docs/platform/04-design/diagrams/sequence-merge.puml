@@ -69,6 +69,13 @@ chloeTr ->> danTr : EpochStarted
 note over benLogic, anaLogic : Named in members, and the merge kept\nChloe's branch: Ana and Ben follow Chloe.\nTheir EpochAck only confirms it: Chloe\ncatches up from its own group only.
 anaTr ->> chloeTr : EpochAck (Ana's, and Ben's relayed)
 danTr ->> chloeTr : EpochAck
+note over chloeLogic
+  Catches up from Dan first (Catching up): here Dan's
+  log ends at Chloe's last entry. Until then it numbers
+  nothing for the merge and drops a JoinRequest or a
+  ResyncRequest from Ana or Ben, which their timers
+  send again.
+end note
 chloeTr ->> danTr : Entry {participant-rejoined: Ana}, Entry {participant-rejoined: Ben}
 chloeTr ->> anaTr : Entry {participant-rejoined: Ana}, Entry {participant-rejoined: Ben}
 anaTr ->> benTr : Entries relayed by Ana

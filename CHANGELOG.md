@@ -477,6 +477,12 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Message protocol, design and slice plan: the kept leader of a merge
+  catches up from its own group first; its `participant-rejoined` and
+  `participant-left` entries, its merge `Snapshot` messages and its records
+  of the merge wait until it has, and it drops the other group's
+  `JoinRequest` and `ResyncRequest` meanwhile, which their timers send
+  again (SC-28).
 - Message protocol, design and slice plan: a follower that hears two
   groups meet tells its leader with a new message, `GroupSeen {leader,
 epoch}`, again after `SILENCE_TIMEOUT` until a merge starts; the leader
