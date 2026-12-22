@@ -477,6 +477,10 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Message protocol, design and slice plan: a follower's undecided merge
+  ends when its leader's `Heartbeat` shows no merge, or `SILENCE_TIMEOUT`
+  after its leader's latest summary without the partner's; it keeps the
+  latest summary of each leader (design review of 5e, F4).
 - Message protocol, design and slice plan: an undecided merge that
   `GroupSeen` or another leader's message started is dropped
   `SILENCE_TIMEOUT` after the last evidence of another live leader, not

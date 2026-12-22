@@ -746,8 +746,8 @@ package "session (application service)" {
   note bottom of Merge
     A merge under way on this device, one at a time
     (message protocol, Linking groups again), which the
-    leadership runner's merging tells. summaries: one
-    per leader, a pair once both name each other in to;
+    leadership runner's merging tells. summaries: the
+    latest per leader, a pair once both name each other in to;
     partner: the other leader of the pair, which its
     summary's to and, on a leader, its Heartbeat's
     merging name until the merge ends. followers: its own summary's members:
@@ -813,7 +813,8 @@ package "session (application service)" {
     only its own summary ends it when a summary names
     its own leader in its epoch: nothing to merge
     (mergeEnded, no message shown).
-    groupSummary: kept, one per leader; with no merge
+    groupSummary: kept, the latest per leader, a later
+    one replacing the earlier until the decision; with no merge
     under way, only its own leader's summary of its
     current epoch starts one, or, on a leader, one that
     names it in to (its sender the partner); a leader
@@ -828,7 +829,12 @@ package "session (application service)" {
     meet. With a pair (each to naming the other's
     leader, or a returner's own summary and the one
     naming it), it decides (D-15,
-    Branches.chooseKeptBranch). Its
+    Branches.chooseKeptBranch). A follower's merge
+    not decided yet ends when its leader's Heartbeat
+    names no partner in merging (heartbeat), or on the
+    merge's timer, SILENCE_TIMEOUT after its leader's
+    latest summary without the partner's; it then sends
+    GroupSeen again while the groups meet. Its
     branch kept, the leader starts an epoch above both,
     sends EpochStarted naming both summaries' members,
     each once, and catches up from its own group first
