@@ -14,7 +14,13 @@ import {
   SILENCE_TIMEOUT,
 } from '../protocol/constants.ts';
 import { FakeWorld, TEST_OFFER_PREFIX } from '../testing/fake-world.ts';
-import { deviceIn, joinThrough, listApp, type TestDevice } from '../testing/test-device.ts';
+import {
+  deviceIn,
+  joinThrough,
+  listApp,
+  reloadIn,
+  type TestDevice,
+} from '../testing/test-device.ts';
 
 const MINUTE = 60_000;
 const pairApp: AppContract<Json> = {
@@ -1089,4 +1095,93 @@ describe('SC-24: SessionLogic, a return through another session’s code', () =>
       expect(ben.shown()?.disconnected).toBe(true);
     },
   );
+});
+
+/** The JoinRequests that the device sends from now on, as JSON. */
+function joinRequestsOf(device: TestDevice): () => { body: Record<string, unknown> }[] {
+  const send = vi.spyOn(device.transport, 'send');
+  return () =>
+    send.mock.calls.flatMap(([, bytes]) => {
+      const message = JSON.parse(decodeUtf8(bytes) ?? '{}');
+      return message.t === 'JoinRequest' ? [message] : [];
+    });
+}
+
+/** The session identifier of the device's saved record. */
+async function savedSession(device: TestDevice): Promise<unknown> {
+  const saved = (await device.ports.storage.load())?.session;
+  return saved === undefined ? undefined : JSON.parse(saved).session;
+}
+
+/** Ana's session, which Ben joined, then Ben's page reloaded; Dan alone in a session of his own. */
+async function bensPageReloaded() {
+  const world = new FakeWorld();
+  const ana = await anasSession(world);
+  const before = deviceIn(world, 'Ben', 2, [listApp]);
+  await joinThrough(ana, before, 'Ben');
+  const ben = reloadIn(world, before, 12);
+  await ben.logic.resumeAfterReload();
+  const dan = deviceIn(world, 'Dan', 4, [listApp]);
+  dan.logic.createSession(listApp.id);
+  dan.logic.setDisplayName('Dan');
+  await world.settle();
+  return { world, ana, ben, dan, self: before.logic.replica?.self };
+}
+
+describe('SC-25: SessionLogic, an offer opened by a device with a saved session', () => {
+  it('a device with a saved session that opens an offer’s link (`joinFromOffer`) sends a `JoinRequest` with `rejoin` and `group`, as "Read a code" does, not a newcomer’s, and comes back', async () => {
+    const { world, ana, ben, self } = await bensPageReloaded();
+    const sessionId = await savedSession(ana);
+    const requests = joinRequestsOf(ben);
+    ana.logic.inviteSomeone();
+    await world.settle();
+    ben.logic.joinFromOffer(fragmentOf(codeOf(ana)));
+    await world.settle();
+    // No display name is asked: it answers at once, under its own name.
+    expect(ben.shown()?.screen).toBe('answerShown');
+    ana.logic.readACode();
+    await read(world, ana, codeOf(ben));
+    await world.pass(HEARTBEAT_INTERVAL);
+    const [request] = requests();
+    expect(request?.body).toMatchObject({
+      participant: self === undefined ? '' : toBase64Url(self.bytes),
+      displayName: 'Ben',
+      rejoin: { session: sessionId },
+      group: { size: 1, leader: self === undefined ? '' : toBase64Url(self.bytes) },
+    });
+    expect(ben.shown()).toMatchObject({ screen: 'session', disconnected: false });
+    expect(ben.logic.replica?.self).toEqual(self);
+    // With no action numbered, D-15 keeps the reloaded device's higher epoch: Ana comes last.
+    expect(names(ana)).toEqual(['Ben', 'Ana']);
+    expect(names(ben)).toEqual(names(ana));
+  });
+
+  it('another session’s offer gives `otherSession`, the record kept; after Leave, the same offer joins as a newcomer and replaces the record', async () => {
+    const { world, ana, ben, dan } = await bensPageReloaded();
+    const own = await savedSession(ana);
+    dan.logic.inviteSomeone();
+    await world.settle();
+    ben.logic.joinFromOffer(fragmentOf(codeOf(dan)));
+    await world.settle();
+    dan.logic.readACode();
+    await read(world, dan, codeOf(ben));
+    expect(ben.shown()?.handshake?.failure).toBe('otherSession');
+    expect(await savedSession(ben)).toBe(own);
+    ben.logic.cancelHandshake();
+    expect(ben.shown()).toMatchObject({ screen: 'session', disconnected: true });
+
+    ben.logic.leave();
+    await world.pass(LEAVE_GRACE);
+    dan.logic.inviteSomeone();
+    await world.settle();
+    ben.logic.joinFromOffer(fragmentOf(codeOf(dan)));
+    expect(ben.shown()?.screen).toBe('displayName');
+    ben.logic.setDisplayName('Ben');
+    await world.settle();
+    dan.logic.readACode();
+    await read(world, dan, codeOf(ben));
+    expect(names(ben)).toEqual(['Dan', 'Ben']);
+    expect(await savedSession(ben)).toBe(await savedSession(dan));
+    expect(await savedSession(ben)).not.toBe(own);
+  });
 });
