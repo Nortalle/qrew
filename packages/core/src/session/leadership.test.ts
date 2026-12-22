@@ -1605,6 +1605,36 @@ describe('SessionLogic, a discarded follower that never followed the merge', () 
   });
 });
 
+describe('SessionLogic, no election while decided against its own branch', () => {
+  it("SC-28: a device decided against its own branch starts no election, its own leader silent or its `Heartbeat` naming the kept leader, which shows the merge's `EpochStarted` lost and is answered by the `JOIN_RETRY` `ResyncRequest`", async () => {
+    // Chloe, which leads Dan, follows the merge's EpochStarted; neither it nor a merge Snapshot reaches Dan.
+    const { world, ana, ben, chloe, dan } = await sessionWith(4);
+    split(world, ['Ana', 'Ben'], ['Chloe', 'Dan']);
+    await world.pass(10_000);
+    ben.logic.proposeAction('by Ben');
+    await world.pass(HEARTBEAT_INTERVAL);
+    carryAgain(world, ['Ana', 'Ben'], ['Chloe', 'Dan']);
+    for (const from of ['Ana', 'Ben', 'Chloe']) {
+      world.network.drop(from, 'Dan', ['EpochStarted', 'Snapshot']);
+    }
+    const dans = sentBy(dan);
+    while (!follows(chloe, ana)) await world.pass(100);
+    await world.pass(2 * HEARTBEAT_INTERVAL);
+    // Chloe's Heartbeat names Ana: no election on Dan, which still follows Chloe.
+    expect(follows(dan, chloe)).toBe(true);
+    expect(dans().filter(({ t }) => t === 'EpochStarted')).toEqual([]);
+    // Chloe silent too: still none.
+    world.network.drop('Chloe', 'Dan');
+    await world.pass(SILENCE_TIMEOUT + ELECTION_WAIT);
+    expect(dans().filter(({ t }) => t === 'EpochStarted')).toEqual([]);
+    // The merge's outcome reaches Dan on its next JOIN_RETRY: it follows Ana.
+    for (const from of ['Ana', 'Ben']) world.network.carryAgain(from, 'Dan');
+    await world.pass(JOIN_RETRY + HEARTBEAT_INTERVAL);
+    expect(follows(dan, ana)).toBe(true);
+    expect(dans().filter(({ t }) => t === 'EpochStarted')).toEqual([]);
+  });
+});
+
 describe('SessionLogic, a kept leader that catches up from its own follower', () => {
   it("SC-28: a kept leader whose own follower holds entries that it does not catches up from that follower before it numbers `participant-rejoined` or sends a merge `Snapshot`, so that the merge `Snapshot` holds them; meanwhile it drops a `JoinRequest` and a `ResyncRequest` from a member of the other summary, refuses another returner with `busy`, and keeps no `mergedIn` record; once caught up, the other group's next `ResyncRequest` gets its merge `Snapshot`", async () => {
     const { world, ana, ben, chloe, dan } = await sessionWith(4);

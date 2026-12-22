@@ -1360,10 +1360,15 @@ export class LeadershipRunner {
    * seniority the members heard, not away, not gone and not skipped, itself
    * included. The first leads; another waits ELECTION_WAIT for its
    * EpochStarted, then skips it and ranks again (message protocol, Election).
+   * None while decided against its own branch, until the merge's outcome or
+   * abandon (step 4).
    */
   private elect(): void {
     const replica = this.host.replica();
     if (replica === undefined) return;
+    // Decided against its own branch: no election until the merge's outcome or abandon (step 4);
+    // the JOIN_RETRY ResyncRequest gets a lost merge EpochStarted or Snapshot again.
+    if (this.merge?.keptLeader !== undefined && this.merge.inBoth !== true) return;
     const held = this.heldEpoch;
     if (held !== undefined && this.mesh.isHeard(held.sender) && this.follow(held)) return;
     this.clearHeld();
