@@ -35,6 +35,7 @@ package "session (application service)" {
     - language : Language [0..1]
     - feedback : boolean
     - graceTimer : TimerId [0..1]
+    - refusal : number [0..1] {the app's max, after refusedInMerge}
     + SessionLogic(ports : Ports, apps : AppContract[1..*], offerPrefix : string)
   }
   note top of SessionLogic
@@ -416,6 +417,12 @@ package "session (application service)" {
     shows the explained screen with the failure
     fullAfterMerge and max, its own app's maximum,
     whether or not a QR handshake was under way.
+    No QR flow holds that screen, leave having ended
+    any: the session logic shows it itself, from
+    refusal, its ViewState on screen explained with a
+    HandshakeView of side newcomer, rolesSwapped
+    false, failure fullAfterMerge and max, until
+    cancelHandshake clears refusal (home screen).
     keep: the replica that a command
     gave becomes this device's and is saved. Of its
     domain events, those that the screens show are
@@ -526,7 +533,11 @@ package "session (application service)" {
     peer's becoming a member or its Back, runs
     LINK_SILENCE out, until a message arrives on it: left
     out of LinkState (tellLinks when one becomes quiet or
-    carries again) and of this device's own routes, kept
+    carries again; a link that carries again is a link
+    change, as a new link: its peer, whose LinkState on
+    that link names this device again after one that did
+    not, tells its links too, so both ends send them,
+    and routeChanged follows) and of this device's own routes, kept
     open, still used by broadcast, and still a link for
     the forwarded handshakes (no offer).
     Message: a MessageType with its MessageBody
@@ -790,7 +801,8 @@ package "session (application service)" {
     while it still hears that group and no merge has
     started. groupSeen, on the leader: step 1 as if it
     had heard that leader, at once even while it catches
-    up; dropped when it names itself, during another
+    up, the pairs rule included (only the smaller
+    identifier starts, meetAsLeader); dropped when it names itself, during another
     merge, when it names the leader and epoch of a
     summary in mergedIn, or when that leader's last
     Heartbeat names this leader in its epoch; a device
@@ -816,7 +828,12 @@ package "session (application service)" {
     of one when it hears no other member, its view of
     its leader's group when it still follows one (that
     leader among its members), and the same one for a
-    repeat; it starts the merge.
+    repeat; it starts the merge. A merge that such a
+    view started on the leader it reached, partner the
+    leader that the view names, has the merge timer
+    of any undecided merge from its own summary:
+    dropped SILENCE_TIMEOUT later without evidence of
+    that partner, the returner's presence being none.
     joinRequest, on the leader, from a returning
     participant: kept in rejoinsAside while it catches
     up, handled once it has; refused with busy during
@@ -870,11 +887,13 @@ package "session (application service)" {
     the merge's at once, back by the return path.
     Once caught up, it numbers participant-rejoined for
     each of the other summary's members that its replica
-    holds, in its order, then participant-joined for
-    each it does not hold (Session.admit, with the
+    holds, in its order, then participant-left for
+    the other summary's left, then participant-joined
+    for each it does not hold (Session.admit, with the
     summary's display name, or the new default that
-    mergeAdmission gave, and realAddress), then
-    participant-left for its left, sends each of
+    mergeAdmission gave, and realAddress), so that
+    admit counts the places after the departures, as
+    mergeAdmission does; it sends each of
     those members its merge Snapshot (by the returner's
     link when no route reaches it), keeps each in
     mergedIn, and is leader (host's merged).

@@ -507,6 +507,15 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Message protocol, design and slice plan, settling gaps left by 5e's
+  code: a quiet link that carries messages again is a link change, both
+  its ends sending their `LinkState` again; the kept leader numbers the
+  other summary's `participant-left` entries before its
+  `participant-joined` ones, so that admitting counts the places as
+  `Session.mergeAdmission` does; the session logic itself shows
+  `fullAfterMerge` once the refused device has left; `GroupSeen` follows
+  the rule of pairs as if its leader had been heard, and a merge started
+  by a returner's view has the drop timer of any undecided merge.
 - Framing and message protocol: D-15's precision of 2026-12-22 is worded as
   decided during slice 5 under the maintainer's standing go for Step 6,
   and Choices states the accepted cost of a refused device that leaves
