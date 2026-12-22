@@ -68,9 +68,12 @@ benTr ->> anaTr : GroupSeen {leader: Chloe, epoch: 2}
 benTr ->> danTr : Heartbeat {leader: Ana, ...} (envelope e: 1)
 danTr ->> chloeTr : GroupSeen {leader: Ana, epoch: 1}
 note over anaLogic, chloeLogic
-  Each leader runs step 1 as if it had heard the other: it sends its GroupSummary
-  to everyone it reaches. If a GroupSeen is lost, or its leader is busy with another
-  merge, Ben or Dan sends it again SILENCE_TIMEOUT later while the groups still meet.
+  Of Ana and Chloe, only the leader with the smaller identifier starts step 1 on its
+  GroupSeen: it sends its GroupSummary to everyone it reaches, with to naming the other
+  leader, and names it in its Heartbeat's merging. The other drops its own GroupSeen,
+  without harm, and starts step 1 on that summary, which names it. If a GroupSeen is
+  lost, or its leader is busy with another merge, Ben or Dan sends it again
+  SILENCE_TIMEOUT later while the groups still meet.
 end note
 end
 ref over anaLogic, danTr

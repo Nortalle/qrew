@@ -477,6 +477,10 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- `sequence-network-split` and the message protocol's ordering table: with
+  links that stayed open, only the leader with the smaller identifier
+  starts the merge, the other on the summary that names it (second design
+  review of 5e, G5).
 - Message protocol and design: `merging` names the partner until the merge
   ends or is dropped, the decision included; the "nothing to merge" answer
   to a returner carries no `to`, and a summary of its leader with a `to`
