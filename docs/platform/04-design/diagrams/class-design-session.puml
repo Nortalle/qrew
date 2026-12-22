@@ -942,11 +942,17 @@ package "session (application service)" {
     merge ends before any election (silenceOf abandons
     first): the kept leader and the decision forgotten,
     the pipeline's and the host's mergeAbandoned, its
-    own log kept. Then its election starts if it
-    followed the merge's epoch, or, leading its own
-    group, it starts an epoch at once; either epoch
-    above the merge's (one above knownEpoch, at least
-    two above above). A returner is back in SC-23's
+    own log kept. Then it leads an epoch of its own at
+    once, its EpochStarted naming itself alone, never an
+    election, whether or not it followed the merge's
+    epoch; above the merge's (one above knownEpoch, at
+    least two above above). Until then it drops any
+    EpochStarted but keptLeader's. A member of the kept
+    group in an election takes no source among the
+    members that the merge's EpochStarted named and its
+    own leader's summary did not list (outsiders), until
+    a Heartbeat of keptLeader shows its last entry in
+    the merge's epoch. A returner is back in SC-23's
     state and can read any participant's code again.
     newHandshake (the handshake host's starting): a new
     QR handshake that this device starts ("Read a code", "Invite someone", an offer

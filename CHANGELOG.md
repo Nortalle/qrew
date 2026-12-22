@@ -512,6 +512,14 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
   `JOIN_RETRY` after the decision, sends it `ResyncRequest`, which the
   kept leader answers with that `EpochStarted` again, so that a lost one
   no longer leaves two leaders for good.
+- Message protocol, design and slice plan: a device decided against its
+  own branch whose kept leader vanishes before its merge `Snapshot` now
+  leads an epoch of its own, naming itself alone, rather than start an
+  election, and follows no member of the kept group meanwhile; a new
+  leader of the kept group takes no source among the other branch's
+  members until the kept leader shows it caught up. The groups then
+  merge by D-15, so no election keeps the longer log of another branch
+  over the kept one.
 - Message protocol, design and slice plan: a device that finds a member
   silent forgets the links that member told until its next `LinkState`,
   so that the relays pass its messages to everyone; after a split whose
