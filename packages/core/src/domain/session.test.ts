@@ -505,18 +505,13 @@ describe('Session.follow', () => {
     expect(followed.events.map(({ kind }) => kind)).toEqual(['leaderChanged']);
   });
 
-  it('follows, in the same epoch, a leader ranked before its own leader only', () => {
-    // Ben and Chloe each started epoch 2: Chloe gives way to Ben, who ranks first.
+  it('SC-28: `follow` takes no second leader of the epoch number followed', () => {
+    // Ben and Chloe each started epoch 2: two groups meet, which a merge settles.
     const chloes = ledBy(anaBenChloe(), chloe);
-    const followed = chloes.follow(ben, epoch(2), epoch(2));
-    if (typeof followed === 'string') throw new Error(`refused: ${followed}`);
-    expect(followed.session.leader.compare(ben)).toBe(0);
+    expect(chloes.follow(ben, epoch(2), epoch(2))).toBe('olderEpoch');
     const bens = ledBy(anaBenChloe(), ben);
     expect(bens.follow(chloe, epoch(2), epoch(2))).toBe('olderEpoch');
     expect(bens.follow(ben, epoch(2), epoch(2))).toBe('olderEpoch');
-    // A leader that is not a member ranks after every member.
-    const stranger = new ParticipantId(new Uint8Array(16).fill(7));
-    expect(chloes.follow(stranger, epoch(2), epoch(2))).toBe('olderEpoch');
   });
 
   it('SC-20: refuses an older epoch, and a sender of an older epoch', () => {

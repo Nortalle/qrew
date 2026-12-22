@@ -608,6 +608,15 @@ describe('Failover', () => {
 
     // When Ana, back from silence, numbers an action as leader of the older epoch
     world.network.restore('Ana');
+    // The merge that her return starts (SC-28) is held back: its summaries are lost.
+    for (const [from, to] of [
+      ['Ana', 'Ben'],
+      ['Ana', 'Chloe'],
+      ['Ben', 'Ana'],
+      ['Chloe', 'Ana'],
+    ] as const) {
+      world.network.drop(from, to, ['GroupSummary']);
+    }
     // Ana hears the others again, which ends her disconnection: she started no epoch of her own (SC-23).
     await world.pass(HEARTBEAT_INTERVAL);
     ana.logic.proposeAction({ by: 'Ana' });

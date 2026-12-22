@@ -186,7 +186,10 @@ describe('SessionLogic, an election', () => {
     expect(started?.body['members']).toEqual([encodedId(chloe), encodedId(dan)]);
     expect(follows(dan, chloe)).toBe(true);
     expect(follows(chloe, chloe)).toBe(true);
-    expect(epochOf(ben)).toBe(2);
+    // Ben, a second leader of epoch 2, makes two groups meet: the merge keeps Chloe's, the larger (SC-28).
+    await world.pass(HEARTBEAT_INTERVAL);
+    expect([ben, chloe, dan].every((device) => follows(device, chloe))).toBe(true);
+    expect([ben, chloe, dan].map(epochOf)).toEqual([3, 3, 3]);
   });
 
   it("DR-07: a leader's `Away` starts an election at once, a follower's does not", async () => {

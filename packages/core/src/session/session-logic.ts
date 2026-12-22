@@ -75,6 +75,8 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
   private disconnected = false;
   /** Disconnected, it started an epoch of its own: the state ends at the merge's outcome (SC-23, SC-24). */
   private ownEpoch = false;
+  /** The explained screen of a member refused over the app's maximum by a merge, until its Back (SC-28). */
+  private refusal: { readonly max: number } | undefined;
   private messages: readonly StatusMessage[] = [];
   private nextMessage = 1;
   /** Closes the links of the session this device left, LEAVE_GRACE after it left (SC-29). */
@@ -103,7 +105,13 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
         const session = this.current?.session;
         if (session === undefined) return undefined;
         const { leader, last } = session;
-        return { leader, lastSequence: last.n, lastEntryEpoch: last.entryEpoch };
+        const merging = this.leadership.partnerShown();
+        return {
+          leader,
+          lastSequence: last.n,
+          lastEntryEpoch: last.entryEpoch,
+          ...(merging === undefined ? {} : { merging }),
+        };
       },
       silent: (member) => {
         // Before the group of one numbers anything: its disconnections then tell nothing (SC-23).
@@ -135,6 +143,7 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
       hidden: () => ports.visibility.isHidden(),
       merged: (bySnapshot) => this.merged(bySnapshot),
       mergeAbandoned: () => this.mergeAbandoned(),
+      refusedInMerge: () => this.refusedInMerge(),
     });
     ports.transport.listen(this);
     ports.visibility.listen(this);
@@ -199,7 +208,9 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
 
   cancelHandshake(): void {
     this.creating = undefined;
+    this.refusal = undefined;
     this.handshake.cancel();
+    this.show();
   }
 
   /** While disconnected from the others, an action is not kept, and the device says so (SC-23). */
@@ -373,9 +384,9 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
     } else if (envelope.t === 'ForwardedAnswer') {
       this.handshake.answered(envelope.from, envelope.body.data);
     } else if (envelope.t === 'GroupSummary') {
-      // A member that comes back has its answer: it asks no more (JOIN_RETRY).
-      this.handshake.summaryReceived();
-      this.leadership.groupSummary(envelope.body);
+      this.leadership.groupSummary(envelope.from, envelope.body);
+    } else if (envelope.t === 'GroupSeen') {
+      this.leadership.groupSeen(envelope.from, envelope.body);
     } else {
       this.toLeadership(envelope);
     }
@@ -442,6 +453,20 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
   private mergeAbandoned(): void {
     this.handshake.mergeEnded();
     this.tell('notLinkedAgain', {});
+    this.show();
+  }
+
+  /**
+   * The kept leader of a merge refused this device over the app's maximum
+   * (SC-28, step 4): it leaves as leave does, its Leave telling the others
+   * of its group, and shows the explained screen with fullAfterMerge and
+   * its own app's maximum, whether or not a QR handshake was under way;
+   * its Back to the home screen is cancelHandshake.
+   */
+  private refusedInMerge(): void {
+    const max = this.app?.limits().max;
+    this.leave();
+    if (max !== undefined) this.refusal = { max };
     this.show();
   }
 
@@ -664,6 +689,13 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
         ...(max === undefined ? {} : { max }),
       };
       this.state = { ...base, ...shown, handshake: { side, rolesSwapped, ...explains } };
+    } else if (this.refusal !== undefined) {
+      const handshake = { side: 'newcomer', rolesSwapped: false, ...this.refusal } as const;
+      this.state = {
+        ...base,
+        screen: 'explained',
+        handshake: { ...handshake, failure: 'fullAfterMerge' },
+      };
     } else if (this.creating !== undefined) {
       this.state = { ...base, screen: 'displayName' };
     } else {

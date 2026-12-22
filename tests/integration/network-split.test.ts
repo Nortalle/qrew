@@ -1,7 +1,7 @@
 import { HEARTBEAT_INTERVAL } from '@qrew/core';
 import { FakeWorld } from '@qrew/core/testing';
 import { describe, expect, it } from 'vitest';
-import { type Device, device, join } from './devices.ts';
+import { type Device, device, join, typesReceived } from './devices.ts';
 
 const NAMES = ['Ana', 'Ben', 'Chloe', 'Dan'];
 
@@ -155,6 +155,46 @@ describe('Network split', () => {
         { by: 'Ben', at: 1 },
         { by: 'Ben', at: 2 },
       ]);
+    }
+  });
+
+  it('SC-28: after a split, the links that stayed open carry messages again: each follower sends its leader `GroupSeen`, the leaders exchange their summaries, one merge keeps one branch and every device follows its leader', async () => {
+    const world = new FakeWorld();
+    const [ana, ben, chloe, dan] = four(await sessionOf(world, 4));
+    split(world, ['Ana', 'Ben'], ['Chloe', 'Dan']);
+    await world.pass(10_000);
+    // Ana's group numbers an action during the split: D-15 keeps its branch, both groups of two.
+    ben.logic.proposeAction({ by: 'Ben' });
+    await world.settle();
+    const fromBen = typesReceived(ana, ben);
+    const fromDan = typesReceived(chloe, dan);
+    const fromChloe = typesReceived(ben, chloe);
+    const fromAna = typesReceived(dan, ana);
+
+    // The Wi-Fi is back: every link that stayed open carries messages again.
+    for (const one of ['Ana', 'Ben']) {
+      for (const other of ['Chloe', 'Dan']) world.network.carryAgain(one, other);
+    }
+    await world.pass(10_000);
+    console.log(
+      'DBG',
+      JSON.stringify([fromBen(), fromDan(), fromChloe(), fromAna()]),
+      [ana, ben, chloe, dan].map((m) => [
+        m.shown().participants.find((p) => p.isLocal)?.id,
+        m.logic.replica && Buffer.from(m.logic.replica.session.leader.bytes).toString('base64url'),
+        epochOf(m),
+      ]),
+    );
+    expect(fromBen()).toContain('GroupSeen');
+    expect(fromDan()).toContain('GroupSeen');
+    expect(fromChloe()).toContain('GroupSummary');
+    expect(fromAna()).toContain('GroupSummary');
+    const devices = [ana, ben, chloe, dan];
+    for (const member of devices) {
+      expect(follows(member, ana)).toBe(true);
+      expect(epochOf(member)).toBe(3);
+      expect(appliedActions(member)).toEqual([{ by: 'Ben' }]);
+      expect(listed(member).every(([, connected]) => connected)).toBe(true);
     }
   });
 });

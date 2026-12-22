@@ -344,17 +344,14 @@ export class Session {
   }
 
   /**
-   * A participant follows a new leader: one whose epoch comes after its own,
-   * by number, then by the leader's seniority for the same number, since two
-   * leaders that started one epoch from views that differed for an instant
-   * give way to the one ranked first (message protocol, Epochs and leaders).
-   * Any other epoch, and a sender of an older epoch, are refused (SC-20).
+   * A participant follows a new leader: one whose epoch comes after its
+   * own. It follows one leader per epoch number: a second leader of the
+   * same number makes two groups meet, which a merge settles with an epoch
+   * above both (message protocol, Epochs and leaders). Any other epoch, and
+   * a sender of an older epoch, are refused (SC-20).
    */
   follow(leader: ParticipantId, epoch: Epoch, sender: Epoch): Applied | EntryRefusal {
-    if (sender.isOlderThan(this.epoch) || epoch.isOlderThan(this.epoch)) return 'olderEpoch';
-    if (epoch.number === this.epoch.number && !this.ranksBefore(leader, this.leader)) {
-      return 'olderEpoch';
-    }
+    if (sender.isOlderThan(this.epoch) || !this.epoch.isOlderThan(epoch)) return 'olderEpoch';
     return this.led(leader, epoch);
   }
 
@@ -415,13 +412,6 @@ export class Session {
   private led(leader: ParticipantId, epoch: Epoch): Applied {
     const session = new Session({ ...this.parts, leader, epoch }, this.log, this.base);
     return { session, events: [{ kind: 'leaderChanged', participant: leader }] };
-  }
-
-  /** Whether one member ranks before another by seniority, the members' order (glossary). */
-  private ranksBefore(one: ParticipantId, other: ParticipantId): boolean {
-    const rank = (id: ParticipantId) =>
-      this.members.findIndex((member) => member.id.compare(id) === 0);
-    return rank(one) !== -1 && rank(one) < rank(other);
   }
 
   /**

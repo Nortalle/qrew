@@ -336,6 +336,11 @@ describe('SessionLogic, disconnected from the others', () => {
     cutOff(world);
     await world.pass(SILENCE_TIMEOUT + ELECTION_WAIT + HEARTBEAT_INTERVAL);
     world.network.restore('Ben');
+    // The merge of the two groups that meet again (SC-28) is held back: its summaries are lost.
+    for (const other of ['Ana', 'Chloe']) {
+      world.network.drop('Ben', other, ['GroupSummary']);
+      world.network.drop(other, 'Ben', ['GroupSummary']);
+    }
     await world.pass(HEARTBEAT_INTERVAL);
     expect(leads(ben)).toBe(true);
     expect(ben.shown()?.disconnected).toBe(true);

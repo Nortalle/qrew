@@ -150,6 +150,13 @@ export class FakeNetwork {
     this.dropped = [...this.dropped, { from, to, types: new Set(types) }];
   }
 
+  /** The messages between these two devices pass again, both ways, their other drops kept (SC-28). */
+  carryAgain(one: string, other: string): void {
+    this.dropped = this.dropped.filter(
+      ({ from, to }) => !((from === one && to === other) || (from === other && to === one)),
+    );
+  }
+
   /** The device's messages pass again ("back from silence", SC-20), those it dropped included. */
   restore(device: string): void {
     this.silenced.delete(device);

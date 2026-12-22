@@ -244,6 +244,8 @@ describe('Disconnection and return', () => {
     const merge = ana.logic.replica?.session.epoch.number ?? 0;
     expect(follows(ben, ana)).toBe(true);
     world.network.silence('Ana');
+    // Chloe too, whom Ben would otherwise meet as another group once he leads his own (SC-28).
+    world.network.silence('Chloe');
     await world.pass(SILENCE_TIMEOUT + HEARTBEAT_INTERVAL);
     expect(ben.shown().screen).toBe('session');
     expect(ben.shown().disconnected).toBe(true);

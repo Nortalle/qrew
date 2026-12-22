@@ -577,12 +577,6 @@ export class HandshakeRunner implements CameraListener {
     }
   }
 
-  /** The leader's GroupSummary reached a member that comes back: it asks no more (JOIN_RETRY). */
-  summaryReceived(): void {
-    const flow = this.qr;
-    if (flow?.side === 'newcomer') this.cancelTimer(flow);
-  }
-
   /**
    * A merge reached its outcome: the QR handshake screens end, on the
    * member that came back as on the participant whose code it read; the
@@ -915,7 +909,7 @@ export class HandshakeRunner implements CameraListener {
     flow.timer = this.ports.clock.setTimer(JOIN_RETRY, () => void this.requestToJoin(flow, link));
   }
 
-  /** A member that comes back sends its JoinRequest, again after JOIN_RETRY until GroupSummary. */
+  /** A member that comes back sends its JoinRequest, again after JOIN_RETRY until the merge's outcome. */
   private requestToRejoin(flow: QrHandshakeFlow, link: LinkId): void {
     const replica = this.host.replica();
     const group = this.host.returning();

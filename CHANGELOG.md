@@ -482,6 +482,18 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
   `merging`, an `EpochStarted` names the members refused over the app's
   maximum in `refused`, and the new `GroupSeen` message carries a leader
   and its epoch (SC-28).
+- Two groups that meet over links still open merge (SC-28): a follower
+  that hears another live leader tells its own with `GroupSeen`, again
+  `SILENCE_TIMEOUT` later while the groups still meet; the leaders form a
+  pair, only the one with the smaller identifier starting, each summary
+  naming its partner in `to` and each `Heartbeat` in `merging`; a merge
+  lasts only on evidence of its partner. The kept leader catches up from
+  its own group before it numbers the merge's entries, numbers
+  `participant-joined` for a member admitted in the other group, and
+  refuses over the app's maximum the newest of those (`fullAfterMerge`).
+  A participant that still follows its leader can read a code: its view
+  of its leader's group pairs with nothing. A second leader of one epoch
+  number makes two groups meet instead of being followed by seniority.
 
 ### Changed
 
