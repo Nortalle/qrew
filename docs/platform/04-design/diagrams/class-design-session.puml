@@ -772,7 +772,9 @@ package "session (application service)" {
     ends its merge at the EpochStarted it follows
     (epochStarted), even with one summary of the two,
     so that merging no longer stops its forwarded
-    handshakes (step 4). The other's kept: the
+    handshakes, or, that EpochStarted lost, at its
+    leader's Heartbeat in an epoch above the
+    summaries' (heartbeat) (step 4). The other's kept: the
     pipeline's awaitMerge, and ResyncRequest every
     JOIN_RETRY. awaitsMergeFrom: it waits for its
     merge Snapshot from this kept leader;

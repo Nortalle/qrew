@@ -437,6 +437,9 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Message protocol, design and slice plan: a follower of a merge's kept
+  group whose `EpochStarted` is lost ends its part of the merge at its
+  leader's `Heartbeat` in the merge's epoch or a later one.
 - Message protocol, design and slice plan: the QR handshake participant
   refuses another session's returner itself, before it identifies the
   link or relays anything; only a member of the receiver's replica can
