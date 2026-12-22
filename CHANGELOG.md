@@ -1198,6 +1198,11 @@ epoch}`, again after `SILENCE_TIMEOUT` until a merge starts; the leader
 
 ### Fixed
 
+- A status message told again with the same text, "Paused until the
+  connection is back" at each action tried while disconnected, puts a new
+  text in its status region, keyed by its message identifier, so that a
+  live region announces it again, where the unchanged text was announced
+  once only (SC-23, I-14).
 - A quiet link that carries messages again is told by both its ends, its
   peer sending its `LinkState` again once the other end names it again,
   as for a new link (SC-27).

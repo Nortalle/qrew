@@ -151,6 +151,8 @@ const stateOf = (disconnected: boolean, messages: readonly StatusMessage[]): Vie
 });
 
 const regions = (into: HTMLElement) => [...into.querySelectorAll('main [role="status"]')];
+/** The text node of a status region's message. */
+const textIn = (region: Element | undefined) => region?.querySelector('span')?.firstChild;
 
 /** The session screen of the registry's first app, in English, with this state. */
 function shown(
@@ -401,6 +403,29 @@ describe('SessionScreen, its status regions', () => {
     expect(regions(into)).toEqual([above, below]);
     expect(above?.textContent).toBe('Connected to the others again');
     expect(below?.textContent).toBe('');
+  });
+
+  it('I-14, SC-23: a message repeated with a new identifier, "Paused until the connection is back" tried twice, puts a new text in its region, the same node, so that it is announced again', () => {
+    const into = container();
+    shown(stateOf(true, [message(2, 'pausedUntilConnected')]), into);
+    const [, below] = regions(into);
+    const first = textIn(below);
+    expect(first?.textContent).toBe('Paused until the connection is back');
+    shown(stateOf(true, [message(3, 'pausedUntilConnected')]), into);
+    expect(regions(into)[1]).toBe(below);
+    expect(textIn(below)?.textContent).toBe('Paused until the connection is back');
+    expect(textIn(below)).not.toBe(first);
+    // The same message again, with its identifier, is no new text.
+    const second = textIn(below);
+    shown(stateOf(true, [message(3, 'pausedUntilConnected')]), into);
+    expect(textIn(below)).toBe(second);
+    // So in the status region of sc-17-session-running.
+    shown(stateOf(false, [message(4, 'participantJoined')]), into);
+    const [above] = regions(into);
+    const joined = textIn(above);
+    shown(stateOf(false, [message(5, 'participantJoined')]), into);
+    expect(regions(into)[0]).toBe(above);
+    expect(textIn(above)).not.toBe(joined);
   });
 });
 

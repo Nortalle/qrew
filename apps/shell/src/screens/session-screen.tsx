@@ -16,7 +16,7 @@ import {
   type StatusIcon,
   StatusMessage,
 } from '@qrew/ui-kit';
-import { useId } from 'react';
+import { Fragment, useId } from 'react';
 import type { RegisteredApp } from '../apps.ts';
 import { appMessage, m } from '../i18n/index.ts';
 import { LanguageSelect } from './language-select.tsx';
@@ -62,6 +62,13 @@ const messageIcons: Record<MessageCode, StatusIcon> = {
   connectedAgain: 'info',
   notLinkedAgain: 'warning',
 };
+
+/**
+ * A message's text in a region that stays: keyed by its identifier, so that the
+ * same text told again is a new text node, which a live region announces again
+ * ("Paused until the connection is back" at each action tried, SC-23, I-14).
+ */
+const announced = (message: Message) => <Fragment key={message.id}>{textOf(message)}</Fragment>;
 
 /** The session screen's status line for a status message, with its icon (sc-17-session-running). */
 export function SessionStatus({ message }: { readonly message: Message }) {
@@ -149,7 +156,7 @@ export function SessionScreen({ api, state, app }: SessionScreenProps) {
             ? waiting
               ? m.waiting_needed({ count: missing })
               : undefined
-            : textOf(latest)}
+            : announced(latest)}
         </StatusMessage>
       )}
       {cutOff ? <p className="m-0">{m.disconnected_explanation()}</p> : null}
@@ -160,7 +167,7 @@ export function SessionScreen({ api, state, app }: SessionScreenProps) {
       ))}
       {/* The messages told below a status that stays; empty otherwise, so that the first is announced. */}
       <StatusMessage {...(below === undefined ? {} : { icon: messageIcons[below.code] })}>
-        {below === undefined ? undefined : textOf(below)}
+        {below === undefined ? undefined : announced(below)}
       </StatusMessage>
       <Disclosure
         title={m.participants_summary({ count: state.participants.length })}
