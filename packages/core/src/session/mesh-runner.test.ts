@@ -10,6 +10,7 @@ import {
   ELECTION_WAIT,
   HEARTBEAT_INTERVAL,
   LEAVE_GRACE,
+  LINK_SILENCE,
   PROTOCOL_VERSION,
   SILENCE_TIMEOUT,
 } from '../protocol/constants.ts';
@@ -105,6 +106,14 @@ function anasMeshWith(...peers: ParticipantId[]) {
   runner.sent.mockClear();
   return runner;
 }
+
+/** A Back from Dan, as it arrives on a link. */
+const backOf = (id: number) =>
+  encodeMessage({ v: PROTOCOL_VERSION, id, from: dan, e: Epoch.FIRST, t: 'Back', body: {} });
+
+/** An Away from a participant, as it arrives on a link. */
+const awayOf = (from: ParticipantId, id: number) =>
+  encodeMessage({ v: PROTOCOL_VERSION, id, from, e: Epoch.FIRST, t: 'Away', body: {} });
 
 describe('MeshRunner', () => {
   it('numbers the messages it sends, one more for each, from the first identifier drawn', () => {
@@ -336,6 +345,55 @@ describe('MeshRunner', () => {
     expect(told()).toEqual([2, 3]);
   });
 
+  it('SC-27: a link to a member not away on which nothing arrived for `LINK_SILENCE` is left out of `LinkState` and of the routes, stays open and still carries messages to everyone; a message on it tells it again; a link to a member away stays told', async () => {
+    const { world, mesh, sent, routes } = anasMeshWith(ben, chloe, dan);
+    const told = () =>
+      sent.mock.calls.flatMap(([on, bytes]) => {
+        const { t, from, body } = JSON.parse(String.fromCharCode(...bytes));
+        return t === 'LinkState' && from === toBase64Url(ana.bytes) ? [[on.value, body.links]] : [];
+      });
+    // Chloe tells her link with Ben; Dan's page is hidden. Then only Chloe's link carries messages.
+    mesh.message({ value: 2 }, linkState(chloe, [ana, ben, dan], 3));
+    mesh.message({ value: 3 }, awayOf(dan, 4));
+    await world.pass(HEARTBEAT_INTERVAL);
+    mesh.message({ value: 2 }, linkState(chloe, [ana, ben, dan], 5));
+    await world.pass(LINK_SILENCE - HEARTBEAT_INTERVAL - 1);
+    mesh.message({ value: 2 }, linkState(chloe, [ana, ben, dan], 6));
+    expect(told()).toEqual([]);
+    routes.splice(0);
+    // Nothing arrived on Ben's link for LINK_SILENCE: it is left out, Dan's, away, stays told.
+    await world.pass(1);
+    const quiet = [1, 2, 3].map((on) => [on, [CHLOE, DAN]]);
+    expect(told()).toEqual(quiet);
+    expect(routes.map((member) => member.bytes[0])).toEqual([2]);
+    // It stays open: a message to everyone still goes on it; one to Ben goes through Chloe.
+    sent.mockClear();
+    mesh.broadcast({ t: 'Away', body: {} });
+    mesh.sendTo(ben, join);
+    expect(sentJson(sent).map(({ link: on, t }) => [on, t])).toEqual([
+      [1, 'Away'],
+      [2, 'Away'],
+      [3, 'Away'],
+      [2, 'JoinRequest'],
+    ]);
+    expect([mesh.linkedWith(ben), mesh.reaches(ben)]).toEqual([true, true]);
+    // A message on it tells it again, and Ben's route is direct again.
+    sent.mockClear();
+    routes.splice(0);
+    mesh.message({ value: 1 }, linkState(ben, [ana, chloe], 8));
+    expect(told()).toEqual([1, 2, 3].map((on) => [on, [BEN, CHLOE, DAN]]));
+    expect(routes.map((member) => member.bytes[0])).toEqual([2]);
+    // Dan comes back from away: its link is quiet only LINK_SILENCE after his Back, with nothing since.
+    sent.mockClear();
+    mesh.message({ value: 2 }, backOf(9));
+    await world.pass(LINK_SILENCE - 1);
+    expect(told()).toEqual([]);
+    mesh.message({ value: 1 }, linkState(ben, [ana, chloe], 10));
+    mesh.message({ value: 2 }, linkState(chloe, [ana, ben, dan], 11));
+    await world.pass(1);
+    expect(told()).toEqual([1, 2, 3].map((on) => [on, [BEN, CHLOE]]));
+  });
+
   it('DR-07: a member away from which nothing arrives for `SILENCE_TIMEOUT` is silent only once no route reaches it', async () => {
     const { world, mesh, silent } = anasMeshWith(ben, chloe);
     const told = () => silent.splice(0).map((member) => member.bytes[0]);
@@ -481,7 +539,12 @@ describe('MeshRunner, a device that leaves', () => {
     const self = chloePhone.logic.replica?.self;
     expect(self).toBeDefined();
     expect([leaderOf(chloePhone), leaderOf(benPhone)]).toEqual([self, self]);
-    expect(after().filter(({ t }) => t === 'EpochStarted')).toEqual([]);
+    // Ben starts no epoch of his own; he may relay Chloe's across a quiet link (Relays).
+    const own = ownIds(
+      benPhone,
+      after().filter(({ t }) => t === 'EpochStarted'),
+    );
+    expect(own).toEqual([]);
   });
 
   it('SC-29: closes the links of the session it left at once when it joins another within LEAVE_GRACE, and keeps the new links after it', async () => {

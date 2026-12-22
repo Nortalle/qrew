@@ -13,7 +13,12 @@ import {
   type Message,
 } from '../protocol/codec.ts';
 import { Invalid } from '../protocol/connection-data.ts';
-import { HEARTBEAT_INTERVAL, PROTOCOL_VERSION, SILENCE_TIMEOUT } from '../protocol/constants.ts';
+import {
+  HEARTBEAT_INTERVAL,
+  LINK_SILENCE,
+  PROTOCOL_VERSION,
+  SILENCE_TIMEOUT,
+} from '../protocol/constants.ts';
 
 /**
  * The message types that go to everyone a participant reaches, of those
@@ -59,10 +64,16 @@ export interface MeshHost {
   refusalSent(link: LinkId, max: number): void;
 }
 
-/** An open link of this device; its peer once known. */
+/**
+ * An open link of this device; its peer once known; whether it is quiet,
+ * nothing having arrived on it for LINK_SILENCE, and the timer that counts
+ * it, while its peer is a member not away (message protocol, Relays).
+ */
 interface Link {
   readonly link: LinkId;
   peer?: ParticipantId;
+  quiet: boolean;
+  timer?: TimerId;
 }
 
 /**
@@ -163,7 +174,7 @@ export class MeshRunner {
 
   /** A link opened; its peer is not known yet when a QR handshake opened it. */
   linkOpen(link: LinkId): void {
-    this.links.set(link.value, { link });
+    this.links.set(link.value, { link, quiet: false });
   }
 
   /** The participant at the other end of an open link is now known: this device tells its links. */
@@ -184,6 +195,7 @@ export class MeshRunner {
   linkClosed(link: LinkId): void {
     const closed = this.links.get(link.value);
     if (closed === undefined) return;
+    if (closed.timer !== undefined) this.clock.cancelTimer(closed.timer);
     this.changingRoutes(() => {
       this.links.delete(link.value);
       if (closed.peer !== undefined) this.tellLinks();
@@ -199,7 +211,11 @@ export class MeshRunner {
    * message identifier and dropped count stay.
    */
   closeLinks(): void {
-    for (const { link } of this.links.values()) this.transport.close(link);
+    for (const open of this.links.values()) {
+      if (open.timer !== undefined) this.clock.cancelTimer(open.timer);
+      open.timer = undefined;
+      this.transport.close(open.link);
+    }
     this.mesh = Mesh.EMPTY;
     for (const timer of this.silences.values()) this.clock.cancelTimer(timer);
     this.silences.clear();
@@ -215,10 +231,7 @@ export class MeshRunner {
 
   /** This device's link with the participant, if it has one. */
   linkTo(peer: ParticipantId): LinkId | undefined {
-    for (const open of this.links.values()) {
-      if (open.peer?.compare(peer) === 0) return open.link;
-    }
-    return undefined;
+    return this.openLinkTo(peer)?.link;
   }
 
   /** Whether this device has a link with the participant. */
@@ -257,6 +270,7 @@ export class MeshRunner {
   }
 
   message(link: LinkId, bytes: Uint8Array): void {
+    this.arrived(link);
     const envelope = decodeMessage(bytes);
     if (envelope instanceof Invalid) {
       this.dropped += 1;
@@ -280,7 +294,12 @@ export class MeshRunner {
       });
     }
     if (envelope.t === 'Away') this.away.add(toBase64Url(from.bytes));
-    if (envelope.t === 'Back') this.away.delete(toBase64Url(from.bytes));
+    if (envelope.t === 'Back') {
+      this.away.delete(toBase64Url(from.bytes));
+      // The count of its link starts again, so that it is not quiet at once (Relays).
+      const back = this.openLinkTo(from);
+      if (back !== undefined) this.countQuiet(back);
+    }
     if (TO_EVERYONE.has(envelope.t)) this.relay(from, bytes);
     this.host.received(link, envelope);
   }
@@ -297,6 +316,54 @@ export class MeshRunner {
     for (const member of this.host.seniority()) {
       if (!this.lastHeard.has(toBase64Url(member.bytes))) this.hear(member);
     }
+    // A link whose peer became a member, or came back from away, counts its quiet from now.
+    for (const open of this.links.values()) {
+      if (!open.quiet && open.timer === undefined && this.countsQuiet(open)) this.countQuiet(open);
+    }
+  }
+
+  /** Something arrived on the link: a quiet one carries messages again, and is told (Relays). */
+  private arrived(link: LinkId): void {
+    const open = this.links.get(link.value);
+    if (open === undefined) return;
+    if (open.quiet) {
+      this.changingRoutes(() => {
+        open.quiet = false;
+        this.tellLinks();
+      });
+    }
+    if (open.peer !== undefined) this.countQuiet(open);
+  }
+
+  /** Whether the link's peer is a member that is not away, whose link becomes quiet (Relays). */
+  private countsQuiet({ peer }: Link): boolean {
+    if (peer === undefined || this.away.has(toBase64Url(peer.bytes))) return false;
+    return this.host.seniority().some((member) => member.compare(peer) === 0);
+  }
+
+  /**
+   * Counts LINK_SILENCE on the link from now: then, if its peer is still a
+   * member not away, the link is quiet, left out of LinkState and of the
+   * routes, and told; otherwise the count starts again once it is one (Relays).
+   */
+  private countQuiet(open: Link): void {
+    if (open.timer !== undefined) this.clock.cancelTimer(open.timer);
+    open.timer = this.clock.setTimer(LINK_SILENCE, () => {
+      open.timer = undefined;
+      if (!this.countsQuiet(open) || this.links.get(open.link.value) !== open) return;
+      this.changingRoutes(() => {
+        open.quiet = true;
+        this.tellLinks();
+      });
+    });
+  }
+
+  /** This device's open link with the participant, quiet or not. */
+  private openLinkTo(peer: ParticipantId): Link | undefined {
+    for (const open of this.links.values()) {
+      if (open.peer?.compare(peer) === 0) return open;
+    }
+    return undefined;
   }
 
   /**
@@ -350,6 +417,7 @@ export class MeshRunner {
     const open = this.links.get(link.value);
     if (open === undefined) return;
     open.peer = peer;
+    this.countQuiet(open);
     this.tellLinks();
   }
 
@@ -383,9 +451,11 @@ export class MeshRunner {
     return false;
   }
 
-  /** The participants that this device has a link with. */
+  /** The participants that this device has a link with that is not quiet (Relays). */
   private peers(): ParticipantId[] {
-    return [...this.links.values()].flatMap(({ peer }) => (peer === undefined ? [] : [peer]));
+    return [...this.links.values()].flatMap(({ peer, quiet }) =>
+      peer === undefined || quiet ? [] : [peer],
+    );
   }
 
   /** The link to the first participant of the route to `to`: `to` itself, or the first relay. */

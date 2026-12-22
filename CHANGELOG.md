@@ -461,6 +461,12 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
   anything or sends a summary; it comes back as any disconnected
   participant, through "Read a code" or an offer opened with the camera
   app (SC-25).
+- A direct link to a member not away on which nothing arrived for
+  `LINK_SILENCE` (2 s, a timer for each link) is quiet: the device leaves
+  it out of its `LinkState` and of its own routes, keeps it open and still
+  sends on it its messages to everyone, so that the relays carry messages
+  across a link that stopped carrying them before `SILENCE_TIMEOUT`; a
+  message on it tells it and uses it again (SC-27).
 
 ### Changed
 

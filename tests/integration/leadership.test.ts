@@ -448,7 +448,8 @@ describe('Failover', () => {
     expect(epochOf(chloe)).toBe(2);
     expect(appliedActions(chloe)).toEqual([{ by: 'Ben' }]);
     expect(chloe.logic.replica?.session.last).toEqual(ben.logic.replica?.session.last);
-    expect(fromChloe().filter((t) => t !== 'Heartbeat')).toEqual(['EpochAck']);
+    // Besides heartbeats, her LinkState once her link with Ana is quiet (Relays).
+    expect(fromChloe().filter((t) => t !== 'Heartbeat' && t !== 'LinkState')).toEqual(['EpochAck']);
     chloe.logic.proposeAction({ by: 'Chloe' });
     await world.settle();
     for (const member of [ben, chloe]) {
@@ -705,7 +706,9 @@ describe('Failover', () => {
     await world.pass(10_000);
     expect(leads(ben, [ben, chloe])).toBe(true);
     // Chloe acknowledged Ben's epoch, then resent her first proposal, then her second once it was numbered.
-    expect(toBen().filter((t) => t !== 'Heartbeat')).toEqual([
+    // Before, Ana's link gone quiet, Chloe may have resent her first one towards Ana through Ben (Relays).
+    const types = toBen().filter((t) => t !== 'Heartbeat' && t !== 'LinkState');
+    expect(types.slice(types.indexOf('EpochAck'))).toEqual([
       'EpochAck',
       'ProposeAction',
       'ProposeAction',

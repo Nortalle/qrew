@@ -10,6 +10,8 @@ export const MAX_APP_STATE_SIZE = 32 * 1024;
 /** Timing, in milliseconds (message protocol, Constants), tuned on phones (DR-07). */
 export const HEARTBEAT_INTERVAL = 1000;
 export const SILENCE_TIMEOUT = 4000;
+/** A direct link to a member not away on which nothing arrived for this long is quiet (Relays). */
+export const LINK_SILENCE = 2000;
 export const ELECTION_WAIT = 2000;
 /** A new leader's wait for each page of entries that it fetches (Catching up). */
 export const ENTRIES_WAIT = 1000;
