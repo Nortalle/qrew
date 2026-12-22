@@ -2,6 +2,7 @@ import { expect, type Page } from '@playwright/test';
 import { LEAVE_GRACE } from '@qrew/core';
 import { appArea, listedActions, proposeAtOnce } from './actions.ts';
 import { Given, type Harness, Then, When } from './fixtures.ts';
+import { forgetFrame } from './screen-checks.ts';
 import {
   CONTROLS,
   createSession,
@@ -95,6 +96,8 @@ Then(
   "reloading {word}'s page does not resume the session",
   async ({ page, harness }, name: string) => {
     await harness.reload(name);
+    // A new page: its next check is that of a new screen (strategy, End-to-end harness).
+    forgetFrame(page, name);
     // Its record kept only its language and its sound and vibration choice (SC-29).
     await reach(page, harness, name, 'sc-32-home');
     expect((await harness.state(name)).participants).toEqual([]);

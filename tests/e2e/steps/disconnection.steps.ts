@@ -2,7 +2,7 @@ import { expect, type Page } from '@playwright/test';
 import { HEARTBEAT_INTERVAL, SILENCE_TIMEOUT } from '@qrew/core';
 import { appArea, listedActions, proposeAtOnce } from './actions.ts';
 import { Given, type Harness, Then, When } from './fixtures.ts';
-import { checkChangedFrames } from './screen-checks.ts';
+import { checkChangedFrames, forgetFrame } from './screen-checks.ts';
 import {
   aimAtAnswer,
   CONTROLS,
@@ -51,6 +51,8 @@ Given('{word} was disconnected', async ({ page, harness }, name: string) => {
 Given("{word}'s page was reloaded", async ({ page, harness }, name: string) => {
   harness.selfBefore.set(name, (await harness.state(name)).self);
   await harness.reload(name);
+  // A new page: its next check is that of a new screen (strategy, End-to-end harness).
+  forgetFrame(page, name);
   // The others hear it no more until it comes back (SC-24).
   harness.silenced.push(name);
   // It hears no member since its page loaded: disconnected from the others at once (SC-23).

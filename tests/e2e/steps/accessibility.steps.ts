@@ -10,7 +10,8 @@ import {
   showAnswer,
   showOffer,
 } from './handshake.ts';
-import { checkChangedFrames, focusOf } from './screen-checks.ts';
+import { appArea } from './actions.ts';
+import { checkChangedFrames, focusMovedBy, focusOf } from './screen-checks.ts';
 
 /** After each step, every frame whose screen or status changed is checked (strategy, End-to-end harness). */
 AfterStep(async ({ page, harness }) => {
@@ -86,8 +87,9 @@ Then('it gives an announcement when {} is read', async ({ page, harness }) => {
 
 Given('{word} uses a screen reader', async ({ page, harness }, name: string) => {
   // What a screen reader says of the status regions is checked by hand (M-11); the steps read
-  // the regions and where the focus is, the h1 that the session screen focused on arrival.
-  harness.focusBefore.set(name, await focusOf(page, name));
+  // the regions and where the focus is: on a control of the app's view, not the h1.
+  await appArea(harness.device(name)).getByRole('button', { name: 'Add an action' }).focus();
+  harness.focusBefore.set(name, await focusMovedBy(page, name));
 });
 
 /**
@@ -112,7 +114,7 @@ Then(
   "the announcement does not move {word}'s focus",
   async ({ page, harness }, listener: string) => {
     const before = harness.focusBefore.get(listener);
-    expect(before).toMatch(/^H1#/u);
+    expect(before).toMatch(/^BUTTON#/u);
     expect(await focusOf(page, listener)).toBe(before);
   },
 );
