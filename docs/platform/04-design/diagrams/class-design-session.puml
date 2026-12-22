@@ -948,7 +948,11 @@ package "session (application service)" {
     one summary of the two, so that merging no longer
     stops its forwarded handshakes, or, that
     EpochStarted lost, at its leader's Heartbeat in an
-    epoch above the summaries' (heartbeat) (step 4).
+    epoch above the summaries' (heartbeat), decided or not,
+    merging named or not; it then sends ResyncRequest,
+    again at each such Heartbeat, which the kept leader
+    answers with its merge EpochStarted again, to set
+    (step 4).
     The other's kept: the pipeline's awaitMerge, and
     ResyncRequest every JOIN_RETRY. awaitsMergeFrom: it
     waits for its merge Snapshot from this kept leader;

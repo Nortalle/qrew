@@ -513,6 +513,11 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Message protocol and design: a follower of a merge's kept group whose
+  merge `EpochStarted` was lost ends its part at its leader's `Heartbeat`
+  in the higher epoch and sends `ResyncRequest`, which the kept leader
+  answers with that `EpochStarted` again, so that it no longer stays in
+  the older epoch for good.
 - Message protocol and design: a follower repeats `GroupSeen` only while
   the named device's latest message shows that it leads, and a leader
   drops a `GroupSeen` naming a device whose last `Heartbeat` names another
