@@ -437,6 +437,10 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Slice plan, after step 5c's code review: a relay passes `GroupSummary` on
+  to everyone (planned in 5c); 5c's three merge approximations recorded as
+  5e's work; the replica decoding test moved to 5d; no test claims the
+  kept leader's owed-`Snapshot` window.
 - Message protocol, design, mockups and slice plan, after step 5c's code
   review: a leader refuses a returning participant's `JoinRequest` whose
   `rejoin.session` is not its own with `JoinRefused` `otherSession`, which
