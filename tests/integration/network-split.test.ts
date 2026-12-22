@@ -3,7 +3,7 @@ import { FakeWorld } from '@qrew/core/testing';
 import { describe, expect, it } from 'vitest';
 import { type Device, device, join, typesReceived } from './devices.ts';
 
-const NAMES = ['Ana', 'Ben', 'Chloe', 'Dan'];
+const NAMES = ['Ana', 'Ben', 'Chloe', 'Dan', 'Eve'];
 
 /**
  * The first of the names creates a session of the test app with these
@@ -195,6 +195,69 @@ describe('Network split', () => {
       expect(epochOf(member)).toBe(3);
       expect(appliedActions(member)).toEqual([{ by: 'Ben' }]);
       expect(listed(member).every(([, connected]) => connected)).toBe(true);
+    }
+  });
+
+  it("SC-28, SC-12: an app of maximum 3, a session of two split, each group admitting a newcomer: once the groups are linked again, the other group's newcomer is refused, shows `fullAfterMerge` and has left, the three others follow one leader and show the kept branch's app state", async () => {
+    const world = new FakeWorld();
+    const [ana, ben] = await sessionOf(world, 2, 1, 3);
+    if (ana === undefined || ben === undefined) throw new Error('expected two devices');
+    split(world, ['Ana'], ['Ben']);
+    await world.pass(10_000);
+    const chloe = device(world, 'Chloe', 3, 1, 3);
+    const dan = device(world, 'Dan', 4, 1, 3);
+    await join(world, ana, chloe, 'Chloe');
+    await join(world, ben, dan, 'Dan');
+    await world.pass(HEARTBEAT_INTERVAL);
+    expect([chloe, dan].every((member) => member.logic.replica !== undefined)).toBe(true);
+
+    world.network.carryAgain('Ana', 'Ben');
+    await world.pass(10_000);
+    const devices = [ana, ben, chloe, dan];
+    const [refused, ...others] = devices.toSorted(
+      (a, b) => Number(b.logic.replica === undefined) - Number(a.logic.replica === undefined),
+    );
+    if (refused === undefined) throw new Error('expected a device');
+    expect([chloe, dan]).toContain(refused);
+    expect(refused.logic.replica).toBeUndefined();
+    expect(refused.shown()).toMatchObject({
+      screen: 'explained',
+      handshake: { failure: 'fullAfterMerge', max: 3 },
+    });
+    const [kept] = others.filter((member) => follows(member, member));
+    if (kept === undefined) throw new Error('expected a leader');
+    for (const member of others) {
+      expect(follows(member, kept)).toBe(true);
+      expect(member.shown().appState).toEqual(kept.shown().appState);
+      expect(member.shown().participants).toHaveLength(3);
+    }
+  });
+
+  it('SC-28: three groups of one, and three groups of which two have two members, meet at once over links that stayed open: they merge pair by pair, and the session ends with one leader that every device follows', async () => {
+    const splits = [
+      [['Ana'], ['Ben'], ['Chloe']],
+      [['Ana', 'Ben'], ['Chloe', 'Dan'], ['Eve']],
+    ];
+    for (const groups of splits) {
+      const world = new FakeWorld();
+      const devices = await sessionOf(world, groups.flat().length);
+      const pairs = groups.flatMap((one, at) => groups.slice(at + 1).map((other) => [one, other]));
+      for (const [one = [], other = []] of pairs) split(world, one, other);
+      await world.pass(10_000);
+      expect(devices.filter((member) => follows(member, member))).toHaveLength(3);
+
+      for (const [one = [], other = []] of pairs) {
+        for (const a of one) for (const b of other) world.network.carryAgain(a, b);
+      }
+      await world.pass(30_000);
+      const leaders = devices.filter((member) => follows(member, member));
+      expect(leaders).toHaveLength(1);
+      const [leader] = leaders;
+      if (leader === undefined) throw new Error('expected a leader');
+      for (const member of devices) {
+        expect(follows(member, leader)).toBe(true);
+        expect(listed(member).every(([, connected]) => connected)).toBe(true);
+      }
     }
   });
 });
