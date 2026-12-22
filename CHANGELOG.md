@@ -1272,6 +1272,9 @@ epoch}`, again after `SILENCE_TIMEOUT` until a merge starts; the leader
 
 ### Fixed
 
+- The merge sequence diagram follows the code: a device decided against its
+  branch asks for its merge Snapshot every JOIN_RETRY, and an abandoned
+  merge tells notLinkedAgain on every device of the group.
 - A status message told again with the same text, "Paused until the
   connection is back" at each action tried while disconnected, puts a new
   text in its status region, keyed by its message identifier, so that a
