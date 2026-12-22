@@ -21,6 +21,7 @@ const app: AppStep = {
   initialState: () => ({ actions: [] }),
   validate: () => true,
   apply: (state) => state,
+  participantsChanged: (state) => state,
 };
 const limits = (appId: string) => (appId === 'test-app' ? new AppLimits(1, 8) : undefined);
 

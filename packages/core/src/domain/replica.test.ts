@@ -21,6 +21,7 @@ const app: AppStep = {
   initialState: () => [],
   validate: () => true,
   apply: (state, { payload }) => (Array.isArray(state) ? [...state, payload] : state),
+  participantsChanged: (state) => state,
 };
 
 const name = (text: string) => DisplayName.of(text) ?? fail('a name');

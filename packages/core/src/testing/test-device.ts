@@ -15,6 +15,7 @@ export const listApp: AppContract<Json> = {
   initialState: (participants) => ({ names: participants.map((p) => p.displayName) }),
   validate: () => true,
   apply: (state, action) => ({ before: state, action }),
+  participantsChanged: (state) => state,
 };
 
 /** One device's session logic on a world's fakes, with the last state it showed. */

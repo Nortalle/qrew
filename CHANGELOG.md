@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The app contract's `participantsChanged`: once the app has started,
+  every replica tells the app, in the leader's order, of each participant
+  who joins, comes back, is disconnected or leaves, with that participant
+  as before the change and the participants after it, a disconnected
+  device's own group of one included; the test app records these events
+  (SC-35).
 - Repository skeleton: folder layout, community files, devcontainer, PlantUML
   rendering script and CI check.
 - `CLAUDE.md` recording the project rules.

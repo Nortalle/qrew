@@ -34,6 +34,7 @@ const app: AppStep = {
   initialState: () => ({ actions: [] }),
   validate: () => true,
   apply: (state) => state,
+  participantsChanged: (state) => state,
 };
 
 /** Ana's session with the test app (2 to 4 participants), once Ben is admitted. */

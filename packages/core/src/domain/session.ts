@@ -446,8 +446,28 @@ export class Session {
     return { session, entry, events: [applied.event] };
   }
 
-  /** What the entry changes in the session, by its kind. */
+  /**
+   * What the entry changes in the session, by its kind; a membership entry,
+   * once the app has started, tells the app with the subject as it was before
+   * the entry and the members after it (SC-35).
+   */
   private change(entry: Entry, app: AppStep): Change {
+    const change = this.changeOf(entry, app);
+    const { appState } = this.parts;
+    const { members } = change.parts;
+    if (entry.kind === 'action' || appState === undefined || members === undefined) return change;
+    const subject = [...this.members, ...members].find(({ id }) => id.compare(entry.subject) === 0);
+    if (subject === undefined) return change;
+    return {
+      ...change,
+      parts: {
+        ...change.parts,
+        appState: app.participantsChanged(appState, change.event, subject, members),
+      },
+    };
+  }
+
+  private changeOf(entry: Entry, app: AppStep): Change {
     switch (entry.kind) {
       case 'action':
         return this.withAction(entry.action, app);

@@ -33,6 +33,7 @@ describe('Leadership.chooseLeader after a reconnection', () => {
     initialState: () => ({}),
     validate: () => true,
     apply: (state) => state,
+    participantsChanged: (state) => state,
   };
   const [ana, ben, chloe] = [member(1, 'Ana'), member(2, 'Ben'), member(3, 'Chloe')];
 
