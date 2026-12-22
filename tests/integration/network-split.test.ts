@@ -1,6 +1,6 @@
 import { HEARTBEAT_INTERVAL, LINK_OPEN_TIMEOUT, SILENCE_TIMEOUT } from '@qrew/core';
 import { FakeWorld } from '@qrew/core/testing';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { type Device, device, join, typesReceived } from './devices.ts';
 
 const NAMES = ['Ana', 'Ben', 'Chloe', 'Dan', 'Eve'];
@@ -50,6 +50,25 @@ function appliedActions(member: Device): unknown {
   return typeof state === 'object' && state !== null
     ? Object.entries(state).find(([key]) => key === 'actions')?.[1]
     : undefined;
+}
+
+/**
+ * The summaries that each device sends as a leader from now on, once each
+ * whatever the number of its links: when, by whom and to which partner.
+ */
+function ownSummaries(world: FakeWorld, devices: readonly Device[]) {
+  const sent = new Map<number, { at: number; leader: string; to: unknown }>();
+  for (const member of devices) {
+    const send = Object.getPrototypeOf(member.transport).send.bind(member.transport);
+    vi.spyOn(member.transport, 'send').mockImplementation((link, bytes) => {
+      send(link, bytes);
+      const { t, id, from, body } = JSON.parse(String.fromCharCode(...bytes));
+      if (t === 'GroupSummary' && body.leader === from) {
+        sent.set(id, { at: world.clock.now(), leader: from, to: body.to });
+      }
+    });
+  }
+  return () => [...sent.values()];
 }
 
 /** The kinds of the entries in the device's log. */
@@ -344,11 +363,12 @@ describe('Network split', () => {
     }
   });
 
-  it('SC-28: three groups of one, and three groups of which two have two members, meet at once over links that stayed open: they merge pair by pair, and the session ends with one leader that every device follows', async () => {
+  it('SC-28: three groups of one, and three groups of which two have two members, meet at once over links that stayed open: they merge pair by pair, every merge decided on a pair, a third leader meeting a kept leader while it catches up and sending its summary again once its merge was dropped, and the session ends with one leader that every device follows', async () => {
     const splits = [
       [['Ana'], ['Ben'], ['Chloe']],
       [['Ana', 'Ben'], ['Chloe', 'Dan'], ['Eve']],
     ];
+    const resent: number[] = [];
     for (const groups of splits) {
       const world = new FakeWorld();
       const devices = await sessionOf(world, groups.flat().length);
@@ -357,10 +377,19 @@ describe('Network split', () => {
       await world.pass(10_000);
       expect(devices.filter((member) => follows(member, member))).toHaveLength(3);
 
+      const summaries = ownSummaries(world, devices);
       for (const [one = [], other = []] of pairs) {
         for (const a of one) for (const b of other) world.network.carryAgain(a, b);
       }
       await world.pass(30_000);
+      // Every summary names its partner: each merge pairs two leaders.
+      expect(summaries().every(({ to }) => typeof to === 'string')).toBe(true);
+      // A third leader's summary meets a merge under way; dropped, it goes again later.
+      resent.push(
+        summaries().filter(({ at, leader }) =>
+          summaries().some((one) => one.leader === leader && at - one.at >= SILENCE_TIMEOUT),
+        ).length,
+      );
       const leaders = devices.filter((member) => follows(member, member));
       expect(leaders).toHaveLength(1);
       const [leader] = leaders;
@@ -370,5 +399,7 @@ describe('Network split', () => {
         expect(listed(member).every(([, connected]) => connected)).toBe(true);
       }
     }
+    // With three groups of one, a third leader's summary goes again.
+    expect(resent[0]).toBeGreaterThan(0);
   });
 });
