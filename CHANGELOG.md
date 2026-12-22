@@ -513,6 +513,12 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Message protocol and design: groups that meet at once merge one pair
+  after another, a leader starting a merge only when its identifier is
+  smaller than that of every live leader it hears, and only with the
+  smallest of them, and a merge's epoch is one above the highest epoch
+  known, so that four groups or more converge, eight groups of one within
+  33 s, rather than merge pairwise without end.
 - Message protocol and design: a device keeps at most `MAX_LOG` (64)
   entries after its log's base, and its epoch history only from the base's
   entry epoch on, at most `MAX_HISTORY` (65) starts, so that a long session

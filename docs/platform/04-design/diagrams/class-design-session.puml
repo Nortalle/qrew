@@ -805,8 +805,8 @@ package "session (application service)" {
     while it still hears that group and no merge has
     started. groupSeen, on the leader: step 1 as if it
     had heard that leader, at once even while it catches
-    up, the pairs rule included (only the smaller
-    identifier starts, meetAsLeader); dropped when it names itself, during another
+    up, the pairs rule included (meetAsLeader: only the
+    smallest live leader starts, with the next smallest); dropped when it names itself, during another
     merge, when it names the leader and epoch of a
     summary in mergedIn, or when that leader's last
     Heartbeat names this leader in its epoch; a device
@@ -859,10 +859,15 @@ package "session (application service)" {
     names it in to (its sender the partner); a leader
     drops one naming another leader in to, and a third
     leader's during a merge. Pairs: a merge joins two
-    groups; without a JoinRequest only the leader with
-    the smaller identifier starts it, and none starts
-    one with a leader whose Heartbeat names another
-    partner in merging; a leader whose partner's
+    groups, one pair after another; without a
+    JoinRequest a leader starts one only when its
+    identifier is smaller than that of every live leader
+    it hears (beats within SILENCE_TIMEOUT naming
+    themselves, an EpochStarted, a GroupSummary or a
+    GroupSeen showing one leading, not a leader in
+    mergedIn), with the smallest of them, once that
+    leader's Heartbeat names no partner in merging; every
+    other leader waits to be named in to; a leader whose partner's
     summary or Heartbeat names another partner drops its
     merge (unpaired) and starts again while the groups
     meet. With a pair (each to naming the other's
@@ -874,7 +879,8 @@ package "session (application service)" {
     merge's timer, SILENCE_TIMEOUT after its leader's
     latest summary without the partner's; it then sends
     GroupSeen again while the groups meet. Its
-    branch kept, the leader starts an epoch above both,
+    branch kept, the leader starts an epoch one above
+    knownEpoch, not more,
     sends EpochStarted naming both summaries' members,
     each once, and catches up from its own group first
     (role catchingUp, named: its own summary's members),
