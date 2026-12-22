@@ -437,6 +437,12 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Message protocol, design, mockups and slice plan, after step 5c's code
+  review: a leader refuses a returning participant's `JoinRequest` whose
+  `rejoin.session` is not its own with `JoinRefused` `otherSession`, which
+  the returner explains ("This code is from another session", in English
+  and French) before going back to its own session; a member drops a
+  `Welcome` or a `Snapshot` of another session.
 - Message protocol, design and slice plan, after step 5c's code review: a
   `JoinRequest` repeats a merge only when its `group` has the epoch and
   leader of the summary merged, and the kept leader forgets a merge once

@@ -50,7 +50,13 @@ package "session (application service)" {
     that leader (SC-08). On the leader, one without group goes to
     the action pipeline (admit); one with group, from a returning
     participant, goes to the leadership runner's joinRequest, which
-    starts the merge (SC-24, SC-25, SC-28). It passes
+    starts the merge (SC-24, SC-25, SC-28). Before
+    either, the leader answers a JoinRequest whose
+    rejoin names another session with JoinRefused
+    otherSession at once, catching up or merging
+    included. A member drops a Welcome or a Snapshot
+    whose session is not its own, before any runner
+    sees it. It passes
     the mesh runner's routeChanged on to the pipeline's (DR-03)
     and to the leadership runner's.
     It passes an Entry or an ActionRefused
@@ -130,6 +136,7 @@ package "session (application service)" {
     + welcomed(link : LinkId) : Newcomer [0..1]
     + admitted(link : LinkId) : void
     + refused(link : LinkId, max : number) : void
+    + refusedOtherSession(link : LinkId) : void
     + newcomerRefused(link : LinkId, max : number) : void
     + visible() : void
     + linkClosed(link : LinkId) : void
@@ -196,6 +203,11 @@ package "session (application service)" {
     flow goes to explained with sessionFull and max,
     the JOIN_RETRY timer stops, the link is closed;
     busy does not reach the flow (SC-12);
+    refusedOtherSession, on JoinRefused otherSession:
+    the returner's flow goes to explained with
+    otherSession, the JOIN_RETRY timer stops, the
+    link is closed; its Back to the session shows
+    sc-23-disconnected, the session kept;
     newcomerRefused, on the participant's side, once a
     JoinRefused full leaves on its QR link, whether
     this device leads or routes it: the flow ends
