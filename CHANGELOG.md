@@ -477,6 +477,10 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Framing: D-15 made precise on 2026-12-22: when groups linked again would
+  exceed the app's maximum, the newest participants that the other group
+  admitted during the split are refused and told why; this needs both
+  groups to have admitted newcomers (design review of 5e, F7).
 - Message protocol, design and slice plan: a participant in both summaries
   of a decided merge counts in the kept leader's own list only, and one in
   neither treats itself as disconnected and comes back by the return path
