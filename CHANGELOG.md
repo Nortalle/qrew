@@ -437,6 +437,9 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Traceability matrix, after step 5c's code review: DR-03, DR-10 and DR-17
+  stay planned until their last test, in 5d or 5e, is written, as DR-02
+  does; DR-15 checks D-15's order with the last action.
 - Message protocol, design and slice plan: `Welcome` and `Snapshot` carry
   the sender's `lastAction` for the base they send, which the receiver
   keeps with its base (`Session.baseLastAction`) and its record saves, so

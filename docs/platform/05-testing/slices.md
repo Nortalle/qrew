@@ -711,7 +711,10 @@ needs it.
   360 × 640 that the page does not scroll sideways and that Start again,
   reached by the keyboard, is scrolled into view.
 - **5c, disconnection and return** (SC-21, SC-22, SC-23, SC-24, SC-26,
-  DR-10, DR-17's pause after the start, DR-03's resync). First, before
+  DR-10, DR-17's pause after the start, DR-03's resync). DR-03, DR-10 and
+  DR-17 stay planned at the end of 5c, their rows naming 5c's tests and
+  the tests left: each is marked written with its last test, DR-03 and
+  DR-10 in 5d, DR-17 in 5e. First, before
   `forkPoint`, the histories, the resync and the saved record that depend on
   it: the entry epoch that names its leader (codec, `EntryEpoch`, `Entry`,
   `LogPoint`, `EpochStart`, `Session.holds` and `applyEntry`,
