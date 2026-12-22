@@ -1444,3 +1444,92 @@ describe('SessionLogic, two groups that meet', () => {
     for (const member of [ben, chloe]) expect(follows(member, ana)).toBe(true);
   });
 });
+
+/** The partner that each Heartbeat sent names in `merging`, or none. */
+const mergingOf = (sent: readonly Sent[]) =>
+  sent.flatMap(({ t, body }) => (t === 'Heartbeat' ? [body['merging'] ?? null] : []));
+
+describe('SessionLogic, GroupSeen', () => {
+  it("SC-28: a follower with no merge under way that hears a member following another leader sends its leader `GroupSeen` with that leader and epoch, and none once its leader's summary has started a merge; a leader drops a `GroupSeen` that names itself, and one whose named leader's last `Heartbeat` names this leader in its epoch; a device that does not lead drops a `GroupSeen`", async () => {
+    // Ana's identifier is the smallest of the four (the seeds), so Chloe, leading, never starts.
+    const { world, ana, ben, chloe, dan } = await sessionWith(4);
+    expect([ben, chloe, dan].every((one) => idOf(ana).compare(idOf(one)) < 0)).toBe(true);
+    split(world, ['Ana', 'Ben'], ['Chloe', 'Dan']);
+    await world.pass(10_000);
+    expect([follows(dan, chloe), epochOf(chloe)]).toEqual([true, 2]);
+    // Only Ben's links carry again: Ben tells Ana, who starts, and sends GroupSeen no more after.
+    const bens = sentBy(ben);
+    const seen = () => bens().filter(({ t }) => t === 'GroupSeen');
+    carryAgain(world, ['Ben'], ['Chloe', 'Dan']);
+    while (seen().length === 0) await world.pass(100);
+    expect(seen().map(({ to, body }) => [to, body])).toEqual([
+      [encodedId(ana), { leader: encodedId(chloe), epoch: 2 }],
+    ]);
+    await world.pass(10_000);
+    expect(seen()).toHaveLength(1);
+    const leader = [ana, chloe].find((one) => follows(one, one)) ?? fail('expected a leader');
+    for (const member of [ana, ben, chloe, dan]) expect(follows(member, leader)).toBe(true);
+
+    // On a leader: a GroupSeen that names it, or a leader that follows it, is dropped; Ben drops any.
+    const anas = sentBy(leader === ana ? ana : chloe);
+    const self = leader === ana ? ana : chloe;
+    const e = epoch(epochOf(self) ?? 1);
+    const from = leader === ana ? ben : dan;
+    const name = leader === ana ? 'Ana' : 'Chloe';
+    arrives(world, self, name, from, e, { t: 'GroupSeen', body: { leader: idOf(self), epoch: e } });
+    arrives(world, self, name, from, e, { t: 'GroupSeen', body: { leader: idOf(from), epoch: e } });
+    const other = leader === ana ? ana : ben;
+    arrives(world, from, leader === ana ? 'Ben' : 'Dan', other, e, {
+      t: 'GroupSeen',
+      body: { leader: idOf(chloe), epoch: epoch(2) },
+    });
+    await world.settle();
+    expect(typesOf(anas())).not.toContain('GroupSummary');
+  });
+
+  it("SC-28: a leader drops a `GroupSeen` during another merge and one that names the leader and epoch of a summary in `mergedIn`; a merge that `GroupSeen` started is dropped `SILENCE_TIMEOUT` after its summary while the participant that it named is heard every second as a follower; with no merge under way, a follower keeps another leader's `GroupSummary` aside, so that its own leader's summary decides with both", async () => {
+    const { world, ana, ben, chloe, dan } = await sessionWith(4);
+    // Nothing of Dan's reaches Ana: silent for her, Dan still follows her.
+    world.network.drop('Dan', 'Ana');
+    await world.pass(SILENCE_TIMEOUT + 2 * HEARTBEAT_INTERVAL);
+    expect(follows(dan, ana)).toBe(true);
+    const anas = sentBy(ana);
+    arrives(world, ana, 'Ana', ben, epoch(1), {
+      t: 'GroupSeen',
+      body: { leader: idOf(dan), epoch: epoch(2) },
+    });
+    expect(sentTo(anas(), 'GroupSummary')).toEqual([]);
+    expect(typesOf(anas())).toContain('GroupSummary');
+    // During that merge, another GroupSeen is dropped.
+    const during = sentBy(ana);
+    arrives(world, ana, 'Ana', ben, epoch(1), {
+      t: 'GroupSeen',
+      body: { leader: idOf(chloe), epoch: epoch(2) },
+    });
+    expect(typesOf(during())).toEqual([]);
+    // Dan's messages pass again, a follower heard every second: the merge is dropped all the same.
+    world.network.carryAgain('Dan', 'Ana');
+    const beats = sentBy(ana);
+    await world.pass(SILENCE_TIMEOUT - HEARTBEAT_INTERVAL - 100);
+    expect(mergingOf(beats()).at(-1)).toBe(encodedId(dan));
+    await world.pass(HEARTBEAT_INTERVAL + 200);
+    expect(mergingOf(beats()).at(-1)).toBeNull();
+    expect(epochOf(ana)).toBe(1);
+
+    // A summary of Dan's, the leader of a group of one, reaches Ben first, kept aside, then Ana.
+    await danSilent(world);
+    const summary = dansSummary(ana, dan, epoch(2), [dan], ana);
+    arrives(world, ben, 'Ben', dan, epoch(2), summary);
+    await world.pass(HEARTBEAT_INTERVAL);
+    arrives(world, ana, 'Ana', dan, epoch(2), summary);
+    await world.pass(ELECTION_WAIT + HEARTBEAT_INTERVAL);
+    expect([follows(ben, ana), epochOf(ben)]).toEqual([true, 3]);
+    // Right after the merge, a GroupSeen naming Dan in epoch 2, a summary merged, is dropped.
+    const after = sentBy(ana);
+    arrives(world, ana, 'Ana', ben, epoch(3), {
+      t: 'GroupSeen',
+      body: { leader: idOf(dan), epoch: epoch(2) },
+    });
+    expect(typesOf(after())).not.toContain('GroupSummary');
+  });
+});
