@@ -116,9 +116,10 @@ note over benLogic, anaDomain
   own log. Ana, a leader, leads an epoch of its own at once, never an
   election: two above the higher summary's epoch, 2, since Chloe's
   EpochStarted never came. Ben never followed the merge's EpochStarted
-  and still hears Ana: it keeps following Ana and starts nothing. A
-  device that had followed it, or a returner alone, would lead alone,
-  a returner in SC-23's state again, able to come back through any
+  and still hears Ana: it keeps following Ana and starts nothing. Ana's
+  EpochStarted names Ana and the members whose latest Heartbeat names Ana,
+  Ben. A follower that had followed it, or a returner alone, would lead
+  alone, a returner in SC-23's state again, able to come back through any
   participant.
 end note
 anaTr ->> benTr : EpochStarted {members: [Ana, Ben]} (envelope e: 4)

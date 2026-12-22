@@ -522,11 +522,11 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
   over the kept one.
 - Message protocol, design and slice plan: once that merge is abandoned,
   a follower that never followed the merge's `EpochStarted` and still
-  hears its own leader keeps following it, and that leader's epoch names
-  itself and its followers; only a leader, a device that had followed the
-  merge's `EpochStarted`, or one whose leader is silent too leads alone.
-  The discarded group thus stays one group rather than re-merge pair by
-  pair.
+  hears its own leader keeps following it. Only a leader, a device that
+  had followed the merge's `EpochStarted`, or a follower whose leader is
+  silent too leads an epoch of its own, naming itself and the members
+  whose latest `Heartbeat` names it as their leader. The discarded group
+  thus stays one group rather than re-merge pair by pair.
 - Message protocol, design and slice plan: a device that finds a member
   silent forgets the links that member told until its next `LinkState`,
   so that the relays pass its messages to everyone; after a split whose

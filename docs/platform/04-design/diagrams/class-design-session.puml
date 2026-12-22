@@ -945,10 +945,10 @@ package "session (application service)" {
     own log kept. Then a leader, or a device that
     followed the merge's epoch, leads an epoch of its own
     at once, never an election, above the merge's (one
-    above knownEpoch, at least two above above): the
-    leader names itself and the members heard whose
-    latest Heartbeat (beats) names it, the other device
-    itself alone. A follower that still follows and hears
+    above knownEpoch, at least two above above), naming
+    itself and the members heard whose latest Heartbeat
+    (beats) names it, none for a device that followed
+    another leader before the merge. A follower that still follows and hears
     its own leader keeps following it, starts nothing and
     follows that leader's EpochStarted; one whose leader
     is silent too leads alone. Until then it drops any
