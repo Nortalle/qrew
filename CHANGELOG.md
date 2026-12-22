@@ -477,6 +477,10 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Message protocol, design and slice plan: a participant that still
+  follows a leader and reads a code, its summary of one naming that
+  leader, starts no merge: the leader answers with its own summary, and
+  the participant ends its merge at it, nothing to merge (SC-24, SC-28).
 - Message protocol, design and slice plan: the kept leader of a merge
   catches up from its own group first; its `participant-rejoined` and
   `participant-left` entries, its merge `Snapshot` messages and its records

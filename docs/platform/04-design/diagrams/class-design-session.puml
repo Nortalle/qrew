@@ -788,9 +788,15 @@ package "session (application service)" {
     participant: kept in rejoinsAside while it catches
     up, handled once it has; refused with busy during
     another merge, the returner of the merge under way
-    answered with its summary again; otherwise it sends
+    answered with its summary again; one whose group
+    names this leader in its own epoch, from a member
+    that still follows it, starts no merge: it gets the
+    leader's own summary alone; otherwise it sends
     its own summary to the returner and both to its
-    group, then decides.
+    group, then decides. A returner whose merge holds
+    only its own summary ends it when a summary names
+    its own leader in its epoch: nothing to merge
+    (mergeEnded, no message shown).
     groupSummary: kept, one per leader; with no merge
     under way, only its own leader's summary of its
     current epoch starts one; with both summaries, it
