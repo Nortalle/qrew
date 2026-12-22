@@ -464,6 +464,12 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Design classes and test strategy brought in line with the page reload's
+  code: `Codec.decodeReplica` takes the limits of the device's own apps,
+  `Replica.resume` and `Session.restore` rebuild the saved replica,
+  `MeshRunner.resumed` and `LeadershipRunner.resume` start the resumed
+  session, and `FakeWorld.reload` and the harness's `reload` give a
+  reloaded page new fakes on the same storage (SC-25).
 - Message protocol, design and slice plan: a device decided against its
   own branch that starts a new QR handshake before its merge `Snapshot`
   ("Read a code", "Invite someone", an offer opened) abandons the merge

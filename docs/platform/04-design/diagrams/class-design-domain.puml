@@ -21,6 +21,7 @@ package "domain (depends on nothing)" {
     + appState : AppJson [0..1] {readOnly}
     + /started : boolean
     + {static} create(id : SessionId, appId : string, limits : AppLimits, creator : Participant, app : AppStep) : Applied
+    + {static} restore(parts : SessionParts, log : Entry[0..*] = [], base : LogPoint = parts.last) : Session
     + admit(id : ParticipantId, name : DisplayName [0..1], realAddress : boolean, app : AppStep) : Applied | Refusal
     + readmit(id : ParticipantId, realAddress : boolean, app : AppStep) : Applied
     + disconnect(id : ParticipantId, app : AppStep) : Applied
@@ -74,6 +75,10 @@ package "domain (depends on nothing)" {
     always kept; none when the log does not hold n + 1. The domain cannot
     know the encoded size: the leader and a source pass the codec's
     fitsInMessage (MAX_MESSAGE_SIZE).
+    restore: a session as a snapshot gives it (Welcome, Snapshot),
+    parts being its fields, its log empty and base its /last; or as
+    the saved record gives it, with its log after its base (DR-03,
+    SC-25).
   end note
 
   class Participant <<entity>> {
@@ -93,6 +98,7 @@ package "domain (depends on nothing)" {
     + nextCounter : number {readOnly}
     + /pending : Action [0..1] {readOnly}
     + {static} welcome(self : ParticipantId, snapshot : Session) : Replica
+    + {static} resume(self : ParticipantId, session : Session, nextCounter : number, proposals : Action[0..*]) : Replica
     + propose(payload : AppJson) : Replica
     + record(applied : Applied) : Replica
     + adoptAfterMerge(snapshot : Session, sender : Epoch, forkPoint : number) : Adopted | EntryRefusal
@@ -102,7 +108,10 @@ package "domain (depends on nothing)" {
   note bottom of Replica
     One device's own wrapper around its copy of the
     aggregate, outside the aggregate: what the Storage
-    port saves, encoded. proposals: this device's actions
+    port saves, encoded. welcome: nextCounter 1 and no
+    proposals; resume: the replica as the saved record
+    gives it, its nextCounter and kept proposals included
+    (DR-03, SC-25). proposals: this device's actions
     not numbered yet, in the order proposed; pending is the
     first, the one under way (DR-03). propose appends one
     under nextCounter, and drops none. record keeps

@@ -20,7 +20,7 @@ package "protocol (depends on domain)" {
     + {static} isCompatible(own : ProtocolVersions, other : ProtocolVersions) : boolean
     + {static} whoMustUpdate(own : ProtocolVersions, other : ProtocolVersions) : UpdateSide
     + {static} encodeReplica(replica : Replica) : string
-    + {static} decodeReplica(text : string) : Replica | Invalid
+    + {static} decodeReplica(text : string, limitsOf : (appId : string) => AppLimits [0..1]) : Replica | Invalid
   }
   note right of Codec
     encodeConnectionData parses the browser's description and keeps
@@ -51,7 +51,12 @@ package "protocol (depends on domain)" {
     encodeReplica gives the JSON that the Storage port saves: the
     snapshot fields, baseLastAction with base, the log, self,
     nextCounter and the proposals
-    not numbered yet, in order.
+    not numbered yet, in order. decodeReplica checks it as
+    decodeMessage does, the session under limitsOf(appId),
+    the limits of this device's own app, as a Welcome's are
+    (SC-25); a record of an app this device does not have
+    (no limits), or of an older build, is Invalid, which
+    counts as no saved session (DR-10).
   end note
   class Invalid <<value object>>
   class Impossible <<value object>>

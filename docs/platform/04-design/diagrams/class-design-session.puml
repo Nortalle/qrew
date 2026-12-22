@@ -94,6 +94,15 @@ package "session (application service)" {
     LEAVE_GRACE; creating a session, opening an offer or reading a
     code from the home screen ends the grace at once (closeLinks),
     so that the timer never closes the new session's links.
+    resumeAfterReload, at each page load: a saved session
+    resumes from its record (Codec.decodeReplica, under the
+    limits of this device's own app), under the same
+    participant identifier; the mesh runner hears none of
+    its members (resumed), so the device is disconnected
+    from the others, and the leadership runner leads its
+    group of one (resume). An invalid record, or one of an
+    app this device does not have, is no saved session
+    (SC-25, DR-10).
   end note
   class Creating {
     + app : AppAdapter {readOnly}
@@ -492,6 +501,7 @@ package "session (application service)" {
     + message(link : LinkId, bytes : Uint8Array) : void
     + linkClosed(link : LinkId) : void
     + linkFailed(link : LinkId, reason : LinkFailure) : void
+    + resumed(members : ParticipantId[1..8]) : void
   }
   note bottom of MeshRunner
     Heartbeats every HEARTBEAT_INTERVAL, with what its
@@ -549,7 +559,8 @@ package "session (application service)" {
     (SC-22). isHeard: the member's lastHeard is
     within SILENCE_TIMEOUT of the Clock's now(), or
     it became a member since; the members of a
-    session resumed from the record are not heard
+    session resumed from the record (resumed, which
+    passes over this device) are not heard
     until a message arrives from them, so the
     resumed leader numbers their disconnection at
     once; a member away is
@@ -610,11 +621,17 @@ package "session (application service)" {
     + awaitsMergeFrom(sender : ParticipantId) : boolean
     + mergeSnapshot(sender : ParticipantId, body : MessageBody, e : Epoch) : void
     + resyncRequest(sender : ParticipantId) : boolean
+    + resume() : void
     + forget() : void
   }
   note bottom of LeadershipRunner
     Elections, epochs and catching up (message
     protocol, Epochs and leaders, Catching up).
+    resume: after a page reload, with the replica
+    from the saved record, it leads its group of
+    one: an epoch of its own above the saved one,
+    before it numbers anything or sends a summary
+    (Linking groups again, step 1; SC-25).
     silenceOf, awayOf and leaveOf: if the member
     is the leader it follows, its election starts;
     silenceOf of a merge's keptLeader abandons the

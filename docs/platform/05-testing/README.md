@@ -159,9 +159,12 @@ and ADR-0010 for K4 and K5. The harness is how:
   (`setApp`): it opens the frame anew at its URL, and fails within 15 s,
   naming the device, if the device does not register. The fakes come from the parent page, so all devices share one
   FakeNetwork and one FakeClock, as in an integration test.
-- The parent keeps each device's MemoryStorage. Reloading a frame is a real
-  page reload of that device: the FakeNetwork closes its links, and its record
-  stays (K5, SC-25, SC-30).
+- The parent keeps each device's MemoryStorage. Reloading a frame
+  (`reload(name)`) is a real page reload of that device: the parent's
+  `FakeWorld.reload` closes its links, stops its old page's timers and saves,
+  and gives the new frame new fakes on the same record, with a new seed;
+  `reload` resolves once the frame registers, as `setApp` does (K5, SC-25,
+  SC-30).
 - A device's browser language is its frame's preferred languages: an init
   script gives the frame named after the device its own `navigator.languages`
   before the frame opens (SC-32), so that devices of one page can differ
@@ -379,7 +382,10 @@ C8 (the step-by-step process) ask for no test.
   and "back from silence", SC-19, SC-20); drop chosen messages, by type,
   that one device sends another on their link while it stays open, until
   `restore` (`drop`); close every link of a device whose page reloads
-  (SC-25, SC-30); cut every link between two groups (SC-27, SC-28); and set
+  (SC-25, SC-30), through `FakeWorld.reload(device, seed)`, which also ends
+  the old page's own views of the shared FakeClock and of the device's
+  storage (its timers no longer fire, its saves stop) and gives the new page
+  new fakes on the same storage, with a SeededRandom of a new seed; cut every link between two groups (SC-27, SC-28); and set
   whether each device publishes local addresses (DR-02).
 - A relay passes a message to everyone only to the participants that have no
   direct link with its sender, and a message with a `to` goes along its

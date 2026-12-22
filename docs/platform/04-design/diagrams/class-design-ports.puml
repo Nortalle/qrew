@@ -117,6 +117,14 @@ class FakeNetwork <<fake>> {
   + split(groupA : string[], groupB : string[]) : void
   + openLinks(device : string) : LinkId[]
 }
+class FakeWorld <<fake>> {
+  + clock : FakeClock {readOnly}
+  + network : FakeNetwork {readOnly}
+  + device(name : string, seed : number, storage : Storage = new MemoryStorage(), publishesRealAddress : boolean = false) : FakeDevice
+  + reload(device : FakeDevice, seed : number) : FakeDevice
+  + settle() : Promise<void>
+  + pass(delay : number) : Promise<void>
+}
 class CameraScanner <<browser adapter>>
 class FakeCamera <<fake>>
 class IndexedDbStorage <<browser adapter>>
@@ -143,6 +151,8 @@ Transport <|.. WebRtcTransport
 Transport <|.. FakeTransport
 FakeNetwork "1" *-- "2..9" FakeTransport : owns >
 FakeNetwork ..> FakeClock : delivers when it moves
+FakeWorld "1" *-- "1" FakeNetwork
+FakeWorld "1" *-- "1" FakeClock
 Camera <|.. CameraScanner
 Camera <|.. FakeCamera
 Storage <|.. IndexedDbStorage
@@ -206,6 +216,21 @@ note right of FakeNetwork
   by no other route. When a relay carries the
   messages to the receiver, a test drops them on
   the relay's link to it.
+end note
+note right of FakeWorld
+  The devices of one test on one FakeNetwork and one
+  FakeClock (strategy, Determinism). device gives a
+  device's ports on fakes, its Random a SeededRandom of
+  this seed; its Clock and Storage are its page's own
+  views of the shared FakeClock and of the device's
+  storage. reload: the device's page reloads (K5,
+  SC-25): the FakeNetwork closes its links (reload),
+  its old page's timers no longer fire and its saves
+  stop, and the new page gets new fakes on the same
+  storage, with a SeededRandom of this new seed, a page
+  load drawing afresh. FakeDevice: the ports and the
+  fakes a test drives (transport, camera, wake lock,
+  visibility, feedback).
 end note
 note right of CameraScanner
   A camera that fails to start reports inAppBrowser
