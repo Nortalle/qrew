@@ -1830,6 +1830,45 @@ describe('SessionLogic, an undecided merge', () => {
     expect(seen()).toHaveLength(2);
   });
 
+  it("SC-28: a follower's merge started by its leader's summary, with no `Heartbeat` of its leader naming no partner, ends undecided `SILENCE_TIMEOUT` after that summary without the partner's, after which it sends `GroupSeen` again; a later summary of the same leader, with other `members`, replaces the earlier, and the follower decides on it as its leader does", async () => {
+    const { world, ana, ben, chloe, dan } = await sessionWith(4);
+    world.network.silence('Chloe');
+    ana.logic.proposeAction('by Ana');
+    await danSilent(world);
+    // Dan's links, told again, name Ana and Ben: neither passes anything of Dan's on to the other.
+    for (const [device, name] of [
+      [ana, 'Ana'],
+      [ben, 'Ben'],
+    ] as const) {
+      arrives(world, device, name, dan, epoch(2), linksOf([ana, ben]));
+    }
+    // Ana merges with Dan, his Heartbeat naming her every two seconds; her own summaries never reach Ben.
+    world.network.drop('Ana', 'Ben', ['GroupSummary']);
+    arrives(world, ana, 'Ana', dan, epoch(2), leading(dan));
+    const bens = sentBy(ben);
+    const seen = () => bens().filter(({ t, from }) => t === 'GroupSeen' && from === encodedId(ben));
+    const summaryOf = (members: readonly TestDevice[]): Message => ({
+      t: 'GroupSummary',
+      body: ana.logic.replica?.session.summary(members.map(idOf), idOf(dan)) ?? fail('replica'),
+    });
+    arrives(world, ben, 'Ben', ana, epoch(1), summaryOf([ana, ben]));
+    for (let at = 0; at < 3; at += 1) {
+      arrives(world, ana, 'Ana', dan, epoch(2), leading(dan, ana));
+      arrives(world, ben, 'Ben', dan, epoch(2), leading(dan));
+      await world.pass(2 * HEARTBEAT_INTERVAL);
+    }
+    // No GroupSeen during its part; one once its part ended, Dan's group still heard.
+    expect(seen()).toHaveLength(1);
+
+    // A later summary of Ana's, listing Ben too, replaces the one that lists Ana alone: Ana's branch is kept.
+    arrives(world, ben, 'Ben', ana, epoch(1), summaryOf([ana]));
+    arrives(world, ben, 'Ben', ana, epoch(1), summaryOf([ana, ben]));
+    arrives(world, ben, 'Ben', dan, epoch(2), dansSummary(ana, dan, epoch(2), [dan, chloe], ana));
+    ana.logic.proposeAction('after');
+    await world.pass(HEARTBEAT_INTERVAL);
+    expect(entriesAfter(ben, 1)).toContain('after');
+  });
+
   it("SC-24: a participant that still follows its leader reads a code while another participant is disconnected: its `JoinRequest`'s `group`, its view of its leader's group, lists that leader among its `members`, names it in its epoch and passes validation; the leader answers with its own `GroupSummary` alone, numbers nothing, refuses no later returner with `busy`, and the participant ends its merge at that summary, `JOIN_RETRY` stopped and no message shown", async () => {
     const { world, ana, ben, chloe } = await sessionWith(3);
     await cutOff(world, chloe, 'Chloe');
