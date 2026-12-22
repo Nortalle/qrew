@@ -135,6 +135,17 @@ export class Harness {
     this.silenced.push(name);
   }
 
+  /** Every link of the device closes; it is silent to the others until it comes back (SC-22, SC-24). */
+  async disconnect(name: string): Promise<void> {
+    await this.page.evaluate((d) => window.qrewHarness.disconnect(d), name);
+    this.silenced.push(name);
+  }
+
+  /** The device came back: the others hear it again (SC-24). */
+  cameBack(name: string): void {
+    this.silenced.splice(this.silenced.indexOf(name), 1);
+  }
+
   /** The devices of the session that hear each other, the silenced ones, those that left and those refused left out. */
   get heard(): string[] {
     return this.names.filter(

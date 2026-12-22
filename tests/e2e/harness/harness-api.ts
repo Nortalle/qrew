@@ -46,6 +46,8 @@ export interface HarnessApi {
   cutOff(name: string): void;
   /** Nothing passes between the device and the others, its links open (SC-19). */
   silence(name: string): void;
+  /** Every open link of the device closes: nothing passes between it and the others (SC-22). */
+  disconnect(name: string): void;
   openLinks(name: string): number;
   /** Moves the shared FakeClock ("15 seconds pass"). */
   pass(delay: number): void;

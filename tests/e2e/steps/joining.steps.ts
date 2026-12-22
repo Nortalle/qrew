@@ -1,4 +1,4 @@
-import { expect } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { LINK_OPEN_TIMEOUT } from '@qrew/core';
 import { Given, type Harness, Then, test, When } from './fixtures.ts';
 import { checkChangedFrames } from './screen-checks.ts';
@@ -271,26 +271,31 @@ When(
 const statusOf = (harness: Harness, name: string) =>
   harness.device(name).getByRole('status').filter({ hasText: /\S/u });
 
-Then(
-  "{word}'s device tells her that the session is full",
-  async ({ page, harness }, name: string) => {
-    await reach(page, harness, name, 'sc-12-refused-newcomer');
-    harness.refused.push(name);
-    const device = harness.device(name);
-    const { maxParticipants } = harness.setup;
-    await expect(device.getByRole('heading', { level: 1 })).toHaveText(
-      'You cannot join this session',
-    );
-    await expect(statusOf(harness, name)).toHaveText(
-      `The session is full: ${maxParticipants} of ${maxParticipants} participants.`,
-    );
-    await expect(
-      device.getByText('Disconnected participants keep their place, so they can come back.'),
-    ).toBeVisible();
-    await expect(device.getByRole('button', { name: 'Back to the home screen' })).toBeVisible();
-    expect(await device.locator('html').evaluate(() => document.title)).toBe('Cannot join – Qrew');
-  },
-);
+Then("{word}'s device tells her that the session is full", sessionFull);
+
+Then("{word}'s device tells him that the session is full", sessionFull);
+
+/** The newcomer's device says that the session is full, with the app's maximum (sc-12-refused-newcomer). */
+async function sessionFull(
+  { page, harness }: { readonly page: Page; readonly harness: Harness },
+  name: string,
+): Promise<void> {
+  await reach(page, harness, name, 'sc-12-refused-newcomer');
+  harness.refused.push(name);
+  const device = harness.device(name);
+  const { maxParticipants } = harness.setup;
+  await expect(device.getByRole('heading', { level: 1 })).toHaveText(
+    'You cannot join this session',
+  );
+  await expect(statusOf(harness, name)).toHaveText(
+    `The session is full: ${maxParticipants} of ${maxParticipants} participants.`,
+  );
+  await expect(
+    device.getByText('Disconnected participants keep their place, so they can come back.'),
+  ).toBeVisible();
+  await expect(device.getByRole('button', { name: 'Back to the home screen' })).toBeVisible();
+  expect(await device.locator('html').evaluate(() => document.title)).toBe('Cannot join – Qrew');
+}
 
 Then(
   "{word}'s and {word}'s devices tell them that their Qrew versions are incompatible",

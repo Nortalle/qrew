@@ -1,0 +1,190 @@
+import { expect, type Page } from '@playwright/test';
+import { HEARTBEAT_INTERVAL, SILENCE_TIMEOUT } from '@qrew/core';
+import { appArea, listedActions, proposeAtOnce } from './actions.ts';
+import { Given, type Harness, Then, When } from './fixtures.ts';
+import {
+  aimAtAnswer,
+  CONTROLS,
+  createSession,
+  listedNames,
+  readAnswer,
+  readCode,
+  reach,
+  scanOffer,
+  showAnswer,
+  SESSION_SCREENS,
+  showOffer,
+} from './handshake.ts';
+
+/** "Read a code", the primary action of a disconnected device (sc-23-disconnected). */
+const READ_A_CODE = /^(Read a code|Lire un code)$/u;
+
+/** The device's status texts, one per message shown. */
+const statusesOf = (harness: Harness, name: string) =>
+  harness.device(name).getByRole('status').filter({ hasText: /\S/u });
+
+/** The participants that the device lists, each with its status, the list opened (sc-17-session-running). */
+async function listedItems(harness: Harness, name: string): Promise<string[]> {
+  const device = harness.device(name);
+  const summary = device.getByRole('button', { name: /^Participants \(\d+\)/u });
+  if ((await summary.getAttribute('aria-expanded')) !== 'true') await summary.click();
+  return device.getByRole('listitem').allTextContents();
+}
+
+/** Every link of the device closes, and the others mark it disconnected once it is silent (SC-22). */
+async function disconnect(harness: Harness, name: string): Promise<void> {
+  await harness.disconnect(name);
+  // The FakeClock moves past the silence that marks a participant disconnected, at once.
+  await harness.pass(SILENCE_TIMEOUT + 2 * HEARTBEAT_INTERVAL);
+}
+
+When('{word} is disconnected', async ({ harness }, name: string) => {
+  await disconnect(harness, name);
+});
+
+Given('{word} was disconnected', async ({ page, harness }, name: string) => {
+  await disconnect(harness, name);
+  await reach(page, harness, name, 'sc-23-disconnected');
+});
+
+Then(
+  "{word}'s and {word}'s devices show that {word} is disconnected",
+  async ({ page, harness }, one: string, other: string, name: string) => {
+    for (const each of [one, other]) {
+      await reach(page, harness, each, 'sc-17-session-running');
+      await expect(statusesOf(harness, each)).toHaveText(`${name} is disconnected`);
+      const device = harness.device(each);
+      await expect(
+        device.getByRole('button', { name: 'Participants (3) 1 disconnected', exact: true }),
+      ).toBeVisible();
+      expect(await listedItems(harness, each)).toContain(`${name}disconnected`);
+    }
+  },
+);
+
+Then(
+  "{word}'s device shows that it is disconnected from {word} and {word}",
+  async ({ page, harness }, name: string, one: string, other: string) => {
+    await reach(page, harness, name, 'sc-23-disconnected');
+    const device = harness.device(name);
+    // The status stays first while the state lasts; an earlier message shows below it.
+    await expect(statusesOf(harness, name).first()).toHaveText('Disconnected from the others');
+    await expect(
+      device.getByText(
+        "Everyone keeps their place. To link again, read another participant's code, or show yours with Invite someone.",
+      ),
+    ).toBeVisible();
+    // A device cannot tell which side lost the network: its own entry has no status.
+    await expect(
+      device.getByRole('button', { name: 'Participants (3) 2 disconnected', exact: true }),
+    ).toBeVisible();
+    const listed = await listedItems(harness, name);
+    expect(listed.toSorted()).toEqual(
+      [`${name} (you)`, `${one}disconnected`, `${other}disconnected`].toSorted(),
+    );
+    await expect(device.getByRole('button', { name: READ_A_CODE })).toBeVisible();
+    expect(await device.locator('html').evaluate(() => document.title)).toBe('Disconnected – Qrew');
+  },
+);
+
+Given(
+  '{word} and {word} applied new actions since then',
+  async ({ page, harness }, one: string, other: string) => {
+    await proposeAtOnce(page, harness, [one, other]);
+    for (const name of [one, other]) {
+      await expect(appArea(harness.device(name)).getByRole('listitem')).toHaveCount(2);
+    }
+  },
+);
+
+/** The returner reads the participant's code with "Read a code", and the participant reads its answer (SC-24). */
+async function comeBack(
+  page: Page,
+  harness: Harness,
+  returner: string,
+  participant: string,
+): Promise<void> {
+  await showOffer(page, harness, participant);
+  await harness.device(returner).getByRole('button', { name: READ_A_CODE }).click();
+  await reach(page, harness, returner, 'sc-07-scanning');
+  await readCode(harness, returner, participant);
+  await reach(page, harness, returner, 'sc-07-answer-shown');
+  await aimAtAnswer(page, harness, participant);
+  await readCode(harness, participant, returner);
+  await reach(page, harness, participant, SESSION_SCREENS);
+  await reach(page, harness, returner, 'sc-17-session-running');
+  harness.cameBack(returner);
+}
+
+When(
+  '{word} comes back through a reconnection with {word}',
+  async ({ page, harness }, returner: string, participant: string) => {
+    await comeBack(page, harness, returner, participant);
+    await expect(statusesOf(harness, returner)).toHaveText('Connected to the others again');
+  },
+);
+
+Then(
+  '{word} has a link with {word} and with {word}',
+  async ({ harness }, name: string, one: string, other: string) => {
+    // The links are what no screen shows: the parent page gives them (strategy, End-to-end harness).
+    await expect.poll(() => harness.openLinks(name)).toBe(2);
+    for (const each of [one, other]) await expect.poll(() => harness.openLinks(each)).toBe(2);
+  },
+);
+
+Then("{word}'s device shows the current app state", async ({ harness }, name: string) => {
+  const others = harness.heard.filter((each) => each !== name);
+  const [first] = others;
+  if (first === undefined) throw new Error('expected another participant');
+  const current = await listedActions(harness.device(first));
+  expect(current.length).toBeGreaterThan(0);
+  for (const each of [name, ...others]) {
+    await expect(appArea(harness.device(each)).getByRole('listitem')).toHaveText(current);
+  }
+});
+
+Then(
+  'every participant sees {word} under the same display name as before the disconnection',
+  async ({ harness }, name: string) => {
+    for (const each of harness.names) {
+      const expected = each === name ? `${name} (you)` : name;
+      expect(await listedNames(harness.device(each))).toContain(expected);
+    }
+  },
+);
+
+Given(
+  'the session runs an app that accepts at most {int} participants',
+  async ({ page, harness }, limit: number) => {
+    // The Background's session ends: its participants leave, then join again one of this maximum.
+    const members = [...harness.names];
+    for (const name of members) {
+      const device = harness.device(name);
+      await device.getByRole('button', { name: CONTROLS.session }).click();
+      await device.getByRole('menuitem', { name: CONTROLS.leave }).click();
+      await reach(page, harness, name, 'sc-32-home');
+    }
+    harness.setup = { minParticipants: 1, maxParticipants: limit };
+    for (const name of members) await harness.useApp(name, harness.setup);
+    const [creator, ...others] = members;
+    if (creator === undefined) throw new Error('expected a session');
+    await createSession(page, harness, creator);
+    // The devices are open already: each reads the offer with Qrew's in-page scanner (I-15).
+    for (const name of others) {
+      await showOffer(page, harness, creator);
+      await scanOffer(page, harness, name, creator);
+      await showAnswer(page, harness, name, name);
+      await readAnswer(page, harness, creator, name);
+      await reach(page, harness, name, SESSION_SCREENS);
+    }
+  },
+);
+
+Then('{word} is still a participant of the session', async ({ harness }, name: string) => {
+  for (const each of harness.heard) {
+    const { participants } = await harness.state(each);
+    expect(participants.map(({ displayName }) => displayName)).toContain(name);
+    expect(await listedItems(harness, each)).toContain(`${name}disconnected`);
+  }
+});

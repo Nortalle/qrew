@@ -101,6 +101,10 @@ window.qrewHarness = {
   holdInChecks: (name) => world.network.holdInChecks(name),
   cutOff: (name) => world.network.cutOff(name),
   silence: (name) => world.network.silence(name),
+  disconnect: (name) => {
+    const { transport } = device(name).fakes;
+    for (const link of world.network.openLinks(name)) transport.close(link);
+  },
   openLinks: (name) => world.network.openLinks(name).length,
   pass: (delay) => world.clock.advance(delay),
 } satisfies HarnessApi;
