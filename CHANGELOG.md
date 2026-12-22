@@ -477,6 +477,9 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Slice plan: an integration test of a merge whose kept leader catches up
+  from a follower with a longer log, or vanishes while it does (design
+  review of 5e, F16).
 - Design diagrams: `sequence-reconnection`'s `JoinRequest` shows a
   summary's `members`, `GroupSummary` composes its `GroupMember` parts,
   `sequence-merge` notes the members joined or refused in step 4, and the
