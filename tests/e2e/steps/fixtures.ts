@@ -33,6 +33,8 @@ export class Harness {
   readonly cameraFailures = new Map<string, CameraFailure>();
   /** The device that a step saw explain a failure, for the step that follows ("it proposes…", SC-14, SC-16). */
   explainer?: string;
+  /** The element that each screen reader user's device focused before the scenario's event (SC-37). */
+  readonly focusBefore = new Map<string, string>();
 
   constructor(readonly page: Page) {}
 

@@ -30,6 +30,7 @@ export const WRITTEN = [
   'SC-33',
   'SC-34',
   'SC-36',
+  'SC-37',
 ];
 
 // Of those, the scenarios that reach a desktop mockup state (strategy, End-to-end harness).
