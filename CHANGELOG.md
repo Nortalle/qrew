@@ -1286,6 +1286,10 @@ epoch}`, again after `SILENCE_TIMEOUT` until a merge starts; the leader
 
 ### Fixed
 
+- Session logic: a candidate no longer restarts its `ELECTION_WAIT` when a
+  `Heartbeat` from its former leader naming another leader starts its
+  election again, so that it skips a first in rank that sends no
+  `EpochStarted` (P-ELECT-02) instead of staying a candidate for good.
 - A status message told again with the same text, "Paused until the
   connection is back" at each action tried while disconnected, puts a new
   text in its status region, keyed by its message identifier, so that a

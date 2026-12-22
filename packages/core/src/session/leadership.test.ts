@@ -311,6 +311,27 @@ describe('SessionLogic, an election', () => {
     expect(epochOf(chloe)).toBe(2);
   });
 
+  it('SC-19: a candidate skips the first in rank `ELECTION_WAIT` after its election started, though its former leader goes on sending `Heartbeat`s that name another leader', async () => {
+    const { world, ana, ben, chloe } = await sessionWith(4);
+    world.network.drop('Ana', 'Chloe');
+    const last = chloe.logic.replica?.session.last ?? fail('expected a replica');
+    const namingBen = (): void =>
+      arrives(world, chloe, 'Chloe', ana, epoch(2), {
+        t: 'Heartbeat',
+        body: { leader: idOf(ben), lastSequence: last.n, lastEntryEpoch: last.entryEpoch },
+      });
+    // Ana's Heartbeat names Ben in a newer epoch: Chloe's election starts, Ben ranks first.
+    namingBen();
+    // Ana goes on with a Heartbeat each HEARTBEAT_INTERVAL until Chloe's ELECTION_WAIT ends.
+    for (let waited = HEARTBEAT_INTERVAL; waited < ELECTION_WAIT; waited += HEARTBEAT_INTERVAL) {
+      await world.pass(HEARTBEAT_INTERVAL);
+      namingBen();
+    }
+    await world.pass(ELECTION_WAIT % HEARTBEAT_INTERVAL || HEARTBEAT_INTERVAL);
+    // Ben sent no EpochStarted within ELECTION_WAIT: Chloe skipped him and leads.
+    expect(follows(chloe, chloe)).toBe(true);
+  });
+
   it("DR-07: a device whose page is hidden ranks nobody when its leader goes silent, and follows at once a new leader's `EpochStarted` that names it", async () => {
     const { world, ben, chloe } = await sessionWith(3);
     // Hidden, Chloe follows Ben's epoch at once, though she still hears Ana.

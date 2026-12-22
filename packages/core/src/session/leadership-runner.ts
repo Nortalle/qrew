@@ -163,6 +163,11 @@ export class LeadershipRunner {
   private role: Role = 'follower';
   /** The timer of ELECTION_WAIT, or of ENTRIES_WAIT while it fetches entries. */
   private timer: TimerId | undefined;
+  /**
+   * As a candidate, the first in rank whose EpochStarted it awaits: while it is
+   * a candidate, the timer is always that ELECTION_WAIT.
+   */
+  private awaited: ParticipantId | undefined;
   /** The participants that this election skipped, as it waited for their epoch in vain. */
   private readonly skipped = new Set<string>();
   /** A leader that no longer leads, its Heartbeat naming a newer leader: this election ranks it not. */
@@ -1360,6 +1365,8 @@ export class LeadershipRunner {
    * seniority the members heard, not away, not gone and not skipped, itself
    * included. The first leads; another waits ELECTION_WAIT for its
    * EpochStarted, then skips it and ranks again (message protocol, Election).
+   * Called again during that wait with the same first in rank, it lets the
+   * wait go on, never restarted.
    * None while decided against its own branch, until the merge's outcome or
    * abandon (step 4).
    */
@@ -1372,19 +1379,31 @@ export class LeadershipRunner {
     const held = this.heldEpoch;
     if (held !== undefined && this.mesh.isHeard(held.sender) && this.follow(held)) return;
     this.clearHeld();
+    const awaited =
+      this.role === 'candidate' && this.timer !== undefined ? this.awaited : undefined;
     this.role = 'candidate';
-    this.cancelTimer();
-    if (this.host.hidden()) return;
+    this.awaited = undefined;
+    if (this.host.hidden()) {
+      this.cancelTimer();
+      return;
+    }
     const present = replica.session.members.filter(
       ({ id }) => this.canLead(id) && !this.skipped.has(key(id)),
     );
     const [first, ...rest] = present;
-    if (first === undefined) return;
+    if (first === undefined) {
+      this.cancelTimer();
+      return;
+    }
     const leader = Leadership.chooseLeader([first, ...rest]);
     if (leader.compare(replica.self) === 0) {
+      this.cancelTimer();
       this.lead(replica);
       return;
     }
+    this.awaited = leader;
+    // Still the first in rank that it awaits: its ELECTION_WAIT goes on, never restarted (SC-19).
+    if (awaited?.compare(leader) === 0) return;
     this.wait(ELECTION_WAIT, () => {
       this.skipped.add(key(leader));
       this.elect();
@@ -1533,6 +1552,7 @@ export class LeadershipRunner {
     this.role = role;
     this.skipped.clear();
     this.gone.clear();
+    this.awaited = undefined;
     this.named = [];
     this.acks.clear();
     this.givenUp.clear();
