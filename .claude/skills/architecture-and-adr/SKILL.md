@@ -126,6 +126,11 @@ Files, for each scope:
 - Versioning: how two devices tell that their versions are compatible
   (SC-13), and how a later version adds a message.
 - Privacy: what leaves the device, and to whom.
+- Each normative rule outside the tables is a paragraph of its own with a
+  stable ID, `P-<TOPIC>-<nn>`, under the heading of its topic; a rule is
+  written once, other places cite its ID, and an ID is never renumbered or
+  reused. The ordering table cites rule IDs rather than repeating them, and
+  the reasons for a rule go to "Choices and the options not taken".
 
 ## Reviewer checklist
 

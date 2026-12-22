@@ -11,21 +11,32 @@ encodes, decodes and validates everything described here; the session logic
 decides when to send it. The sequence diagrams (part 3) show the exchanges in
 order.
 
+Each normative rule has a stable identifier, `P-<TOPIC>-<nn>` (for example
+`P-ELECT-03`), that code comments, tests and diagrams can cite. The rules
+are grouped by topic in the sections below. An identifier is never
+renumbered or reused: a new rule takes the next number of its topic, and a
+removed rule leaves a gap. The tables (constants, values, fields and
+messages) are normative too, cited by their row, for example the
+`JoinRequest` row; the [Ordering table](#ordering-duplicates-and-loss)
+indexes the receiver's rules by situation. [Choices and the options not
+taken](#choices-and-the-options-not-taken) gives the reasons.
+
 ## Principles
 
-- Every link starts from connection data that carry both ends' protocol
-  versions, so versions are checked before any data channel opens, for QR and
-  forwarded handshakes alike (SC-13).
-- Messages carry codes and values, never user-facing text: each participant
-  shows the texts of its own language (SC-34).
-- The leader's log is the only source of order: app actions and membership
-  changes are numbered entries of one log, applied in order by every replica
-  (SC-17, ADR-0010).
-- An app pauses in a group whose connected participants are fewer than its
-  minimum (D-16): the leader numbers no action until the group has enough
-  again.
-- Names follow the [glossary](../00-framing/glossary.md) and the domain events
-  of the [domain-driven design section](README.md#domain-driven-design).
+- **P-PRIN-01.** Every link starts from connection data that carry both
+  ends' protocol versions, so versions are checked before any data channel
+  opens, for QR and forwarded handshakes alike (SC-13).
+- **P-PRIN-02.** Messages carry codes and values, never user-facing text:
+  each participant shows the texts of its own language (SC-34).
+- **P-PRIN-03.** The leader's log is the only source of order: app actions
+  and membership changes are numbered entries of one log, applied in order
+  by every replica (SC-17, ADR-0010).
+- **P-PRIN-04.** An app pauses in a group whose connected participants are
+  fewer than its minimum (D-16): the leader numbers no action until the
+  group has enough again.
+- **P-PRIN-05.** Names follow the [glossary](../00-framing/glossary.md) and
+  the domain events of the [domain-driven design
+  section](README.md#domain-driven-design).
 
 ## Constants
 
@@ -39,7 +50,7 @@ order.
 | `ELECTION_WAIT`      | 2 s    | How long a participant waits for the first in rank to start its epoch, and how long a new leader waits for the acknowledgements. A new leader starts its epoch `SILENCE_TIMEOUT` (4 s) after the old leader's last message, at once after `Away` or `Leave`, and 2 s later for each candidate skipped. K4's budget at worst, with one candidate skipped, a named member that does not acknowledge and one page of entries unanswered: 4 + 2 + 2 + 1 = 9 s, route changes included, since `ENTRIES_WAIT` counts from the first request for each page, under K4's 10 s (K4, SC-19, SC-27). The election race at the `ELECTION_WAIT` boundary adds a merge instead of the skip's wait: 4 + 2 for the boundary, then 2 for the merge's acknowledgements and 1 for a page, 9 s too ([Choices](#choices-and-the-options-not-taken)). A lost `GroupSeen` goes again only `SILENCE_TIMEOUT` later, which can pass 10 s when neither leader hears the other itself; this is accepted, as the leaders' own `Heartbeat` and `EpochStarted` messages, relayed, usually start the merge first, and DR-07's tests tune it. |
 | `ENTRIES_WAIT`       | 1 s    | How long a new leader waits for each page of entries that it fetches while it catches up, counted from its first request for that page to its source: the route is open, so the answer comes at once. A request sent again on a route change does not count it again ([Catching up](#catching-up)).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `LINK_OPEN_TIMEOUT`  | 15 s   | Counted by the session logic on each device from the start of its connectivity checks with the other end (Transport port): past it, the link did not open (SC-09, SC-10, SC-15). A device showing its answer gets no check until the other camera reads it, so it also counts from showing its answer: past it with no check received, the link has not started, and the device keeps the answer on screen beside the offer to swap roles, or after a role swap the explanation of SC-15 (DR-04). A forwarded answerer, which shows nothing, counts from sending `ForwardedAnswer`. In the spike, the links that opened did so 147 to 635 ms after the answer was read ([spike](../00-framing/spike.md), H-02): 15 s leaves a wide margin for slower devices and networks, while a person still waits for an answer within a short time.                                                                                                                                                                                                                                                                     |
-| `JOIN_RETRY`         | 5 s    | A newcomer that has no answer after this time (`Welcome` or `JoinRefused`, or `GroupSummary` for a returning participant) sends its `JoinRequest` again. A participant of a merge's discarded branch still without its merge `Snapshot` this long after the decision sends `ResyncRequest` ([Linking groups again](#linking-groups-again), step 4).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `JOIN_RETRY`         | 5 s    | A newcomer that has no answer after this time (`Welcome` or `JoinRefused`, or `GroupSummary` for a returning participant) sends its `JoinRequest` again. A participant of a merge's discarded branch still without its merge `Snapshot` this long after the decision sends `ResyncRequest` ([Linking groups again](#step-4-kept-leader), step 4).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `LEAVE_GRACE`        | 1 s    | A leaving device closes its links this long after sending `Leave`, or at once when it creates or joins a session before.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `MAX_MESSAGE_SIZE`   | 64 KiB | One data channel message, encoded; well below the 256 KiB that the rebuilt description declares (`a=max-message-size:262144`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `MAX_ACTION_SIZE`    | 4 KiB  | An app action's payload, encoded.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
@@ -66,10 +77,11 @@ The Step 6 tests tune the timing values against real phones (DR-07).
 
 ## Connection data
 
-A QR handshake shows two codes: the offer, on the participant's device, and the
-answer, on the newcomer's device (D-10, SC-07). A forwarded handshake carries
-the same data in `ForwardedOffer` and `ForwardedAnswer`. Each carries the
-connection data of one end in the compact form of ADR-0016, as base64url text.
+**P-CODE-01.** A QR handshake shows two codes: the offer, on the
+participant's device, and the answer, on the newcomer's device (D-10,
+SC-07). A forwarded handshake carries the same data in `ForwardedOffer` and
+`ForwardedAnswer`. Each carries the connection data of one end in the
+compact form of ADR-0016, as base64url text.
 
 ### Byte layout
 
@@ -84,21 +96,29 @@ connection data of one end in the compact form of ADR-0016, as base64url text.
 | 1       | Candidate count   | 1 to 4.                                                                                                                                                  |
 | 7 to 19 | Each candidate    | Address family (0 IPv4, 1 IPv6, 2 `.local` name), then the address (4, 16 or 16 bytes: an mDNS name is a UUID), then the UDP port (2 bytes, big-endian). |
 
-A refusal carries only its first three bytes ([Versioning](#versioning)).
+**P-CODE-02.** A refusal carries only its first three bytes
+([Versioning](#versioning)).
 
-**Encoding rules.** The encoder keeps the UDP host candidates of the first
-component, in the browser's order, and drops the others (ADR-0016). It encodes
-nothing, and the handshake ends with the failure "connection impossible on this
-network" (IN-15, SC-15), when the description has no such candidate, a media
-identifier other than `0`, a setup role outside the three above, a fingerprint
-hash other than SHA-256, or a user fragment or password outside the lengths
-above. For a QR code, it then drops candidates from the end, keeping at least
-one, until the code needs QR version 10 or less at error correction level M;
-if even one candidate does not fit, the same failure ends the handshake.
+#### Encoding rules
 
-**Versions first.** A reader checks the frame that every version keeps
-before the rest (`readVersions`), and gives no code (DR-05) for text outside
-it:
+**P-CODE-03.** The encoder keeps the UDP host candidates of the first
+component, in the browser's order, and drops the others (ADR-0016).
+
+**P-CODE-04.** It encodes nothing, and the handshake ends with the failure
+"connection impossible on this network" (IN-15, SC-15), when the description
+has no such candidate, a media identifier other than `0`, a setup role
+outside the three above, a fingerprint hash other than SHA-256, or a user
+fragment or password outside the lengths above.
+
+**P-CODE-05.** For a QR code, it then drops candidates from the end, keeping
+at least one, until the code needs QR version 10 or less at error correction
+level M; if even one candidate does not fit, the same failure ends the
+handshake.
+
+#### Versions first
+
+**P-CODE-06.** A reader checks the frame that every version keeps before the
+rest (`readVersions`), and gives no code (DR-05) for text outside it:
 
 - base64url text;
 - the two version bytes, the oldest compatible one from 1 to the version;
@@ -108,31 +128,47 @@ it:
   least the smallest link data, 71 bytes (3 + 1 + 4 + 1 + 22 + 32 + 1 + 7,
   one IPv4 candidate).
 
-Connection data in that frame whose versions are incompatible with its own
-are refused whatever follows, since a later version may lay out the bytes
-after the third differently. Only compatible data are decoded in full; data
-that then fail are no code. The frame keeps most foreign codes out (digits, a
-word, a short token), not all: a long foreign base64url text passes it about
-2 % of the time, and then reads as an incompatible version. Qrew's in-page
-scanner takes an offer only with its `#o=` mark ([Offer as a
-URL](#offer-as-a-url)); an answer or a refusal is bare text.
+**P-CODE-07.** Connection data in that frame whose versions are incompatible
+with its own are refused whatever follows, since a later version may lay out
+the bytes after the third differently.
 
-**Decoding.** The decoder rebuilds a minimal data-channel description from a
-template: one `m=application` section with `a=mid:0`, `a=sctp-port:5000`,
+**P-CODE-08.** Only compatible data are decoded in full; data that then fail
+are no code.
+
+**P-CODE-09.** The frame keeps most foreign codes out (digits, a word, a
+short token), not all: a long foreign base64url text passes it about 2 % of
+the time, and then reads as an incompatible version.
+
+**P-CODE-10.** Qrew's in-page scanner takes an offer only with its `#o=`
+mark ([Offer as a URL](#offer-as-a-url)); an answer or a refusal is bare
+text.
+
+#### Decoding
+
+**P-CODE-11.** The decoder rebuilds a minimal data-channel description from
+a template: one `m=application` section with `a=mid:0`, `a=sctp-port:5000`,
 `a=max-message-size:262144`, the decoded fields, each candidate as a host
 candidate, and `a=end-of-candidates` (non-trickle ICE, D-14).
 
 ### Offer as a URL
 
-The offer is a URL that the phone's camera app can open (D-10, spike H-05):
-`<origin>/qrew/#o=<base64url>`. The connection data stay in the fragment,
-which the browser never sends to the server. When such a URL is opened, the shell
-reads the fragment, removes it from the address with `history.replaceState`,
-so that the offer does not stay in the browser's history entry, and passes it
-to `joinFromOffer(fragment)`, which a device with a saved session answers
-as a returner ([Session identifier](#identifiers-and-values)). Qrew's in-page
-scanner takes a code as an offer only with its `#o=` mark. The answer is the base64url text alone: only Qrew's
-own scanner reads it.
+**P-CODE-12.** The offer is a URL that the phone's camera app can open
+(D-10, spike H-05): `<origin>/qrew/#o=<base64url>`.
+
+**P-CODE-13.** The connection data stay in the fragment, which the browser
+never sends to the server.
+
+**P-CODE-14.** When such a URL is opened, the shell reads the fragment,
+removes it from the address with `history.replaceState`, so that the offer
+does not stay in the browser's history entry, and passes it to
+`joinFromOffer(fragment)`, which a device with a saved session answers as a
+returner ([Session identifier](#identifiers-and-values)).
+
+**P-CODE-15.** Qrew's in-page scanner takes a code as an offer only with its
+`#o=` mark.
+
+**P-CODE-16.** The answer is the base64url text alone: only Qrew's own
+scanner reads it.
 
 ### Size against the QR capacity
 
@@ -157,53 +193,54 @@ offer URL needs a version above 10 (ADR-0016).
 
 ### Transport and encoding
 
-- One data channel per link, `ordered: true` and reliable (the WebRTC
-  default): within a link, messages arrive once and in order while the link is
-  open.
-- A message is a UTF-8 JSON text of at most `MAX_MESSAGE_SIZE`. JSON keeps
-  messages readable in tests and logs; their sizes are small next to the
-  link's capacity.
-- `decodeMessage` validates each message against its type's fields and limits
-  before the session logic sees it. A message that fails is dropped, and the
-  session logic counts it for tests; nothing is shown to the person.
+- **P-TRANS-01.** One data channel per link, `ordered: true` and reliable
+  (the WebRTC default): within a link, messages arrive once and in order
+  while the link is open.
+- **P-TRANS-02.** A message is a UTF-8 JSON text of at most
+  `MAX_MESSAGE_SIZE`. JSON keeps messages readable in tests and logs; their
+  sizes are small next to the link's capacity.
+- **P-TRANS-03.** `decodeMessage` validates each message against its type's
+  fields and limits before the session logic sees it. A message that fails
+  is dropped, and the session logic counts it for tests; nothing is shown to
+  the person.
 
 ### Envelope
 
-| Field  | Type                           | Content                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| ------ | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `v`    | integer                        | `PROTOCOL_VERSION` of the sender.                                                                                                                                                                                                                                                                                                                                                                                                             |
-| `t`    | string                         | The message type, one of the names below.                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `id`   | integer                        | The sender's message identifier. A receiver drops a message whose `from` and `id` it saw among the last 256 from that sender; the first identifier is drawn at each page load ([Identifiers and values](#identifiers-and-values)).                                                                                                                                                                                                            |
-| `from` | participant identifier         | The original sender. A relay does not change it.                                                                                                                                                                                                                                                                                                                                                                                              |
-| `to`   | participant identifier or none | The final receiver of a message sent to one participant; absent for a message to everyone it reaches (the types that [Relays](#relays) lists), and on a `JoinRequest`, a newcomer's or a returning participant's, until its QR handshake participant forwards it to the leader. An `EpochStarted` that a merge's kept leader sends again to a participant that it refused carries it ([Linking groups again](#linking-groups-again), step 4). |
-| `e`    | integer                        | The sender's current epoch, as it knows it. Used only as the [epoch rules](#epochs-and-leaders) say.                                                                                                                                                                                                                                                                                                                                          |
-| `body` | object                         | The fields of the message type.                                                                                                                                                                                                                                                                                                                                                                                                               |
+| Field  | Type                           | Content                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| ------ | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `v`    | integer                        | `PROTOCOL_VERSION` of the sender.                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `t`    | string                         | The message type, one of the names below.                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `id`   | integer                        | The sender's message identifier. A receiver drops a message whose `from` and `id` it saw among the last 256 from that sender; the first identifier is drawn at each page load ([Identifiers and values](#identifiers-and-values)).                                                                                                                                                                                                          |
+| `from` | participant identifier         | The original sender. A relay does not change it.                                                                                                                                                                                                                                                                                                                                                                                            |
+| `to`   | participant identifier or none | The final receiver of a message sent to one participant; absent for a message to everyone it reaches (the types that [Relays](#relays) lists), and on a `JoinRequest`, a newcomer's or a returning participant's, until its QR handshake participant forwards it to the leader. An `EpochStarted` that a merge's kept leader sends again to a participant that it refused carries it ([Linking groups again](#step-4-kept-leader), step 4). |
+| `e`    | integer                        | The sender's current epoch, as it knows it. Used only as the [epoch rules](#epochs-and-leaders) say.                                                                                                                                                                                                                                                                                                                                        |
+| `body` | object                         | The fields of the message type.                                                                                                                                                                                                                                                                                                                                                                                                             |
 
 ### Messages
 
-| Type              | Sender → receivers                                                                                                      | When                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | Body fields and limits                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | What the receiver does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | Scenarios                                           |
-| ----------------- | ----------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------- |
-| `JoinRequest`     | newcomer → its QR handshake participant → leader                                                                        | First message on the new link; again after `JOIN_RETRY` without an answer.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | `participant`: identifier; `displayName`: string ≤ 32 or none; `realAddress`: boolean (DR-02); `rejoin`: none, or `{session, lastSequence, lastEntryEpoch}`, the last an entry epoch; `group`: none, or the [group summary](#group-summary) of the group it comes from, present whenever `rejoin` is.                                                                                                                                                                                                                                         | The QR handshake participant, leader or not, first compares `rejoin.session`, when present, with its own session, which every member knows: another session's request gets `JoinRefused` with `otherSession` at once, before the participant identifies the link's peer, sends its `LinkState` or relays anything on that link, and nothing else. Otherwise it learns from it which participant is at the other end of the link, and sends its `LinkState`; unless it is the leader, it forwards the request to the leader it follows, with `to` set to the leader and the other envelope fields unchanged. A repeat of an admitted request gets the same answer. The leader makes the same check, catching up or a merge under way included. A returning participant always carries `group`, a participant returning alone being a group of one, and starts the [merge](#linking-groups-again) (SC-24, SC-25, SC-28), unless its `group` names this leader in its own epoch: a participant that still follows it, which starts no merge and gets this leader's `GroupSummary` (step 1). A `group` that names this leader in an older epoch is dropped: its returner still follows the epoch that this leader led before a reload, ends that leadership at this leader's messages, and its `JOIN_RETRY` sends its group as it stands then ([Epochs and leaders](#epochs-and-leaders), A leader that resumed). A QR handshake participant whose leader is the requester, in an epoch above its own, ends that leadership the same way, and forwards the request to no one until it follows a leader again; the next `JoinRequest` goes to that leader. Otherwise the leader checks the place left (SC-12; a disconnected participant keeps its place, SC-26), numbers `participant-joined` and sends `Welcome`, or sends `JoinRefused`. A leader that has not caught up keeps the request aside until it has ([Catching up](#catching-up)). | SC-03 to SC-05, SC-07, SC-12, SC-24 to SC-26, SC-28 |
-| `JoinRefused`     | leader → newcomer, through its QR handshake participant; for `otherSession`, the QR handshake participant itself        | The session is full, the leader is busy with another merge, or a returning participant's `rejoin` names another session.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | `reason`: `full`, `busy` or `otherSession`; `max`, with `full` only: integer, 1 to `MAX_PARTICIPANTS`, the app's maximum.                                                                                                                                                                                                                                                                                                                                                                                                                     | `full`: the newcomer shows that the session is full, with `max` as "`max` of `max` participants", and closes the link (SC-12, SC-26). A member drops a `JoinRefused` outside a QR handshake: a merge refuses over the maximum through `EpochStarted`'s `refused` (step 4). `busy`: it sends its `JoinRequest` again after `JOIN_RETRY`, without showing anything. `otherSession`: the returner shows that the code belongs to another session (failure `otherSession`), stops `JOIN_RETRY`, closes the link and stays a member of its own session, disconnected (SC-23's state); the participant whose code it read sees its QR link close before admission (`newcomerLinkClosed`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | SC-12, SC-24, SC-26, SC-28                          |
-| `Welcome`         | leader → newcomer, through its QR handshake participant                                                                 | After numbering its `participant-joined` entry.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | A [snapshot](#snapshot).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | A device that is a member of a session drops a `Welcome` whose `session` is not its own. The newcomer replaces its replica with the snapshot, saves it, and starts the forwarded handshakes in which it offers (DR-02) with the participants it has no link with (SC-08).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | SC-03 to SC-05, SC-07, SC-08                        |
-| `ForwardedOffer`  | offerer → other participant, through the relays of its route ([Relays](#relays)), at first the QR handshake participant | A member offers to each member it has no link and no forwarded handshake with, once a route reaches it and DR-02 makes it the offerer: a newcomer after `Welcome`; a returning participant, and each participant of a discarded branch, after its `Snapshot` (SC-24, SC-25, SC-28); the other members once they have the entry that makes it a member (`participant-joined`, or `participant-rejoined`), which the leader numbers; a member marked disconnected waits for its `participant-rejoined`. A forwarded handshake that ended relayed or refused still counts, so that a `LinkState` or an `Entry` starts no new offer to that member, until either of them comes back or their groups are linked again (a `participant-rejoined` entry for that member; the device's own `Welcome`, or its own `Snapshot` after a merge, not one that answers a `ResyncRequest`), or that member leaves.              | `data`: connection data, kind offer, base64url ≤ 256 characters.                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | Checks the versions; if compatible, accepts the offer and replies with `ForwardedAnswer`; if not, replies with refusal data and both treat the pair as not linkable. An offer from a member whose forwarded handshake with the receiver ended relayed or refused replaces that handshake; an offer from a member with which it has a link or a forwarded handshake under way, such as one that crosses its own, is dropped.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | SC-08, SC-13, SC-24, SC-25, SC-28                   |
-| `ForwardedAnswer` | other participant → offerer, on the link the offer came by, then along the relays' routes                               | In reply to `ForwardedOffer`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `data`: connection data, kind answer or refusal, base64url ≤ 256 characters.                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | Accepts the answer; the link opens, or after `LINK_OPEN_TIMEOUT` both send `LinkState` without it, and a [relay](#relays) carries their messages (SC-09).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | SC-08, SC-09, SC-24                                 |
-| `LinkState`       | every participant → every participant it reaches                                                                        | When one of its links opens, once it knows the participant at the other end, or closes, or becomes quiet or carries a message again, or a peer's `LinkState` on that link names it again ([Relays](#relays)), or one of its forwarded handshakes ends relayed (SC-09): its link did not open within `LINK_OPEN_TIMEOUT`, or no message can carry its connection data.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | `links`: list of ≤ 7 participant identifiers it has a direct link with that is not quiet ([Relays](#relays)).                                                                                                                                                                                                                                                                                                                                                                                                                                 | Updates its view of the mesh and its routes ([Relays](#relays)), until its sender is silent, which forgets the links it told; a new route may start a forwarded handshake (SC-08). A newcomer that does not know yet who is at the other end of its QR handshake's link learns it from the first `LinkState` there that names it, and sends its own.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | SC-08, SC-09, SC-22                                 |
-| `Heartbeat`       | every participant → everyone it reaches, directly or through relays                                                     | Every `HEARTBEAT_INTERVAL`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | `leader`: identifier of the leader it follows; `lastSequence`: integer; `lastEntryEpoch`: entry epoch; `merging`: none, or, from a leader with a merge under way, the participant identifier of its partner, until that merge ends or is dropped, the decision and a kept leader's catching up included ([Linking groups again](#linking-groups-again), step 1, pairs).                                                                                                                                                                       | Marks the sender heard. Compares the sender's leader and epoch with its own ([epoch rules](#epochs-and-leaders)): a different live leader means that two groups meet (a follower tells its leader with `GroupSeen`), but not a `leader` that is the sender of an `EpochStarted` that it keeps aside, in that epoch, whoever sends the `Heartbeat`. From the leader it follows: a `leader` that is that leader itself, in an epoch above its own, with no merge under way on the receiver and none whose `EpochStarted` it asks that leader for again (step 4), shows that leader resumed after a reload, and ends its leadership of the receiver's epoch at once ([Epochs and leaders](#epochs-and-leaders), A leader that resumed); a `leader` that is another participant, in a newer epoch, means that its leader no longer leads, and its election starts as if that leader were gone, following the `EpochStarted` kept aside from that new leader if it names it; otherwise it ends an election under way if that leader is not away. A last entry beyond its own, or one that it holds with another entry epoch, shows a gap or a diverged log, and one before its own shows that its log went further than the leader's: it sends `ResyncRequest` ([Ordering, duplicates and loss](#ordering-duplicates-and-loss)). A leader that has caught up, with no merge under way, and hears a member that its replica lists disconnected, whose `Heartbeat` names this leader in its epoch, numbers `participant-rejoined` for it, with no merge ([Epochs and leaders](#epochs-and-leaders), A member numbered disconnected that never left).                                                                                                                                                                                                                                                                                              | SC-19 to SC-22, SC-27, SC-28                        |
-| `Away`            | participant → everyone it reaches                                                                                       | Its page becomes hidden (DR-07).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | none                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | Marks the sender away in its own view: it is not ranked, and it is silent only once no route reaches it, so that a new leader's `EpochStarted` names it (DR-07). If the sender is the leader, starts an [election](#epochs-and-leaders) at once.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | SC-19, SC-22                                        |
-| `Back`            | participant → everyone it reaches                                                                                       | Its page becomes visible again.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | none                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | Marks the sender present in its own view: it is ranked again. If the sender is the leader it follows, an election under way ends ([Election](#epochs-and-leaders)), and that leader's next `Heartbeat` shows whether it still leads (`Heartbeat`). Away and back change no replica (DR-07).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | SC-20                                               |
-| `EpochStarted`    | new leader → everyone it reaches                                                                                        | It wins an election, or its branch is kept after a merge.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | `members`: identifiers of the members it heard from within `SILENCE_TIMEOUT`, itself and away ones included, but not those that its election skipped or that sent `Leave`; after a merge, the `members` of both summaries, each once, the kept group's first, without those refused; ≤ 8. `refused`: list of ≤ 7 identifiers, after a merge the members of the other summary refused over the app's maximum ([Linking groups again](#linking-groups-again), step 4), empty otherwise. `lastSequence`: integer; `lastEntryEpoch`: entry epoch. | Applies the [epoch rules](#epochs-and-leaders); a participant in `refused`, from the kept leader of the merge that it decided, in an epoch above both summaries', sends `Leave`, forgets the session and shows `fullAfterMerge` (step 4); a participant named in `members` follows the new leader and replies `EpochAck`, then resends its pending proposal, its next kept ones following one at a time (DR-03); one that still hears its leader, not away, keeps it aside until its own election starts, unless its own page is hidden. The new leader, once caught up, numbers its own kept proposals in order (DR-03).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | SC-19 to SC-21, SC-24, SC-25, SC-27, SC-28          |
-| `EpochAck`        | follower → new leader                                                                                                   | When it follows an `EpochStarted`, the one it kept aside included.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | `lastSequence`: integer; `lastEntryEpoch`: entry epoch.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | See [Catching up](#catching-up).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | SC-19 to SC-21, SC-24, SC-25, SC-27, SC-28          |
-| `EntriesRequest`  | new leader → its source: the participant whose acknowledged log is the longest of the members still heard               | [Catching up](#catching-up).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | `lastSequence`: integer; `lastEntryEpoch`: entry epoch: the new leader's last entry.                                                                                                                                                                                                                                                                                                                                                                                                                                                          | Replies with `Entries`, the next page after that entry, when its log holds it; otherwise with a `Snapshot` (its log starts at a later snapshot point, or the new leader's log diverged).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | SC-19, SC-24                                        |
-| `Entries`         | source → new leader, in reply to `EntriesRequest`; leader → one participant, in reply to `ResyncRequest`                | In reply.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | `entries`: up to 16 [entries](#entries), in order, fewer when needed so that the whole message stays ≤ `MAX_MESSAGE_SIZE`.                                                                                                                                                                                                                                                                                                                                                                                                                    | The new leader applies them as if they came in `Entry` messages, sends each as `Entry` to everyone, and asks for the next page until it has the source's last entry. A follower applies those of its leader as entries ([Ordering, duplicates and loss](#ordering-duplicates-and-loss)), then the entries it kept aside; still behind its leader, it sends `ResyncRequest` again.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | SC-19, SC-22, SC-24                                 |
-| `ProposeAction`   | participant → leader                                                                                                    | Its app calls `propose(action)` and every earlier proposal of this participant is numbered or refused; otherwise once the one before it is. Its replica keeps its proposals in order and drops none (DR-03). Sent again, with the same counter, to a new leader, or when the route to the leader changes or appears ([Ordering, duplicates and loss](#ordering-duplicates-and-loss)). A leader that has not caught up keeps it aside ([Catching up](#catching-up)). While the app is paused, a proposal stays pending, the leader's own and a follower's alike: the leader numbers its own once the group has its minimum again; a follower refused with `paused` keeps its pending proposal and sends it again, with the same counter, once an entry or a `Snapshot` shows the app no longer paused; after a merge, both follow its `Snapshot` (DR-17, [Linking groups again](#linking-groups-again), step 5). | `counter`: proposal counter; `action`: app JSON, ≤ `MAX_ACTION_SIZE`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | The leader drops a counter not above the proposer's last numbered one (DR-03), and answers the last counter it refused with `rules` to that proposer with the same `ActionRefused`, without validating it again; a refusal with `paused` is not kept for that answer, so that the proposal sent again once the app runs is validated then (DR-17). It refuses another participant's proposal with `paused` while the app is paused (D-16), and keeps its own pending then; otherwise it asks the app's `validate`, then numbers an `action` entry or refuses with `rules`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | SC-17, SC-18                                        |
-| `ActionRefused`   | leader → proposer                                                                                                       | A proposal is refused.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | `counter`: proposal counter; `reason`: `rules` or `paused`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | With `rules`, the proposer's replica forgets its pending proposal when `counter` is that proposal's, otherwise drops the message; with `paused`, it keeps that proposal pending and sends it again once an entry or a `Snapshot` shows the app no longer paused, the repeat check making it safe (DR-17); either way no participant applies it, and the app is not told (SC-18). After a refusal with `rules`, the proposer sends its next kept proposal, if any (DR-03).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | SC-18                                               |
-| `Entry`           | leader → everyone it reaches                                                                                            | The leader numbers an entry; a `participant-joined` entry goes to every participant but its newcomer, whose `Welcome` holds it; a relay may still pass it on to the newcomer, which drops it (no replica before `Welcome`, a duplicate after).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | An [entry](#entries).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | See [Ordering, duplicates and loss](#ordering-duplicates-and-loss).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | SC-04, SC-05, SC-08, SC-17, SC-22, SC-29, SC-35     |
-| `ResyncRequest`   | participant → leader                                                                                                    | The log of the leader it follows does not extend its own: an entry beyond its next one (a gap), an entry already applied with another entry epoch, the next entry with a `previous` that is not the entry epoch of its last entry, or a `Heartbeat` of its leader that shows either ([Ordering, duplicates and loss](#ordering-duplicates-and-loss)). Also a follower of a merge's kept group whose merge `EpochStarted` was lost, at its leader's `Heartbeat` in an epoch above its own ([Linking groups again](#linking-groups-again), step 4). One request at a time: again after `Entries` that leave it behind or, with no answer, on the next `Heartbeat` of its leader that still shows the gap, the divergence or the higher epoch.                                                                                                                                                                     | `lastSequence`: integer; `lastEntryEpoch`: entry epoch: its last entry.                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | The leader replies with `Entries`, the next page after the participant's last entry, when its log holds that entry; otherwise, the participant's log going further than the leader's ([Catching up](#catching-up)) or having diverged, with a `Snapshot`. It repairs the log of a participant that follows the leader in its epoch, and never replaces a merge ([Former leader](#epochs-and-leaders)). From a member that its merge `EpochStarted` names, in an epoch below that one, the kept leader first sends that `EpochStarted` again, `to` set to it, a follower of its own group included (step 4).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | SC-09, SC-17, SC-19, SC-22                          |
-| `Snapshot`        | leader → one participant; source → new leader                                                                           | In reply to `ResyncRequest` or `EntriesRequest`, or to each participant of a discarded branch after a merge.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | A [snapshot](#snapshot).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | Drops a `Snapshot` whose `session` is not its own. Replaces its replica with it and saves it, but drops a late answer to its resync: one from its leader whose last entry its log holds, when every entry of its log after it was numbered in the sender's own entry epoch; when a former leader numbered some of them, it adopts it, which cuts its log back ([Ordering, duplicates and loss](#ordering-duplicates-and-loss)). Like a participant of a discarded branch ([Linking groups again](#linking-groups-again), step 5), it checks the entries of its log that the snapshot replaces, after the fork point of the two epoch histories: after a resync or a new leader's catching up, if they hold an action of its own, its device tells it that its last actions were lost, in a message of its own (`actionsLost`), not SC-28's, which speaks of a network split; after a merge, step 5's rule applies: it is told so when they hold an action entry that is its own, or any action entry while it kept a proposal, and its kept proposals are then dropped. Otherwise they follow the snapshot: every one whose counter is not above its own `lastCounter` there is dropped, since the leader numbered it, and the others stay (DR-03). A follower that adopts a `Snapshot` answering its `ResyncRequest` then sends its pending proposal, if still kept, to its leader again, with the same counter: messages were lost, perhaps that proposal, and the repeat check makes it safe (DR-03). Then it applies the entries it kept aside that come after the snapshot, and starts the forwarded handshakes in which it offers (SC-08).                                                                                                                                                                                                                                                                                           | SC-19, SC-20, SC-22, SC-24, SC-25, SC-28            |
-| `GroupSummary`    | each leader → everyone it reaches: its group and the other group                                                        | Two groups meet: a returning participant's `JoinRequest`, a follower's `GroupSeen`, or a message that shows the leader another live leader ([Two groups meet](#epochs-and-leaders)).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | A [group summary](#group-summary).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | Every device applies `chooseKeptBranch` to the two summaries of a pair, which name each other in `to` ([merge](#linking-groups-again), step 1, pairs). With no merge under way, another leader's summary, from a member of its replica, makes two groups meet: a leader starts step 1 of the merge on it when it names this leader in `to`, its sender as partner, and drops it otherwise; a follower keeps it aside for `SILENCE_TIMEOUT`, so that the merge that its own leader's summary starts finds it, and tells its leader with `GroupSeen`, as for any message that makes two groups meet. During a merge, a leader drops a third leader's summary, and drops its merge when its partner's summary names another partner. A follower keeps the latest summary of each leader until the decision, and ends its merge undecided when its leader's `Heartbeat` names no partner in `merging`, or `SILENCE_TIMEOUT` after its leader's latest summary without the partner's (step 1).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | SC-20, SC-24, SC-25, SC-28                          |
-| `GroupSeen`       | follower → its leader                                                                                                   | It hears two groups meet ([Two groups meet](#epochs-and-leaders)) while it follows its leader with no merge under way; again `SILENCE_TIMEOUT` later while it still hears that other group, the named device's latest `Heartbeat`, or its latest `EpochStarted` or `GroupSummary` when no `Heartbeat` of it came after, still showing that it leads, and no merge has started.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | `leader`: participant identifier, the other group's leader; `epoch`: integer, that leader's epoch. From a `Heartbeat`, `leader` is its body's `leader` and `epoch` its envelope's `e`; from an `EpochStarted`, its sender (`from`) and its `e`; from another leader's `GroupSummary`, the summary's own `leader` and `epoch`.                                                                                                                                                                                                                 | The leader handles it as if it had heard that leader itself: that leader counts among the live leaders that it hears, and with no merge under way it starts step 1 of the [merge](#linking-groups-again) under the rule of pairs, at once even while it catches up, as for a `GroupSummary`. It drops one that names itself, one that arrives during another merge, one that names the leader and epoch of a summary that it merged and still keeps a record of (step 4), and one whose named device's last `Heartbeat` that it heard names another leader than that device, this leader or any other: a device that does not lead, or no longer; the follower sends it again if the groups still meet and that device leads. A device that does not lead, a leader whose branch was just discarded included, drops a `GroupSeen`. A merge that it starts lasts while evidence of another live leader comes (step 1).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | SC-28                                               |
-| `Leave`           | participant → everyone it reaches                                                                                       | The person chooses to leave.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | none                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | Every receiver keeps that the sender left: it is neither ranked nor named ([Election](#epochs-and-leaders)). The leader numbers `participant-left` at once, or once it has caught up. If the sender is the leader, the others start an election at once, and the new leader, once caught up, numbers `participant-left` for each member that sent `Leave` and is still a member, that leader included, before its kept proposals. The sender closes its open links after `LEAVE_GRACE`, or at once when it creates or joins a session before, and forgets the session (SC-29).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | SC-19, SC-29                                        |
+| Type              | Sender → receivers                                                                                                      | When                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Body fields and limits                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | What the receiver does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Scenarios                                           |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| `JoinRequest`     | newcomer → its QR handshake participant → leader                                                                        | First message on the new link; again after `JOIN_RETRY` without an answer.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | `participant`: identifier; `displayName`: string ≤ 32 or none; `realAddress`: boolean (DR-02); `rejoin`: none, or `{session, lastSequence, lastEntryEpoch}`, the last an entry epoch; `group`: none, or the [group summary](#group-summary) of the group it comes from, present whenever `rejoin` is.                                                                                                                                                                                                                                       | The QR handshake participant, leader or not, first compares `rejoin.session`, when present, with its own session, which every member knows: another session's request gets `JoinRefused` with `otherSession` at once, before the participant identifies the link's peer, sends its `LinkState` or relays anything on that link, and nothing else. Otherwise it learns from it which participant is at the other end of the link, and sends its `LinkState`; unless it is the leader, it forwards the request to the leader it follows, with `to` set to the leader and the other envelope fields unchanged. A repeat of an admitted request gets the same answer. The leader makes the same check, catching up or a merge under way included. A returning participant always carries `group`, a participant returning alone being a group of one, and starts the [merge](#linking-groups-again) (SC-24, SC-25, SC-28), unless its `group` names this leader in its own epoch: a participant that still follows it, which starts no merge and gets this leader's `GroupSummary` (step 1). A `group` that names this leader in an older epoch is dropped: its returner still follows the epoch that this leader led before a reload, ends that leadership at this leader's messages, and its `JOIN_RETRY` sends its group as it stands then ([Epochs and leaders](#a-leader-that-resumed), A leader that resumed). A QR handshake participant whose leader is the requester, in an epoch above its own, ends that leadership the same way, and forwards the request to no one until it follows a leader again; the next `JoinRequest` goes to that leader. Otherwise the leader checks the place left (SC-12; a disconnected participant keeps its place, SC-26), numbers `participant-joined` and sends `Welcome`, or sends `JoinRefused`. A leader that has not caught up keeps the request aside until it has ([Catching up](#catching-up)). | SC-03 to SC-05, SC-07, SC-12, SC-24 to SC-26, SC-28 |
+| `JoinRefused`     | leader → newcomer, through its QR handshake participant; for `otherSession`, the QR handshake participant itself        | The session is full, the leader is busy with another merge, or a returning participant's `rejoin` names another session.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | `reason`: `full`, `busy` or `otherSession`; `max`, with `full` only: integer, 1 to `MAX_PARTICIPANTS`, the app's maximum.                                                                                                                                                                                                                                                                                                                                                                                                                   | `full`: the newcomer shows that the session is full, with `max` as "`max` of `max` participants", and closes the link (SC-12, SC-26). A member drops a `JoinRefused` outside a QR handshake: a merge refuses over the maximum through `EpochStarted`'s `refused` (step 4). `busy`: it sends its `JoinRequest` again after `JOIN_RETRY`, without showing anything. `otherSession`: the returner shows that the code belongs to another session (failure `otherSession`), stops `JOIN_RETRY`, closes the link and stays a member of its own session, disconnected (SC-23's state); the participant whose code it read sees its QR link close before admission (`newcomerLinkClosed`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | SC-12, SC-24, SC-26, SC-28                          |
+| `Welcome`         | leader → newcomer, through its QR handshake participant                                                                 | After numbering its `participant-joined` entry.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | A [snapshot](#snapshot).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | A device that is a member of a session drops a `Welcome` whose `session` is not its own. The newcomer replaces its replica with the snapshot, saves it, and starts the forwarded handshakes in which it offers (DR-02) with the participants it has no link with (SC-08).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | SC-03 to SC-05, SC-07, SC-08                        |
+| `ForwardedOffer`  | offerer → other participant, through the relays of its route ([Relays](#relays)), at first the QR handshake participant | A member offers to each member it has no link and no forwarded handshake with, once a route reaches it and DR-02 makes it the offerer: a newcomer after `Welcome`; a returning participant, and each participant of a discarded branch, after its `Snapshot` (SC-24, SC-25, SC-28); the other members once they have the entry that makes it a member (`participant-joined`, or `participant-rejoined`), which the leader numbers; a member marked disconnected waits for its `participant-rejoined`. A forwarded handshake that ended relayed or refused still counts, so that a `LinkState` or an `Entry` starts no new offer to that member, until either of them comes back or their groups are linked again (a `participant-rejoined` entry for that member; the device's own `Welcome`, or its own `Snapshot` after a merge, not one that answers a `ResyncRequest`), or that member leaves.                  | `data`: connection data, kind offer, base64url ≤ 256 characters.                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | Checks the versions; if compatible, accepts the offer and replies with `ForwardedAnswer`; if not, replies with refusal data and both treat the pair as not linkable. An offer from a member whose forwarded handshake with the receiver ended relayed or refused replaces that handshake; an offer from a member with which it has a link or a forwarded handshake under way, such as one that crosses its own, is dropped.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | SC-08, SC-13, SC-24, SC-25, SC-28                   |
+| `ForwardedAnswer` | other participant → offerer, on the link the offer came by, then along the relays' routes                               | In reply to `ForwardedOffer`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | `data`: connection data, kind answer or refusal, base64url ≤ 256 characters.                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Accepts the answer; the link opens, or after `LINK_OPEN_TIMEOUT` both send `LinkState` without it, and a [relay](#relays) carries their messages (SC-09).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | SC-08, SC-09, SC-24                                 |
+| `LinkState`       | every participant → every participant it reaches                                                                        | When one of its links opens, once it knows the participant at the other end, or closes, or becomes quiet or carries a message again, or a peer's `LinkState` on that link names it again ([Relays](#relays)), or one of its forwarded handshakes ends relayed (SC-09): its link did not open within `LINK_OPEN_TIMEOUT`, or no message can carry its connection data.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | `links`: list of ≤ 7 participant identifiers it has a direct link with that is not quiet ([Relays](#relays)).                                                                                                                                                                                                                                                                                                                                                                                                                               | Updates its view of the mesh and its routes ([Relays](#relays)), until its sender is silent, which forgets the links it told; a new route may start a forwarded handshake (SC-08). A newcomer that does not know yet who is at the other end of its QR handshake's link learns it from the first `LinkState` there that names it, and sends its own.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | SC-08, SC-09, SC-22                                 |
+| `Heartbeat`       | every participant → everyone it reaches, directly or through relays                                                     | Every `HEARTBEAT_INTERVAL`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | `leader`: identifier of the leader it follows; `lastSequence`: integer; `lastEntryEpoch`: entry epoch; `merging`: none, or, from a leader with a merge under way, the participant identifier of its partner, until that merge ends or is dropped, the decision and a kept leader's catching up included ([Linking groups again](#pairs), step 1, pairs).                                                                                                                                                                                    | Marks the sender heard. Compares the sender's leader and epoch with its own ([epoch rules](#epochs-and-leaders)): a different live leader means that two groups meet (a follower tells its leader with `GroupSeen`), but not a `leader` that is the sender of an `EpochStarted` that it keeps aside, in that epoch, whoever sends the `Heartbeat`. From the leader it follows: a `leader` that is that leader itself, in an epoch above its own, with no merge under way on the receiver and none whose `EpochStarted` it asks that leader for again (step 4), shows that leader resumed after a reload, and ends its leadership of the receiver's epoch at once ([Epochs and leaders](#a-leader-that-resumed), A leader that resumed); a `leader` that is another participant, in a newer epoch, means that its leader no longer leads, and its election starts as if that leader were gone, following the `EpochStarted` kept aside from that new leader if it names it; otherwise it ends an election under way if that leader is not away. A last entry beyond its own, or one that it holds with another entry epoch, shows a gap or a diverged log, and one before its own shows that its log went further than the leader's: it sends `ResyncRequest` ([Ordering, duplicates and loss](#ordering-duplicates-and-loss)). A leader that has caught up, with no merge under way, and hears a member that its replica lists disconnected, whose `Heartbeat` names this leader in its epoch, numbers `participant-rejoined` for it, with no merge ([Epochs and leaders](#a-member-numbered-disconnected-that-never-left), A member numbered disconnected that never left).                                                                                                                                                                                                                                                                  | SC-19 to SC-22, SC-27, SC-28                        |
+| `Away`            | participant → everyone it reaches                                                                                       | Its page becomes hidden (DR-07).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | none                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Marks the sender away in its own view: it is not ranked, and it is silent only once no route reaches it, so that a new leader's `EpochStarted` names it (DR-07). If the sender is the leader, starts an [election](#epochs-and-leaders) at once.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | SC-19, SC-22                                        |
+| `Back`            | participant → everyone it reaches                                                                                       | Its page becomes visible again.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | none                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Marks the sender present in its own view: it is ranked again. If the sender is the leader it follows, an election under way ends ([Election](#election)), and that leader's next `Heartbeat` shows whether it still leads (`Heartbeat`). Away and back change no replica (DR-07).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | SC-20                                               |
+| `EpochStarted`    | new leader → everyone it reaches                                                                                        | It wins an election, or its branch is kept after a merge.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | `members`: identifiers of the members it heard from within `SILENCE_TIMEOUT`, itself and away ones included, but not those that its election skipped or that sent `Leave`; after a merge, the `members` of both summaries, each once, the kept group's first, without those refused; ≤ 8. `refused`: list of ≤ 7 identifiers, after a merge the members of the other summary refused over the app's maximum ([Linking groups again](#step-4-kept-leader), step 4), empty otherwise. `lastSequence`: integer; `lastEntryEpoch`: entry epoch. | Applies the [epoch rules](#epochs-and-leaders); a participant in `refused`, from the kept leader of the merge that it decided, in an epoch above both summaries', sends `Leave`, forgets the session and shows `fullAfterMerge` (step 4); a participant named in `members` follows the new leader and replies `EpochAck`, then resends its pending proposal, its next kept ones following one at a time (DR-03); one that still hears its leader, not away, keeps it aside until its own election starts, unless its own page is hidden. The new leader, once caught up, numbers its own kept proposals in order (DR-03).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | SC-19 to SC-21, SC-24, SC-25, SC-27, SC-28          |
+| `EpochAck`        | follower → new leader                                                                                                   | When it follows an `EpochStarted`, the one it kept aside included.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | `lastSequence`: integer; `lastEntryEpoch`: entry epoch.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | See [Catching up](#catching-up).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | SC-19 to SC-21, SC-24, SC-25, SC-27, SC-28          |
+| `EntriesRequest`  | new leader → its source: the participant whose acknowledged log is the longest of the members still heard               | [Catching up](#catching-up).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | `lastSequence`: integer; `lastEntryEpoch`: entry epoch: the new leader's last entry.                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Replies with `Entries`, the next page after that entry, when its log holds it; otherwise with a `Snapshot` (its log starts at a later snapshot point, or the new leader's log diverged).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | SC-19, SC-24                                        |
+| `Entries`         | source → new leader, in reply to `EntriesRequest`; leader → one participant, in reply to `ResyncRequest`                | In reply.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | `entries`: up to 16 [entries](#entries), in order, fewer when needed so that the whole message stays ≤ `MAX_MESSAGE_SIZE`.                                                                                                                                                                                                                                                                                                                                                                                                                  | The new leader applies them as if they came in `Entry` messages, sends each as `Entry` to everyone, and asks for the next page until it has the source's last entry. A follower applies those of its leader as entries ([Ordering, duplicates and loss](#ordering-duplicates-and-loss)), then the entries it kept aside; still behind its leader, it sends `ResyncRequest` again.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | SC-19, SC-22, SC-24                                 |
+| `ProposeAction`   | participant → leader                                                                                                    | Its app calls `propose(action)` and every earlier proposal of this participant is numbered or refused; otherwise once the one before it is. Its replica keeps its proposals in order and drops none (DR-03). Sent again, with the same counter, to a new leader, or when the route to the leader changes or appears ([Ordering, duplicates and loss](#ordering-duplicates-and-loss)). A leader that has not caught up keeps it aside ([Catching up](#catching-up)). While the app is paused, a proposal stays pending, the leader's own and a follower's alike: the leader numbers its own once the group has its minimum again; a follower refused with `paused` keeps its pending proposal and sends it again, with the same counter, once an entry or a `Snapshot` shows the app no longer paused; after a merge, both follow its `Snapshot` (DR-17, [Linking groups again](#step-5-discarded-actions), step 5). | `counter`: proposal counter; `action`: app JSON, ≤ `MAX_ACTION_SIZE`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | The leader drops a counter not above the proposer's last numbered one (DR-03), and answers the last counter it refused with `rules` to that proposer with the same `ActionRefused`, without validating it again; a refusal with `paused` is not kept for that answer, so that the proposal sent again once the app runs is validated then (DR-17). It refuses another participant's proposal with `paused` while the app is paused (D-16), and keeps its own pending then; otherwise it asks the app's `validate`, then numbers an `action` entry or refuses with `rules`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | SC-17, SC-18                                        |
+| `ActionRefused`   | leader → proposer                                                                                                       | A proposal is refused.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | `counter`: proposal counter; `reason`: `rules` or `paused`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | With `rules`, the proposer's replica forgets its pending proposal when `counter` is that proposal's, otherwise drops the message; with `paused`, it keeps that proposal pending and sends it again once an entry or a `Snapshot` shows the app no longer paused, the repeat check making it safe (DR-17); either way no participant applies it, and the app is not told (SC-18). After a refusal with `rules`, the proposer sends its next kept proposal, if any (DR-03).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | SC-18                                               |
+| `Entry`           | leader → everyone it reaches                                                                                            | The leader numbers an entry; a `participant-joined` entry goes to every participant but its newcomer, whose `Welcome` holds it; a relay may still pass it on to the newcomer, which drops it (no replica before `Welcome`, a duplicate after).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | An [entry](#entries).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | See [Ordering, duplicates and loss](#ordering-duplicates-and-loss).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | SC-04, SC-05, SC-08, SC-17, SC-22, SC-29, SC-35     |
+| `ResyncRequest`   | participant → leader                                                                                                    | The log of the leader it follows does not extend its own: an entry beyond its next one (a gap), an entry already applied with another entry epoch, the next entry with a `previous` that is not the entry epoch of its last entry, or a `Heartbeat` of its leader that shows either ([Ordering, duplicates and loss](#ordering-duplicates-and-loss)). Also a follower of a merge's kept group whose merge `EpochStarted` was lost, at its leader's `Heartbeat` in an epoch above its own ([Linking groups again](#step-4-kept-leader), step 4). One request at a time: again after `Entries` that leave it behind or, with no answer, on the next `Heartbeat` of its leader that still shows the gap, the divergence or the higher epoch.                                                                                                                                                                           | `lastSequence`: integer; `lastEntryEpoch`: entry epoch: its last entry.                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | The leader replies with `Entries`, the next page after the participant's last entry, when its log holds that entry; otherwise, the participant's log going further than the leader's ([Catching up](#catching-up)) or having diverged, with a `Snapshot`. It repairs the log of a participant that follows the leader in its epoch, and never replaces a merge ([Former leader](#former-leader)). From a member that its merge `EpochStarted` names, in an epoch below that one, the kept leader first sends that `EpochStarted` again, `to` set to it, a follower of its own group included (step 4).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | SC-09, SC-17, SC-19, SC-22                          |
+| `Snapshot`        | leader → one participant; source → new leader                                                                           | In reply to `ResyncRequest` or `EntriesRequest`, or to each participant of a discarded branch after a merge.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | A [snapshot](#snapshot).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Drops a `Snapshot` whose `session` is not its own. Replaces its replica with it and saves it, but drops a late answer to its resync: one from its leader whose last entry its log holds, when every entry of its log after it was numbered in the sender's own entry epoch; when a former leader numbered some of them, it adopts it, which cuts its log back ([Ordering, duplicates and loss](#ordering-duplicates-and-loss)). Like a participant of a discarded branch ([Linking groups again](#step-5-discarded-actions), step 5), it checks the entries of its log that the snapshot replaces, after the fork point of the two epoch histories: after a resync or a new leader's catching up, if they hold an action of its own, its device tells it that its last actions were lost, in a message of its own (`actionsLost`), not SC-28's, which speaks of a network split; after a merge, step 5's rule applies: it is told so when they hold an action entry that is its own, or any action entry while it kept a proposal, and its kept proposals are then dropped. Otherwise they follow the snapshot: every one whose counter is not above its own `lastCounter` there is dropped, since the leader numbered it, and the others stay (DR-03). A follower that adopts a `Snapshot` answering its `ResyncRequest` then sends its pending proposal, if still kept, to its leader again, with the same counter: messages were lost, perhaps that proposal, and the repeat check makes it safe (DR-03). Then it applies the entries it kept aside that come after the snapshot, and starts the forwarded handshakes in which it offers (SC-08).                                                                                                                                                                                                                                                                                          | SC-19, SC-20, SC-22, SC-24, SC-25, SC-28            |
+| `GroupSummary`    | each leader → everyone it reaches: its group and the other group                                                        | Two groups meet: a returning participant's `JoinRequest`, a follower's `GroupSeen`, or a message that shows the leader another live leader ([Two groups meet](#two-groups-meet)).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | A [group summary](#group-summary).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | Every device applies `chooseKeptBranch` to the two summaries of a pair, which name each other in `to` ([merge](#pairs), step 1, pairs). With no merge under way, another leader's summary, from a member of its replica, makes two groups meet: a leader starts step 1 of the merge on it when it names this leader in `to`, its sender as partner, and drops it otherwise; a follower keeps it aside for `SILENCE_TIMEOUT`, so that the merge that its own leader's summary starts finds it, and tells its leader with `GroupSeen`, as for any message that makes two groups meet. During a merge, a leader drops a third leader's summary, and drops its merge when its partner's summary names another partner. A follower keeps the latest summary of each leader until the decision, and ends its merge undecided when its leader's `Heartbeat` names no partner in `merging`, or `SILENCE_TIMEOUT` after its leader's latest summary without the partner's (step 1).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | SC-20, SC-24, SC-25, SC-28                          |
+| `GroupSeen`       | follower → its leader                                                                                                   | It hears two groups meet ([Two groups meet](#two-groups-meet)) while it follows its leader with no merge under way; again `SILENCE_TIMEOUT` later while it still hears that other group, the named device's latest `Heartbeat`, or its latest `EpochStarted` or `GroupSummary` when no `Heartbeat` of it came after, still showing that it leads, and no merge has started.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | `leader`: participant identifier, the other group's leader; `epoch`: integer, that leader's epoch. From a `Heartbeat`, `leader` is its body's `leader` and `epoch` its envelope's `e`; from an `EpochStarted`, its sender (`from`) and its `e`; from another leader's `GroupSummary`, the summary's own `leader` and `epoch`.                                                                                                                                                                                                               | The leader handles it as if it had heard that leader itself: that leader counts among the live leaders that it hears, and with no merge under way it starts step 1 of the [merge](#linking-groups-again) under the rule of pairs, at once even while it catches up, as for a `GroupSummary`. It drops one that names itself, one that arrives during another merge, one that names the leader and epoch of a summary that it merged and still keeps a record of (step 4), and one whose named device's last `Heartbeat` that it heard names another leader than that device, this leader or any other: a device that does not lead, or no longer; the follower sends it again if the groups still meet and that device leads. A device that does not lead, a leader whose branch was just discarded included, drops a `GroupSeen`. A merge that it starts lasts while evidence of another live leader comes (step 1).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | SC-28                                               |
+| `Leave`           | participant → everyone it reaches                                                                                       | The person chooses to leave.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | none                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Every receiver keeps that the sender left: it is neither ranked nor named ([Election](#election)). The leader numbers `participant-left` at once, or once it has caught up. If the sender is the leader, the others start an election at once, and the new leader, once caught up, numbers `participant-left` for each member that sent `Leave` and is still a member, that leader included, before its kept proposals. The sender closes its open links after `LEAVE_GRACE`, or at once when it creates or joins a session before, and forgets the session (SC-29).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | SC-19, SC-29                                        |
 
 ### Entries
 
@@ -222,23 +259,25 @@ An entry is a numbered element of the leader's log, sent in `Entry` and
 | `displayName` | string or none         | For `participant-joined`: the display name, chosen or default (SC-05).                                                                                                                                                                                                                                                                |
 | `realAddress` | boolean or none        | For `participant-joined` and `participant-rejoined` (DR-02).                                                                                                                                                                                                                                                                          |
 
-| Kind                       | Numbered when                                                                                                                                                                                                                                                | Applying it                                                                                                                           |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `action`                   | The app's rules accept a proposal, and the app is not paused (SC-17, D-16).                                                                                                                                                                                  | The app's `apply`; the proposer's last numbered counter is updated in the replica (DR-03).                                            |
-| `participant-joined`       | A newcomer is admitted (SC-07).                                                                                                                                                                                                                              | Appends the member to the membership list; the app's `participantsChanged`; starts the app when the minimum is first reached (SC-03). |
-| `participant-rejoined`     | A known participant comes back (SC-24, SC-25), joins the kept branch after a merge (SC-28), or, listed disconnected, is heard following the leader in its epoch ([Epochs and leaders](#epochs-and-leaders), A member numbered disconnected that never left). | Moves the member to the end of the list, so that its seniority is the lowest (SC-21); status connected.                               |
-| `participant-disconnected` | Nothing arrived from the member, by any route, for `SILENCE_TIMEOUT`; a member marked away is silent only once no route reaches it (SC-22, DR-07).                                                                                                           | Status disconnected; the member keeps its place (SC-26).                                                                              |
-| `participant-left`         | The leader receives `Leave`; a new leader, once caught up, removes each member that sent `Leave` and is still a member, a leader that left included; or a member left in a discarded branch (SC-29).                                                         | Removes the member from the list.                                                                                                     |
+| Kind                       | Numbered when                                                                                                                                                                                                                                                                            | Applying it                                                                                                                           |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `action`                   | The app's rules accept a proposal, and the app is not paused (SC-17, D-16).                                                                                                                                                                                                              | The app's `apply`; the proposer's last numbered counter is updated in the replica (DR-03).                                            |
+| `participant-joined`       | A newcomer is admitted (SC-07).                                                                                                                                                                                                                                                          | Appends the member to the membership list; the app's `participantsChanged`; starts the app when the minimum is first reached (SC-03). |
+| `participant-rejoined`     | A known participant comes back (SC-24, SC-25), joins the kept branch after a merge (SC-28), or, listed disconnected, is heard following the leader in its epoch ([Epochs and leaders](#a-member-numbered-disconnected-that-never-left), A member numbered disconnected that never left). | Moves the member to the end of the list, so that its seniority is the lowest (SC-21); status connected.                               |
+| `participant-disconnected` | Nothing arrived from the member, by any route, for `SILENCE_TIMEOUT`; a member marked away is silent only once no route reaches it (SC-22, DR-07).                                                                                                                                       | Status disconnected; the member keeps its place (SC-26).                                                                              |
+| `participant-left`         | The leader receives `Leave`; a new leader, once caught up, removes each member that sent `Leave` and is still a member, a leader that left included; or a member left in a discarded branch (SC-29).                                                                                     | Removes the member from the list.                                                                                                     |
 
-Whether the app runs or is paused, and the events that `participantsChanged`
-receives (SC-35), follow from the entries alone, so that every replica
-computes them in the same order: once the app has started, each
-`participant-joined`, `participant-rejoined`, `participant-disconnected`
-and `participant-left` entry calls it with the participant as it was
-before the entry (a newcomer as admitted) and the participants after it;
-the `participant-joined` entry that starts the app calls `initialState`
-only. Once started, the app is paused while fewer
-members than its minimum are connected (D-16).
+**P-ENTRY-01.** Whether the app runs or is paused, and the events that
+`participantsChanged` receives (SC-35), follow from the entries alone, so
+that every replica computes them in the same order: once the app has
+started, each `participant-joined`, `participant-rejoined`,
+`participant-disconnected` and `participant-left` entry calls it with the
+participant as it was before the entry (a newcomer as admitted) and the
+participants after it; the `participant-joined` entry that starts the app
+calls `initialState` only.
+
+**P-ENTRY-02.** Once started, the app is paused while fewer members than its
+minimum are connected (D-16).
 
 ### Snapshot
 
@@ -258,782 +297,1291 @@ members than its minimum are connected (D-16).
 
 ### Log and history bounds
 
-A device keeps at most `MAX_LOG` entries after its log's base. When an
-entry that it applies, one that it numbers as leader or one that it
-receives, makes its log longer than that, it drops the oldest entry,
-whose sequence number and entry epoch become its base; an action entry
-dropped becomes the `lastAction` kept with the base ([Snapshot](#snapshot)).
-Its app state does not change: the log only serves to send entries again
-(`Entries`), to check that a log extends another, and to find the entries
-that a `Snapshot` replaces.
+**P-LOG-01.** A device keeps at most `MAX_LOG` entries after its log's base.
+When an entry that it applies, one that it numbers as leader or one that it
+receives, makes its log longer than that, it drops the oldest entry, whose
+sequence number and entry epoch become its base; an action entry dropped
+becomes the `lastAction` kept with the base ([Snapshot](#snapshot)).
 
-Its epoch history keeps only the starts from its base's entry epoch on:
-that epoch's start, with its `from`, which may come before the base, then
-one start for each later entry epoch, each the entry epoch of at least one
-entry of its log, since the entry epochs of one log only grow. It thus
-holds at most `MAX_LOG` + 1 starts, `MAX_HISTORY`, however long the
-session lasts and however many epochs it starts; the oldest starts go as
-the base moves. A device that adopts a `Snapshot` first finds the fork
-point with the history that the `Snapshot` carries ([Linking groups
-again](#linking-groups-again), steps 3 and 5), then keeps the starts from
-its new base's entry epoch on. The saved record holds the same log, base
-and history, so it is bounded the same way (DR-03).
+**P-LOG-02.** Its app state does not change: the log only serves to send
+entries again (`Entries`), to check that a log extends another, and to find
+the entries that a `Snapshot` replaces.
 
-A position before the base is no longer in the log: an `EntriesRequest`
-or a `ResyncRequest` whose last entry comes before the base gets a
-`Snapshot`, as for a log that starts at a later snapshot point; the base
-itself is still held, so that the next entry's `previous` is checked
+**P-LOG-03.** Its epoch history keeps only the starts from its base's entry
+epoch on: that epoch's start, with its `from`, which may come before the
+base, then one start for each later entry epoch, each the entry epoch of at
+least one entry of its log, since the entry epochs of one log only grow. It
+thus holds at most `MAX_LOG` + 1 starts, `MAX_HISTORY`, however long the
+session lasts and however many epochs it starts; the oldest starts go as the
+base moves.
+
+**P-LOG-04.** A device that adopts a `Snapshot` first finds the fork point
+with the history that the `Snapshot` carries ([Linking groups
+again](#step-3-fork-point), steps 3 and 5), then keeps the starts from
+its new base's entry epoch on.
+
+**P-LOG-05.** The saved record holds the same log, base and history, so it
+is bounded the same way (DR-03).
+
+**P-LOG-06.** A position before the base is no longer in the log: an
+`EntriesRequest` or a `ResyncRequest` whose last entry comes before the base
+gets a `Snapshot`, as for a log that starts at a later snapshot point; the
+base itself is still held, so that the next entry's `previous` is checked
 against it.
 
 ### Group summary
 
-| Field          | Type                                                                                       | Content                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| -------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `members`      | list of 1 to 8 `{participant, displayName, realAddress}`: identifier, string ≤ 32, boolean | The participants that follow the group's leader in its epoch and that it reaches, itself included, in the seniority order of the leader's replica, as they stand before the two groups are linked again, each with its display name and whether its device publishes a local address (DR-02), from that replica; a participant that follows another leader, such as the returner whose `JoinRequest` starts the merge or a member whose `Heartbeat` names another leader, is left out. Their number is the group's size for D-15, a member admitted in that group during the split included. The display name and address let the kept leader number `participant-joined` for a member that its own replica does not hold ([Linking groups again](#linking-groups-again), step 4). A summary whose `members` do not hold its `leader`, or hold an identifier twice, fails validation. A returning participant that still follows a leader sends as its `group` its view of that leader's group: the members of its replica that it hears following that leader in its epoch, that leader and itself included, with that leader's `leader` and `epoch` and its own log's other fields; that view is valid, and only the leader it names reads it as its own group ([Linking groups again](#linking-groups-again), step 1). |
-| `epoch`        | integer                                                                                    | The group's epoch.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `to`           | participant identifier or none                                                             | The other leader of the merge that the summary is sent for, its partner ([Linking groups again](#linking-groups-again), step 1, pairs); none in the summary that a `JoinRequest` carries. A summary whose `to` is its own `leader` fails validation.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `leader`       | participant identifier                                                                     | The group's leader.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `lastSequence` | integer                                                                                    | The group's last sequence number.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `history`      | list of ≤ `MAX_HISTORY` `{epoch, leader, from}`                                            | The epoch history of the group's log, as in a snapshot, from the entry epoch of its base on.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `lastAction`   | `{n, epoch}` or none                                                                       | The sequence number and entry epoch of the last action entry of the group's log, else the `lastAction` kept with the leader's base ([Snapshot](#snapshot)), none if neither gives one: D-15's second criterion ([Linking groups again](#linking-groups-again), step 2).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| `left`         | list of ≤ 8 identifiers                                                                    | Members that left in this group since its epoch history diverged.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| Field          | Type                                                                                       | Content                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| -------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `members`      | list of 1 to 8 `{participant, displayName, realAddress}`: identifier, string ≤ 32, boolean | The participants that follow the group's leader in its epoch and that it reaches, itself included, in the seniority order of the leader's replica, as they stand before the two groups are linked again, each with its display name and whether its device publishes a local address (DR-02), from that replica; a participant that follows another leader, such as the returner whose `JoinRequest` starts the merge or a member whose `Heartbeat` names another leader, is left out. Their number is the group's size for D-15, a member admitted in that group during the split included. The display name and address let the kept leader number `participant-joined` for a member that its own replica does not hold ([Linking groups again](#step-4-kept-leader), step 4). A summary whose `members` do not hold its `leader`, or hold an identifier twice, fails validation. A returning participant that still follows a leader sends as its `group` its view of that leader's group: the members of its replica that it hears following that leader in its epoch, that leader and itself included, with that leader's `leader` and `epoch` and its own log's other fields; that view is valid, and only the leader it names reads it as its own group ([Linking groups again](#step-1-summaries), step 1). |
+| `epoch`        | integer                                                                                    | The group's epoch.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `to`           | participant identifier or none                                                             | The other leader of the merge that the summary is sent for, its partner ([Linking groups again](#pairs), step 1, pairs); none in the summary that a `JoinRequest` carries. A summary whose `to` is its own `leader` fails validation.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `leader`       | participant identifier                                                                     | The group's leader.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `lastSequence` | integer                                                                                    | The group's last sequence number.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `history`      | list of ≤ `MAX_HISTORY` `{epoch, leader, from}`                                            | The epoch history of the group's log, as in a snapshot, from the entry epoch of its base on.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `lastAction`   | `{n, epoch}` or none                                                                       | The sequence number and entry epoch of the last action entry of the group's log, else the `lastAction` kept with the leader's base ([Snapshot](#snapshot)), none if neither gives one: D-15's second criterion ([Linking groups again](#step-2-decision), step 2).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `left`         | list of ≤ 8 identifiers                                                                    | Members that left in this group since its epoch history diverged.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 
 ## Epochs and leaders
 
-**Election.** A participant starts an election when the leader it follows has
-been silent for `SILENCE_TIMEOUT`, has sent `Away`, or has sent `Leave`. It
-ranks by seniority the members of its replica that it heard from within
-`SILENCE_TIMEOUT`, that are not away and that have not sent `Leave`, itself
-included. If it ranks first, it starts an epoch one higher than any epoch it
-knows and sends `EpochStarted`, with `members` set to every member it heard
-from within `SILENCE_TIMEOUT`, itself and away ones included, but not one
-that sent `Leave`: a participant away is not ranked, but it follows the new
-leader too (DR-07). Otherwise it waits `ELECTION_WAIT` for the
-`EpochStarted` of the first in rank; if none comes, it skips that
-participant, which its own `members` would then leave out, and ranks again
-(SC-19, SC-21). An election under way ends when the leader it follows is
-heard again and not away (its `Back` or `Heartbeat`) before the participant
-follows a new epoch: it keeps following that leader. A `Heartbeat` from the
-leader it follows that names another leader, in a newer epoch, means that
-its leader no longer leads: its election starts as if that leader were gone
-(DR-07). A participant whose own page is hidden is away in its own eyes and
-ranks nobody: it follows at once an `EpochStarted` that names it, the one it
-kept aside included if it heard from its sender within `SILENCE_TIMEOUT`,
-and starts its election when its page becomes visible again if the leader
-it follows is still silent, away or gone (DR-07). A
-participant cut off from every other is a group of one and becomes its
-leader, once its page is visible (SC-27). A device decided against its
-own branch in a merge, and still without its merge `Snapshot`, never
-starts an election: neither its leader's silence, absence or departure
-nor a `Heartbeat` of its leader naming another leader starts one. A
-`Heartbeat` of its own leader that names the kept leader, in the merge's
-epoch or a later one, shows that the merge's `EpochStarted` was lost on
-the way to it: its `JOIN_RETRY` `ResyncRequest` to the kept leader gets
-its merge `Snapshot`, or that `EpochStarted` again. Whose kept leader falls silent, it abandons the merge first, then
-starts no election: a leader, or a device that had followed the merge's
-`EpochStarted`, leads an epoch of its own at once; a follower that still
-follows its own leader keeps following it
-([Linking groups again](#linking-groups-again), step 4).
+### Election
 
-**Following a new epoch.** A participant follows an `EpochStarted` with a
-higher epoch than its own only if `members` names it and the leader it follows
-is silent, away or gone, or is the sender, or its own page is hidden, or the
-merge kept the sender's branch ([Linking groups again](#linking-groups-again)).
-A device decided against its own branch and still without its merge
-`Snapshot` follows no `EpochStarted` but its kept leader's and, while it
-still follows its own leader, that leader's, at which it abandons the
-merge first: it drops that of any other participant, a member of the kept
-group starting an election included (step 4).
-Each participant counts `SILENCE_TIMEOUT` from the last message that it
-received from its leader, so the others may find the leader silent before it
-does: an `EpochStarted` that names it and arrives while its leader is still
-heard and not away is kept aside, the one with the highest epoch, then, for
-one epoch number, the one whose sender has the higher seniority. The entries
-that its sender numbers meanwhile are kept aside with it, one `Entries` page
-at most (16): later ones are dropped, and once it follows that sender, the
-gap they leave is filled by resync
-([Ordering, duplicates and loss](#ordering-duplicates-and-loss)). A `Heartbeat`
-whose `leader` is its sender, in that epoch, is not two groups meeting,
-whoever sends it. When its own
-election starts, it follows that `EpochStarted` instead of ranking, if it
-heard from the sender within `SILENCE_TIMEOUT`, then applies the entries kept
-with it. If its leader is still heard `SILENCE_TIMEOUT` after that
+**P-ELECT-01.** A participant starts an election when the leader it follows
+has been silent for `SILENCE_TIMEOUT`, has sent `Away`, or has sent `Leave`.
+It ranks by seniority the members of its replica that it heard from within
+`SILENCE_TIMEOUT`, that are not away and that have not sent `Leave`, itself
+included.
+
+**P-ELECT-02.** If it ranks first, it starts an epoch one higher than any
+epoch it knows and sends `EpochStarted`, with `members` set to every member
+it heard from within `SILENCE_TIMEOUT`, itself and away ones included, but
+not one that sent `Leave`: a participant away is not ranked, but it follows
+the new leader too (DR-07).
+
+**P-ELECT-03.** Otherwise it waits `ELECTION_WAIT` for the `EpochStarted` of
+the first in rank; if none comes, it skips that participant, which its own
+`members` would then leave out, and ranks again (SC-19, SC-21).
+
+**P-ELECT-04.** An election under way ends when the leader it follows is
+heard again and not away (its `Back` or `Heartbeat`) before the participant
+follows a new epoch: it keeps following that leader.
+
+**P-ELECT-05.** A `Heartbeat` from the leader it follows that names another
+leader, in a newer epoch, means that its leader no longer leads: its
+election starts as if that leader were gone (DR-07).
+
+**P-ELECT-06.** A participant whose own page is hidden is away in its own
+eyes and ranks nobody: it follows at once an `EpochStarted` that names it,
+the one it kept aside included if it heard from its sender within
+`SILENCE_TIMEOUT`, and starts its election when its page becomes visible
+again if the leader it follows is still silent, away or gone (DR-07).
+
+**P-ELECT-07.** A participant cut off from every other is a group of one and
+becomes its leader, once its page is visible (SC-27).
+
+**P-ELECT-08.** A device decided against its own branch in a merge, and
+still without its merge `Snapshot`, never starts an election: neither its
+leader's silence, absence or departure nor a `Heartbeat` of its leader
+naming another leader starts one.
+
+**P-ELECT-09.** A `Heartbeat` of its own leader that names the kept leader,
+in the merge's epoch or a later one, shows that the merge's `EpochStarted`
+was lost on the way to it: its `JOIN_RETRY` `ResyncRequest` to the kept
+leader gets its merge `Snapshot`, or that `EpochStarted` again.
+
+**P-ELECT-10.** Whose kept leader falls silent, it abandons the merge first,
+then starts no election: a leader, or a device that had followed the merge's
+`EpochStarted`, leads an epoch of its own at once; a follower that still
+follows its own leader keeps following it ([Linking groups
+again](#step-4-kept-leader), step 4).
+
+### Following a new epoch
+
+**P-FOLLOW-01.** A participant follows an `EpochStarted` with a higher epoch
+than its own only if `members` names it and the leader it follows is silent,
+away or gone, or is the sender, or its own page is hidden, or the merge kept
+the sender's branch ([Linking groups again](#linking-groups-again)).
+
+**P-FOLLOW-02.** A device decided against its own branch and still without
+its merge `Snapshot` follows no `EpochStarted` but its kept leader's and,
+while it still follows its own leader, that leader's, at which it abandons
+the merge first: it drops that of any other participant, a member of the
+kept group starting an election included (step 4).
+
+**P-FOLLOW-03.** Each participant counts `SILENCE_TIMEOUT` from the last
+message that it received from its leader, so the others may find the leader
+silent before it does: an `EpochStarted` that names it and arrives while its
+leader is still heard and not away is kept aside, the one with the highest
+epoch, then, for one epoch number, the one whose sender has the higher
+seniority.
+
+**P-FOLLOW-04.** The entries that its sender numbers meanwhile are kept
+aside with it, one `Entries` page at most (16): later ones are dropped, and
+once it follows that sender, the gap they leave is filled by resync
+([Ordering, duplicates and loss](#ordering-duplicates-and-loss)).
+
+**P-FOLLOW-05.** A `Heartbeat` whose `leader` is its sender, in that epoch,
+is not two groups meeting, whoever sends it.
+
+**P-FOLLOW-06.** When its own election starts, it follows that
+`EpochStarted` instead of ranking, if it heard from the sender within
+`SILENCE_TIMEOUT`, then applies the entries kept with it.
+
+**P-FOLLOW-07.** If its leader is still heard `SILENCE_TIMEOUT` after that
 `EpochStarted` arrived, two groups meet, as below, and the merge decides on
-the kept entries. A participant follows one leader per epoch number: an
+the kept entries.
+
+**P-FOLLOW-08.** A participant follows one leader per epoch number: an
 `EpochStarted` with the epoch number of the leader it follows, from another
 leader, whether it names the participant or not, means that two groups meet,
 as below. This is the case of two candidates whose views differed for an
-instant, such as one skipped at the `ELECTION_WAIT` boundary that started its
-epoch all the same, and of a leader that receives the other's `EpochStarted`:
-the merge decides between the two leaders of that number, and its kept leader
-starts an epoch higher than both.
+instant, such as one skipped at the `ELECTION_WAIT` boundary that started
+its epoch all the same, and of a leader that receives the other's
+`EpochStarted`: the merge decides between the two leaders of that number,
+and its kept leader starts an epoch higher than both.
 
-**Two groups meet.** In every other case, a message showing a different
-leader that is alive (an `EpochStarted` that does not name the receiver, or
-that comes from another leader of the epoch number it follows, or a
-`Heartbeat` from a participant that follows another live leader, but not one
-whose `leader` is the sender of an `EpochStarted` kept aside, in that epoch,
+### Two groups meet
+
+**P-MEET-01.** In every other case, a message showing a different leader
+that is alive (an `EpochStarted` that does not name the receiver, or that
+comes from another leader of the epoch number it follows, or a `Heartbeat`
+from a participant that follows another live leader, but not one whose
+`leader` is the sender of an `EpochStarted` kept aside, in that epoch,
 whoever sends it, or another leader's `GroupSummary`), from a member of the
 receiver's replica, means that two groups are linked again, for example over
-links that stayed open through a split (spike H-06). A leader that receives
-it counts that leader among the live leaders that it hears, and starts
-step 1 of the [merge](#linking-groups-again) only with the partner that the
-rule of pairs names: the live leader with the smallest identifier of those
-it hears, when its own identifier is smaller still and that leader's last
-`Heartbeat` names no partner in `merging`; otherwise it starts nothing and
-waits for a summary that names it (step 1, pairs). A follower
-tells its leader with `GroupSeen`, which names the other leader and its
-epoch, and sends it again `SILENCE_TIMEOUT` later while it still hears that
-group, the named device's latest `Heartbeat`, or its latest `EpochStarted` or `GroupSummary` when no `Heartbeat` of it came after, still showing that it leads, and no merge has started, its leader being busy
-with another merge or the message lost; a device that no longer leads is
-named no more, so that a `GroupSeen` out of date does not hold its leader
-in a merge with a partner that will never answer; the leader then runs step 1 as if it had heard that
-leader itself. A follower keeps aside another leader's `GroupSummary` that
+links that stayed open through a split (spike H-06).
+
+**P-MEET-02.** A leader that receives it counts that leader among the live
+leaders that it hears, and starts step 1 of the
+[merge](#linking-groups-again) only with the partner that the rule of pairs
+names: the live leader with the smallest identifier of those it hears, when
+its own identifier is smaller still and that leader's last `Heartbeat` names
+no partner in `merging`; otherwise it starts nothing and waits for a summary
+that names it (step 1, pairs).
+
+**P-MEET-03.** A follower tells its leader with `GroupSeen`, which names the
+other leader and its epoch, and sends it again `SILENCE_TIMEOUT` later while
+it still hears that group, the named device's latest `Heartbeat`, or its
+latest `EpochStarted` or `GroupSummary` when no `Heartbeat` of it came
+after, still showing that it leads, and no merge has started, its leader
+being busy with another merge or the message lost; a device that no longer
+leads is named no more, so that a `GroupSeen` out of date does not hold its
+leader in a merge with a partner that will never answer; the leader then
+runs step 1 as if it had heard that leader itself.
+
+**P-MEET-04.** A follower keeps aside another leader's `GroupSummary` that
 comes before its own leader's, for `SILENCE_TIMEOUT`, so that its merge has
-both. The two leaders exchange `GroupSummary`. Nobody follows the other
-group's epoch before the merge decides. Only a member of the receiver's own
-replica can make two groups meet: a message from a sender that it does not
-know as a member, such as another session's on a QR link before its
-refusal, never does.
+both.
 
-**Epoch filter.** Messages that only a leader sends (`Entry`, and `Entries`,
+**P-MEET-05.** The two leaders exchange `GroupSummary`. Nobody follows the
+other group's epoch before the merge decides.
+
+**P-MEET-06.** Only a member of the receiver's own replica can make two
+groups meet: a message from a sender that it does not know as a member, such
+as another session's on a QR link before its refusal, never does.
+
+### Epoch filter
+
+**P-FILTER-01.** Messages that only a leader sends (`Entry`, and `Entries`,
 `Snapshot` sent by a leader, `EpochStarted`, `Welcome`, `ActionRefused`) are
-dropped when their envelope's `e` is lower than the receiver's epoch (SC-20).
-Messages from followers are never dropped for their `e`: a proposal sent just
-before a failover still reaches the new leader (DR-03).
+dropped when their envelope's `e` is lower than the receiver's epoch
+(SC-20).
 
-**Former leader.** A leader that comes back after others elected a new one
+**P-FILTER-02.** Messages from followers are never dropped for their `e`: a
+proposal sent just before a failover still reaches the new leader (DR-03).
+
+### Former leader
+
+**P-FORMER-01.** A leader that comes back after others elected a new one
 leads a group of its own, which counts only itself and the participants that
 still follow it: its `Heartbeat` shows a live leader that is not the other
 group's, so the two groups meet as above, and the
-[merge](#linking-groups-again) decides (D-15). When the group that elected the
-new leader is larger, as in SC-20, its branch is kept: the former leader
-receives `EpochStarted` and a `Snapshot`, and the entries it numbered after
-the fork point are discarded. This rule takes precedence over resync:
-`ResyncRequest` repairs the log of a participant that follows the leader in
-its epoch, by a `Snapshot` when that log diverged; it never replaces a merge,
-so a former leader or a participant of another group goes through
-[Linking groups again](#linking-groups-again).
+[merge](#linking-groups-again) decides (D-15).
 
-**A leader that resumed.** A device that resumes after a page reload
-leads an epoch of its own, above its saved one ([Linking groups
-again](#linking-groups-again), step 1), and its messages say so: its
-`Heartbeat`, whose `leader` is itself, its `EpochStarted`, its
-`GroupSummary` and its `JoinRequest`'s `group`, all in that higher epoch.
-Its followers may still follow it in its saved epoch, when it comes back
-through a code within their `SILENCE_TIMEOUT`. A follower that receives
-such a message from the leader it follows, in an epoch above its own,
-counts that leader's leadership of its epoch as ended at once, as if its
-silence had timed out: its election starts, that leader not ranked, as a
-leader gone, and it follows no `EpochStarted` of it that does not name it.
-Not with a merge under way on the follower, where that leader's higher
-epoch is the merge's, nor once that merge ended at that leader's
-`Heartbeat` in the higher epoch, while the follower asks it for the
-merge's `EpochStarted` again, `JOIN_RETRY` at most (A follower of the kept group, [Linking groups
-again](#linking-groups-again), step 4), nor for an `EpochStarted` of it
-that names the follower, which it follows. Without this rule the
-follower would read the device as another live leader and tell it of
-itself with `GroupSeen`, which the device drops, and the two would stay
-apart for good. The election gives the followers a leader of their own,
-one of them or each alone, in an epoch above the device's; then the
-device's `JoinRequest`, its summary or its `Heartbeat` make the two groups
-meet, as for any return (SC-25), and the merge decides by D-15: the
-group that stayed keeps the actions that it numbered meanwhile, and the
-device gets a merge `Snapshot` unless its branch is kept. A leader drops
-a `JoinRequest` whose `group` names it in an older epoch, a follower of
-its saved epoch that read its code: that follower ends the leadership at
-the leader's first message on the new link, and its next `JoinRequest`
-carries its group as it stands then.
+**P-FORMER-02.** When the group that elected the new leader is larger, as in
+SC-20, its branch is kept: the former leader receives `EpochStarted` and a
+`Snapshot`, and the entries it numbered after the fork point are discarded.
 
-**A member numbered disconnected that never left.** Each device counts
-`SILENCE_TIMEOUT` on its own, so a leader can number
-`participant-disconnected` for a member silent a little longer than
-`SILENCE_TIMEOUT`, its messages lost on a link that stopped carrying for a
-while, while that member never found the leader silent and kept following
-it: it starts no epoch of its own, so no merge, and no `participant-rejoined`
-would bring it back. A leader that has caught up, with no merge under way,
+**P-FORMER-03.** This rule takes precedence over resync: `ResyncRequest`
+repairs the log of a participant that follows the leader in its epoch, by a
+`Snapshot` when that log diverged; it never replaces a merge, so a former
+leader or a participant of another group goes through [Linking groups
+again](#linking-groups-again).
+
+### A leader that resumed
+
+**P-RESUME-01.** A device that resumes after a page reload leads an epoch of
+its own, above its saved one ([Linking groups again](#step-1-summaries),
+step 1), and its messages say so: its `Heartbeat`, whose `leader` is itself,
+its `EpochStarted`, its `GroupSummary` and its `JoinRequest`'s `group`, all
+in that higher epoch. Its followers may still follow it in its saved epoch,
+when it comes back through a code within their `SILENCE_TIMEOUT`.
+
+**P-RESUME-02.** A follower that receives such a message from the leader it
+follows, in an epoch above its own, counts that leader's leadership of its
+epoch as ended at once, as if its silence had timed out: its election
+starts, that leader not ranked, as a leader gone, and it follows no
+`EpochStarted` of it that does not name it.
+
+**P-RESUME-03.** Not with a merge under way on the follower, where that
+leader's higher epoch is the merge's, nor once that merge ended at that
+leader's `Heartbeat` in the higher epoch, while the follower asks it for the
+merge's `EpochStarted` again, `JOIN_RETRY` at most (A follower of the kept
+group, [Linking groups again](#step-4-kept-leader), step 4), nor for an
+`EpochStarted` of it that names the follower, which it follows.
+
+**P-RESUME-04.** Without this rule the follower would read the device as
+another live leader and tell it of itself with `GroupSeen`, which the device
+drops, and the two would stay apart for good. The election gives the
+followers a leader of their own, one of them or each alone, in an epoch
+above the device's; then the device's `JoinRequest`, its summary or its
+`Heartbeat` make the two groups meet, as for any return (SC-25), and the
+merge decides by D-15: the group that stayed keeps the actions that it
+numbered meanwhile, and the device gets a merge `Snapshot` unless its branch
+is kept.
+
+**P-RESUME-05.** A leader drops a `JoinRequest` whose `group` names it in an
+older epoch, a follower of its saved epoch that read its code: that follower
+ends the leadership at the leader's first message on the new link, and its
+next `JoinRequest` carries its group as it stands then.
+
+### A member numbered disconnected that never left
+
+**P-NEVERLEFT-01.** Each device counts `SILENCE_TIMEOUT` on its own, so a
+leader can number `participant-disconnected` for a member silent a little
+longer than `SILENCE_TIMEOUT`, its messages lost on a link that stopped
+carrying for a while, while that member never found the leader silent and
+kept following it: it starts no epoch of its own, so no merge, and no
+`participant-rejoined` would bring it back.
+
+**P-NEVERLEFT-02.** A leader that has caught up, with no merge under way,
 and hears a `Heartbeat` from a member that its replica lists disconnected,
 whose `leader` is this leader and whose `e` is this leader's epoch, numbers
 `participant-rejoined` for it at once, with no summary and no merge, as for
-any member that comes back: the others announce it connected again
-(SC-24), and it takes the lowest seniority (SC-21). Not for a member that
-sent `Leave`. The member applies that entry in order, as any follower: if
-its log does not reach the entry before it, a gap or a log that diverged,
+any member that comes back: the others announce it connected again (SC-24),
+and it takes the lowest seniority (SC-21). Not for a member that sent
+`Leave`.
+
+**P-NEVERLEFT-03.** The member applies that entry in order, as any follower:
+if its log does not reach the entry before it, a gap or a log that diverged,
 it sends `ResyncRequest`, which the leader answers as any member's, its
-replica now listing it connected, then applies the entry after the
-`Entries` or the `Snapshot` that answer it. Its log holds no branch of its
-own, since it followed this leader in its epoch throughout, so nothing is
-discarded but what a resync replaces. A member that follows another
-leader, or this leader in an older epoch, comes back by a merge, as before.
+replica now listing it connected, then applies the entry after the `Entries`
+or the `Snapshot` that answer it. Its log holds no branch of its own, since
+it followed this leader in its epoch throughout, so nothing is discarded but
+what a resync replaces.
+
+**P-NEVERLEFT-04.** A member that follows another leader, or this leader in
+an older epoch, comes back by a merge, as before.
 
 ## Catching up
 
-A new leader numbers nothing before it has the longest log of its group:
+**P-CATCH-01.** A new leader numbers nothing before it has the longest log
+of its group:
 
-1. It waits for an `EpochAck` from every participant of its own group named
-   in `members`, for at most `ELECTION_WAIT`. An `EpochAck` that arrives
-   after that wait changes no source: the longer log of its sender, if any,
-   is cut back by resync, as that of a source given up.
-2. It picks, among the acknowledgements of the members still heard, the one
-   with the highest `(lastEntryEpoch, lastSequence)`, if it comes after its
-   own last entry; otherwise it has caught up. A source is only a member
-   that followed this device's own branch before the last merge it
-   followed: while that merge's kept leader has not shown that it caught up
-   in the merge's epoch, by a `Heartbeat` whose last entry is in that
-   epoch, the members that the merge's `EpochStarted` names and that its
-   own leader's summary does not list hold another branch, and their
-   acknowledgements are never a source. No election thus compares logs
-   across branches: only a merge decides between them, by D-15.
-3. It sends that participant, its source, `EntriesRequest` with its own last
-   entry. The source answers with `Entries`, the next page after that entry,
-   when its log holds it; otherwise, its log starting at a later snapshot
-   point or the new leader's last entries having diverged from it, with a
-   `Snapshot`, which the new leader adopts. The new leader sends the entries
-   it receives as `Entry` to everyone: they were validated by the old leader
-   and may already be applied somewhere. It asks for the next page until it
-   has the source's last entry. It sends its request again when its route to
-   the source changes, a link that opens, closes, becomes quiet or carries
-   again ([Relays](#relays)), but `ENTRIES_WAIT` counts from its first request
-   for each page, so that route changes do not extend it. A source that no
-   route reaches is given up at once, and one that sends no answer within
-   `ENTRIES_WAIT` is given up too: the new leader goes back to step 2 without
-   it, and goes on with the log it has when no member is left. The entries
-   that only a source given up on holds are then lost: at the leader's next
-   `Heartbeat`, whose last entry comes before their holder's own, or its next
-   entry, their holder finds that its log went further or diverged, and the
-   `Snapshot` that answers its `ResyncRequest` replaces them, telling it if
-   they held an action of its own ([Ordering, duplicates and
-   loss](#ordering-duplicates-and-loss), `Snapshot`).
-4. It then numbers new entries in its epoch. After a `Snapshot` it has no
-   entries to send: the members whose logs it does not extend resync.
+1. **P-CATCH-02.** It waits for an `EpochAck` from every participant of its
+   own group named in `members`, for at most `ELECTION_WAIT`. An `EpochAck`
+   that arrives after that wait changes no source: the longer log of its
+   sender, if any, is cut back by resync, as that of a source given up.
+2. **P-CATCH-03.** It picks, among the acknowledgements of the members still
+   heard, the one with the highest `(lastEntryEpoch, lastSequence)`, if it
+   comes after its own last entry; otherwise it has caught up.
 
-Until it has caught up, a new leader keeps aside, in the order they arrive,
-the `ProposeAction` and `JoinRequest` messages that reach it, resends
-included, and its own proposals; a `GroupSummary` is not kept aside: the
-merge starts at once, and the kept leader catches up again in its higher
-epoch. Once caught up, it removes the members that sent `Leave`
+   **P-CATCH-04.** A source is only a member that followed this device's own
+   branch before the last merge it followed: while that merge's kept leader
+   has not shown that it caught up in the merge's epoch, by a `Heartbeat`
+   whose last entry is in that epoch, the members that the merge's
+   `EpochStarted` names and that its own leader's summary does not list hold
+   another branch, and their acknowledgements are never a source. No
+   election thus compares logs across branches: only a merge decides between
+   them, by D-15.
+
+3. **P-CATCH-05.** It sends that participant, its source, `EntriesRequest`
+   with its own last entry. The source answers with `Entries`, the next page
+   after that entry, when its log holds it; otherwise, its log starting at a
+   later snapshot point or the new leader's last entries having diverged
+   from it, with a `Snapshot`, which the new leader adopts.
+
+   **P-CATCH-06.** The new leader sends the entries it receives as `Entry`
+   to everyone: they were validated by the old leader and may already be
+   applied somewhere. It asks for the next page until it has the source's
+   last entry.
+
+   **P-CATCH-07.** It sends its request again when its route to the source
+   changes, a link that opens, closes, becomes quiet or carries again
+   ([Relays](#relays)), but `ENTRIES_WAIT` counts from its first request for
+   each page, so that route changes do not extend it.
+
+   **P-CATCH-08.** A source that no route reaches is given up at once, and
+   one that sends no answer within `ENTRIES_WAIT` is given up too: the new
+   leader goes back to step 2 without it, and goes on with the log it has
+   when no member is left.
+
+   **P-CATCH-09.** The entries that only a source given up on holds are then
+   lost: at the leader's next `Heartbeat`, whose last entry comes before
+   their holder's own, or its next entry, their holder finds that its log
+   went further or diverged, and the `Snapshot` that answers its
+   `ResyncRequest` replaces them, telling it if they held an action of its
+   own ([Ordering, duplicates and loss](#ordering-duplicates-and-loss),
+   `Snapshot`).
+
+4. **P-CATCH-10.** It then numbers new entries in its epoch. After a
+   `Snapshot` it has no entries to send: the members whose logs it does not
+   extend resync.
+
+**P-CATCH-11.** Until it has caught up, a new leader keeps aside, in the
+order they arrive, the `ProposeAction` and `JoinRequest` messages that reach
+it, resends included, and its own proposals; a `GroupSummary` is not kept
+aside: the merge starts at once, and the kept leader catches up again in its
+higher epoch.
+
+**P-CATCH-12.** Once caught up, it removes the members that sent `Leave`
 (`participant-left`), numbers `participant-disconnected` for each member
-already silent, then handles the messages kept aside in their order, its
-own kept proposals first: a leader cut off from every other, as the leader
-of its group of one, thus finds its app paused before its own kept
-proposals (D-16), and keeps them pending (`ProposeAction`). The repeat
-check comes first (DR-03): an action that the old leader numbered and that
-reached only a participant with a longer log is then in the new leader's
-log, and is not numbered twice.
+already silent, then handles the messages kept aside in their order, its own
+kept proposals first: a leader cut off from every other, as the leader of
+its group of one, thus finds its app paused before its own kept proposals
+(D-16), and keeps them pending (`ProposeAction`).
 
-After a merge, the kept leader catches up from its own group only, the
-members of its own summary, before it numbers the merge's entries: the
-participants of the discarded branch, a former leader among them
-([Former leader](#epochs-and-leaders)), receive a `Snapshot` once it has
-caught up ([Linking groups again](#linking-groups-again), step 4), and
-their `EpochAck` only confirms that they follow. Meanwhile it drops their
-`JoinRequest` and `ResyncRequest` messages, which their timers send again,
-rather than keep them aside.
+**P-CATCH-13.** The repeat check comes first (DR-03): an action that the old
+leader numbered and that reached only a participant with a longer log is
+then in the new leader's log, and is not numbered twice.
+
+**P-CATCH-14.** After a merge, the kept leader catches up from its own group
+only, the members of its own summary, before it numbers the merge's entries:
+the participants of the discarded branch, a former leader among them
+([Former leader](#former-leader)), receive a `Snapshot` once it has
+caught up ([Linking groups again](#step-4-kept-leader), step 4), and their
+`EpochAck` only confirms that they follow.
+
+**P-CATCH-15.** Meanwhile it drops their `JoinRequest` and `ResyncRequest`
+messages, which their timers send again, rather than keep them aside.
 
 ## Relays
 
-- A participant's routes come from the `LinkState` messages it received: it
-  sends to a participant through its direct link if it has one that is not
-  quiet, otherwise
-  through the shortest path of links, at most two relays for eight
-  participants; between paths of equal length, through the relay with the
-  highest seniority (IN-04, SC-09); a participant that is not in the
-  membership list yet, such as a newcomer before its `participant-joined`
-  entry, ranks after the members, the smaller identifier first. Every participant computes
-  the same route from the same membership list and link states.
-- A relay forwards a message whose `to` names another participant, unchanged:
-  a `ProposeAction` or a `GroupSeen` to the leader, for example.
-  A message to everyone, one with no `to` whose type the
+- **P-RELAY-01.** A participant's routes come from the `LinkState` messages
+  it received: it sends to a participant through its direct link if it has
+  one that is not quiet, otherwise through the shortest path of links, at
+  most two relays for eight participants; between paths of equal length,
+  through the relay with the highest seniority (IN-04, SC-09); a participant
+  that is not in the membership list yet, such as a newcomer before its
+  `participant-joined` entry, ranks after the members, the smaller
+  identifier first.
+
+  **P-RELAY-02.** Every participant computes the same route from the same
+  membership list and link states.
+
+- **P-RELAY-03.** A relay forwards a message whose `to` names another
+  participant, unchanged: a `ProposeAction` or a `GroupSeen` to the leader,
+  for example.
+
+  **P-RELAY-04.** A message to everyone, one with no `to` whose type the
   [Messages](#messages) table sends to everyone it reaches (`LinkState`,
   `Heartbeat`, `Away`, `Back`, `EpochStarted`, `Entry`, `GroupSummary`,
   `Leave`), is forwarded once to each link whose participant has no direct
-  link with the sender; the message identifier drops the copies. A
-  `JoinRequest`, a newcomer's or a returning participant's, which has no
-  `to` until its QR handshake participant forwards it to the leader, is
-  never relayed to everyone.
-- A member reached through a relay is connected: `participant-disconnected`
-  counts relayed messages.
-- A device that finds a member silent, nothing from it by any route for
-  `SILENCE_TIMEOUT`, forgets the links that member told, as if its
-  `LinkState` listed none, until a new `LinkState` from it arrives: the
-  relays then pass that member's messages to everyone on to each
-  participant they have a link with, and no route goes through it. Its
-  `LinkState` from before still names the links that stopped carrying
-  messages: after a split, a follower whose link to the other group
-  carries messages again, while its leader's do not, would take that
-  leader's direct links for open and pass none of its messages, its
+  link with the sender; the message identifier drops the copies.
+
+  **P-RELAY-05.** A `JoinRequest`, a newcomer's or a returning
+  participant's, which has no `to` until its QR handshake participant
+  forwards it to the leader, is never relayed to everyone.
+
+- **P-RELAY-06.** A member reached through a relay is connected:
+  `participant-disconnected` counts relayed messages.
+- **P-RELAY-07.** A device that finds a member silent, nothing from it by
+  any route for `SILENCE_TIMEOUT`, forgets the links that member told, as if
+  its `LinkState` listed none, until a new `LinkState` from it arrives: the
+  relays then pass that member's messages to everyone on to each participant
+  they have a link with, and no route goes through it.
+
+  **P-RELAY-08.** Its `LinkState` from before still names the links that
+  stopped carrying messages: after a split, a follower whose link to the
+  other group carries messages again, while its leader's do not, would take
+  that leader's direct links for open and pass none of its messages, its
   `GroupSummary` included, to its own group, so that the two groups never
   merge ([Choices](#choices-and-the-options-not-taken)).
-- A direct link to a member that is not away is quiet once nothing arrived
-  on it for `LINK_SILENCE`, until a message arrives on it again. A device
-  leaves its quiet links out of its `LinkState`, which it sends again when a
-  link becomes quiet or carries a message again, and out of its own routes;
-  it keeps them open and still sends on them its messages to everyone. A
-  link that stops carrying messages without closing leaves both ends hearing
-  nothing on it, so neither tells it: the relays then pass the messages to
-  everyone across it, and routes to one go around it, before
-  `SILENCE_TIMEOUT` makes either end silent for the other. A link that
-  carries messages again, after a short network outage, is told and used
-  again, as links that stay open through one are (spike H-06). It is a
-  link change, as a new link is: both its ends send their `LinkState`
-  again, the end on which it was quiet when a message arrives on it, and
-  the other end when that `LinkState`, arriving on the link, names it
-  again while the peer's previous one did not; the routes over it change
-  as for a new link, with what a route change does (resending a pending
-  proposal, a new leader's request to its source). So each group of a
-  split learns the other end's links, relayed to everyone it reaches,
-  whichever end found the link carrying first. A link that
-  carries messages one way only stays told by the end that still receives:
-  the relays then carry nothing to the end that receives nothing, which
-  finds the other silent after `SILENCE_TIMEOUT`, as before this rule,
-  until the transport closes the link. The count starts again when the
-  member at the other end becomes a member or comes back from away, so
-  that such a link is not quiet at once. A quiet link is still a link: it
-  starts no forwarded handshake.
+
+- **P-RELAY-09.** A direct link to a member that is not away is quiet once
+  nothing arrived on it for `LINK_SILENCE`, until a message arrives on it
+  again.
+
+  **P-RELAY-10.** A device leaves its quiet links out of its `LinkState`,
+  which it sends again when a link becomes quiet or carries a message again,
+  and out of its own routes; it keeps them open and still sends on them its
+  messages to everyone.
+
+  **P-RELAY-11.** A link that stops carrying messages without closing leaves
+  both ends hearing nothing on it, so neither tells it: the relays then pass
+  the messages to everyone across it, and routes to one go around it, before
+  `SILENCE_TIMEOUT` makes either end silent for the other.
+
+  **P-RELAY-12.** A link that carries messages again, after a short network
+  outage, is told and used again, as links that stay open through one are
+  (spike H-06). It is a link change, as a new link is: both its ends send
+  their `LinkState` again, the end on which it was quiet when a message
+  arrives on it, and the other end when that `LinkState`, arriving on the
+  link, names it again while the peer's previous one did not; the routes
+  over it change as for a new link, with what a route change does (resending
+  a pending proposal, a new leader's request to its source). So each group
+  of a split learns the other end's links, relayed to everyone it reaches,
+  whichever end found the link carrying first.
+
+  **P-RELAY-13.** A link that carries messages one way only stays told by
+  the end that still receives: the relays then carry nothing to the end that
+  receives nothing, which finds the other silent after `SILENCE_TIMEOUT`, as
+  before this rule, until the transport closes the link.
+
+  **P-RELAY-14.** The count starts again when the member at the other end
+  becomes a member or comes back from away, so that such a link is not quiet
+  at once.
+
+  **P-RELAY-15.** A quiet link is still a link: it starts no forwarded
+  handshake.
 
 ## Linking groups again
 
-A network split leaves groups that each go on with their own leader (SC-27).
-They are linked again when a participant of one group comes back through a
-reconnection with a participant of the other, or when their links are found
-to have stayed open (SC-28):
+**P-LINK-01.** A network split leaves groups that each go on with their own
+leader (SC-27). They are linked again when a participant of one group comes
+back through a reconnection with a participant of the other, or when their
+links are found to have stayed open (SC-28):
 
-1. **Summaries.** Each leader sends the `GroupSummary` of its group, counted
-   before the link, to both groups, naming in `to` the other leader, its
-   partner in this merge (pairs below). A leader starts this step on a returning
-   participant's `JoinRequest`, on a follower's `GroupSeen`, or on a message
-   that shows it another live leader, another leader's `GroupSummary`
-   included ([Two groups meet](#epochs-and-leaders)), under the rules of
-   pairs below. A returning participant's `JoinRequest`
-   carries its group's summary, and its replica stays as it is until the merge
-   decides; a participant returning alone is a group of one. A participant
-   that still follows a leader can read a code too, "Read a code" being in
-   the Session menu whenever a participant is disconnected: its summary is
-   its view of that leader's group, whose `members` hold that leader
-   ([Group summary](#group-summary)). A leader that receives a `JoinRequest` whose
-   `group` names itself in its own epoch sees its own group in it: it starts no merge, refuses nothing,
-   and answers with its own summary, which names no partner in `to`; the
-   returner ends its merge on that answer only, a summary of the leader it
-   follows, in its epoch, with no `to`: nothing to merge. Its
-   `JOIN_RETRY` stops and its QR handshake screens end, with nothing to
-   announce, since it was never disconnected. A returner that read the
-   other group's code receives its own leader's summary too, with a `to`
-   naming the other leader: a real merge, in which it takes its part as
-   any follower does (pairs below); its `JOIN_RETRY` and QR handshake
-   screens end at that merge's outcome. A device that resumes
-   after a page reload starts an epoch of its own, higher than its saved
-   one, as the leader of its group of one, before it numbers anything or
-   sends a summary, and its followers that still follow it in its saved
-   epoch end that leadership at its first message in its new epoch
-   ([Epochs and leaders](#epochs-and-leaders), A leader that resumed): each
-   leader then numbers a sequence number once per entry
-   epoch, even when the last save before the reload was lost, and its
-   summary never names the leader and epoch of the group it returns to,
-   which would tie on every criterion of D-15. Its epoch, higher than that
-   of the device that stayed, does not by itself keep its branch: D-15 ranks
-   the last action entry before the epoch (step 2), so the actions that the
-   device that stayed numbered meanwhile are kept. A leader handles
-   one merge at a time and refuses another `JoinRequest` with `busy` meanwhile;
-   while it has not decided yet, it drops that merge when its partner
-   shows no progress, so that it refuses no later returner for good and
-   no summary waits for good: `SILENCE_TIMEOUT` after it sent its own
-   summary, unless evidence of its partner has come, then
-   `SILENCE_TIMEOUT` after the last such evidence. Only the partner counts
-   (pairs below): its summary naming this leader in `to`, or its
-   `Heartbeat` naming this leader in `merging`. Neither the presence of a
-   participant, which may follow this leader by now, nor another leader's
-   `Heartbeat`, nor a `Heartbeat` of the partner that names another leader
-   or no partner keeps the merge. So a partner that vanishes, stops
-   leading, merges with another group, or never takes this summary (lost
-   on a relay's link that closes, or dropped while the partner's own merge
-   ran, its catching up as kept leader included) frees the leader, which
-   starts again while the groups still meet, with a new summary. A
-   `GroupSeen` that comes out of date, about a leader that follows this
-   one meanwhile or a summary already merged, thus starts no merge that
-   lasts. A `GroupSeen` counts as hearing the leader that it names, so the
-   rule of pairs for groups that meet without a `JoinRequest` applies to
-   it: that leader counts among the live leaders that the receiver hears,
-   and the receiver starts a merge only as that rule says. A merge that a returner's
-   view of another leader's group started follows the same rule, its drop
-   timer started with its own summary: `SILENCE_TIMEOUT` later without
-   evidence of the leader that the view names, it is dropped, since the
-   returner's presence is no evidence. Such a
-   returner keeps its `JOIN_RETRY` until the merge's outcome, so that,
-   the merge dropped, its next `JoinRequest` carries its group as it
-   stands then, its own summary if it leads by then. A merge that a
-   returner leading its group started has its pair at once (pairs below)
-   and decides. Once
-   decided against its own branch, it follows step 4's rule for a kept
-   leader that vanishes instead.
+### Step 1: Summaries
 
-   **Pairs.** A merge joins two groups, never more: links that stay open
-   through a Wi-Fi outage can bring back three groups or more at once,
-   groups of one included, and they merge pair by pair. A leader that
-   starts this step takes as its partner the other leader that started it:
-   the leader that the returner's `group` names (the returner itself when it
-   leads its group of one), the leader that `GroupSeen` names, the `leader`
-   of the `Heartbeat`, the sender of the `EpochStarted`, or the `leader` of
-   the `GroupSummary` that named it. Its summary names that partner in
-   `to`, and its `Heartbeat` names it in `merging` until the merge ends or is
-   dropped, the decision and its catching up as kept leader included, so
-   that its followers never read a decided merge as a dropped one.
-   Two summaries form a pair when each names the other's leader in `to`,
-   or, for a returner that leads its group, when one is the summary that
-   its `JoinRequest` carries, which names no partner, and the other names
-   the returner in `to`; a summary that a returner sends of the group of a
-   leader that it still follows is only its view, and pairs with nothing:
-   the leader that it reached names that leader in `to`, which answers with
-   its own summary. Every device decides only on a pair: a leader on its
-   own summary and its partner's, a follower on its own leader's latest
-   summary and the summary of the leader that it names, kept aside for
-   that.
+**P-SUMMARY-01.** Each leader sends the `GroupSummary` of its group, counted
+before the link, to both groups, naming in `to` the other leader, its
+partner in this merge (pairs below).
 
-   When groups meet without a `JoinRequest`, their merges run one after
-   another toward one group. A leader keeps the live leaders that it
-   hears: each member whose latest `Heartbeat`, heard within
-   `SILENCE_TIMEOUT`, names itself as its leader; each member that an
-   `EpochStarted` or a `GroupSummary` heard within `SILENCE_TIMEOUT` shows
-   leading, and each leader that a `GroupSeen` names, unless a later
-   `Heartbeat` of that member names another leader; but not the leader of
-   a summary still in its records of a merge (step 4), which follows the
-   kept leader by now. It starts a merge only when its own identifier is
-   smaller than that of every live leader that it hears, and then only
-   with the smallest of them, its partner, once that leader's last
-   `Heartbeat` names no partner in `merging`: while that leader is in
-   another merge, it waits for that merge to end, and takes no other
-   partner meanwhile. Every other leader starts nothing: it waits for a
-   summary that names it in `to`, and, with no merge under way, starts
-   its part of the merge on it, that summary's leader as its partner. A
-   merge thus starts only from a smaller identifier toward a larger one,
-   so that no leaders can wait on each other in a ring, and once every
-   leader hears the same live leaders, only the two smallest merge, and
-   the kept one of them, the smallest left, starts the next merge
-   ([Choices](#choices-and-the-options-not-taken)). A leader drops a
-   summary that names another leader in `to`. During a merge, a leader drops the summary of a third
-   leader. A leader whose partner's summary, or `Heartbeat`, names another
-   partner is unpaired: it drops its merge, and starts one again once the
-   groups still meet, under the same rules.
+**P-SUMMARY-02.** A leader starts this step on a returning participant's
+`JoinRequest`, on a follower's `GroupSeen`, or on a message that shows it
+another live leader, another leader's `GroupSummary` included ([Two groups
+meet](#two-groups-meet)), under the rules of pairs below.
 
-   **A follower's undecided merge.** A follower starts its part of a merge
-   on its own leader's summary. Until the decision it keeps the latest
-   summary of each leader, a later one replacing the earlier, so that it
-   decides on the summary that its leader last sent, with the same
-   `members` as its leader. It ends its part undecided when its leader's
-   `Heartbeat` names no partner in `merging`, its leader having dropped the
-   merge, unless that `Heartbeat` is in an epoch above those of the
-   summaries it holds, a merge that kept its leader's branch (step 4, A
-   follower of the kept group), or `SILENCE_TIMEOUT` after its leader's latest summary without
-   the partner's: it then sends `GroupSeen` again and offers its forwarded
-   handshakes as with no merge under way.
+**P-SUMMARY-03.** A returning participant's `JoinRequest` carries its
+group's summary, and its replica stays as it is until the merge decides; a
+participant returning alone is a group of one.
 
-2. **Decision.** Every device applies `chooseKeptBranch` to the two summaries
-   of a pair (D-15): the group with more participants (more `members`), then the later last action
-   entry (`lastAction`: higher epoch number, then higher sequence number; a
-   group with none comes last), then the higher epoch, then the leader with
-   the smaller identifier. The last action ranks before the epoch, so that
-   an epoch in which only a group of one's membership entries were numbered,
-   a reload's own among them, never discards the actions that the other
-   group numbered since the fork.
-3. **Fork point.** From the two epoch histories, every device finds the fork
-   point: the last sequence number, at most each log's last, that both
-   histories cover and give the same entry epoch, number and leader; a
-   history covers the sequence numbers from its first start's `from` to its
-   log's last, and gives each the entry epoch of the last start at or
-   before it. When both histories end in the same entry epoch, it is the
-   shorter log's last sequence number. Two logs that give one sequence
-   number the same entry epoch hold the same entries up to it (log
-   matching, [Choices](#choices-and-the-options-not-taken)). Histories are
-   cut at their base ([Log and history bounds](#log-and-history-bounds)),
-   so the fork can come before what one of them covers: when no sequence
-   number that both cover has the same entry epoch, the fork point is 0,
-   and every entry of the receiving device's log counts as replaced (step
-   5). That is exact when the device's own history starts after the fork,
-   its base being on its own branch, so that its whole log comes after the
-   fork. It over-counts only when the kept branch numbered more than
-   `MAX_LOG` entries since the fork, or adopted a `Snapshot` numbered after
-   it, while the device's log still reaches before it: the device may then
-   be told that its actions were discarded, and drop its proposals not yet
-   numbered, when the action entries that it counts before the fork are in
-   the kept branch too ([Choices](#choices-and-the-options-not-taken)).
-4. **Kept leader.** The leader of the kept branch starts an epoch one above
-   the highest epoch that it knows, those of both summaries and any that a
-   message showed it, not more, so that merges one after another raise the
-   epoch by one each, and sends `EpochStarted` to both groups; it names the `members` of
-   both summaries, each once (a participant in both lists counts in its own
-   only, below), but not those over the app's maximum (below).
-   It then catches up from its own group first,
-   as any new leader ([Catching up](#catching-up)): a follower of its own
-   group may hold entries that it does not, when the merge came while it
-   was catching up. The merge stays under way until it has caught up: it
-   numbers nothing for the merge and sends no merge `Snapshot` before; it
-   drops a `JoinRequest` or a `ResyncRequest` from a participant of the
-   other group, whose `JOIN_RETRY` or resync timer sends it again, and
-   refuses another returner with `busy`. Once caught up, it numbers
-   `participant-rejoined` for each participant that the other summary's
-   `members` lists and that its replica holds, in that order, the other
-   group's seniority; then `participant-left` for each member named in the
-   other summary's `left`, so that the places that the newcomers take are
-   counted after those departures, as at the decision (Over the maximum,
-   below); then `participant-joined` for each one that its
-   replica does not hold, a member admitted in the other group during the
-   split, in the same order, with the display name and `realAddress` that
-   the summary gives, so that it comes last in seniority; a display name of
-   the default form, "Participant n", that a member of the merged group
-   already uses gets a new default, as a newcomer without a name does
-   (SC-05), so that two members never show the same default name; a chosen
-   name stays as chosen, as two newcomers may choose the same one.
-   It sends a `Snapshot` to each of those participants and keeps its record
-   of each (below); then it does what any leader does once caught up.
-   From the decision to that `Snapshot`, a participant of the other group keeps the
-   kept leader's entries aside and sends no `ResyncRequest`: the first
-   `Snapshot` from the kept leader in the merge's epoch is the merge's
-   (`adoptAfterMerge`), and the kept leader answers no `ResyncRequest` from a
-   participant that it still owes a merge `Snapshot`. A participant still
-   without its merge `Snapshot` `JOIN_RETRY` after the decision, one lost on
-   a link that closed for example, sends `ResyncRequest`, again after each
-   such wait, and adopts the `Snapshot` that answers it as the merge's; the
-   kept leader answers once its first merge `Snapshot` to that participant
-   has gone. A returner's QR
-   handshake screens end at the merge's outcome: that `Snapshot`, or its own
-   `EpochStarted` when its branch is kept.
+**P-SUMMARY-04.** A participant that still follows a leader can read a code
+too, "Read a code" being in the Session menu whenever a participant is
+disconnected: its summary is its view of that leader's group, whose
+`members` hold that leader ([Group summary](#group-summary)).
 
-   **Members in both summaries or in neither.** Each summary is what its
-   leader knows at one instant, so a participant that changed leader just
-   before, in the election race of an epoch number for example, can be in
-   both lists, and one that its leader did not reach can be in neither.
-   D-15 counts each list as given, which every device reads the same. After
-   the decision, a participant in both counts in the kept leader's own list
-   only: the kept leader takes it out of the other summary's `members`
-   before it numbers, sends and records, so that it gets no
-   `participant-rejoined`, no merge `Snapshot` and no record, and it names
-   it once in `EpochStarted`; it takes no such participant as its source
-   while it catches up, since its log may hold the other branch. That
-   device applies the decision as a member of the kept group, whatever
-   leader it followed: it follows the `EpochStarted`, awaits no merge
-   `Snapshot`, and resync repairs its log if it diverged. Still without
-   that `EpochStarted` `JOIN_RETRY` after the decision, lost while the kept
-   leader stays heard for example, it sends `ResyncRequest` to the kept
-   leader, again after each such wait, as a participant of the other group
-   does; the kept leader answers a member that its merge `EpochStarted`
-   names, whose `ResyncRequest` comes in an epoch below that one, with that
-   `EpochStarted` again, `to` set to that member, as for a member refused
-   (Over the maximum, below), so that no single message must arrive. A
-   participant of the other group with a record gets its merge `Snapshot`
-   first, which brings the epoch too. A device in
-   neither list of a decided merge treats itself as disconnected: it awaits
-   no merge `Snapshot`, drops the summaries, and starts an epoch of its own
-   at once, above the merge's, as the leader of its group of one; it comes
-   back by the return path, a new merge, which Two groups meet starts while
-   it hears the kept group, or a QR handshake.
+**P-SUMMARY-05.** A leader that receives a `JoinRequest` whose `group` names
+itself in its own epoch sees its own group in it: it starts no merge,
+refuses nothing, and answers with its own summary, which names no partner in
+`to`; the returner ends its merge on that answer only, a summary of the
+leader it follows, in its epoch, with no `to`: nothing to merge. Its
+`JOIN_RETRY` stops and its QR handshake screens end, with nothing to
+announce, since it was never disconnected.
 
-   **Over the maximum.** A disconnected participant keeps its place
-   (SC-12, SC-26), so the merged group can exceed the app's maximum only
-   when both groups admitted newcomers during the split (D-15, made precise
-   on 2026-12-22). At the decision, before its `EpochStarted`, the kept
-   leader counts the places once the other summary's `left` is applied:
-   the members of its replica, less those that the other summary's `left`
-   names, plus the members to be joined. When they exceed the app's
-   maximum, the newest members to be joined that do not fit, the last ones
-   in the other summary's `members` first, are refused; the domain says
-   which (`Session.mergeAdmission`). The kept leader names them in its
-   `EpochStarted`'s `refused`, neither in its `members` nor in any entry,
-   and keeps them with its records of the merge (below): a `ResyncRequest`
-   or a `JoinRequest` from one of them gets that `EpochStarted` again, with
-   `to` set to that participant, so that no single message must arrive. A
-   device accepts `refused` only from the kept leader of the merge that it
-   decided, in an `EpochStarted` whose epoch is above both summaries'.
-   Until it sees itself refused there, a refused device waits as any
-   participant of the other group, and abandons the merge with them if the
-   kept leader vanishes, keeping its own log. Once it sees itself refused,
-   it sends `Leave` to everyone it reaches, so that the others of its group
-   remove it even if they abandon the merge later, forgets the session as
-   after a `Leave`, closes its links `LEAVE_GRACE` later (SC-29), and shows
-   the failure `fullAfterMerge`: the session became full when the groups
-   were linked again, and what it did there was discarded (SC-28).
+**P-SUMMARY-06.** A returner that read the other group's code receives its
+own leader's summary too, with a `to` naming the other leader: a real merge,
+in which it takes its part as any follower does (pairs below); its
+`JOIN_RETRY` and QR handshake screens end at that merge's outcome.
 
-   **A repeat or a new return.** The kept leader keeps a record of each
-   participant of the other group that it merged in: the other group's
-   summary that it merged, and its own that it sent; and of each participant
-   that it refused over the maximum, until its `Leave` arrives or it is
-   silent. A later `JoinRequest`
-   of that participant is a repeat of the merge, its `GroupSummary` or its
-   merge `Snapshot` lost, only when its `group` has the epoch, the leader
-   and the last sequence number (`lastSequence`) of the summary merged: the kept leader then sends its own summary
-   and its `Snapshot` again. Any other `JoinRequest` of it, a new return
-   after a new disconnection for example, starts a new merge. The kept
-   leader drops that record once the participant has adopted its merge
-   `Snapshot`: a `Heartbeat` of that participant whose last entry is in the
-   merge's entry epoch or a later one of the kept leader's log, which only
-   that `Snapshot` and the entries after it can give; or once the
-   participant is numbered disconnected. A `Heartbeat` that only names the
-   kept leader is not enough, since a participant of the other group
-   follows the merge's `EpochStarted` before its `Snapshot` arrives. Until
-   the record goes, the participant's `ResyncRequest` gets its merge
-   `Snapshot` again; from then on the kept leader answers it as any
-   follower's.
+**P-SUMMARY-07.** A device that resumes after a page reload starts an epoch
+of its own, higher than its saved one, as the leader of its group of one,
+before it numbers anything or sends a summary, and its followers that still
+follow it in its saved epoch end that leadership at its first message in its
+new epoch ([Epochs and leaders](#a-leader-that-resumed), A leader that
+resumed): each leader then numbers a sequence number once per entry epoch,
+even when the last save before the reload was lost, and its summary never
+names the leader and epoch of the group it returns to, which would tie on
+every criterion of D-15. Its epoch, higher than that of the device that
+stayed, does not by itself keep its branch: D-15 ranks the last action entry
+before the epoch (step 2), so the actions that the device that stayed
+numbered meanwhile are kept.
 
-   **A follower of the kept group.** A follower whose own leader's branch is
-   kept ends its part of the merge at the `EpochStarted` of that leader that
-   it follows, whether or not it received both summaries, so that it
-   offers its forwarded handshakes again (step 6). If that `EpochStarted`
-   is lost, on a relay's link that closes for example, it ends its part of
-   the merge when it hears that leader's `Heartbeat` in the merge's epoch
-   or a later one, an epoch above those of the summaries it holds, decided
-   or not, and, still in its older epoch, sends that leader
-   `ResyncRequest`, as a device in both summaries does (above), again on
-   each later `Heartbeat` of that leader that still shows it in an epoch
-   above its own, one request at a time. The leader answers a member that
-   its merge `EpochStarted` names, from an epoch below it, with that
-   `EpochStarted` again, `to` set to it, which the follower follows, as
-   from the sender, with its `EpochAck`; its log is then repaired as any
-   follower's. That `Heartbeat` ends its part this way even when it names
-   no partner in `merging`, and the rules of a follower's undecided merge
-   (step 1) and of a leader that resumed ([Epochs and
-   leaders](#epochs-and-leaders)) do not apply to it, nor to that leader's
-   later messages until the follower follows that `EpochStarted`, for
-   `JOIN_RETRY` at most: with none by then, that leader having moved to
-   another epoch that does not name it, the rule of a leader that resumed
-   applies, and the follower elects, a group apart that meets that
-   leader's as any.
+**P-SUMMARY-08.** A leader handles one merge at a time and refuses another
+`JoinRequest` with `busy` meanwhile; while it has not decided yet, it drops
+that merge when its partner shows no progress, so that it refuses no later
+returner for good and no summary waits for good: `SILENCE_TIMEOUT` after it
+sent its own summary, unless evidence of its partner has come, then
+`SILENCE_TIMEOUT` after the last such evidence.
 
-   **A kept leader that vanishes.** One rule: a device decided against its
-   own branch, a returner included, that still has no merge `Snapshot` and
-   has heard nothing from the kept leader, by any route, for
-   `SILENCE_TIMEOUT` abandons the merge, whether or not it sent a
-   `ResyncRequest`. This is the moment at which its election would start
-   if it followed the merge's `EpochStarted`, and the abandon comes first.
-   It forgets the kept leader and the decision, drops the entries that it
-   kept aside from that leader, and keeps its own log. Then a leader, or a
-   device that had followed the merge's `EpochStarted`, leads an epoch of
-   its own at once: never an election, and never following a member of
-   the kept group, whose `EpochStarted` it dropped until then ([Following
-   a new epoch](#epochs-and-leaders)). Its `EpochStarted` names itself
-   and the members that it still hears whose latest `Heartbeat` names it
-   as their leader: the followers of its own group that never followed
-   the merge's `EpochStarted`, its own leader's or its kept leader's, or
-   none for a device that followed another leader before the merge, a
-   group of one. So no member of the kept group, nor a device that had
-   followed the merge's `EpochStarted`, follows it. A follower that never followed the merge's
-   `EpochStarted`, and still follows and hears its own leader, keeps
-   following it and starts nothing: that leader abandons the merge too and
-   leads an epoch of its own, whose `EpochStarted` the follower follows;
-   should that `EpochStarted` come before the follower's own abandon, the
-   follower abandons the merge at it, as at the kept leader's silence. A
-   follower whose own leader is silent too leads alone, as a device that
-   had followed the merge's `EpochStarted` does. So a group decided against
-   its own branch stays one group, and meets the kept group as one. A new
-   epoch is above the merge's: one higher than any epoch the device knows,
-   and at least two above the higher epoch of the two summaries, since the
-   merge's epoch is at least one above it and its `EpochStarted` may never
-   have arrived. The members of the kept group, whose leader fell silent,
-   start their election as after any silent leader, and catch up only from
-   their own branch ([Catching up](#catching-up)). The groups that this
-   leaves then meet, over their open links, and a merge decides between
-   their branches by D-15, as for any groups; no election compares logs
-   across branches, which would keep the longer log rather than the branch
-   that D-15 keeps. Until then the device starts no election at all
-   ([Election](#epochs-and-leaders)): its own leader silent, it waits for
-   its merge `Snapshot` or the kept leader's silence; its own leader's
-   `Heartbeat` naming the kept leader in the merge's epoch or a later one
-   tells it that the merge's `EpochStarted` was lost; its `JOIN_RETRY`
-   `ResyncRequest` gets its merge `Snapshot` from the kept leader, or that
-   `EpochStarted` again before the kept leader holds its record. A kept leader met again later that started a higher
-   epoch still is another group, and a merge decides too. A returner is
-   then back in SC-23's state, from which it can come back through any
-   participant, a new merge.
+**P-SUMMARY-09.** Only the partner counts (pairs below): its summary naming
+this leader in `to`, or its `Heartbeat` naming this leader in `merging`.
+Neither the presence of a participant, which may follow this leader by now,
+nor another leader's `Heartbeat`, nor a `Heartbeat` of the partner that
+names another leader or no partner keeps the merge. So a partner that
+vanishes, stops leading, merges with another group, or never takes this
+summary (lost on a relay's link that closes, or dropped while the partner's
+own merge ran, its catching up as kept leader included) frees the leader,
+which starts again while the groups still meet, with a new summary.
 
-   **A new QR handshake.** A device decided against its own branch that
-   still has no merge `Snapshot` abandons the merge when it starts a new QR
-   handshake, however it starts it: "Read a code", "Invite someone", or an
-   offer opened with the camera app. A later step of a handshake already
-   on screen, such as the participant reading the answer, or the swap
-   after a link that did not open, starts none. Otherwise the new
-   handshake would reuse the decided merge: its `JoinRequest` would carry
-   the old summary, the device that reads it would decide on that summary
-   and wait for a device that ignores its own, still waiting for the other
-   kept leader. The abandon comes before the summary of the new
-   `JoinRequest` is taken, so that it is that of the device's group as it
-   stands. As at the kept leader's silence, the device forgets the kept
-   leader and the decision, drops the entries kept aside from it and keeps
-   its own log; then it starts an epoch of its own at once, above the
-   merge's, whether or not it still hears the kept leader: never an
-   election, which could go back to following the kept leader with no
-   merge under way and a log that the kept leader's does not extend. That
-   abandon says nothing and ends no screen: "Could not link again" and the
-   end of the QR handshake screens stay for the abandon at the kept
-   leader's silence, with no new handshake under way.
+**P-SUMMARY-10.** A `GroupSeen` that comes out of date, about a leader that
+follows this one meanwhile or a summary already merged, thus starts no merge
+that lasts.
 
-5. **Discarded actions.** Before replacing its replica, each participant of
-   the other group checks its own log after the fork point: if it holds an
-   action entry, its own or another participant's, its actions were
-   discarded when one of them is its own or when it had a proposal not yet
-   numbered, and its device tells it so (SC-28); its proposals not yet
-   numbered are then dropped, since they were proposed on a state that the
-   merge discards. Membership entries after the fork point, such as the
-   `participant-disconnected` entries that a participant cut off numbered as
-   the leader of its group of one, are discarded without a word: they cost
-   the person nothing: SC-23's list showed them, and the `Snapshot`
-   replaces it. A participant whose log holds no action
-   entry after the fork point, such as one coming back after a disconnection
-   or a page reload (SC-24, SC-25), whether or not it waited past
-   `SILENCE_TIMEOUT` alone, loses nothing: its kept proposals follow the
-   `Snapshot`, as after a resync (those that it shows numbered are dropped),
-   and it sends the pending one to the kept leader once it follows it
-   (DR-03).
-6. **Links.** Forwarded handshakes then open the links between the two groups
-   that do not exist yet (SC-08), including those of pairs whose forwarded
-   handshake ended relayed before: the `participant-rejoined` entry or the
-   merge's `Snapshot` ended it ([`ForwardedOffer`](#messages)).
+**P-SUMMARY-11.** A `GroupSeen` counts as hearing the leader that it names,
+so the rule of pairs for groups that meet without a `JoinRequest` applies to
+it: that leader counts among the live leaders that the receiver hears, and
+the receiver starts a merge only as that rule says.
 
-With D-16, a group below the app's minimum numbered no action during the
-split, so in a two-participant session of an app whose minimum is 2 nothing
-is discarded.
+**P-SUMMARY-12.** A merge that a returner's view of another leader's group
+started follows the same rule, its drop timer started with its own summary:
+`SILENCE_TIMEOUT` later without evidence of the leader that the view names,
+it is dropped, since the returner's presence is no evidence. Such a returner
+keeps its `JOIN_RETRY` until the merge's outcome, so that, the merge
+dropped, its next `JoinRequest` carries its group as it stands then, its own
+summary if it leads by then.
+
+**P-SUMMARY-13.** A merge that a returner leading its group started has its
+pair at once (pairs below) and decides.
+
+**P-SUMMARY-14.** Once decided against its own branch, it follows step 4's
+rule for a kept leader that vanishes instead.
+
+#### Pairs
+
+**P-PAIR-01.** A merge joins two groups, never more: links that stay open
+through a Wi-Fi outage can bring back three groups or more at once, groups
+of one included, and they merge pair by pair.
+
+**P-PAIR-02.** A leader that starts this step takes as its partner the other
+leader that started it: the leader that the returner's `group` names (the
+returner itself when it leads its group of one), the leader that `GroupSeen`
+names, the `leader` of the `Heartbeat`, the sender of the `EpochStarted`, or
+the `leader` of the `GroupSummary` that named it.
+
+**P-PAIR-03.** Its summary names that partner in `to`, and its `Heartbeat`
+names it in `merging` until the merge ends or is dropped, the decision and
+its catching up as kept leader included, so that its followers never read a
+decided merge as a dropped one.
+
+**P-PAIR-04.** Two summaries form a pair when each names the other's leader
+in `to`, or, for a returner that leads its group, when one is the summary
+that its `JoinRequest` carries, which names no partner, and the other names
+the returner in `to`; a summary that a returner sends of the group of a
+leader that it still follows is only its view, and pairs with nothing: the
+leader that it reached names that leader in `to`, which answers with its own
+summary.
+
+**P-PAIR-05.** Every device decides only on a pair: a leader on its own
+summary and its partner's, a follower on its own leader's latest summary and
+the summary of the leader that it names, kept aside for that.
+
+**P-PAIR-06.** When groups meet without a `JoinRequest`, their merges run
+one after another toward one group. A leader keeps the live leaders that it
+hears: each member whose latest `Heartbeat`, heard within `SILENCE_TIMEOUT`,
+names itself as its leader; each member that an `EpochStarted` or a
+`GroupSummary` heard within `SILENCE_TIMEOUT` shows leading, and each leader
+that a `GroupSeen` names, unless a later `Heartbeat` of that member names
+another leader; but not the leader of a summary still in its records of a
+merge (step 4), which follows the kept leader by now.
+
+**P-PAIR-07.** It starts a merge only when its own identifier is smaller
+than that of every live leader that it hears, and then only with the
+smallest of them, its partner, once that leader's last `Heartbeat` names no
+partner in `merging`: while that leader is in another merge, it waits for
+that merge to end, and takes no other partner meanwhile.
+
+**P-PAIR-08.** Every other leader starts nothing: it waits for a summary
+that names it in `to`, and, with no merge under way, starts its part of the
+merge on it, that summary's leader as its partner.
+
+**P-PAIR-09.** A merge thus starts only from a smaller identifier toward a
+larger one, so that no leaders can wait on each other in a ring, and once
+every leader hears the same live leaders, only the two smallest merge, and
+the kept one of them, the smallest left, starts the next merge
+([Choices](#choices-and-the-options-not-taken)).
+
+**P-PAIR-10.** A leader drops a summary that names another leader in `to`.
+During a merge, a leader drops the summary of a third leader.
+
+**P-PAIR-11.** A leader whose partner's summary, or `Heartbeat`, names
+another partner is unpaired: it drops its merge, and starts one again once
+the groups still meet, under the same rules.
+
+#### A follower's undecided merge
+
+**P-UNDECIDED-01.** A follower starts its part of a merge on its own
+leader's summary.
+
+**P-UNDECIDED-02.** Until the decision it keeps the latest summary of each
+leader, a later one replacing the earlier, so that it decides on the summary
+that its leader last sent, with the same `members` as its leader.
+
+**P-UNDECIDED-03.** It ends its part undecided when its leader's `Heartbeat`
+names no partner in `merging`, its leader having dropped the merge, unless
+that `Heartbeat` is in an epoch above those of the summaries it holds, a
+merge that kept its leader's branch (step 4, A follower of the kept group),
+or `SILENCE_TIMEOUT` after its leader's latest summary without the
+partner's: it then sends `GroupSeen` again and offers its forwarded
+handshakes as with no merge under way.
+
+### Step 2: Decision
+
+**P-DECIDE-01.** Every device applies `chooseKeptBranch` to the two
+summaries of a pair (D-15): the group with more participants (more
+`members`), then the later last action entry (`lastAction`: higher epoch
+number, then higher sequence number; a group with none comes last), then the
+higher epoch, then the leader with the smaller identifier.
+
+**P-DECIDE-02.** The last action ranks before the epoch, so that an epoch in
+which only a group of one's membership entries were numbered, a reload's own
+among them, never discards the actions that the other group numbered since
+the fork.
+
+### Step 3: Fork point
+
+**P-FORK-01.** From the two epoch histories, every device finds the fork
+point: the last sequence number, at most each log's last, that both
+histories cover and give the same entry epoch, number and leader; a history
+covers the sequence numbers from its first start's `from` to its log's last,
+and gives each the entry epoch of the last start at or before it. When both
+histories end in the same entry epoch, it is the shorter log's last sequence
+number.
+
+**P-FORK-02.** Two logs that give one sequence number the same entry epoch
+hold the same entries up to it (log matching,
+[Choices](#choices-and-the-options-not-taken)).
+
+**P-FORK-03.** Histories are cut at their base ([Log and history
+bounds](#log-and-history-bounds)), so the fork can come before what one of
+them covers: when no sequence number that both cover has the same entry
+epoch, the fork point is 0, and every entry of the receiving device's log
+counts as replaced (step 5).
+
+**P-FORK-04.** That is exact when the device's own history starts after the
+fork, its base being on its own branch, so that its whole log comes after
+the fork. It over-counts only when the kept branch numbered more than
+`MAX_LOG` entries since the fork, or adopted a `Snapshot` numbered after it,
+while the device's log still reaches before it: the device may then be told
+that its actions were discarded, and drop its proposals not yet numbered,
+when the action entries that it counts before the fork are in the kept
+branch too ([Choices](#choices-and-the-options-not-taken)).
+
+### Step 4: Kept leader
+
+**P-KEPT-01.** The leader of the kept branch starts an epoch one above the
+highest epoch that it knows, those of both summaries and any that a message
+showed it, not more, so that merges one after another raise the epoch by one
+each, and sends `EpochStarted` to both groups; it names the `members` of
+both summaries, each once (a participant in both lists counts in its own
+only, below), but not those over the app's maximum (below).
+
+**P-KEPT-02.** It then catches up from its own group first, as any new
+leader ([Catching up](#catching-up)): a follower of its own group may hold
+entries that it does not, when the merge came while it was catching up.
+
+**P-KEPT-03.** The merge stays under way until it has caught up: it numbers
+nothing for the merge and sends no merge `Snapshot` before; it drops a
+`JoinRequest` or a `ResyncRequest` from a participant of the other group,
+whose `JOIN_RETRY` or resync timer sends it again, and refuses another
+returner with `busy`.
+
+**P-KEPT-04.** Once caught up, it numbers `participant-rejoined` for each
+participant that the other summary's `members` lists and that its replica
+holds, in that order, the other group's seniority; then `participant-left`
+for each member named in the other summary's `left`, so that the places that
+the newcomers take are counted after those departures, as at the decision
+(Over the maximum, below); then `participant-joined` for each one that its
+replica does not hold, a member admitted in the other group during the
+split, in the same order, with the display name and `realAddress` that the
+summary gives, so that it comes last in seniority; a display name of the
+default form, "Participant n", that a member of the merged group already
+uses gets a new default, as a newcomer without a name does (SC-05), so that
+two members never show the same default name; a chosen name stays as chosen,
+as two newcomers may choose the same one.
+
+**P-KEPT-05.** It sends a `Snapshot` to each of those participants and keeps
+its record of each (below); then it does what any leader does once caught
+up.
+
+**P-KEPT-06.** From the decision to that `Snapshot`, a participant of the
+other group keeps the kept leader's entries aside and sends no
+`ResyncRequest`: the first `Snapshot` from the kept leader in the merge's
+epoch is the merge's (`adoptAfterMerge`), and the kept leader answers no
+`ResyncRequest` from a participant that it still owes a merge `Snapshot`.
+
+**P-KEPT-07.** A participant still without its merge `Snapshot` `JOIN_RETRY`
+after the decision, one lost on a link that closed for example, sends
+`ResyncRequest`, again after each such wait, and adopts the `Snapshot` that
+answers it as the merge's; the kept leader answers once its first merge
+`Snapshot` to that participant has gone.
+
+**P-KEPT-08.** A returner's QR handshake screens end at the merge's outcome:
+that `Snapshot`, or its own `EpochStarted` when its branch is kept.
+
+#### Members in both summaries or in neither
+
+**P-BOTH-01.** Each summary is what its leader knows at one instant, so a
+participant that changed leader just before, in the election race of an
+epoch number for example, can be in both lists, and one that its leader did
+not reach can be in neither. D-15 counts each list as given, which every
+device reads the same.
+
+**P-BOTH-02.** After the decision, a participant in both counts in the kept
+leader's own list only: the kept leader takes it out of the other summary's
+`members` before it numbers, sends and records, so that it gets no
+`participant-rejoined`, no merge `Snapshot` and no record, and it names it
+once in `EpochStarted`; it takes no such participant as its source while it
+catches up, since its log may hold the other branch.
+
+**P-BOTH-03.** That device applies the decision as a member of the kept
+group, whatever leader it followed: it follows the `EpochStarted`, awaits no
+merge `Snapshot`, and resync repairs its log if it diverged.
+
+**P-BOTH-04.** Still without that `EpochStarted` `JOIN_RETRY` after the
+decision, lost while the kept leader stays heard for example, it sends
+`ResyncRequest` to the kept leader, again after each such wait, as a
+participant of the other group does; the kept leader answers a member that
+its merge `EpochStarted` names, whose `ResyncRequest` comes in an epoch
+below that one, with that `EpochStarted` again, `to` set to that member, as
+for a member refused (Over the maximum, below), so that no single message
+must arrive. A participant of the other group with a record gets its merge
+`Snapshot` first, which brings the epoch too.
+
+**P-BOTH-05.** A device in neither list of a decided merge treats itself as
+disconnected: it awaits no merge `Snapshot`, drops the summaries, and starts
+an epoch of its own at once, above the merge's, as the leader of its group
+of one; it comes back by the return path, a new merge, which Two groups meet
+starts while it hears the kept group, or a QR handshake.
+
+#### Over the maximum
+
+**P-MAX-01.** A disconnected participant keeps its place (SC-12, SC-26), so
+the merged group can exceed the app's maximum only when both groups admitted
+newcomers during the split (D-15, made precise on 2026-12-22).
+
+**P-MAX-02.** At the decision, before its `EpochStarted`, the kept leader
+counts the places once the other summary's `left` is applied: the members of
+its replica, less those that the other summary's `left` names, plus the
+members to be joined.
+
+**P-MAX-03.** When they exceed the app's maximum, the newest members to be
+joined that do not fit, the last ones in the other summary's `members`
+first, are refused; the domain says which (`Session.mergeAdmission`).
+
+**P-MAX-04.** The kept leader names them in its `EpochStarted`'s `refused`,
+neither in its `members` nor in any entry, and keeps them with its records
+of the merge (below): a `ResyncRequest` or a `JoinRequest` from one of them
+gets that `EpochStarted` again, with `to` set to that participant, so that
+no single message must arrive.
+
+**P-MAX-05.** A device accepts `refused` only from the kept leader of the
+merge that it decided, in an `EpochStarted` whose epoch is above both
+summaries'.
+
+**P-MAX-06.** Until it sees itself refused there, a refused device waits as
+any participant of the other group, and abandons the merge with them if the
+kept leader vanishes, keeping its own log.
+
+**P-MAX-07.** Once it sees itself refused, it sends `Leave` to everyone it
+reaches, so that the others of its group remove it even if they abandon the
+merge later, forgets the session as after a `Leave`, closes its links
+`LEAVE_GRACE` later (SC-29), and shows the failure `fullAfterMerge`: the
+session became full when the groups were linked again, and what it did there
+was discarded (SC-28).
+
+#### A repeat or a new return
+
+**P-REPEAT-01.** The kept leader keeps a record of each participant of the
+other group that it merged in: the other group's summary that it merged, and
+its own that it sent; and of each participant that it refused over the
+maximum, until its `Leave` arrives or it is silent.
+
+**P-REPEAT-02.** A later `JoinRequest` of that participant is a repeat of
+the merge, its `GroupSummary` or its merge `Snapshot` lost, only when its
+`group` has the epoch, the leader and the last sequence number
+(`lastSequence`) of the summary merged: the kept leader then sends its own
+summary and its `Snapshot` again. Any other `JoinRequest` of it, a new
+return after a new disconnection for example, starts a new merge.
+
+**P-REPEAT-03.** The kept leader drops that record once the participant has
+adopted its merge `Snapshot`: a `Heartbeat` of that participant whose last
+entry is in the merge's entry epoch or a later one of the kept leader's log,
+which only that `Snapshot` and the entries after it can give; or once the
+participant is numbered disconnected. A `Heartbeat` that only names the kept
+leader is not enough, since a participant of the other group follows the
+merge's `EpochStarted` before its `Snapshot` arrives.
+
+**P-REPEAT-04.** Until the record goes, the participant's `ResyncRequest`
+gets its merge `Snapshot` again; from then on the kept leader answers it as
+any follower's.
+
+#### A follower of the kept group
+
+**P-KEPTGROUP-01.** A follower whose own leader's branch is kept ends its
+part of the merge at the `EpochStarted` of that leader that it follows,
+whether or not it received both summaries, so that it offers its forwarded
+handshakes again (step 6).
+
+**P-KEPTGROUP-02.** If that `EpochStarted` is lost, on a relay's link that
+closes for example, it ends its part of the merge when it hears that
+leader's `Heartbeat` in the merge's epoch or a later one, an epoch above
+those of the summaries it holds, decided or not, and, still in its older
+epoch, sends that leader `ResyncRequest`, as a device in both summaries does
+(above), again on each later `Heartbeat` of that leader that still shows it
+in an epoch above its own, one request at a time.
+
+**P-KEPTGROUP-03.** The leader answers a member that its merge
+`EpochStarted` names, from an epoch below it, with that `EpochStarted`
+again, `to` set to it, which the follower follows, as from the sender, with
+its `EpochAck`; its log is then repaired as any follower's.
+
+**P-KEPTGROUP-04.** That `Heartbeat` ends its part this way even when it
+names no partner in `merging`, and the rules of a follower's undecided merge
+(step 1) and of a leader that resumed ([Epochs and
+leaders](#epochs-and-leaders)) do not apply to it, nor to that leader's
+later messages until the follower follows that `EpochStarted`, for
+`JOIN_RETRY` at most: with none by then, that leader having moved to another
+epoch that does not name it, the rule of a leader that resumed applies, and
+the follower elects, a group apart that meets that leader's as any.
+
+#### A kept leader that vanishes
+
+**P-VANISH-01.** One rule: a device decided against its own branch, a
+returner included, that still has no merge `Snapshot` and has heard nothing
+from the kept leader, by any route, for `SILENCE_TIMEOUT` abandons the
+merge, whether or not it sent a `ResyncRequest`. This is the moment at which
+its election would start if it followed the merge's `EpochStarted`, and the
+abandon comes first.
+
+**P-VANISH-02.** It forgets the kept leader and the decision, drops the
+entries that it kept aside from that leader, and keeps its own log.
+
+**P-VANISH-03.** Then a leader, or a device that had followed the merge's
+`EpochStarted`, leads an epoch of its own at once: never an election, and
+never following a member of the kept group, whose `EpochStarted` it dropped
+until then ([Following a new epoch](#following-a-new-epoch)). Its
+`EpochStarted` names itself and the members that it still hears whose latest
+`Heartbeat` names it as their leader: the followers of its own group that
+never followed the merge's `EpochStarted`, its own leader's or its kept
+leader's, or none for a device that followed another leader before the
+merge, a group of one. So no member of the kept group, nor a device that had
+followed the merge's `EpochStarted`, follows it.
+
+**P-VANISH-04.** A follower that never followed the merge's `EpochStarted`,
+and still follows and hears its own leader, keeps following it and starts
+nothing: that leader abandons the merge too and leads an epoch of its own,
+whose `EpochStarted` the follower follows; should that `EpochStarted` come
+before the follower's own abandon, the follower abandons the merge at it, as
+at the kept leader's silence.
+
+**P-VANISH-05.** A follower whose own leader is silent too leads alone, as a
+device that had followed the merge's `EpochStarted` does. So a group decided
+against its own branch stays one group, and meets the kept group as one.
+
+**P-VANISH-06.** A new epoch is above the merge's: one higher than any epoch
+the device knows, and at least two above the higher epoch of the two
+summaries, since the merge's epoch is at least one above it and its
+`EpochStarted` may never have arrived.
+
+**P-VANISH-07.** The members of the kept group, whose leader fell silent,
+start their election as after any silent leader, and catch up only from
+their own branch ([Catching up](#catching-up)).
+
+**P-VANISH-08.** The groups that this leaves then meet, over their open
+links, and a merge decides between their branches by D-15, as for any
+groups; no election compares logs across branches, which would keep the
+longer log rather than the branch that D-15 keeps.
+
+**P-VANISH-09.** Until then the device starts no election at all
+([Election](#election)): its own leader silent, it waits for its
+merge `Snapshot` or the kept leader's silence; its own leader's `Heartbeat`
+naming the kept leader in the merge's epoch or a later one tells it that the
+merge's `EpochStarted` was lost; its `JOIN_RETRY` `ResyncRequest` gets its
+merge `Snapshot` from the kept leader, or that `EpochStarted` again before
+the kept leader holds its record.
+
+**P-VANISH-10.** A kept leader met again later that started a higher epoch
+still is another group, and a merge decides too.
+
+**P-VANISH-11.** A returner is then back in SC-23's state, from which it can
+come back through any participant, a new merge.
+
+#### A new QR handshake
+
+**P-NEWQR-01.** A device decided against its own branch that still has no
+merge `Snapshot` abandons the merge when it starts a new QR handshake,
+however it starts it: "Read a code", "Invite someone", or an offer opened
+with the camera app. A later step of a handshake already on screen, such as
+the participant reading the answer, or the swap after a link that did not
+open, starts none.
+
+**P-NEWQR-02.** Otherwise the new handshake would reuse the decided merge:
+its `JoinRequest` would carry the old summary, the device that reads it
+would decide on that summary and wait for a device that ignores its own,
+still waiting for the other kept leader.
+
+**P-NEWQR-03.** The abandon comes before the summary of the new
+`JoinRequest` is taken, so that it is that of the device's group as it
+stands.
+
+**P-NEWQR-04.** As at the kept leader's silence, the device forgets the kept
+leader and the decision, drops the entries kept aside from it and keeps its
+own log; then it starts an epoch of its own at once, above the merge's,
+whether or not it still hears the kept leader: never an election, which
+could go back to following the kept leader with no merge under way and a log
+that the kept leader's does not extend.
+
+**P-NEWQR-05.** That abandon says nothing and ends no screen: "Could not
+link again" and the end of the QR handshake screens stay for the abandon at
+the kept leader's silence, with no new handshake under way.
+
+### Step 5: Discarded actions
+
+**P-DISCARD-01.** Before replacing its replica, each participant of the
+other group checks its own log after the fork point: if it holds an action
+entry, its own or another participant's, its actions were discarded when one
+of them is its own or when it had a proposal not yet numbered, and its
+device tells it so (SC-28); its proposals not yet numbered are then dropped,
+since they were proposed on a state that the merge discards.
+
+**P-DISCARD-02.** Membership entries after the fork point, such as the
+`participant-disconnected` entries that a participant cut off numbered as
+the leader of its group of one, are discarded without a word: they cost the
+person nothing: SC-23's list showed them, and the `Snapshot` replaces it.
+
+**P-DISCARD-03.** A participant whose log holds no action entry after the
+fork point, such as one coming back after a disconnection or a page reload
+(SC-24, SC-25), whether or not it waited past `SILENCE_TIMEOUT` alone, loses
+nothing: its kept proposals follow the `Snapshot`, as after a resync (those
+that it shows numbered are dropped), and it sends the pending one to the
+kept leader once it follows it (DR-03).
+
+**P-DISCARD-04.** With D-16, a group below the app's minimum numbered no
+action during the split, so in a two-participant session of an app whose
+minimum is 2 nothing is discarded.
+
+### Step 6: Links
+
+**P-LINKS-01.** Forwarded handshakes then open the links between the two
+groups that do not exist yet (SC-08), including those of pairs whose
+forwarded handshake ended relayed before: the `participant-rejoined` entry
+or the merge's `Snapshot` ended it ([`ForwardedOffer`](#messages)).
 
 ## Ordering, duplicates and loss
 
-| Situation                                                                                                                                                                                                                | What the receiver does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| An entry whose `n` is the next one, from the leader it follows, whose `previous` is the entry epoch of its last entry                                                                                                    | Applies it and saves the replica.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| An entry whose `n` is the next one, whose `previous` is not the entry epoch of its last entry                                                                                                                            | Its log diverged before that entry, for example its last entry numbered by a former leader that the new leader's log does not hold, and the new leader's entry at that number missed; or the entry is the foreign one: does not apply it, keeps it aside with the later ones, and sends `ResyncRequest` (Raft's log matching, [Choices](#choices-and-the-options-not-taken)). A `Snapshot` answers when its log diverged; `Entries` answer when the leader's log holds its last entry: it applies them, and drops a kept entry that still does not follow.                                                                                                                                                                                          |
-| An entry whose `n` is already applied, with the same entry epoch                                                                                                                                                         | Drops it: a duplicate, for example after a route change.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| An entry whose `n` is already applied, with another entry epoch                                                                                                                                                          | Its log diverged, for example one that went further than a new leader's ([Catching up](#catching-up)): sends `ResyncRequest`, which a `Snapshot` answers.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| An entry whose `n` is beyond the next one                                                                                                                                                                                | Keeps it aside, with the later ones, and sends `ResyncRequest` to its leader; applies the kept entries once the `Entries` or the `Snapshot` that answer it fill the gap.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| A `Heartbeat` of its leader whose last entry comes before its own                                                                                                                                                        | Its log went further than its leader's, for example with entries that only a source given up on held ([Catching up](#catching-up)): sends `ResyncRequest`, which a `Snapshot` answers.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| An entry sent by a leader of an older epoch                                                                                                                                                                              | Drops it (SC-20).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| An entry sent by a leader of a newer epoch that it does not follow yet                                                                                                                                                   | Keeps it aside, with the `EpochStarted` kept aside from that leader ([epoch rules](#epochs-and-leaders)), and applies it once it follows that leader; drops it if the epoch rules decide against that leader.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| A `Snapshot` from its leader, answering a resync, whose last entry its log holds                                                                                                                                         | Drops it when every entry of its log after that one was numbered in the sender's own entry epoch: a late answer, or one crossing a second request, that the entries since made needless, and that would cut its log back and tell of lost actions that the next `Entries` bring back. Otherwise, some of those entries numbered by a former leader, such as entries that only a source given up on held ([Catching up](#catching-up)), it adopts it, which cuts its log back.                                                                                                                                                                                                                                                                       |
-| An entry, or a `Snapshot`, from the kept leader of a merge, before its merge `Snapshot`                                                                                                                                  | A participant of the discarded branch keeps the entries aside and sends no `ResyncRequest`; the first `Snapshot` in the merge's epoch is the merge's ([Linking groups again](#linking-groups-again), step 4); without it `JOIN_RETRY` after the decision, it sends `ResyncRequest`, again after each such wait, and the `Snapshot` that answers is the merge's.                                                                                                                                                                                                                                                                                                                                                                                     |
-| No merge `Snapshot`, and nothing from the kept leader, by any route, for `SILENCE_TIMEOUT`                                                                                                                               | The device decided against its own branch abandons the merge, whether or not it sent a `ResyncRequest`, before any election: it forgets the kept leader and the decision, drops what it kept aside from it, keeps its own log. A leader, or a device that had followed the merge's epoch, then leads an epoch of its own at once, never an election, above the merge's: naming itself and the members whose latest `Heartbeat` names it as their leader, none for a device that followed another leader before the merge. A follower that still follows and hears its own leader keeps following it, starts nothing, and follows that leader's new epoch; one whose leader is silent too leads alone. A returner is back in SC-23's state (step 4). |
-| An `EpochStarted` that names the device, from another participant than its kept leader, while it is decided against its own branch and has no merge `Snapshot`                                                           | Dropped: it follows no member of the kept group, whose branch it does not hold yet; once it abandons the merge, its group meets the kept group as another group (step 4). From its own leader, which it still follows, it abandons the merge first, as at the kept leader's silence, then follows it.                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| A `Heartbeat` of its own leader naming another leader, or its own leader silent, away or gone, while the device is decided against its own branch and has no merge `Snapshot`                                            | No election (step 4). A `Heartbeat` naming the kept leader, in the merge's epoch or a later one, means the merge's `EpochStarted` was lost: the `JOIN_RETRY` `ResyncRequest` gets its merge `Snapshot`, or that `EpochStarted` again; the kept leader silent, the device abandons the merge.                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| A new QR handshake that the device starts, decided against its own branch and still without its merge `Snapshot`                                                                                                         | "Read a code", "Invite someone" or an offer opened, not a later step of a handshake on screen: it abandons the merge before its new `JoinRequest`'s summary is taken, as at the kept leader's silence, then starts an epoch of its own at once, above the merge's, never an election, whether or not it hears the kept leader. It says nothing and ends no screen (step 4).                                                                                                                                                                                                                                                                                                                                                                         |
-| A `JoinRequest` with `group` from a participant that the kept leader merged in                                                                                                                                           | A repeat only when its `group` has the epoch, leader and `lastSequence` of the summary merged: its own summary and its `Snapshot` go again. Otherwise a new merge starts (step 4). The record goes once a `Heartbeat` of that participant shows a last entry in the merge's entry epoch or a later one, or once it is numbered disconnected.                                                                                                                                                                                                                                                                                                                                                                                                        |
-| A `JoinRequest` whose `group` names the receiving leader in its own epoch                                                                                                                                                | A participant that still follows it read a code: no merge; the leader answers with its own `GroupSummary`, with no `to`, and the returner ends its merge on that answer only (step 1). A summary of its leader with a `to` is a real merge, in which it takes its part as a follower.                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| A merge under way, not decided yet, on a leader, with no evidence of its partner                                                                                                                                         | The leader drops the merge `SILENCE_TIMEOUT` after its own summary without its partner's summary naming it in `to` or its partner's `Heartbeat` naming it in `merging`, then `SILENCE_TIMEOUT` after the last of them, and starts again while the groups still meet. This covers a summary lost on a link that closes, one that the partner dropped during its own merge or its catching up as kept leader, and a partner that vanished or stopped leading; neither a participant's presence nor another leader's `Heartbeat` keeps the merge, nor a returner's presence for a merge that its view started (step 1). Once decided against its own branch, the row above applies.                                                                    |
-| Two groups meeting, heard by a follower with no merge under way                                                                                                                                                          | It sends `GroupSeen` to its leader, naming the other leader and its epoch, and again `SILENCE_TIMEOUT` later while it still hears that group, the named device's latest `Heartbeat` still naming itself as leader, and no merge has started ([Two groups meet](#epochs-and-leaders)); the leader drops a `GroupSeen` naming a device whose last `Heartbeat` names another leader.                                                                                                                                                                                                                                                                                                                                                                   |
-| A `GroupSeen` on the leader                                                                                                                                                                                              | With no merge under way, step 1, as if it had heard that leader itself, at once even while it catches up: the named leader counts among the live leaders that it hears, and the rule of pairs applies, so that it starts only when its own identifier is smaller than that of every live leader it hears, with the smallest of them, and otherwise waits for a summary that names it. Dropped when it names the leader itself, during another merge, when it names the leader and epoch of a summary still in its records of a merge (step 4), or when the named device's last `Heartbeat` that it heard names another leader than that device, this leader or any other: it does not lead. A device that does not lead drops every `GroupSeen`.    |
-| A `JoinRequest` or a `ResyncRequest` from a participant of the other group, while the kept leader of the merge catches up                                                                                                | Dropped: its `JOIN_RETRY` or resync timer sends it again, and once caught up, the kept leader numbers the merge's entries and sends the merge `Snapshot` (step 4).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| A member of the other summary that the kept leader's replica does not hold                                                                                                                                               | Admitted in the other group during the split: numbered `participant-joined`, with the summary's display name, a new default for a default name already used, and its `realAddress`, after the `participant-rejoined` entries and the `participant-left` entries of the other summary's `left`, last in seniority. Over the app's maximum, counted after the other summary's `left`, the newest first, it is neither named nor numbered but listed in the kept leader's `EpochStarted`'s `refused`, sent again to it on its `ResyncRequest` or `JoinRequest`; accepted only from the kept leader of the merge decided, above both summaries' epochs, it makes the device send `Leave`, forget the session and show `fullAfterMerge` (step 4).        |
-| Another leader's `GroupSummary`, from a member, with no merge under way                                                                                                                                                  | A leader starts step 1 on it when it names this leader in `to`, its sender as partner, and drops it otherwise; a follower keeps it aside for `SILENCE_TIMEOUT`, for the merge that its own leader's summary starts, and tells its leader with `GroupSeen` (step 1, pairs).                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| Another leader's `GroupSummary` during a merge, or one that names another leader in `to`                                                                                                                                 | A leader drops a third leader's summary, and one naming another leader with no merge under way; a follower keeps aside the latest summary of each leader and decides only on its own leader's latest summary and the summary of the partner it names, when they name each other (step 1, pairs).                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| A leader's partner whose summary or `Heartbeat` (`merging`) names another partner                                                                                                                                        | The leader is unpaired: it drops its merge, and starts one again when the groups still meet, under the rule of pairs; three groups or more merge one pair after another (step 1, pairs).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| Leaders that meet without a `JoinRequest`                                                                                                                                                                                | Only a leader whose identifier is smaller than that of every live leader it hears starts a merge, with the smallest of them, once that leader's `Heartbeat` names no partner in `merging`; every other leader waits for a summary that names it in `to` (step 1, pairs). The kept leader starts an epoch one above the highest it knows.                                                                                                                                                                                                                                                                                                                                                                                                            |
-| A follower's merge under way, not decided yet                                                                                                                                                                            | It keeps the latest summary of each leader, and ends its part undecided when its leader's `Heartbeat` names no partner in `merging`, or `SILENCE_TIMEOUT` after its leader's latest summary without the partner's; then it sends `GroupSeen` again if the groups still meet (step 1).                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| A participant in both summaries of a decided merge, or in neither                                                                                                                                                        | In both: it counts in the kept leader's own list only, which gives it no `participant-rejoined`, no merge `Snapshot`, no record and no role as source; it follows the `EpochStarted` and resyncs if its log diverged; without that `EpochStarted` `JOIN_RETRY` after the decision, it sends `ResyncRequest` to the kept leader, again after each such wait, and the kept leader answers a member that its merge `EpochStarted` names, in an epoch below it, with that `EpochStarted` again, with `to` (step 4). In neither: it treats itself as disconnected, starts an epoch of its own above the merge's as a group of one, and comes back by the return path (step 4).                                                                           |
-| An `Entry` from another leader of the epoch number of the leader it follows                                                                                                                                              | Drops it: two groups meet ([epoch rules](#epochs-and-leaders)), and the merge decides.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| A `Welcome` or a `Snapshot` whose `session` is not the receiving member's own                                                                                                                                            | Drops it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| A returning participant's `JoinRequest` whose `rejoin.session` is not the receiver's session                                                                                                                             | Its QR handshake participant, leader or not, answers `JoinRefused` with `otherSession` at once, before it identifies the link's peer or relays anything on it; a leader that receives one makes the same check first ([`JoinRequest`](#messages)).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| The `EpochStarted` of its own leader, kept in a merge, while a merge is under way on a follower of the kept group                                                                                                        | It follows it and ends its part of the merge, even with one summary of the two (step 4). Without that `EpochStarted`, lost, its leader's `Heartbeat` in an epoch above the summaries' ends it too, and it sends `ResyncRequest`, again at each such `Heartbeat`, which the leader answers with that `EpochStarted` again, `to` set to it (step 4).                                                                                                                                                                                                                                                                                                                                                                                                  |     |
-| A message seen before (same `from` and `id`)                                                                                                                                                                             | Drops it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| A proposal whose counter is not above the proposer's last numbered one                                                                                                                                                   | The leader drops it (DR-03).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| A proposal not numbered when the leader changes                                                                                                                                                                          | A follower resends it, with the same counter, to the new leader after `EpochStarted`, then its next kept proposals, one at a time, which keeps their order; the new leader keeps them aside until it has caught up, and a proposer that becomes the leader numbers its own kept proposals in order then ([Catching up](#catching-up), DR-03).                                                                                                                                                                                                                                                                                                                                                                                                       |
-| A member silent for `SILENCE_TIMEOUT`, whose last `LinkState` names links                                                                                                                                                | Forgets the links that it told, as if that `LinkState` listed none, until its next `LinkState`: the relays pass its messages to everyone on to each participant they have a link with, and no route goes through it ([Relays](#relays)).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| A `Heartbeat` from a member that the leader's replica lists disconnected, naming this leader in its epoch                                                                                                                | The member never stopped following it: once caught up and with no merge under way, the leader numbers `participant-rejoined` for it, with no merge; the member applies it in order, after the resync that its own gap or divergence asks for ([Epochs and leaders](#epochs-and-leaders)).                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| A message from the leader it follows that shows it leading an epoch above its own: its `Heartbeat` naming itself, its `GroupSummary`, its `JoinRequest`'s `group`, or its `EpochStarted` that does not name the receiver | With no merge under way on the receiver, that leader resumed after a reload: the receiver counts its leadership as ended at once, as at its silence, starts its election without ranking it, and the groups then meet as for any return (SC-25). With a merge under way, or one ended at that leader's `Heartbeat` in the higher epoch while it asks for the merge's `EpochStarted` again, the follower of the kept group's rule applies (step 4). A leader drops a `JoinRequest` whose `group` names it in an older epoch, whose returner ends that leadership at its messages and sends its group again at `JOIN_RETRY` ([Epochs and leaders](#epochs-and-leaders), A leader that resumed).                                                       |
-| A link that closes                                                                                                                                                                                                       | Messages in flight on it are lost; the next `Heartbeat` of its leader, on another route, shows any gap, and `ResyncRequest` fills it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| A quiet link that carries messages again                                                                                                                                                                                 | A link change, as a new link: the end on which it was quiet sends its `LinkState` again, and the other end, whose peer's `LinkState` names it again on that link, sends its own again; the routes change, so a pending proposal goes again and a new leader asks its source again ([Relays](#relays)).                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| A `ProposeAction` or an `ActionRefused` lost on a link that closes, or a `ProposeAction` with no route                                                                                                                   | The mesh runner tells the session logic when its route to a member changes or appears: a link of its own opens or closes, or a `LinkState` changes the mesh. If that member is the leader it follows, the proposer resends its pending proposal with the same counter, by the new route. The leader drops it if it numbered it already (its entry reaches the proposer as any entry does), and answers it with the same `ActionRefused` if it refused it last. No retry timer: a link that stays open loses nothing (DR-03).                                                                                                                                                                                                                        |
-| A message that fails validation, or an unknown message type                                                                                                                                                              | Drops it ([Versioning](#versioning)).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+Each situation below has its rule, the situation and what the receiver does; the
+table indexes them, with the rules of the topics above that they restate
+or rely on.
+
+| Situation                                                                                                                                                                                                                | Rule       | See also                                                                         |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------- | -------------------------------------------------------------------------------- |
+| An entry whose `n` is the next one, from the leader it follows, whose `previous` is the entry epoch of its last entry                                                                                                    | P-ORDER-01 |                                                                                  |
+| An entry whose `n` is the next one, whose `previous` is not the entry epoch of its last entry                                                                                                                            | P-ORDER-02 | P-FORK-02                                                                        |
+| An entry whose `n` is already applied, with the same entry epoch                                                                                                                                                         | P-ORDER-03 |                                                                                  |
+| An entry whose `n` is already applied, with another entry epoch                                                                                                                                                          | P-ORDER-04 | P-CATCH-09                                                                       |
+| An entry whose `n` is beyond the next one                                                                                                                                                                                | P-ORDER-05 |                                                                                  |
+| A `Heartbeat` of its leader whose last entry comes before its own                                                                                                                                                        | P-ORDER-06 | P-CATCH-09; `Heartbeat`                                                          |
+| An entry sent by a leader of an older epoch                                                                                                                                                                              | P-ORDER-07 | P-FILTER-01                                                                      |
+| An entry sent by a leader of a newer epoch that it does not follow yet                                                                                                                                                   | P-ORDER-08 | P-FOLLOW-03, P-FOLLOW-04, P-FOLLOW-06                                            |
+| A `Snapshot` from its leader, answering a resync, whose last entry its log holds                                                                                                                                         | P-ORDER-09 | P-CATCH-09; `Snapshot`                                                           |
+| An entry, or a `Snapshot`, from the kept leader of a merge, before its merge `Snapshot`                                                                                                                                  | P-ORDER-10 | P-KEPT-06, P-KEPT-07                                                             |
+| No merge `Snapshot`, and nothing from the kept leader, by any route, for `SILENCE_TIMEOUT`                                                                                                                               | P-ORDER-11 | P-VANISH-01, P-VANISH-02, P-VANISH-03, P-VANISH-04, P-VANISH-05, P-VANISH-11     |
+| An `EpochStarted` that names the device, from another participant than its kept leader, while it is decided against its own branch and has no merge `Snapshot`                                                           | P-ORDER-12 | P-FOLLOW-02, P-VANISH-03, P-VANISH-04                                            |
+| A `Heartbeat` of its own leader naming another leader, or its own leader silent, away or gone, while the device is decided against its own branch and has no merge `Snapshot`                                            | P-ORDER-13 | P-ELECT-08, P-ELECT-09, P-ELECT-10, P-VANISH-09                                  |
+| A new QR handshake that the device starts, decided against its own branch and still without its merge `Snapshot`                                                                                                         | P-ORDER-14 | P-NEWQR-01, P-NEWQR-02, P-NEWQR-03, P-NEWQR-04, P-NEWQR-05                       |
+| A `JoinRequest` with `group` from a participant that the kept leader merged in                                                                                                                                           | P-ORDER-15 | P-REPEAT-02, P-REPEAT-03                                                         |
+| A `JoinRequest` whose `group` names the receiving leader in its own epoch                                                                                                                                                | P-ORDER-16 | P-SUMMARY-05, P-SUMMARY-06                                                       |
+| A merge under way, not decided yet, on a leader, with no evidence of its partner                                                                                                                                         | P-ORDER-17 | P-SUMMARY-08, P-SUMMARY-09, P-SUMMARY-12, P-SUMMARY-14                           |
+| Two groups meeting, heard by a follower with no merge under way                                                                                                                                                          | P-ORDER-18 | P-MEET-03                                                                        |
+| A `GroupSeen` on the leader                                                                                                                                                                                              | P-ORDER-19 | P-MEET-02, P-MEET-03, P-SUMMARY-11, P-PAIR-06, P-PAIR-07, P-PAIR-08; `GroupSeen` |
+| A `JoinRequest` or a `ResyncRequest` from a participant of the other group, while the kept leader of the merge catches up                                                                                                | P-ORDER-20 | P-KEPT-03, P-CATCH-15                                                            |
+| A member of the other summary that the kept leader's replica does not hold                                                                                                                                               | P-ORDER-21 | P-KEPT-04, P-MAX-02, P-MAX-03, P-MAX-04, P-MAX-05, P-MAX-06, P-MAX-07            |
+| Another leader's `GroupSummary`, from a member, with no merge under way                                                                                                                                                  | P-ORDER-22 | P-MEET-04, P-PAIR-08, P-PAIR-10; `GroupSummary`                                  |
+| Another leader's `GroupSummary` during a merge, or one that names another leader in `to`                                                                                                                                 | P-ORDER-23 | P-PAIR-05, P-PAIR-10, P-UNDECIDED-02                                             |
+| A leader's partner whose summary or `Heartbeat` (`merging`) names another partner                                                                                                                                        | P-ORDER-24 | P-PAIR-01, P-PAIR-11                                                             |
+| Leaders that meet without a `JoinRequest`                                                                                                                                                                                | P-ORDER-25 | P-PAIR-06, P-PAIR-07, P-PAIR-08, P-PAIR-09, P-KEPT-01                            |
+| A follower's merge under way, not decided yet                                                                                                                                                                            | P-ORDER-26 | P-UNDECIDED-02, P-UNDECIDED-03                                                   |
+| A participant in both summaries of a decided merge, or in neither                                                                                                                                                        | P-ORDER-27 | P-BOTH-02, P-BOTH-03, P-BOTH-04, P-BOTH-05                                       |
+| An `Entry` from another leader of the epoch number of the leader it follows                                                                                                                                              | P-ORDER-28 | P-FOLLOW-08                                                                      |
+| A `Welcome` or a `Snapshot` whose `session` is not the receiving member's own                                                                                                                                            | P-ORDER-29 | [Session identifier](#identifiers-and-values)                                    |
+| A returning participant's `JoinRequest` whose `rejoin.session` is not the receiver's session                                                                                                                             | P-ORDER-30 | `JoinRequest`                                                                    |
+| The `EpochStarted` of its own leader, kept in a merge, while a merge is under way on a follower of the kept group                                                                                                        | P-ORDER-31 | P-KEPTGROUP-01, P-KEPTGROUP-02, P-KEPTGROUP-03, P-KEPTGROUP-04                   |
+| A message seen before (same `from` and `id`)                                                                                                                                                                             | P-ORDER-32 | [Envelope](#envelope) `id`                                                       |
+| A proposal whose counter is not above the proposer's last numbered one                                                                                                                                                   | P-ORDER-33 | P-CATCH-13; `ProposeAction`                                                      |
+| A proposal not numbered when the leader changes                                                                                                                                                                          | P-ORDER-34 | P-CATCH-11, P-CATCH-12; `EpochStarted`                                           |
+| A member silent for `SILENCE_TIMEOUT`, whose last `LinkState` names links                                                                                                                                                | P-ORDER-35 | P-RELAY-07                                                                       |
+| A `Heartbeat` from a member that the leader's replica lists disconnected, naming this leader in its epoch                                                                                                                | P-ORDER-36 | P-NEVERLEFT-02, P-NEVERLEFT-03                                                   |
+| A message from the leader it follows that shows it leading an epoch above its own: its `Heartbeat` naming itself, its `GroupSummary`, its `JoinRequest`'s `group`, or its `EpochStarted` that does not name the receiver | P-ORDER-37 | P-RESUME-01, P-RESUME-02, P-RESUME-03, P-RESUME-04, P-RESUME-05, P-KEPTGROUP-04  |
+| A link that closes                                                                                                                                                                                                       | P-ORDER-38 |                                                                                  |
+| A quiet link that carries messages again                                                                                                                                                                                 | P-ORDER-39 | P-RELAY-12                                                                       |
+| A `ProposeAction` or an `ActionRefused` lost on a link that closes, or a `ProposeAction` with no route                                                                                                                   | P-ORDER-40 | `ProposeAction`, `ActionRefused`                                                 |
+| A message that fails validation, or an unknown message type                                                                                                                                                              | P-ORDER-41 | P-TRANS-03, P-VERSION-09                                                         |
+
+### Receiver rules
+
+**P-ORDER-01.** An entry whose `n` is the next one, from the leader it
+follows, whose `previous` is the entry epoch of its last entry: applies it
+and saves the replica.
+
+**P-ORDER-02.** An entry whose `n` is the next one, whose `previous` is not
+the entry epoch of its last entry: its log diverged before that entry, for
+example its last entry numbered by a former leader that the new leader's log
+does not hold, and the new leader's entry at that number missed; or the
+entry is the foreign one: does not apply it, keeps it aside with the later
+ones, and sends `ResyncRequest` (Raft's log matching,
+[Choices](#choices-and-the-options-not-taken)). A `Snapshot` answers when
+its log diverged; `Entries` answer when the leader's log holds its last
+entry: it applies them, and drops a kept entry that still does not follow.
+
+**P-ORDER-03.** An entry whose `n` is already applied, with the same entry
+epoch: drops it: a duplicate, for example after a route change.
+
+**P-ORDER-04.** An entry whose `n` is already applied, with another entry
+epoch: its log diverged, for example one that went further than a new
+leader's ([Catching up](#catching-up)): sends `ResyncRequest`, which a
+`Snapshot` answers.
+
+**P-ORDER-05.** An entry whose `n` is beyond the next one: keeps it aside,
+with the later ones, and sends `ResyncRequest` to its leader; applies the
+kept entries once the `Entries` or the `Snapshot` that answer it fill the
+gap.
+
+**P-ORDER-06.** A `Heartbeat` of its leader whose last entry comes before
+its own: its log went further than its leader's, for example with entries
+that only a source given up on held ([Catching up](#catching-up)): sends
+`ResyncRequest`, which a `Snapshot` answers.
+
+**P-ORDER-07.** An entry sent by a leader of an older epoch: drops it
+(SC-20).
+
+**P-ORDER-08.** An entry sent by a leader of a newer epoch that it does not
+follow yet: keeps it aside, with the `EpochStarted` kept aside from that
+leader ([epoch rules](#epochs-and-leaders)), and applies it once it follows
+that leader; drops it if the epoch rules decide against that leader.
+
+**P-ORDER-09.** A `Snapshot` from its leader, answering a resync, whose last
+entry its log holds: drops it when every entry of its log after that one was
+numbered in the sender's own entry epoch: a late answer, or one crossing a
+second request, that the entries since made needless, and that would cut its
+log back and tell of lost actions that the next `Entries` bring back.
+Otherwise, some of those entries numbered by a former leader, such as
+entries that only a source given up on held ([Catching up](#catching-up)),
+it adopts it, which cuts its log back.
+
+**P-ORDER-10.** An entry, or a `Snapshot`, from the kept leader of a merge,
+before its merge `Snapshot`: A participant of the discarded branch keeps the
+entries aside and sends no `ResyncRequest`; the first `Snapshot` in the
+merge's epoch is the merge's ([Linking groups again](#step-4-kept-leader),
+step 4); without it `JOIN_RETRY` after the decision, it sends
+`ResyncRequest`, again after each such wait, and the `Snapshot` that answers
+is the merge's.
+
+**P-ORDER-11.** No merge `Snapshot`, and nothing from the kept leader, by
+any route, for `SILENCE_TIMEOUT`: the device decided against its own branch
+abandons the merge, whether or not it sent a `ResyncRequest`, before any
+election: it forgets the kept leader and the decision, drops what it kept
+aside from it, keeps its own log. A leader, or a device that had followed
+the merge's epoch, then leads an epoch of its own at once, never an
+election, above the merge's: naming itself and the members whose latest
+`Heartbeat` names it as their leader, none for a device that followed
+another leader before the merge. A follower that still follows and hears its
+own leader keeps following it, starts nothing, and follows that leader's new
+epoch; one whose leader is silent too leads alone. A returner is back in
+SC-23's state (step 4).
+
+**P-ORDER-12.** An `EpochStarted` that names the device, from another
+participant than its kept leader, while it is decided against its own branch
+and has no merge `Snapshot`: dropped: it follows no member of the kept
+group, whose branch it does not hold yet; once it abandons the merge, its
+group meets the kept group as another group (step 4). From its own leader,
+which it still follows, it abandons the merge first, as at the kept leader's
+silence, then follows it.
+
+**P-ORDER-13.** A `Heartbeat` of its own leader naming another leader, or
+its own leader silent, away or gone, while the device is decided against its
+own branch and has no merge `Snapshot`: no election (step 4). A `Heartbeat`
+naming the kept leader, in the merge's epoch or a later one, means the
+merge's `EpochStarted` was lost: the `JOIN_RETRY` `ResyncRequest` gets its
+merge `Snapshot`, or that `EpochStarted` again; the kept leader silent, the
+device abandons the merge.
+
+**P-ORDER-14.** A new QR handshake that the device starts, decided against
+its own branch and still without its merge `Snapshot`: "Read a code",
+"Invite someone" or an offer opened, not a later step of a handshake on
+screen: it abandons the merge before its new `JoinRequest`'s summary is
+taken, as at the kept leader's silence, then starts an epoch of its own at
+once, above the merge's, never an election, whether or not it hears the kept
+leader. It says nothing and ends no screen (step 4).
+
+**P-ORDER-15.** A `JoinRequest` with `group` from a participant that the
+kept leader merged in: A repeat only when its `group` has the epoch, leader
+and `lastSequence` of the summary merged: its own summary and its `Snapshot`
+go again. Otherwise a new merge starts (step 4). The record goes once a
+`Heartbeat` of that participant shows a last entry in the merge's entry
+epoch or a later one, or once it is numbered disconnected.
+
+**P-ORDER-16.** A `JoinRequest` whose `group` names the receiving leader in
+its own epoch: A participant that still follows it read a code: no merge;
+the leader answers with its own `GroupSummary`, with no `to`, and the
+returner ends its merge on that answer only (step 1). A summary of its
+leader with a `to` is a real merge, in which it takes its part as a
+follower.
+
+**P-ORDER-17.** A merge under way, not decided yet, on a leader, with no
+evidence of its partner: the leader drops the merge `SILENCE_TIMEOUT` after
+its own summary without its partner's summary naming it in `to` or its
+partner's `Heartbeat` naming it in `merging`, then `SILENCE_TIMEOUT` after
+the last of them, and starts again while the groups still meet. This covers
+a summary lost on a link that closes, one that the partner dropped during
+its own merge or its catching up as kept leader, and a partner that vanished
+or stopped leading; neither a participant's presence nor another leader's
+`Heartbeat` keeps the merge, nor a returner's presence for a merge that its
+view started (step 1). Once decided against its own branch, the row above
+applies.
+
+**P-ORDER-18.** Two groups meeting, heard by a follower with no merge under
+way: it sends `GroupSeen` to its leader, naming the other leader and its
+epoch, and again `SILENCE_TIMEOUT` later while it still hears that group,
+the named device's latest `Heartbeat` still naming itself as leader, and no
+merge has started ([Two groups meet](#two-groups-meet)); the leader drops
+a `GroupSeen` naming a device whose last `Heartbeat` names another leader.
+
+**P-ORDER-19.** A `GroupSeen` on the leader: with no merge under way, step
+1, as if it had heard that leader itself, at once even while it catches up:
+the named leader counts among the live leaders that it hears, and the rule
+of pairs applies, so that it starts only when its own identifier is smaller
+than that of every live leader it hears, with the smallest of them, and
+otherwise waits for a summary that names it. Dropped when it names the
+leader itself, during another merge, when it names the leader and epoch of a
+summary still in its records of a merge (step 4), or when the named device's
+last `Heartbeat` that it heard names another leader than that device, this
+leader or any other: it does not lead. A device that does not lead drops
+every `GroupSeen`.
+
+**P-ORDER-20.** A `JoinRequest` or a `ResyncRequest` from a participant of
+the other group, while the kept leader of the merge catches up: dropped: its
+`JOIN_RETRY` or resync timer sends it again, and once caught up, the kept
+leader numbers the merge's entries and sends the merge `Snapshot` (step 4).
+
+**P-ORDER-21.** A member of the other summary that the kept leader's replica
+does not hold: admitted in the other group during the split: numbered
+`participant-joined`, with the summary's display name, a new default for a
+default name already used, and its `realAddress`, after the
+`participant-rejoined` entries and the `participant-left` entries of the
+other summary's `left`, last in seniority. Over the app's maximum, counted
+after the other summary's `left`, the newest first, it is neither named nor
+numbered but listed in the kept leader's `EpochStarted`'s `refused`, sent
+again to it on its `ResyncRequest` or `JoinRequest`; accepted only from the
+kept leader of the merge decided, above both summaries' epochs, it makes the
+device send `Leave`, forget the session and show `fullAfterMerge` (step 4).
+
+**P-ORDER-22.** Another leader's `GroupSummary`, from a member, with no
+merge under way: A leader starts step 1 on it when it names this leader in
+`to`, its sender as partner, and drops it otherwise; a follower keeps it
+aside for `SILENCE_TIMEOUT`, for the merge that its own leader's summary
+starts, and tells its leader with `GroupSeen` (step 1, pairs).
+
+**P-ORDER-23.** Another leader's `GroupSummary` during a merge, or one that
+names another leader in `to`: A leader drops a third leader's summary, and
+one naming another leader with no merge under way; a follower keeps aside
+the latest summary of each leader and decides only on its own leader's
+latest summary and the summary of the partner it names, when they name each
+other (step 1, pairs).
+
+**P-ORDER-24.** A leader's partner whose summary or `Heartbeat` (`merging`)
+names another partner: the leader is unpaired: it drops its merge, and
+starts one again when the groups still meet, under the rule of pairs; three
+groups or more merge one pair after another (step 1, pairs).
+
+**P-ORDER-25.** Leaders that meet without a `JoinRequest`: only a leader
+whose identifier is smaller than that of every live leader it hears starts a
+merge, with the smallest of them, once that leader's `Heartbeat` names no
+partner in `merging`; every other leader waits for a summary that names it
+in `to` (step 1, pairs). The kept leader starts an epoch one above the
+highest it knows.
+
+**P-ORDER-26.** A follower's merge under way, not decided yet: it keeps the
+latest summary of each leader, and ends its part undecided when its leader's
+`Heartbeat` names no partner in `merging`, or `SILENCE_TIMEOUT` after its
+leader's latest summary without the partner's; then it sends `GroupSeen`
+again if the groups still meet (step 1).
+
+**P-ORDER-27.** A participant in both summaries of a decided merge, or in
+neither: in both: it counts in the kept leader's own list only, which gives
+it no `participant-rejoined`, no merge `Snapshot`, no record and no role as
+source; it follows the `EpochStarted` and resyncs if its log diverged;
+without that `EpochStarted` `JOIN_RETRY` after the decision, it sends
+`ResyncRequest` to the kept leader, again after each such wait, and the kept
+leader answers a member that its merge `EpochStarted` names, in an epoch
+below it, with that `EpochStarted` again, with `to` (step 4). In neither: it
+treats itself as disconnected, starts an epoch of its own above the merge's
+as a group of one, and comes back by the return path (step 4).
+
+**P-ORDER-28.** An `Entry` from another leader of the epoch number of the
+leader it follows: drops it: two groups meet ([epoch
+rules](#epochs-and-leaders)), and the merge decides.
+
+**P-ORDER-29.** A `Welcome` or a `Snapshot` whose `session` is not the
+receiving member's own: drops it.
+
+**P-ORDER-30.** A returning participant's `JoinRequest` whose
+`rejoin.session` is not the receiver's session: its QR handshake
+participant, leader or not, answers `JoinRefused` with `otherSession` at
+once, before it identifies the link's peer or relays anything on it; a
+leader that receives one makes the same check first
+([`JoinRequest`](#messages)).
+
+**P-ORDER-31.** The `EpochStarted` of its own leader, kept in a merge, while
+a merge is under way on a follower of the kept group: it follows it and ends
+its part of the merge, even with one summary of the two (step 4). Without
+that `EpochStarted`, lost, its leader's `Heartbeat` in an epoch above the
+summaries' ends it too, and it sends `ResyncRequest`, again at each such
+`Heartbeat`, which the leader answers with that `EpochStarted` again, `to`
+set to it (step 4).
+
+**P-ORDER-32.** A message seen before (same `from` and `id`): drops it.
+
+**P-ORDER-33.** A proposal whose counter is not above the proposer's last
+numbered one: the leader drops it (DR-03).
+
+**P-ORDER-34.** A proposal not numbered when the leader changes: A follower
+resends it, with the same counter, to the new leader after `EpochStarted`,
+then its next kept proposals, one at a time, which keeps their order; the
+new leader keeps them aside until it has caught up, and a proposer that
+becomes the leader numbers its own kept proposals in order then ([Catching
+up](#catching-up), DR-03).
+
+**P-ORDER-35.** A member silent for `SILENCE_TIMEOUT`, whose last
+`LinkState` names links: forgets the links that it told, as if that
+`LinkState` listed none, until its next `LinkState`: the relays pass its
+messages to everyone on to each participant they have a link with, and no
+route goes through it ([Relays](#relays)).
+
+**P-ORDER-36.** A `Heartbeat` from a member that the leader's replica lists
+disconnected, naming this leader in its epoch: the member never stopped
+following it: once caught up and with no merge under way, the leader numbers
+`participant-rejoined` for it, with no merge; the member applies it in
+order, after the resync that its own gap or divergence asks for ([Epochs and
+leaders](#epochs-and-leaders)).
+
+**P-ORDER-37.** A message from the leader it follows that shows it leading
+an epoch above its own: its `Heartbeat` naming itself, its `GroupSummary`,
+its `JoinRequest`'s `group`, or its `EpochStarted` that does not name the
+receiver: with no merge under way on the receiver, that leader resumed after
+a reload: the receiver counts its leadership as ended at once, as at its
+silence, starts its election without ranking it, and the groups then meet as
+for any return (SC-25). With a merge under way, or one ended at that
+leader's `Heartbeat` in the higher epoch while it asks for the merge's
+`EpochStarted` again, the follower of the kept group's rule applies (step
+4). A leader drops a `JoinRequest` whose `group` names it in an older epoch,
+whose returner ends that leadership at its messages and sends its group
+again at `JOIN_RETRY` ([Epochs and leaders](#a-leader-that-resumed), A leader
+that resumed).
+
+**P-ORDER-38.** A link that closes: messages in flight on it are lost; the
+next `Heartbeat` of its leader, on another route, shows any gap, and
+`ResyncRequest` fills it.
+
+**P-ORDER-39.** A quiet link that carries messages again: A link change, as
+a new link: the end on which it was quiet sends its `LinkState` again, and
+the other end, whose peer's `LinkState` names it again on that link, sends
+its own again; the routes change, so a pending proposal goes again and a new
+leader asks its source again ([Relays](#relays)).
+
+**P-ORDER-40.** A `ProposeAction` or an `ActionRefused` lost on a link that
+closes, or a `ProposeAction` with no route: the mesh runner tells the
+session logic when its route to a member changes or appears: a link of its
+own opens or closes, or a `LinkState` changes the mesh. If that member is
+the leader it follows, the proposer resends its pending proposal with the
+same counter, by the new route. The leader drops it if it numbered it
+already (its entry reaches the proposer as any entry does), and answers it
+with the same `ActionRefused` if it refused it last. No retry timer: a link
+that stays open loses nothing (DR-03).
+
+**P-ORDER-41.** A message that fails validation, or an unknown message type:
+drops it ([Versioning](#versioning)).
 
 ## Choices and the options not taken
 
@@ -1426,37 +1974,40 @@ as a newcomer, its language and sound choice kept (DR-10).
 
 ## Versioning
 
-- Two devices are compatible when each one's `PROTOCOL_VERSION` is at least
-  the other's `OLDEST_COMPATIBLE`. The Protocol component offers
-  `isCompatible(own, other)` and `whoMustUpdate(own, other)`, each with both
-  values.
-- The check happens on the connection data, before any link: their first two
-  bytes are their maker's two values (SC-13), read before the rest is decoded
-  ([Connection data](#connection-data)).
-  - A newcomer that reads an incompatible offer shows the refusal and, as its
-    answer, a refusal code: its two values and the kind "refusal", nothing
-    more.
-  - The participant that reads a refusal code, or an incompatible answer,
-    shows the refusal too.
-  - Both devices say which one must update: the one whose version is below the
-    other's `OLDEST_COMPATIBLE` (SC-13). The update happens at the next start
-    of Qrew (DR-09).
-  - A forwarded handshake checks the same way; an incompatible pair stays
-    unlinked, and a relay carries their messages if both are compatible with
-    it.
-- A page reload can bring a newer build; the device comes back through a QR
-  handshake, which checks it again (SC-25). A saved session that fails
-  validation, such as one saved by a build of an older version, counts as
-  no saved session: the device does not resume, and keeps its language and
-  sound choice (DR-10).
-- A later version may add a message type or an optional body field and keep
-  `OLDEST_COMPATIBLE`, if older devices can ignore it: receivers drop unknown
-  types and ignore unknown fields. Any other change raises
-  `OLDEST_COMPATIBLE`.
-- A later version may change the connection data only after their third
-  byte, and keeps the frame that `readVersions` checks: the two version bytes,
-  the third byte's kind bits and zero high bits, and the sizes (exactly three
-  bytes for a refusal, at least 71 bytes otherwise).
+- **P-VERSION-01.** Two devices are compatible when each one's
+  `PROTOCOL_VERSION` is at least the other's `OLDEST_COMPATIBLE`. The
+  Protocol component offers `isCompatible(own, other)` and
+  `whoMustUpdate(own, other)`, each with both values.
+- **P-VERSION-02.** The check happens on the connection data, before any
+  link: their first two bytes are their maker's two values (SC-13), read
+  before the rest is decoded ([Connection data](#connection-data)).
+  - **P-VERSION-03.** A newcomer that reads an incompatible offer shows the
+    refusal and, as its answer, a refusal code: its two values and the kind
+    "refusal", nothing more.
+  - **P-VERSION-04.** The participant that reads a refusal code, or an
+    incompatible answer, shows the refusal too.
+  - **P-VERSION-05.** Both devices say which one must update: the one whose
+    version is below the other's `OLDEST_COMPATIBLE` (SC-13). The update
+    happens at the next start of Qrew (DR-09).
+  - **P-VERSION-06.** A forwarded handshake checks the same way; an
+    incompatible pair stays unlinked, and a relay carries their messages if
+    both are compatible with it.
+- **P-VERSION-07.** A page reload can bring a newer build; the device comes
+  back through a QR handshake, which checks it again (SC-25).
+
+  **P-VERSION-08.** A saved session that fails validation, such as one saved
+  by a build of an older version, counts as no saved session: the device
+  does not resume, and keeps its language and sound choice (DR-10).
+
+- **P-VERSION-09.** A later version may add a message type or an optional
+  body field and keep `OLDEST_COMPATIBLE`, if older devices can ignore it:
+  receivers drop unknown types and ignore unknown fields. Any other change
+  raises `OLDEST_COMPATIBLE`.
+- **P-VERSION-10.** A later version may change the connection data only
+  after their third byte, and keeps the frame that `readVersions` checks:
+  the two version bytes, the third byte's kind bits and zero high bits, and
+  the sizes (exactly three bytes for a refusal, at least 71 bytes
+  otherwise).
 
 ## Privacy
 
@@ -1468,12 +2019,14 @@ as a newcomer, its language and sound choice kept (DR-10).
 | App actions and app state                                                                                           | Every participant of the session.                                                                                                                                                                                                                                                                                                                             |
 | Language, sound and vibration choice                                                                                | Nobody: they stay in the device's saved record.                                                                                                                                                                                                                                                                                                               |
 
-- Data channels are encrypted by DTLS, between participants only. No message
-  goes to any server: no ICE server is configured (D-14, K2).
-- Participants trust each other: being in the same room and reading a code is
-  the only trust needed ([OUT-02](../00-framing/scope.md)). A participant could
-  claim another's identifier when coming back; this is accepted, as no goal
-  asks for protection between participants.
-- The saved record stays on the device. `Leave` removes the session from it
-  and keeps the language and the sound and vibration choice; when the last
-  participant leaves, the session ends (SC-29, SC-30).
+- **P-PRIVACY-01.** Data channels are encrypted by DTLS, between
+  participants only. No message goes to any server: no ICE server is
+  configured (D-14, K2).
+- **P-PRIVACY-02.** Participants trust each other: being in the same room
+  and reading a code is the only trust needed
+  ([OUT-02](../00-framing/scope.md)). A participant could claim another's
+  identifier when coming back; this is accepted, as no goal asks for
+  protection between participants.
+- **P-PRIVACY-03.** The saved record stays on the device. `Leave` removes
+  the session from it and keeps the language and the sound and vibration
+  choice; when the last participant leaves, the session ends (SC-29, SC-30).

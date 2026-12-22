@@ -516,6 +516,12 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Message protocol: each normative rule outside the tables is a paragraph
+  with a stable ID (`P-ELECT-03`, 238 rules), under a heading of its topic
+  (the election, the steps of linking groups again and their cases), word
+  for word; the ordering table cites its rules, whose text follows it, and
+  the topic rules they restate. The `architecture-and-adr` skill asks for
+  rule IDs.
 - Traceability matrix: each table names a row's test files by level only,
   and the row's ID links to a section under it with the test titles and
   notes, a scenario's diagrams and mockups and what a rule checks, word
