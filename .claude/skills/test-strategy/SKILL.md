@@ -141,7 +141,11 @@ decisions ask for from the Confirmation sections of the ADRs.
     in Step 5, then the real ones from Step 6; and its status, planned or
     written (CI keeps written tests passing). Then one table for the success
     criteria, one for the rules, decisions and requirements of item 7, and one
-    for the risks of item 8, with the same columns where they apply.
+    for the risks of item 8, with the same columns where they apply. Keep
+    each table short: its test cell names the files by level only, and the
+    row's ID links to a section under the table (`### <ID>`) that gives the
+    test titles and notes, a scenario's diagrams and mockups, and what a
+    rule checks; `scripts/check-traceability.mjs` reads the tables.
 15. **Just enough.** No level, tool, double or check that no scenario,
     criterion, rule, decision or risk needs.
 

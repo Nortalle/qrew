@@ -1,9 +1,12 @@
 // ADR-0027 and the strategy's "Placement and naming": the traceability matrix
-// and the tests agree.
+// and the tests agree. A matrix's tables name each row's test files; the
+// titles and notes in the sections under them are not read.
 // - A row marked written whose test cell names a test file has a test that
 //   cites its ID: a test title `<ID>: ...` (several IDs: `K6, ADR-0019: ...`),
 //   or, for a feature file, the scenario's tag selected for the end-to-end run.
 // - Every ID that a test title cites is a row of a matrix.
+// - Reported, not failed: each test file whose titles cite an ID that the
+//   ID's rows do not name in their test cell.
 // - The end-to-end selection holds exactly the written rows that name a
 //   feature file, and the desktop selection is part of it.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -24,7 +27,7 @@ function appMatrices() {
     .filter((matrix) => existsSync(matrix));
 }
 
-/** The rows of every table of a matrix whose first cell starts with an ID. */
+/** The rows of every table of a matrix whose first cell starts with an ID, or links to it. */
 function rows(matrix) {
   const lines = readFileSync(matrix, 'utf8').split('\n');
   const found = [];
@@ -42,7 +45,8 @@ function rows(matrix) {
       header = cells;
       return;
     }
-    const id = new RegExp(`^(${ID})\\b`).exec(cells[0] ?? '')?.[1];
+    const first = (cells[0] ?? '').replace(/^\[([^\]]*)\]\([^)]*\)/, '$1');
+    const id = new RegExp(`^(${ID})\\b`).exec(first)?.[1];
     if (header === undefined || id === undefined) return;
     const column = (...names) => cells[header.findIndex((name) => names.includes(name))] ?? '';
     found.push({ id, matrix, tests: column('Tests', 'Test'), status: column('Status') });
@@ -107,6 +111,17 @@ for (const { id, matrix, tests, status } of all) {
 for (const { id, file } of cited) {
   if (!ids.has(id)) problems.push(`${file}: a test cites ${id}, which no matrix row has`);
 }
+const unnamed = [
+  ...new Set(
+    cited
+      .filter(
+        ({ id, file }) =>
+          all.some((row) => row.id === id) &&
+          !all.some((row) => row.id === id && row.tests.includes(`\`${file}\``)),
+      )
+      .map(({ id, file }) => `${id}: ${file}`),
+  ),
+];
 for (const id of WRITTEN) {
   const row = all.find((candidate) => candidate.id === id && FEATURE_FILE.test(candidate.tests));
   if (row?.status !== 'written')
@@ -122,6 +137,11 @@ for (const id of DESKTOP) {
 console.log(
   `Matrix rows: ${ids.size}; written: ${all.filter(({ status }) => status === 'written').length}; IDs cited by test titles: ${citedIds.size}`,
 );
+if (unnamed.length > 0) {
+  console.log(
+    `Test files citing an ID whose row does not name them (reported, not failed): ${unnamed.length}\n${unnamed.join('\n')}`,
+  );
+}
 if (problems.length > 0) {
   console.error([...new Set(problems)].join('\n'));
   process.exit(1);
