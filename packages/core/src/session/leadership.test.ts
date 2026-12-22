@@ -1445,9 +1445,11 @@ describe('SessionLogic, two groups that meet', () => {
   });
 });
 
-/** The partner that each Heartbeat sent names in `merging`, or none. */
+/** The partner that each Heartbeat of a leader's own names in `merging`, or none; not those it relays. */
 const mergingOf = (sent: readonly Sent[]) =>
-  sent.flatMap(({ t, body }) => (t === 'Heartbeat' ? [body['merging'] ?? null] : []));
+  sent.flatMap(({ t, from, body }) =>
+    t === 'Heartbeat' && body['leader'] === from ? [body['merging'] ?? null] : [],
+  );
 
 describe('SessionLogic, GroupSeen', () => {
   it("SC-28: a follower with no merge under way that hears a member following another leader sends its leader `GroupSeen` with that leader and epoch, and none once its leader's summary has started a merge; a leader drops a `GroupSeen` that names itself, and one whose named leader's last `Heartbeat` names this leader in its epoch; a device that does not lead drops a `GroupSeen`", async () => {
@@ -1531,5 +1533,90 @@ describe('SessionLogic, GroupSeen', () => {
       body: { leader: idOf(dan), epoch: epoch(2) },
     });
     expect(typesOf(after())).not.toContain('GroupSummary');
+  });
+});
+
+/** A Heartbeat of this member as the leader of its own group in that epoch, naming a partner in `merging`. */
+const leading = (member: TestDevice, merging?: TestDevice): Message => ({
+  t: 'Heartbeat',
+  body: {
+    leader: idOf(member),
+    ...lastBody(member),
+    ...(merging === undefined ? {} : { merging: idOf(merging) }),
+  },
+});
+
+describe('SessionLogic, pairs', () => {
+  it("SC-28, pairs: a leader's summary names its partner in `to` and its `Heartbeat` names it in `merging` until the merge ends; without a `JoinRequest`, only the leader with the smaller identifier starts, the other on a summary that names it; a leader drops a summary naming another leader, a third leader's during a merge, and starts no merge with a leader whose `Heartbeat` names another partner; a leader whose partner's summary or `Heartbeat` names another partner drops its merge and starts again once that leader names none; a follower decides only on its leader's latest summary and the partner's that names it", async () => {
+    const { world, ana, ben, chloe, dan } = await sessionWith(4);
+    world.network.silence('Chloe');
+    await danSilent(world);
+    const anas = sentBy(ana);
+    // One copy of each summary broadcast, which goes once on each link.
+    const summaries = () => [
+      ...new Map(
+        anas()
+          .filter(({ t }) => t === 'GroupSummary')
+          .map((one) => [JSON.stringify(one), one]),
+      ).values(),
+    ];
+    const at = (device: TestDevice, message: Message, e = 2) =>
+      arrives(world, device, device === ana ? 'Ana' : 'Ben', dan, epoch(e), message);
+    // No merge: a summary naming another leader, or a Heartbeat naming another partner, starts none.
+    at(ana, dansSummary(ana, dan, epoch(2), [dan], chloe));
+    at(ana, leading(dan, chloe));
+    await world.pass(HEARTBEAT_INTERVAL);
+    expect(summaries()).toEqual([]);
+    expect(mergingOf(anas()).at(-1)).toBeNull();
+    // Dan leads and names no partner: Ana, the smaller identifier, starts, naming Dan.
+    at(ana, leading(dan));
+    expect(summaries().map(({ body }) => body['to'])).toEqual([encodedId(dan)]);
+    await world.pass(HEARTBEAT_INTERVAL);
+    expect(mergingOf(anas()).at(-1)).toBe(encodedId(dan));
+    // A third leader's summary, Chloe's, naming Ana, is dropped during the merge.
+    arrives(world, ana, 'Ana', chloe, epoch(5), dansSummary(ana, chloe, epoch(5), [chloe], ana));
+    await world.pass(HEARTBEAT_INTERVAL);
+    expect(mergingOf(anas()).at(-1)).toBe(encodedId(dan));
+    // Dan's Heartbeat names Chloe: Ana is unpaired and drops the merge, then starts again.
+    at(ana, leading(dan, chloe));
+    await world.pass(HEARTBEAT_INTERVAL);
+    expect(mergingOf(anas()).at(-1)).toBeNull();
+    at(ana, leading(dan));
+    await world.pass(HEARTBEAT_INTERVAL);
+    expect(mergingOf(anas()).at(-1)).toBe(encodedId(dan));
+    expect(summaries()).toHaveLength(2);
+    // Ben, a follower, has Ana's summary; Chloe's, which names Ana and would win, makes no pair.
+    arrives(
+      world,
+      ben,
+      'Ben',
+      chloe,
+      epoch(5),
+      dansSummary(ana, chloe, epoch(5), [chloe, dan], ana),
+    );
+    // Dan's summary names Ana: Ana and Ben decide on that pair, Ana's group kept.
+    const summary = dansSummary(ana, dan, epoch(2), [dan], ana);
+    at(ana, summary);
+    at(ben, summary);
+    await world.pass(ELECTION_WAIT + HEARTBEAT_INTERVAL);
+    expect([follows(ben, ana), epochOf(ben), epochOf(ana)]).toEqual([true, 3, 3]);
+    expect(mergingOf(anas()).at(-1)).toBeNull();
+  });
+
+  it("SC-28, pairs: without a `JoinRequest`, the leader with the larger identifier starts no merge on another leader's `Heartbeat`, and starts one on a summary that names it, with that summary's leader as its partner", async () => {
+    const { world, ana, chloe } = await sessionWith(4);
+    split(world, ['Ana', 'Ben'], ['Chloe', 'Dan']);
+    await world.pass(10_000);
+    const chloes = sentBy(chloe);
+    arrives(world, chloe, 'Chloe', ana, epoch(1), leading(ana));
+    await world.pass(HEARTBEAT_INTERVAL);
+    expect(typesOf(chloes())).not.toContain('GroupSummary');
+    arrives(world, chloe, 'Chloe', ana, epoch(1), {
+      t: 'GroupSummary',
+      body:
+        ana.logic.replica?.session.summary([idOf(ana)], idOf(chloe)) ?? fail('expected a replica'),
+    });
+    const answer = chloes().find(({ t }) => t === 'GroupSummary') ?? fail('expected a summary');
+    expect(answer.body['to']).toBe(encodedId(ana));
   });
 });
