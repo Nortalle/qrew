@@ -228,6 +228,13 @@ and ADR-0010 for K4 and K5. The harness is how:
   violation. The same hook checks that a message appearing on the current
   screen is in a `role="status"` region and that focus does not move, and
   that on a new screen the focus is on its `h1` (I-14, the mockups' rules).
+  A new screen is a new `Screen` of the design: moving into or out of
+  `sc-23-disconnected` from or to the session screen's other states
+  (`sc-17-session-running`, `sc-02-waiting`) changes the `data-screen` but
+  not the `Screen`, so the hook checks that the focus stays where it was;
+  coming back to `sc-23-disconnected` from the QR handshake screens, a merge
+  abandoned, is a new screen, the focus on its `h1`. A message told again,
+  a new text node with the same text, counts as a change.
   A step whose own action moves the focus and changes the status at once
   (choosing a language) checks itself that the focus stays on the control it
   used, then runs the same checks without the focus comparison for that
