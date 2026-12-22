@@ -17,7 +17,8 @@ import type { VisibilityListener } from '../ports/visibility.ts';
 import { toBase64Url } from '../protocol/base64url.ts';
 import type { Envelope, Snapshot } from '../protocol/codec.ts';
 import { LEAVE_GRACE } from '../protocol/constants.ts';
-import { encodeReplica } from '../protocol/replica-encoding.ts';
+import { Invalid } from '../protocol/connection-data.ts';
+import { decodeReplica, encodeReplica } from '../protocol/replica-encoding.ts';
 import { ActionPipeline } from './action-pipeline.ts';
 import { AppAdapter } from './app-adapter.ts';
 import { HandshakeRunner } from './handshake-runner.ts';
@@ -257,10 +258,35 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
     this.mesh.closeLinks();
   }
 
+  /**
+   * The saved record gives the language, the sound and vibration choice and
+   * the session under way, if any: a record that cannot be loaded or read,
+   * one of an older build included, counts as no saved session (DR-10).
+   */
   async resumeAfterReload(): Promise<void> {
     const record = await this.ports.storage.load().catch(ignore);
     if (record !== undefined) this.record = record;
+    if (record?.session !== undefined && this.current === undefined) this.resume(record.session);
     this.show();
+  }
+
+  /**
+   * The session resumes from its saved replica, under the same participant
+   * identifier: the device hears no member until a message arrives from it,
+   * so it is disconnected from the others, its list from the saved replica,
+   * and it starts an epoch of its own before it numbers anything or sends
+   * a summary (SC-25, message protocol, Linking groups again, step 1).
+   */
+  private resume(saved: string): void {
+    const apps = new Map(this.apps.map((contract) => [contract.id, new AppAdapter(contract)]));
+    const replica = decodeReplica(saved, (appId) => apps.get(appId)?.limits());
+    const app = replica instanceof Invalid ? undefined : apps.get(replica.session.appId);
+    if (replica instanceof Invalid || app === undefined) return;
+    this.app = app;
+    this.current = replica;
+    this.mesh.resumed(replica.session.members.map(({ id }) => id));
+    if (this.hearsNoMember()) this.cutOff();
+    this.leadership.resume();
   }
 
   subscribe(listener: StateListener): Unsubscribe {

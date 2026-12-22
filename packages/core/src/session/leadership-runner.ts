@@ -505,6 +505,17 @@ export class LeadershipRunner {
     this.lead(replica);
   }
 
+  /**
+   * The session resumes from the saved record after a page reload: the
+   * device starts an epoch of its own, higher than the saved one, as the
+   * leader of its group of one, before it numbers anything or sends a
+   * summary (Linking groups again, step 1; SC-25).
+   */
+  resume(): void {
+    const replica = this.host.replica();
+    if (replica !== undefined) this.lead(replica);
+  }
+
   /** Whether a merge is under way on this device. */
   merging(): boolean {
     return this.merge !== undefined;

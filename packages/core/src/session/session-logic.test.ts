@@ -10,6 +10,7 @@ import {
   deviceIn,
   testDevice as device,
   joinThrough,
+  reloadIn,
   sessionOf,
   type TestDevice,
 } from '../testing/test-device.ts';
@@ -393,5 +394,73 @@ describe('SessionLogic, disconnected from the others', () => {
     const ana = await sessionOf(deviceIn(world, 'Ana', 1), 'Ana');
     await world.pass(SILENCE_TIMEOUT + ELECTION_WAIT);
     expect(ana.shown()?.disconnected).toBe(false);
+  });
+});
+
+describe('SessionLogic, a page reload', () => {
+  it('SC-25: a device resumed after a reload is disconnected at once, from its saved replica, and starts an epoch of its own before it numbers anything or sends a summary', async () => {
+    const { world, ana, ben } = await threeDevices();
+    const saved = ben.logic.replica;
+    if (saved === undefined) throw new Error('expected a session');
+    const again = reloadIn(world, ben, 11);
+    await again.logic.resumeAfterReload();
+    const replica = again.logic.replica;
+    expect(replica?.self).toEqual(saved.self);
+    expect(again.shown()).toMatchObject({
+      screen: 'session',
+      disconnected: true,
+      participants: [
+        { displayName: 'Ana', connected: false },
+        { displayName: 'Ben', connected: true, isLocal: true },
+        { displayName: 'Chloe', connected: false },
+      ],
+    });
+    expect(codes(again)).toEqual([]);
+    // Its own epoch, one above the saved one, as the leader of its group of one.
+    expect(leads(again)).toBe(true);
+    expect(replica?.session.epoch.number).toBe(saved.session.epoch.number + 1);
+    // What it numbered since, the others' disconnection, is all in that epoch.
+    const since = replica?.session.log.filter(({ n }) => n > saved.session.last.n) ?? [];
+    expect(since.map(({ kind }) => kind)).toEqual([
+      'participantDisconnected',
+      'participantDisconnected',
+    ]);
+    for (const { entryEpoch } of since) expect(entryEpoch.epoch).toEqual(replica?.session.epoch);
+    // The summary that its JoinRequest would carry names its own epoch and itself.
+    expect(replica?.session.summary([saved.self])).toMatchObject({
+      epoch: replica?.session.epoch,
+      leader: saved.self,
+    });
+    // The others, which no longer hear Ben, mark him disconnected.
+    await world.pass(SILENCE_TIMEOUT + HEARTBEAT_INTERVAL);
+    expect(ana.shown()?.participants.map(({ connected }) => connected)).toEqual([
+      true,
+      false,
+      true,
+    ]);
+  });
+
+  it('SC-25: a device alone in its session resumes connected, in an epoch of its own', async () => {
+    const world = new FakeWorld();
+    const ana = await sessionOf(deviceIn(world, 'Ana', 1), 'Ana');
+    const again = reloadIn(world, ana, 11);
+    await again.logic.resumeAfterReload();
+    expect(again.shown()).toMatchObject({ screen: 'session', disconnected: false });
+    expect(again.logic.replica?.session.epoch.number).toBe(2);
+  });
+
+  it('SC-25: if the save of its epoch is lost and the page reloads again, it starts the same epoch number once more', async () => {
+    const { world, ben } = await threeDevices();
+    const record = await ben.ports.storage.load();
+    const saved = ben.logic.replica?.session.epoch.number ?? 0;
+    const again = reloadIn(world, ben, 11);
+    await again.logic.resumeAfterReload();
+    const epoch = again.logic.replica?.session.epoch.number;
+    expect(epoch).toBe(saved + 1);
+    // Every save since the reload is lost.
+    if (record !== undefined) await again.ports.storage.save(record);
+    const third = reloadIn(world, again, 12);
+    await third.logic.resumeAfterReload();
+    expect(third.logic.replica?.session.epoch.number).toBe(epoch);
   });
 });

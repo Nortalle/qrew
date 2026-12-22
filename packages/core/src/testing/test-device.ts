@@ -44,6 +44,20 @@ export function deviceIn(
   return { ...fakes, logic, shown: () => shown, settle: () => world.settle() };
 }
 
+/** The device's page reloads: a new session logic on new fakes, the same storage, a Random port of this seed (K5, SC-25). */
+export function reloadIn(
+  world: FakeWorld,
+  device: TestDevice,
+  seed: number,
+  apps: readonly AppContract<Json>[] = [listApp],
+): TestDevice {
+  const fakes = world.reload(device, seed);
+  const logic = new SessionLogic(fakes.ports, apps, TEST_OFFER_PREFIX);
+  let shown: ViewState | undefined;
+  logic.subscribe({ changed: (state) => (shown = state) });
+  return { ...fakes, logic, shown: () => shown, settle: () => world.settle() };
+}
+
 /** One device alone, in a world of its own. */
 export function testDevice(storage: Storage = new MemoryStorage(), seed = 7): TestDevice {
   return deviceIn(new FakeWorld(), 'Ana', seed, [listApp], storage);

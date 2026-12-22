@@ -108,7 +108,8 @@ export class MeshRunner {
 
   /**
    * Whether something arrived from the member, by any route, within
-   * SILENCE_TIMEOUT, or it became a member since; a member away is silent
+   * SILENCE_TIMEOUT, or it became a member since, a member of a session
+   * resumed from the record excepted (resumed); a member away is silent
    * only once no route reaches it (DR-07). This device always hears itself.
    */
   isHeard(member: ParticipantId): boolean {
@@ -117,6 +118,18 @@ export class MeshRunner {
     if (this.away.has(key) && this.reaches(member)) return true;
     const last = this.lastHeard.get(key);
     return last === undefined || this.clock.now() - last < SILENCE_TIMEOUT;
+  }
+
+  /**
+   * The members of a session resumed from the saved record are not heard
+   * until a message arrives from them, so that the device starts
+   * disconnected and its leader numbers their disconnection at once (SC-25).
+   */
+  resumed(members: readonly ParticipantId[]): void {
+    for (const member of members) {
+      if (!this.isSelf(member))
+        this.lastHeard.set(toBase64Url(member.bytes), Number.NEGATIVE_INFINITY);
+    }
   }
 
   /** Whether the member's page is hidden: it sent Away, and not Back since (DR-07). */

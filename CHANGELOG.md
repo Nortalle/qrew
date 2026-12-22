@@ -453,6 +453,14 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
   each page load, before any participant or session identifier, so that
   a reloaded sender repeats no identifier that receivers still keep
   against copies (SC-25).
+- A page reload resumes the session from the saved record, under the
+  same participant identifier: the device hears no member until a
+  message arrives from it, so it shows `sc-23-disconnected` at once, its
+  list from the saved replica, and it starts an epoch of its own, above
+  the saved one, as the leader of its group of one, before it numbers
+  anything or sends a summary; it comes back as any disconnected
+  participant, through "Read a code" or an offer opened with the camera
+  app (SC-25).
 
 ### Changed
 
