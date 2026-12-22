@@ -477,6 +477,12 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Message protocol, design and slice plan: an undecided merge that
+  `GroupSeen` or another leader's message started is dropped
+  `SILENCE_TIMEOUT` after the last evidence of another live leader, not
+  while a participant is merely heard; a leader drops a `GroupSeen` about a
+  leader that follows it by now, and a device that does not lead drops
+  every `GroupSeen` (design review of 5e, F3).
 - Message protocol, design and slice plan: a merge joins a pair of groups.
   A group summary names its partner (`to`), a leader's `Heartbeat` names
   it while the merge is undecided (`merging`), only the leader with the

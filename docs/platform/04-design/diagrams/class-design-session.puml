@@ -781,8 +781,10 @@ package "session (application service)" {
     started. groupSeen, on the leader: step 1 as if it
     had heard that leader, at once even while it catches
     up; dropped when it names itself, during another
-    merge, or when it names the leader and epoch of a
-    summary in mergedIn. Over the app's maximum: at the
+    merge, when it names the leader and epoch of a
+    summary in mergedIn, or when that leader's last
+    Heartbeat names this leader in its epoch; a device
+    that does not lead drops every GroupSeen. Over the app's maximum: at the
     decision, the kept leader leaves out of EpochStarted
     and of its entries the members to be joined that do
     not fit, the last of the other summary's members
@@ -895,10 +897,15 @@ package "session (application service)" {
     election, keptLeader heard or not; the pipeline's
     mergeAbandoned, not the host's: it says nothing and
     ends no screen (step 4). On
-    the leader, a merge not decided yet whose returner
-    and other group it no longer hears for
-    SILENCE_TIMEOUT ends, so that it answers busy no
-    longer (step 1).
+    the leader, a merge not decided yet ends
+    SILENCE_TIMEOUT after the last evidence of the other
+    group, so that it answers busy no longer (step 1):
+    started by a returner, any message from the returner
+    or the other summary's members; started by GroupSeen
+    or another leader's message, a Heartbeat naming a
+    leader other than this one or such a leader's
+    EpochStarted, never mere presence (MeshRunner.isHeard
+    does not count).
   end note
   LeadershipRunner .. MergeRules
   class ActionPipeline {
