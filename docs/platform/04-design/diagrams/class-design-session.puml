@@ -681,7 +681,13 @@ package "session (application service)" {
     it to skipped and ranks again. backOf and
     heartbeat: the leader it follows, heard again
     and not away, ends an election under way; it
-    keeps following it. heartbeat: a Heartbeat
+    keeps following it. heartbeat, on a leader caught
+    up with no merge under way: a member listed
+    disconnected whose Heartbeat names it in its epoch
+    gets participant-rejoined (Session.readmit, the entry
+    sent to everyone), no merge; its own ResyncRequest,
+    answered as any member's, fills a gap first.
+    heartbeat: a Heartbeat
     from the leader it follows that names another
     leader, in a newer epoch, starts its election
     as if that leader were gone, heldEpoch first

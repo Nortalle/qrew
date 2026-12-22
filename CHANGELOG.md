@@ -513,6 +513,11 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Message protocol and design: a leader that hears a member it lists
+  disconnected, whose `Heartbeat` names this leader in its epoch, numbers
+  `participant-rejoined` for it with no merge, so that a member numbered
+  disconnected while it never stopped following its leader is no longer
+  left disconnected for good.
 - Message protocol and design: groups that meet at once merge one pair
   after another, a leader starting a merge only when its identifier is
   smaller than that of every live leader it hears, and only with the
