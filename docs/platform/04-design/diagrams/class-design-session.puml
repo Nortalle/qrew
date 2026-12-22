@@ -951,7 +951,13 @@ package "session (application service)" {
     another leader before the merge. A follower that still follows and hears
     its own leader keeps following it, starts nothing and
     follows that leader's EpochStarted; one whose leader
-    is silent too leads alone. Until then it drops any
+    is silent too leads alone. Until then it starts no
+    election (elect suppressed while decided: silenceOf,
+    awayOf, leaveOf, visible, a Heartbeat of its leader
+    naming another leader); its leader's Heartbeat
+    naming keptLeader shows the merge's EpochStarted
+    lost, which the JOIN_RETRY ResyncRequest gets again
+    (or the merge Snapshot). It also drops any
     EpochStarted but keptLeader's and, while it follows
     it, its own leader's, at which it abandons the merge
     first, then follows it. A member of the kept

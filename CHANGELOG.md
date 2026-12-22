@@ -527,6 +527,13 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
   silent too leads an epoch of its own, naming itself and the members
   whose latest `Heartbeat` names it as their leader. The discarded group
   thus stays one group rather than re-merge pair by pair.
+- Message protocol, design and slice plan: a device decided against its
+  own branch starts no election until its merge's outcome or abandon; its
+  own leader's `Heartbeat` naming the kept leader shows the merge's
+  `EpochStarted` lost, which its `JOIN_RETRY` `ResyncRequest` gets again.
+  The app contract's `participantsChanged` gets the participant as before
+  the change, one who left included, and the participants after it; the
+  join that starts the app gives `initialState` only (SC-35).
 - Message protocol, design and slice plan: a device that finds a member
   silent forgets the links that member told until its next `LinkState`,
   so that the relays pass its messages to everyone; after a split whose

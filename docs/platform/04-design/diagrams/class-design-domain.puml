@@ -216,12 +216,17 @@ package "domain (depends on nothing)" {
     + initialState(members : Participant[1..8]) : AppJson
     + validate(state : AppJson, action : Action, members : Participant[1..8]) : boolean
     + apply(state : AppJson, action : Action) : AppJson
-    + participantsChanged(state : AppJson, event : DomainEvent, members : Participant[1..8]) : AppJson
+    + participantsChanged(state : AppJson, event : DomainEvent, subject : Participant, members : Participant[1..8]) : AppJson
   }
   note bottom of AppStep
     Declared by the domain; the session logic's
     AppAdapter realizes it with the app contract,
     so the domain depends on no app.
+    participantsChanged: once the app has started,
+    at each membership entry; subject as it was
+    before the entry (a newcomer as admitted),
+    members after it. The participant-joined entry
+    that starts the app calls initialState only.
   end note
 
   class DomainEvent <<domain event>> {
