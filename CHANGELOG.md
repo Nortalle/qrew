@@ -437,6 +437,10 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Mockups, design and slice plan: a merge abandoned ends the linking screen
+  on `sc-23-disconnected` with "Could not link again. Read a code to try
+  again." ("Impossible de vous relier de nouveau. Lisez un code pour
+  réessayer."), announced, the focus on the h1.
 - Message protocol, design, mockups and slice plan: a device with a saved
   session is a returner whichever way it reads a code, the camera app's
   link included; another session refuses it, and its record is replaced

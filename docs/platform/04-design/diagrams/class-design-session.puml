@@ -392,7 +392,8 @@ package "session (application service)" {
     (bySnapshot) or its own EpochStarted;
     mergeAbandoned: this device abandoned a merge
     whose kept leader vanished: the QR handshake
-    screens end (HandshakeRunner.mergeEnded), with no
+    screens end (HandshakeRunner.mergeEnded), with
+    the status message notLinkedAgain, not
     connectedAgain, and the device stays
     disconnected (sc-23-disconnected).
     keep: the replica that a command
@@ -1077,6 +1078,8 @@ package "session (application service)" {
     and connectedAgain: an action tried while
     disconnected, and the end of it (SC-23);
     participantBack: values.name is back (SC-24).
+    notLinkedAgain: a merge that this device
+    abandoned, its kept leader gone (SC-24).
     actionsLost: a resync's Snapshot replaced
     actions of this device's own; a text of
     its own, not sc-28's, dismissible as

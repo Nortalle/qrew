@@ -1,11 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="780" height="720" viewBox="0 0 780 720" font-family="system-ui, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" width="780" height="800" viewBox="0 0 780 800" font-family="system-ui, sans-serif">
   <title>This device is disconnected from the other participants</title>
   <desc>Ben's device hears no other participant: it says that it is disconnected from the others, without saying which side lost the network, that everyone keeps their place, and how to link again: read another participant's code or show its own.</desc>
   <!-- Traces: SC-23, SC-24, SC-25, SC-37 -->
   <defs>
     <symbol id="broken" viewBox="0 0 20 20"><rect x="1" y="7" width="8" height="6" rx="3" fill="none" stroke="#1A1A1A" stroke-width="2"/><rect x="11" y="7" width="8" height="6" rx="3" fill="none" stroke="#1A1A1A" stroke-width="2"/><line x1="10" y1="1" x2="10" y2="5" stroke="#1A1A1A" stroke-width="2"/><line x1="10" y1="15" x2="10" y2="19" stroke="#1A1A1A" stroke-width="2"/></symbol>
   </defs>
-  <rect width="780" height="720" fill="#FFFFFF"/>
+  <rect width="780" height="800" fill="#FFFFFF"/>
   <text x="20" y="706" font-size="14" fill="#4D4D4D">SC-23 · Disconnected (Ben) · 360 × 640 CSS px</text>
 
   <g transform="translate(20,40)">
@@ -76,16 +76,20 @@
     <text x="414" y="424" font-size="15" font-weight="700">Focus order</text>
     <text x="414" y="444">1, 2, 6, the app's controls, 8. On arrival the</text>
     <text x="414" y="461">focus stays where it was; the status is announced.</text>
-    <text x="414" y="488" font-size="15" font-weight="700">Announcements</text>
-    <text x="414" y="508">"Disconnected from the others", without moving</text>
-    <text x="414" y="525">the focus. Once linked again, at the merge's</text>
-    <text x="414" y="542">outcome: "Connected to the others again", then</text>
-    <text x="414" y="559">sc-17-session-running (SC-24, SC-25).</text>
-    <text x="414" y="586" font-size="15" font-weight="700">Notes</text>
-    <text x="414" y="606">Shown while this device hears no other</text>
-    <text x="414" y="623">participant, and at once after a page reload</text>
-    <text x="414" y="640">(SC-25, I-12). It does not say which side lost</text>
-    <text x="414" y="657">the network: in a session of two, both devices</text>
-    <text x="414" y="674">show it, and either shows its code to the other.</text>
+    <text x="414" y="478">From sc-07-linking, the focus moves to the h1.</text>
+    <text x="414" y="505" font-size="15" font-weight="700">Announcements</text>
+    <text x="414" y="525">"Disconnected from the others", without moving</text>
+    <text x="414" y="542">the focus. Once linked again, at the merge's</text>
+    <text x="414" y="559">outcome: "Connected to the others again", then</text>
+    <text x="414" y="576">sc-17-session-running (SC-24, SC-25).</text>
+    <text x="414" y="593">A merge abandoned, its kept leader gone: "Could</text>
+    <text x="414" y="610">not link again. Read a code to try again.", once,</text>
+    <text x="414" y="627">below the status, with a warning icon (SC-24).</text>
+    <text x="414" y="654" font-size="15" font-weight="700">Notes</text>
+    <text x="414" y="674">Shown while this device hears no other</text>
+    <text x="414" y="691">participant, and at once after a page reload</text>
+    <text x="414" y="708">(SC-25, I-12). It does not say which side lost</text>
+    <text x="414" y="725">the network: in a session of two, both devices</text>
+    <text x="414" y="742">show it, and either shows its code to the other.</text>
   </g>
 </svg>
