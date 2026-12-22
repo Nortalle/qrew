@@ -182,6 +182,20 @@
   "failure_link_closed_status": "La liaison s’est fermée avant que vous ayez rejoint la session.",
   "failure_link_closed_why": "L’autre personne a peut-être annulé ou fermé Qrew, ou le réseau a été coupé.",
   "failure_link_closed_next": "Demandez à l’autre personne de montrer à nouveau le code, puis réessayez.",
+  "failure_full_after_merge_heading": "La session est devenue complète",
+  "failure_full_after_merge_title": "Session complète",
+  "failure_full_after_merge_status": [
+    {
+      "declarations": ["input max", "local maxPlural = max: plural"],
+      "selectors": ["maxPlural"],
+      "match": {
+        "maxPlural=one": "Quand les groupes ont été de nouveau reliés, la session était complète : {max} participant sur {max}.",
+        "maxPlural=other": "Quand les groupes ont été de nouveau reliés, la session était complète : {max} participants sur {max}."
+      }
+    }
+  ],
+  "failure_full_after_merge_why": "Vous faisiez partie des derniers arrivés pendant la coupure du réseau. Ce que vous avez fait dans la session a été écarté.",
+  "failure_full_after_merge_next": "Créez une nouvelle session ou rejoignez-en une autre.",
   "failure_other_session_heading": "Ce code vient d’une autre session",
   "failure_other_session_title": "Autre session",
   "failure_other_session_status": "Le code lu appartient à une autre session.",

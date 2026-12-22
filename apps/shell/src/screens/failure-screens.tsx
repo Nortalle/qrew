@@ -7,7 +7,8 @@ import { usePageTitle } from './use-page-title.ts';
 /**
  * The failures of sc-14-handshake-failure and sc-15-network-failure, each
  * with its own texts; otherSession, a return through another session's
- * code, has sc-14's layout (mockups, Failure texts).
+ * code, and fullAfterMerge, a member refused over the app's maximum when
+ * the groups are linked again, have sc-14's layout (mockups, Failure texts).
  */
 export type ExplainedFailure = Extract<
   HandshakeFailure,
@@ -18,6 +19,7 @@ export type ExplainedFailure = Extract<
   | 'linkClosedBeforeJoining'
   | 'linkFailedAfterSwap'
   | 'otherSession'
+  | 'fullAfterMerge'
 >;
 
 /** Where a failure's one primary action leads (mockups, Failure texts). */
@@ -43,6 +45,7 @@ const EXPLAINED: ReadonlySet<HandshakeFailure> = new Set<ExplainedFailure>([
   'linkClosedBeforeJoining',
   'linkFailedAfterSwap',
   'otherSession',
+  'fullAfterMerge',
 ]);
 
 /** Whether the failure has the texts of the failure screens. */
@@ -53,12 +56,14 @@ export function isExplainedFailure(failure: HandshakeFailure): failure is Explai
 /**
  * The texts of a failure, word for word from the mockups (Failure texts,
  * sc-15-network-failure); `alone`: the participant is the session's only
- * one (SC-16). Called while rendering, so that the active language applies.
+ * one (SC-16); `max`: the app's maximum, which fullAfterMerge counts.
+ * Called while rendering, so that the active language applies.
  */
 export function failureTexts(
   failure: ExplainedFailure,
   side: HandshakeView['side'],
   alone: boolean,
+  max = 0,
 ): FailureTexts {
   const newcomer = side === 'newcomer';
   switch (failure) {
@@ -135,6 +140,17 @@ export function failureTexts(
         button: m.back_to_session(),
         action: 'back',
       };
+    case 'fullAfterMerge':
+      // Refused when the groups were linked again, the device has left: back home (SC-28).
+      return {
+        heading: m.failure_full_after_merge_heading(),
+        title: m.failure_full_after_merge_title(),
+        status: m.failure_full_after_merge_status({ max }),
+        why: m.failure_full_after_merge_why(),
+        next: m.failure_full_after_merge_next(),
+        button: m.back_to_home(),
+        action: 'backHome',
+      };
     case 'linkFailedAfterSwap':
       return {
         heading: m.network_failure_heading(),
@@ -193,7 +209,12 @@ export interface FailureScreenProps {
  * open after a role swap (SC-15). On arrival the focus moves to the h1.
  */
 export function FailureScreen({ api, state, handshake, failure }: FailureScreenProps) {
-  const texts = failureTexts(failure, handshake.side, state.participants.length <= 1);
+  const texts = failureTexts(
+    failure,
+    handshake.side,
+    state.participants.length <= 1,
+    handshake.max,
+  );
   usePageTitle(texts.title);
   return (
     <HandshakeLayout

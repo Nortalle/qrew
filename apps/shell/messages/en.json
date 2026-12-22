@@ -182,6 +182,20 @@
   "failure_link_closed_status": "The link closed before you joined the session.",
   "failure_link_closed_why": "The other person may have cancelled or closed Qrew, or the network dropped.",
   "failure_link_closed_next": "Ask the other person to show the code again, then try again.",
+  "failure_full_after_merge_heading": "The session became full",
+  "failure_full_after_merge_title": "Session full",
+  "failure_full_after_merge_status": [
+    {
+      "declarations": ["input max", "local maxPlural = max: plural"],
+      "selectors": ["maxPlural"],
+      "match": {
+        "maxPlural=one": "When the groups were linked again, the session was full: {max} of {max} participant.",
+        "maxPlural=other": "When the groups were linked again, the session was full: {max} of {max} participants."
+      }
+    }
+  ],
+  "failure_full_after_merge_why": "You were among the last to join during the network split. What you did in the session was discarded.",
+  "failure_full_after_merge_next": "Create a new session, or join another one.",
   "failure_other_session_heading": "This code is from another session",
   "failure_other_session_title": "Other session",
   "failure_other_session_status": "The code you read belongs to another session.",

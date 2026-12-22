@@ -30,7 +30,7 @@ export interface HandshakeView {
   readonly rolesSwapped: boolean;
   /** On the explained screen, what it explains (SC-12, SC-13). */
   readonly failure?: HandshakeFailure;
-  /** With sessionFull only: the app's maximum that JoinRefused carries (SC-12). */
+  /** With sessionFull, the app's maximum that JoinRefused carries (SC-12); with fullAfterMerge, the app's own (SC-28). */
   readonly max?: number;
 }
 

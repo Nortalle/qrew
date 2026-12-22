@@ -494,6 +494,10 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
   A participant that still follows its leader can read a code: its view
   of its leader's group pairs with nothing. A second leader of one epoch
   number makes two groups meet instead of being followed by seniority.
+- A member refused over the app's maximum when the groups are linked
+  again shows sc-14-handshake-failure's layout with the texts of
+  `fullAfterMerge`, in English and French, and goes back to the home
+  screen (SC-28).
 
 ### Changed
 

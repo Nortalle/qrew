@@ -325,6 +325,46 @@ describe('Localization', () => {
   });
 
   it.each([
+    [
+      'en',
+      8,
+      'The session became full | Session full | When the groups were linked again, the session was full: 8 of 8 participants. | You were among the last to join during the network split. What you did in the session was discarded. | Create a new session, or join another one. | Back to the home screen',
+    ],
+    [
+      'en',
+      1,
+      'The session became full | Session full | When the groups were linked again, the session was full: 1 of 1 participant. | You were among the last to join during the network split. What you did in the session was discarded. | Create a new session, or join another one. | Back to the home screen',
+    ],
+    [
+      'fr',
+      8,
+      'La session est devenue complète | Session complète | Quand les groupes ont été de nouveau reliés, la session était complète\u202f: 8 participants sur 8. | Vous faisiez partie des derniers arrivés pendant la coupure du réseau. Ce que vous avez fait dans la session a été écarté. | Créez une nouvelle session ou rejoignez-en une autre. | Retour à l’écran d’accueil',
+    ],
+    [
+      'fr',
+      1,
+      'La session est devenue complète | Session complète | Quand les groupes ont été de nouveau reliés, la session était complète\u202f: 1 participant sur 1. | Vous faisiez partie des derniers arrivés pendant la coupure du réseau. Ce que vous avez fait dans la session a été écarté. | Créez une nouvelle session ou rejoignez-en une autre. | Retour à l’écran d’accueil',
+    ],
+  ] as const)(
+    "SC-28, SC-34: gives the `fullAfterMerge` failure, in %s, for an app of maximum %s, its h1, page title, status with the plural of the app's maximum, explanation, next action and primary action",
+    (language, max, expected) => {
+      const into = container();
+      const texts = () => failureTexts('fullAfterMerge', 'newcomer', true, max);
+      const Texts = () => {
+        const full = texts();
+        return (
+          <p>
+            {[full.heading, full.title, full.status, full.why, full.next, full.button].join(' | ')}
+          </p>
+        );
+      };
+      show(language, into, <Texts />);
+      expect(into.textContent).toBe(expected);
+      expect(texts().action).toBe('backHome');
+    },
+  );
+
+  it.each([
     ['en', 'Could not link again. Read a code to try again.'],
     ['fr', 'Impossible de vous relier de nouveau. Lisez un code pour réessayer.'],
   ] as const)(
