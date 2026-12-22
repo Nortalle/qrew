@@ -942,12 +942,19 @@ package "session (application service)" {
     merge ends before any election (silenceOf abandons
     first): the kept leader and the decision forgotten,
     the pipeline's and the host's mergeAbandoned, its
-    own log kept. Then it leads an epoch of its own at
-    once, its EpochStarted naming itself alone, never an
-    election, whether or not it followed the merge's
-    epoch; above the merge's (one above knownEpoch, at
-    least two above above). Until then it drops any
-    EpochStarted but keptLeader's. A member of the kept
+    own log kept. Then a leader, or a device that
+    followed the merge's epoch, leads an epoch of its own
+    at once, never an election, above the merge's (one
+    above knownEpoch, at least two above above): the
+    leader names itself and the members heard whose
+    latest Heartbeat (beats) names it, the other device
+    itself alone. A follower that still follows and hears
+    its own leader keeps following it, starts nothing and
+    follows that leader's EpochStarted; one whose leader
+    is silent too leads alone. Until then it drops any
+    EpochStarted but keptLeader's and, while it follows
+    it, its own leader's, at which it abandons the merge
+    first, then follows it. A member of the kept
     group in an election takes no source among the
     members that the merge's EpochStarted named and its
     own leader's summary did not list (outsiders), until

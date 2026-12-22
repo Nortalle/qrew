@@ -113,17 +113,22 @@ note over benLogic, anaDomain
   abandon the merge before any election, whether or not a ResyncRequest
   went (JOIN_RETRY, 5 s, comes later). They forget Chloe as kept leader
   and the decision, drop what they kept aside from Chloe and keep their
-  own log. Each then leads an epoch of its own at once, naming itself
-  alone, never an election: two above the higher summary's epoch, 2,
-  since Chloe's EpochStarted never came. A returner alone would be in
-  SC-23's state again, and could come back through any participant.
+  own log. Ana, a leader, leads an epoch of its own at once, never an
+  election: two above the higher summary's epoch, 2, since Chloe's
+  EpochStarted never came. Ben never followed the merge's EpochStarted
+  and still hears Ana: it keeps following Ana and starts nothing. A
+  device that had followed it, or a returner alone, would lead alone,
+  a returner in SC-23's state again, able to come back through any
+  participant.
 end note
-anaTr ->> benTr : EpochStarted {members: [Ana]} (envelope e: 4)
-benTr ->> anaTr : EpochStarted {members: [Ben]} (envelope e: 4)
+anaTr ->> benTr : EpochStarted {members: [Ana, Ben]} (envelope e: 4)
+benTr ->> benLogic : message EpochStarted
+note over benLogic : Ana is the leader it follows: it follows\nAna's epoch (had it come before its own\nabandon, it would abandon the merge at it).
+benTr ->> anaTr : EpochAck
 note over benLogic, anaDomain
-  Neither is named in the other's EpochStarted, of its own epoch number:
-  two groups meet (step 1), and a merge decides between their branches,
-  the same, by D-15.
+  Ana's group stays one group. Once it hears Chloe's group again, two
+  groups meet (step 1), and a merge decides between their branches by
+  D-15.
 end note
 end
 @enduml

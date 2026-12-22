@@ -288,18 +288,20 @@ it follows is still silent, away or gone (DR-07). A
 participant cut off from every other is a group of one and becomes its
 leader, once its page is visible (SC-27). A device decided against its
 own branch in a merge, whose kept leader falls silent before its merge
-`Snapshot`, abandons the merge first, then starts no election: it leads
-an epoch of its own at once, as a group of one
-([Linking groups again](#linking-groups-again), step 4).
+`Snapshot`, abandons the merge first, then starts no election: a leader,
+or a device that had followed the merge's `EpochStarted`, leads an epoch
+of its own at once; a follower that still follows its own leader keeps
+following it ([Linking groups again](#linking-groups-again), step 4).
 
 **Following a new epoch.** A participant follows an `EpochStarted` with a
 higher epoch than its own only if `members` names it and the leader it follows
 is silent, away or gone, or is the sender, or its own page is hidden, or the
 merge kept the sender's branch ([Linking groups again](#linking-groups-again)).
 A device decided against its own branch and still without its merge
-`Snapshot` follows no `EpochStarted` but its kept leader's: it drops that
-of any other participant, a member of the kept group starting an election
-included (step 4).
+`Snapshot` follows no `EpochStarted` but its kept leader's and, while it
+still follows its own leader, that leader's, at which it abandons the
+merge first: it drops that of any other participant, a member of the kept
+group starting an election included (step 4).
 Each participant counts `SILENCE_TIMEOUT` from the last message that it
 received from its leader, so the others may find the leader silent before it
 does: an `EpochStarted` that names it and arrives while its leader is still
@@ -748,13 +750,24 @@ to have stayed open (SC-28):
    `ResyncRequest`. This is the moment at which its election would start
    if it followed the merge's `EpochStarted`, and the abandon comes first.
    It forgets the kept leader and the decision, drops the entries that it
-   kept aside from that leader, and keeps its own log. Then it leads an
-   epoch of its own at once, whether or not it had followed the merge's
-   `EpochStarted` and whether or not it led its own group: never an
-   election, and never following a member of the kept group, whose
-   `EpochStarted` it dropped until then ([Following a new
-   epoch](#epochs-and-leaders)). Its `EpochStarted` names itself alone, a
-   group of one, so that no member of the kept group follows it. That
+   kept aside from that leader, and keeps its own log. Then a leader, or a
+   device that had followed the merge's `EpochStarted`, leads an epoch of
+   its own at once: never an election, and never following a member of
+   the kept group, whose `EpochStarted` it dropped until then ([Following
+   a new epoch](#epochs-and-leaders)). A device that had followed the
+   merge's `EpochStarted` names itself alone in its `EpochStarted`, a
+   group of one; a leader names itself and the members that it still
+   hears whose latest `Heartbeat` names it as their leader, so that no
+   member of the kept group, nor a device that had followed the merge's
+   `EpochStarted`, follows it. A follower that never followed the merge's
+   `EpochStarted`, and still follows and hears its own leader, keeps
+   following it and starts nothing: that leader abandons the merge too and
+   leads an epoch of its own, whose `EpochStarted` the follower follows;
+   should that `EpochStarted` come before the follower's own abandon, the
+   follower abandons the merge at it, as at the kept leader's silence. A
+   follower whose own leader is silent too leads alone, as a device that
+   had followed the merge's `EpochStarted` does. So a group decided against
+   its own branch stays one group, and meets the kept group as one. A new
    epoch is above the merge's: one higher than any epoch the device knows,
    and at least two above the higher epoch of the two summaries, since the
    merge's epoch is at least one above it and its `EpochStarted` may never
@@ -830,8 +843,8 @@ is discarded.
 | An entry sent by a leader of a newer epoch that it does not follow yet                                                                                         | Keeps it aside, with the `EpochStarted` kept aside from that leader ([epoch rules](#epochs-and-leaders)), and applies it once it follows that leader; drops it if the epoch rules decide against that leader.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | A `Snapshot` from its leader, answering a resync, whose last entry its log holds                                                                               | Drops it when every entry of its log after that one was numbered in the sender's own entry epoch: a late answer, or one crossing a second request, that the entries since made needless, and that would cut its log back and tell of lost actions that the next `Entries` bring back. Otherwise, some of those entries numbered by a former leader, such as entries that only a source given up on held ([Catching up](#catching-up)), it adopts it, which cuts its log back.                                                                                                                                                                                                                                                                |
 | An entry, or a `Snapshot`, from the kept leader of a merge, before its merge `Snapshot`                                                                        | A participant of the discarded branch keeps the entries aside and sends no `ResyncRequest`; the first `Snapshot` in the merge's epoch is the merge's ([Linking groups again](#linking-groups-again), step 4); without it `JOIN_RETRY` after the decision, it sends `ResyncRequest`, again after each such wait, and the `Snapshot` that answers is the merge's.                                                                                                                                                                                                                                                                                                                                                                              |
-| No merge `Snapshot`, and nothing from the kept leader, by any route, for `SILENCE_TIMEOUT`                                                                     | The device decided against its own branch abandons the merge, whether or not it sent a `ResyncRequest`, before any election: it forgets the kept leader and the decision, drops what it kept aside from it, keeps its own log, then leads an epoch of its own at once, naming itself alone, never an election, whether or not it had followed the merge's epoch; that epoch is above the merge's. A returner is back in SC-23's state (step 4).                                                                                                                                                                                                                                                                                              |
-| An `EpochStarted` that names the device, from another participant than its kept leader, while it is decided against its own branch and has no merge `Snapshot` | Dropped: it follows no member of the kept group, whose branch it does not hold yet; once it abandons the merge, it leads an epoch of its own and that group meets it as another group (step 4).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| No merge `Snapshot`, and nothing from the kept leader, by any route, for `SILENCE_TIMEOUT`                                                                     | The device decided against its own branch abandons the merge, whether or not it sent a `ResyncRequest`, before any election: it forgets the kept leader and the decision, drops what it kept aside from it, keeps its own log. A leader, or a device that had followed the merge's epoch, then leads an epoch of its own at once, never an election, above the merge's: the leader names itself and the members whose latest `Heartbeat` names it as their leader, the other device itself alone. A follower that still follows and hears its own leader keeps following it, starts nothing, and follows that leader's new epoch; one whose leader is silent too leads alone. A returner is back in SC-23's state (step 4).                  |
+| An `EpochStarted` that names the device, from another participant than its kept leader, while it is decided against its own branch and has no merge `Snapshot` | Dropped: it follows no member of the kept group, whose branch it does not hold yet; once it abandons the merge, its group meets the kept group as another group (step 4). From its own leader, which it still follows, it abandons the merge first, as at the kept leader's silence, then follows it.                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | A new QR handshake that the device starts, decided against its own branch and still without its merge `Snapshot`                                               | "Read a code", "Invite someone" or an offer opened, not a later step of a handshake on screen: it abandons the merge before its new `JoinRequest`'s summary is taken, as at the kept leader's silence, then starts an epoch of its own at once, above the merge's, never an election, whether or not it hears the kept leader. It says nothing and ends no screen (step 4).                                                                                                                                                                                                                                                                                                                                                                  |
 | A `JoinRequest` with `group` from a participant that the kept leader merged in                                                                                 | A repeat only when its `group` has the epoch, leader and `lastSequence` of the summary merged: its own summary and its `Snapshot` go again. Otherwise a new merge starts (step 4). The record goes once a `Heartbeat` of that participant shows a last entry in the merge's entry epoch or a later one, or once it is numbered disconnected.                                                                                                                                                                                                                                                                                                                                                                                                 |
 | A `JoinRequest` whose `group` names the receiving leader in its own epoch                                                                                      | A participant that still follows it read a code: no merge; the leader answers with its own `GroupSummary`, with no `to`, and the returner ends its merge on that answer only (step 1). A summary of its leader with a `to` is a real merge, in which it takes its part as a follower.                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
