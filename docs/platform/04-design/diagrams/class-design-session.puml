@@ -77,8 +77,8 @@ package "session (application service)" {
     from the kept leader that this device awaits its merge
     Snapshot from (awaitsMergeFrom) goes to the leadership
     runner's mergeSnapshot (Replica.adoptAfterMerge). A
-    GroupSummary goes to the handshake runner's summaryReceived,
-    then to the leadership runner's groupSummary. On the leader,
+    GroupSummary goes to the leadership runner's groupSummary,
+    with its sender. On the leader,
     a ResyncRequest goes to the leadership runner's
     resyncRequest, which answers one of a participant that it
     merged in; otherwise to the pipeline's. The leadership
@@ -157,7 +157,6 @@ package "session (application service)" {
     + offered(offerer : ParticipantId, arrival : LinkId, data : string) : Promise<void>
     + answered(answerer : ParticipantId, data : string) : void
     + frame(frame : Frame) : void
-    + summaryReceived() : void
     + mergeEnded() : void
     + forgetUnlinked(among : ParticipantFilter) : void
   }
@@ -265,7 +264,7 @@ package "session (application service)" {
     gives the summary of its group) answers a read
     offer at once, under its own name, and sends
     JoinRequest with rejoin and group, again after
-    JOIN_RETRY until GroupSummary (summaryReceived).
+    JOIN_RETRY until the merge's outcome (mergeEnded).
     mergeEnded: the merge reached its outcome; the QR
     handshake screens end, on the returner as on the
     participant whose code it read, the link kept as
@@ -512,11 +511,9 @@ package "session (application service)" {
     + isAway(member : ParticipantId) : boolean
     + tellLinks() : void
     + closeLinks() : void
-    + linkChecking(link : LinkId) : void
     + linkOpen(link : LinkId) : void
     + message(link : LinkId, bytes : Uint8Array) : void
     + linkClosed(link : LinkId) : void
-    + linkFailed(link : LinkId, reason : LinkFailure) : void
     + resumed(members : ParticipantId[1..8]) : void
   }
   note bottom of MeshRunner
@@ -625,6 +622,10 @@ package "session (application service)" {
     - rejoinsAside : RejoinAside[*] {ordered}
     - seen : GroupSeen [0..1]
     - summaryAside : GroupSummary [0..1]
+    - mergeStarted : Envelope [0..1]
+    - beats : Map<ParticipantId, Beat>
+    - heldTimer : TimerId [0..1]
+    - outsiders : Outsiders [0..1]
     + catchingUp() : boolean
     + silenceOf(member : ParticipantId) : void
     + awayOf(member : ParticipantId) : void
@@ -639,7 +640,7 @@ package "session (application service)" {
     + entries(sender : ParticipantId, body : MessageBody, e : Epoch) : void
     + snapshot(sender : ParticipantId, body : MessageBody, e : Epoch) : void
     + routeChanged(member : ParticipantId) : void
-    + groupSummary(body : MessageBody) : void
+    + groupSummary(sender : ParticipantId, summary : GroupSummary) : void
     + groupSeen(sender : ParticipantId, body : MessageBody) : void
     + joinRequest(link : LinkId, body : MessageBody) : void
     + returning() : GroupSummary [0..1]
@@ -647,7 +648,8 @@ package "session (application service)" {
     + merging() : boolean
     + awaitsMergeFrom(sender : ParticipantId) : boolean
     + mergeSnapshot(sender : ParticipantId, body : MessageBody, e : Epoch) : void
-    + resyncRequest(sender : ParticipantId) : boolean
+    + resyncRequest(sender : ParticipantId, e : Epoch) : boolean
+    + partnerShown() : ParticipantId [0..1]
     + resume() : void
     + forget() : void
   }
@@ -765,6 +767,22 @@ package "session (application service)" {
     skipped, gone, leaving, named, acks, givenUp,
     source, heldEpoch and heldEntries dropped, and
     knownEpoch back to the first epoch.
+    merge: the merge under way, one at a time (Merge);
+    mergeStarted: as a merge's kept leader, the
+    EpochStarted that it sent, with its epoch, sent again
+    to a member that it names on its ResyncRequest from a
+    lower epoch; beats: each member's last Heartbeat, a
+    Beat (leader, merging, e), for the pairs rule and the
+    live leaders heard; heldTimer: SILENCE_TIMEOUT after
+    heldEpoch arrived, at which two groups meet if its
+    leader is still heard; outsiders: as a follower of a
+    merge's kept group, the kept leader, the merge's epoch
+    and the other branch's members, never a source of its
+    catching up until a Heartbeat of the kept leader shows
+    its last entry in that epoch or a later one.
+    partnerShown: the partner that its Heartbeat names in
+    merging, as a leader with a merge under way, the
+    decision and its catching up included (pairs).
   end note
   enum Role {
     leader
@@ -777,8 +795,13 @@ package "session (application service)" {
     + partner : ParticipantId [0..1]
     + followers : ParticipantId[0..8] {readOnly}
     + returner : RejoinAside [0..1] {readOnly}
+    + view : GroupSummary [0..1] {readOnly}
+    + returned : GroupSummary [0..1] {readOnly}
     + keptLeader : ParticipantId [0..1]
     + above : Epoch [0..1]
+    + inBoth : boolean [0..1]
+    + kept : boolean [0..1]
+    + keeping : Keeping [0..1]
     + timer : TimerId [0..1]
   }
   note bottom of Merge
@@ -804,9 +827,20 @@ package "session (application service)" {
     group: keptLeader, above, the higher of the two
     epochs, and timer, JOIN_RETRY, after which it sends
     the kept leader ResyncRequest, again after each such
-    wait (step 4). RejoinAside and MergedIn: records of
+    wait (step 4). view: on a returner that still
+    follows a leader, its view of that group, which pairs
+    with nothing; returned: on a member that comes back,
+    the summary that its JoinRequest carries, the same
+    for a repeat; inBoth: in both summaries, no merge
+    Snapshot awaited; kept: decided for its own leader's
+    branch, its part ending at that leader's
+    EpochStarted; keeping: on the kept leader while it
+    catches up, what it numbers once caught up (own and
+    other summaries, the mergeAdmission, the merge's
+    epoch). RejoinAside and MergedIn: records of
     two fields. RejoinAside: a JoinRequest's body and
-    the link it came by.
+    the link it came by. Beat, Outsiders and Keeping:
+    records of the fields given above.
   end note
   note as MergeRules
     How the leadership runner merges (message protocol,

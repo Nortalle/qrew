@@ -513,6 +513,11 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Design: the session class diagram follows the code: the handshake
+  runner's `summaryReceived` removed, the leadership runner's
+  `groupSummary` and `resyncRequest` with their parameters, its
+  `partnerShown` and its attributes, the merge's fields, and the mesh
+  runner without the link events that the handshake runner handles.
 - Message protocol and design: a follower of a merge's kept group whose
   merge `EpochStarted` was lost ends its part at its leader's `Heartbeat`
   in the higher epoch and sends `ResyncRequest`, which the kept leader
