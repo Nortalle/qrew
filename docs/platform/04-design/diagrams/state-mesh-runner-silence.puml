@@ -1,0 +1,63 @@
+@startuml
+title Mesh runner, as the code has it: a member's silence and a link's quiet (one device's view)
+' Traces: SC-19, SC-22, SC-23, SC-25, SC-27
+skinparam shadowing false
+skinparam defaultFontName sans-serif
+skinparam stateFontSize 13
+skinparam ArrowFontSize 11
+
+state "Another member, as heard" as Member {
+  state NotYetHeard : no lastHeard: isHeard() is true
+  state Heard : lastHeard within SILENCE_TIMEOUT\nsilence timer: SILENCE_TIMEOUT
+  state Heard : a message from it / restart the timer
+  state Silent : nothing arrived for SILENCE_TIMEOUT\nisHeard() is false
+  state ResumedUnheard : lastHeard = -infinity after a reload\nisHeard() is false
+
+  [*] --> NotYetHeard
+  NotYetHeard --> Heard : a message from it, by any route,\nor the next Heartbeat beat of this device
+  Heard --> Silent : after SILENCE_TIMEOUT [not heard] / its told links\nforgotten (Mesh.withLinks(member, [])),\nhost.silent(member)
+  Heard --> Heard : after SILENCE_TIMEOUT [away and reached]\n/ check again after HEARTBEAT_INTERVAL
+  Silent --> Heard : a message from it
+  ResumedUnheard --> Heard : a message from it
+  NotYetHeard --> ResumedUnheard : resumed(members)\nafter a reload (SC-25)
+  --
+  state Present : not in away
+  state Away : sent Away, not Back since
+  [*] --> Present
+  Present --> Away : Away
+  Away --> Present : Back / count its link's quiet again
+}
+Member : closeLinks() (LEAVE_GRACE after leave)\n  / lastHeard, silences, away, seen forgotten
+
+state "An open link" as OpenLink {
+  state Unnamed : peer unknown
+  state Counting : peer a member not away\ntimer: LINK_SILENCE
+  state Quiet : quiet: left out of LinkState\nand of the routes
+  state NotCounted : peer away, or not a member
+
+  [*] --> Unnamed
+  Unnamed --> Counting : identify, or the peer's LinkState naming\nthis device / tell links
+  Counting --> Counting : a message on the link / restart LINK_SILENCE
+  Counting --> Quiet : after LINK_SILENCE [peer a member\nnot away] / tell links
+  Counting --> NotCounted : after LINK_SILENCE [peer away\nor not a member]
+  NotCounted --> Counting : the next beat [peer now counts],\nor Back
+  Quiet --> Counting : a message on the link / quiet = false,\ntell links
+}
+OpenLink : LinkState of the peer leaving it out\n  / leftOut; naming it again / tell links
+OpenLink : linkClosed / forget it, tell links if its peer was known
+
+[*] --> OpenLink : linkOpen
+OpenLink --> [*] : linkClosed, or closeLinks()
+
+note as SilentNote
+  host.silent goes to the session logic:
+  cut off (SC-23) if no member is heard,
+  then the leadership runner's silenceOf:
+  an election if it was the leader
+  (SC-19), participant-disconnected on
+  a caught-up leader (SC-22).
+  Every HEARTBEAT_INTERVAL the device
+  sends Heartbeat (leader, last entry,
+  merging) to everyone it reaches.
+end note
+@enduml

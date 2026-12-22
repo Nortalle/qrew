@@ -1,0 +1,67 @@
+@startuml
+title Leadership runner, as the code has it: a merge after its decision (one device's view)
+' Traces: SC-23, SC-24, SC-26, SC-28
+skinparam shadowing false
+skinparam defaultFontName sans-serif
+skinparam stateFontSize 13
+skinparam ArrowFontSize 11
+
+state decided <<choice>>
+state DecidedFor {
+  state Keeping : kept leader: epoch above both,\nEpochStarted (members, refused)\nrole catchingUp, named: its own\ngroup's members heard\nkeeping: own, other, admission, epoch
+  state Keeping : joinRequest [listed in the other summary] / drop
+  state Keeping : joinRequest [any other] / JoinRefused busy
+  state Keeping : resyncRequest [from the other summary] / drop
+  state KeptByOwnLeader : kept = true, no timer\noutsiders: the other branch's members,\nnever a source of catching up
+}
+state DecidedAgainst {
+  state AwaitsSnapshot : keptLeader, above\npipeline.awaitMerge: the kept leader's\nentries kept aside, no proposal sent
+  state AwaitsSnapshot : epochStarted from keptLeader naming it\n  / follow it, still awaiting the Snapshot
+  state InBoth : inBoth, keptLeader, above\nno Snapshot awaited\nelections allowed
+}
+DecidedAgainst : after JOIN_RETRY / ResyncRequest to keptLeader,\n  JOIN_RETRY again
+state NoMerge : merge undefined
+
+[*] --> decided : decide
+decided --> Keeping : [its own branch kept,\nit leads it] / keepBranch
+decided --> KeptByOwnLeader : [its own leader's\nbranch kept]
+decided --> InBoth : [the other branch kept,\nlisted in both summaries]
+decided --> AwaitsSnapshot : [the other branch kept]
+
+Keeping -down-> NoMerge : caughtUp / finishKeep: participant-rejoined,\n-left, -joined numbered; merge Snapshot to\neach of the other summary, mergedIn\nrecords; merged(false)
+KeptByOwnLeader -down-> NoMerge : its own leader's EpochStarted\nfollowed, or its Heartbeat above both\nsummaries' epochs / merged(false)
+InBoth -down-> NoMerge : the kept leader's EpochStarted\nnaming it / follow, merged(false)
+AwaitsSnapshot -down-> NoMerge : the kept leader's Snapshot [epoch\nabove] / adoptAfterMerge, follow,\npipeline.merged, merged(true)
+AwaitsSnapshot -down-> NoMerge : its own leader's newer EpochStarted\n[it follows it] / abandon, told;\nfollow it if it names this device
+DecidedAgainst -down-> NoMerge : silenceOf(keptLeader) / abandon, told\n(notLinkedAgain); then lead unless its\nown leader still heard (SC-24)\nnewHandshake() / abandon untold, lead
+DecidedAgainst -down-> [*] : the kept leader's EpochStarted naming\nit in refused [epoch above]\n/ refusedInMerge: it leaves (SC-28)
+
+note right of DecidedAgainst
+  abandon: knownEpoch at least above + 1,
+  the kept leader's held EpochStarted
+  dropped, pipeline.mergeAbandoned.
+  AwaitsSnapshot: elect() starts no
+  election; any EpochStarted but the
+  kept leader's and its own leader's
+  is ignored.
+end note
+
+note left of NoMerge
+  On the kept leader, after the outcome:
+  resyncRequest answers from mergedIn
+  (Snapshot, or EpochStarted for a member
+  refused) and from mergeStarted
+  (EpochStarted again); a Heartbeat of a
+  member merged in, in the merge's epoch
+  or later, deletes its record.
+end note
+
+note bottom of KeptByOwnLeader
+  As the code has it: no timer and no exit
+  at its own leader's silence or at an
+  election; the merge stays until that
+  leader's EpochStarted or a Heartbeat
+  above both summaries, a new returning(),
+  or forget().
+end note
+@enduml

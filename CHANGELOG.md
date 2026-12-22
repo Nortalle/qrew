@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- As-is state machine diagrams of the session logic in
+  `docs/platform/04-design/diagrams/`: the leadership runner's elections,
+  leading and catching up, a merge up to and after its decision, the mesh
+  runner's silences and quiet links, and a device disconnected from the
+  others; the matrix lists them and the as-is test diagrams.
 - As-is test diagrams in `docs/platform/05-testing/diagrams/`: test levels
   and CI jobs, dependency rules between test and production code, the fakes,
   the device helpers, the end-to-end harness, an integration test of a split

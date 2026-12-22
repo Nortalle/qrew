@@ -1,0 +1,86 @@
+@startuml
+title Leadership runner, as the code has it: elections, leading and catching up (one device's view)
+' Traces: SC-01, SC-07, SC-19, SC-21, SC-22, SC-23, SC-25, SC-27, SC-29
+skinparam shadowing false
+skinparam defaultFontName sans-serif
+skinparam stateFontSize 13
+skinparam ArrowFontSize 11
+
+state NoSession : replica undefined
+state Member {
+  state Following : role follower, the replica's leader is another member
+  state Following : newerEntry [heldEpoch's sender, below ENTRIES_PAGE]\n  / keep it in heldEntries
+  state Following : epochStarted naming it [free: the leader silent,\n  away, gone or the sender, or this page hidden,\n  or from the awaited kept leader] / follow the sender
+  state Following : epochStarted naming it [not free, newer epoch]\n  / hold: keep it as heldEpoch (highest epoch,\n  then senior sender), arm SILENCE_TIMEOUT
+
+  state elect <<choice>>
+  state Candidate {
+    state WaitingFirst : waits ELECTION_WAIT for the\nEpochStarted of the first in rank
+    state Hidden : page hidden: ranks nobody, waits
+  }
+  state CatchingUp {
+    state AwaitingAcks : named: the members named, itself left out\nacks: their EpochAck (last entry)
+    state source <<choice>>
+    state Fetching : source: the longest acknowledged log\nwaits ENTRIES_WAIT for each page
+    state Fetching : Entries [progress, still behind]\n  / EntriesRequest for the next page
+    state Fetching : routeChanged(source) [reached]\n  / EntriesRequest, same ENTRIES_WAIT
+  }
+  state Leading : the replica's leader is this device\nrole leader, or follower for a session's\ncreator until it first catches up
+  state Leading : silenceOf(member) / number participant-disconnected\n  for each connected member not heard (SC-22)
+  state Leading : leaveOf(member) / number participant-left\n  for each member leaving (SC-29)
+
+  Following --> elect : silenceOf(leader), awayOf(leader), leaveOf(leader)\nor Heartbeat of the leader naming another\nleader in a newer epoch / gone += leader\nor visible() [the leader cannot lead]
+  elect --> Following : [decided against its own branch\n(Merge.keptLeader, not inBoth)]\n/ no election
+  elect --> Following : [heldEpoch's sender heard] / follow it
+  elect --> Hidden : [page hidden] / role candidate
+  elect --> AwaitingAcks : [this device first in rank\n(Leadership.chooseLeader)] / lead
+  elect --> WaitingFirst : [another member first in rank]\n/ role candidate
+  WaitingFirst --> elect : after ELECTION_WAIT\n/ skipped += first in rank
+  Hidden --> elect : visible()
+  Candidate --> Following : epochStarted naming it / follow\n(EpochAck, heldEntries to the pipeline,\npipeline.leaderChanged)
+  Candidate --> Following : backOf(leader) or its Heartbeat\n[the leader heard, not away] / settle
+
+  AwaitingAcks --> source : epochAck [every member named acked]\nor after ELECTION_WAIT
+  source --> Leading : [no member heard, not given up, not an\noutsider, with a longer log than its own] / caughtUp
+  source --> Fetching : [the source reached] / EntriesRequest
+  source --> source : [the source unreachable] / givenUp += source
+  Fetching --> Leading : Entries [has the source's last entry]\nor Snapshot / adoptAfterResync, caughtUp
+  Fetching --> source : after ENTRIES_WAIT, Entries without\nprogress, or routeChanged [unreachable]\n/ givenUp += source
+
+  Leading --> Following : epochStarted naming it [this page hidden]\n/ follow
+  CatchingUp --> Following : epochStarted naming it [this page\nhidden, or from the awaited kept leader]\n/ follow
+}
+
+[*] --> NoSession
+NoSession --> Leading : createSession / Session.create\n(role stays follower)
+NoSession --> Following : Welcome / Replica.welcome (SC-07)
+NoSession --> AwaitingAcks : resume() after a reload / lead: epoch above\nthe saved one, no member heard (SC-25)
+Member --> NoSession : forget(): leave, or refusedInMerge (SC-29)
+
+note right of Leading
+  lead: Session.startEpoch above knownEpoch,
+  EpochStarted naming itself and every member
+  heard, not skipped, not leaving (after an
+  abandoned merge: only those whose last
+  Heartbeat names it), then ELECTION_WAIT
+  at most for the acks; with none named,
+  the acks end at once.
+  caughtUp: role leader; a merge's keeping
+  finished (finishKeep); participant-left
+  for the leaving; participant-disconnected
+  for the silent; pipeline.leaderChanged;
+  the JoinRequests kept aside replayed.
+  settle (every role change) clears skipped,
+  gone, named, acks, givenUp and source.
+end note
+
+note as HeldNote
+  The held EpochStarted: SILENCE_TIMEOUT
+  after it arrived, its leader still heard,
+  two groups meet (meets, forced), see
+  state-leadership-runner-merge. While
+  catching up or a candidate, silenceOf
+  and awayOf of the leader do nothing:
+  follows() is false.
+end note
+@enduml

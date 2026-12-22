@@ -481,6 +481,31 @@ port an event when connectivity checks with the other end start, which the
 linking screen and `LINK_OPEN_TIMEOUT` need (mockup `sc-07-linking`); the
 handshake runner counts `LINK_OPEN_TIMEOUT` with the Clock port.
 
+## State machines of the session logic, as the code has it
+
+These diagrams describe what the code of `packages/core/src/session/` does
+today, not what the message protocol says; `as-is-notes.md` lists where the
+two differ. They are the base for a refactoring designed in diagrams first.
+Each one names, in its states, the fields of the runner that make the state.
+
+| Diagram                                 | Object, point of view                                                                    | Scenarios                                                     |
+| --------------------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| `state-leadership-runner-election`      | `LeadershipRunner`: following, electing, catching up, leading, one device's view         | SC-01, SC-07, SC-19, SC-21, SC-22, SC-23, SC-25, SC-27, SC-29 |
+| `state-leadership-runner-merge-start`   | `LeadershipRunner` and its `Merge`: two groups meet, up to the decision                  | SC-20, SC-23, SC-24, SC-25, SC-27, SC-28                      |
+| `state-leadership-runner-merge-decided` | `LeadershipRunner` and its `Merge`: after the decision, to the outcome or the abandon    | SC-23, SC-24, SC-26, SC-28                                    |
+| `state-mesh-runner-silence`             | `MeshRunner`: another member heard, silent or away; an open link counting or quiet       | SC-19, SC-22, SC-23, SC-25, SC-27                             |
+| `state-session-logic-disconnection`     | `SessionLogic`: disconnected from the others, following or leading its own epoch (sc-23) | SC-22, SC-23, SC-24, SC-25, SC-29                             |
+
+![Leadership runner: elections, leading and catching up](diagrams/state-leadership-runner-election.svg)
+
+![Leadership runner: a merge, up to its decision](diagrams/state-leadership-runner-merge-start.svg)
+
+![Leadership runner: a merge after its decision](diagrams/state-leadership-runner-merge-decided.svg)
+
+![Mesh runner: silence and quiet links](diagrams/state-mesh-runner-silence.svg)
+
+![Session logic: disconnected from the others](diagrams/state-session-logic-disconnection.svg)
+
 ## Notes for the next parts
 
 - The protocol's messages carry no user-facing text: each participant shows

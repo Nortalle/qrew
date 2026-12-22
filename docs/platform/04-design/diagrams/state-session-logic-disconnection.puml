@@ -1,0 +1,36 @@
+@startuml
+title Session logic, as the code has it: a device disconnected from the others (one device's view)
+' Traces: SC-22, SC-23, SC-24, SC-25, SC-29
+skinparam shadowing false
+skinparam defaultFontName sans-serif
+skinparam stateFontSize 13
+skinparam ArrowFontSize 11
+
+state NoSession : current undefined
+state InSession {
+  state Connected : disconnected = false
+  state Disconnected {
+    state Following : disconnected, ownEpoch = false\nViewState.disconnected (sc-23)
+    state OwnEpoch : disconnected, ownEpoch = true\nleads its group of one
+  }
+}
+Disconnected : mergeAbandoned / notLinkedAgain
+
+[*] --> NoSession
+NoSession --> Connected : createSession, Welcome
+NoSession --> Following : resumeAfterReload [a valid record of an\napp it has, no member heard] / cutOff,\nthen leadership.resume (SC-25)
+Connected --> Following : silent(member) [no other member heard]\n/ cutOff: only dismissible messages kept
+Following --> OwnEpoch : keep(events) [leaderChanged naming this device]\n(its election, or resume)
+Following --> Connected : a message received [its leader heard and\nanother member heard] / connectedAgain
+Disconnected --> Connected : merged (the leadership runner's outcome)\n/ connectedAgain; keep(participantJoined)\n[a member heard] / told as joined instead
+InSession --> NoSession : leave(), or refusedInMerge
+
+note as OwnEpochNote
+  hearsAgain() is false once it started an
+  epoch of its own: only a merge's outcome
+  (or a newcomer admitted that it hears)
+  ends the state (SC-23, SC-24). While
+  disconnected, participant-disconnected
+  entries tell nothing.
+end note
+@enduml

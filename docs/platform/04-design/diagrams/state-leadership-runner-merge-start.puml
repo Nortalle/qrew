@@ -1,0 +1,67 @@
+@startuml
+title Leadership runner, as the code has it: a merge, from two groups meeting to the decision (one device's view)
+' Traces: SC-20, SC-23, SC-24, SC-25, SC-27, SC-28
+skinparam shadowing false
+skinparam defaultFontName sans-serif
+skinparam stateFontSize 13
+skinparam ArrowFontSize 11
+
+state NoMerge {
+  state NotTold : seen undefined
+  state SeenSent : a follower told its leader:\nGroupSeen (other leader, epoch)\nseen, SILENCE_TIMEOUT
+  [*] --> NotTold
+  NotTold --> SeenSent : a member shows another live leader\n[follower] / GroupSeen to its leader
+  SeenSent --> SeenSent : after SILENCE_TIMEOUT [still meets]\n/ GroupSeen again
+  SeenSent --> NotTold : after SILENCE_TIMEOUT [no longer]
+  --
+  state NothingAside : summaryAside undefined
+  state Aside : a follower kept another\nleader's summary aside,\nSILENCE_TIMEOUT
+  [*] --> NothingAside
+  NothingAside --> Aside : GroupSummary of another leader\n[follower, from a member] / keepAside
+  Aside --> NothingAside : after SILENCE_TIMEOUT
+}
+NoMerge : merge undefined
+NoMerge : joinRequest, on a leader [the group names it\n  in its epoch] / its GroupSummary alone
+NoMerge : joinRequest [refused in a merge] / that EpochStarted again
+NoMerge : joinRequest [a repeat of a merge] / its summary\n  and Snapshot again
+
+state Undecided {
+  state LeaderAwaits : summaries: its own (to = partner)\nevidence timer SILENCE_TIMEOUT
+  state LeaderAwaits : partner's Heartbeat naming it / evidence
+  state ReturnerAwaits : returning(): the summary that its\nJoinRequest carries (returned), as leader\nof its group, or its view as a follower\nevidence timer SILENCE_TIMEOUT
+  state FollowerPart : its own leader's summary (to = partner)\nand the latest of the partner's\narmFollower SILENCE_TIMEOUT
+}
+Undecided : joinRequest [another returner] / JoinRefused busy
+Undecided : joinRequest [its returner again] / its summary again
+
+state decide <<choice>>
+state DecidedFor : see state-leadership-runner-merge-decided
+state DecidedAgainst : see state-leadership-runner-merge-decided
+
+[*] --> NoMerge
+NoMerge -down-> LeaderAwaits : a member shows another live leader [leader,\nidentifier smaller, its Heartbeat naming no\nother partner] or GroupSeen [none of the drops]\n/ GroupSummary (to = it) to everyone
+NoMerge -down-> LeaderAwaits : joinRequest from a returner [it follows\nanother leader] / summary to that leader
+NoMerge -down-> ReturnerAwaits : a QR handshake reads a code\nafter a disconnection: returning()
+NoMerge -down-> FollowerPart : GroupSummary of its own leader, with to\n[follower] / keep the aside summary of to,\nclear seen and aside
+NoMerge -down-> decide : joinRequest from a returner [it leads its group]\nor GroupSummary naming it in to [leader]\n/ GroupSummary to everyone
+LeaderAwaits -down-> decide : the partner's GroupSummary\nnaming it in to / keep the latest
+ReturnerAwaits -down-> decide : the partner's GroupSummary naming\nit in to [it leads its group]
+ReturnerAwaits -right-> FollowerPart : its own leader's GroupSummary\nwith to [its view]
+FollowerPart -down-> decide : GroupSummary of the partner
+Undecided -up-> NoMerge : [LeaderAwaits or ReturnerAwaits] after\nSILENCE_TIMEOUT without evidence; [leader]\nthe partner's summary or Heartbeat naming\nanother partner / endMerge
+FollowerPart -up-> NoMerge : after SILENCE_TIMEOUT, or its leader's\nHeartbeat naming no partner / endUndecided,\nGroupSeen again if the groups still meet
+ReturnerAwaits -up-> NoMerge : its own leader's GroupSummary without to,\nin its epoch [view] / merged(false)
+
+decide -up-> NoMerge : [in neither summary] / knownEpoch\nabove both, lead (election diagram)
+decide -down-> DecidedFor : [its own branch or its own\nleader's branch kept (D-15)]
+decide -down-> DecidedAgainst : [the other branch kept]
+
+note right of decide
+  decide: every device on the same pair
+  of summaries (its own leader's and the
+  one that names it in to, or that it
+  names): Branches.chooseKeptBranch,
+  above = the higher of the two epochs;
+  the merge's timer is cancelled.
+end note
+@enduml
