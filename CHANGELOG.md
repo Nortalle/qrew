@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The to-be design of the session logic for the slice 5 refactoring
+  (`docs/platform/04-design/to-be-refactoring.md`): the target structure,
+  the split of the leadership runner, decided at a checkpoint, and the merge
+  phases with the exits that are rule changes.
 - The app contract's `participantsChanged`: once the app has started,
   every replica tells the app, in the leader's order, of each participant
   who joins, comes back, is disconnected or leaves, with that participant

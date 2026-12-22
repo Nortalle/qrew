@@ -1,0 +1,80 @@
+@startuml
+title To-be: MergePhase, one variant per state (one device's view)
+' Traces: SC-24, SC-27, SC-28
+skinparam shadowing false
+skinparam defaultFontName sans-serif
+skinparam stateFontSize 12
+skinparam ArrowFontSize 11
+
+[*] -down-> NoMerge
+state NoMerge
+
+state Undecided {
+  state LeaderAwaits : summaries, partner\nevidence timer SILENCE_TIMEOUT: ends the phase\nre-armed by the partner's Heartbeat naming it
+  state ReturnerAwaits : summaries (the returned one)\nevidence timer SILENCE_TIMEOUT: ends the phase
+  state FollowerPart : summaries, partner\nfollower timer SILENCE_TIMEOUT: ends the phase
+  ReturnerAwaits --> FollowerPart : own leader's summary with to
+}
+
+state decide <<choice>>
+
+state DecidedFor {
+  state Keeping : keeping, partner\n(catching up: the timers of CatchUp)
+  state KeptByOwnLeader : summaries, partner\nno timer of its own
+}
+
+state DecidedAgainst {
+  state AwaitsSnapshot : keptLeader, above, partner\nJOIN_RETRY: ResyncRequest again (a retry, no end)
+  state InBoth : keptLeader, above, partner\nJOIN_RETRY: a retry, no end
+}
+
+state Left <<end>>
+
+NoMerge -down-> LeaderAwaits : a summary naming it,\nanother live leader shown by a member\n[smaller identifier], GroupSeen,\nor a returner's JoinRequest
+NoMerge -down-> ReturnerAwaits : returning()
+NoMerge -down-> FollowerPart : own leader's summary naming a partner
+
+LeaderAwaits -up-> NoMerge : evidence timer / end;\nthe partner's summary or Heartbeat\nnaming another partner / end
+ReturnerAwaits -up-> NoMerge : evidence timer / end;\n[view, same epoch] own leader's summary\nwithout to / end, merged(false);\n[view] own leader's EpochStarted followed,\nor its Heartbeat above the summaries\n/ end, merged(false)
+FollowerPart -up-> NoMerge : follower timer, or [no view] own leader's\nHeartbeat naming no partner / end, GroupSeen\nagain if the groups still meet; own leader's\nEpochStarted followed, or its Heartbeat above\nthe summaries / end, merged(false)
+
+Undecided -down-> decide : both summaries / Branches.decide
+decide -up-> NoMerge : [LeadAlone] / lead
+decide -down-> Keeping : [KeepOwnBranch] / keepBranch
+decide -down-> KeptByOwnLeader : [FollowKeptOwnLeader]
+decide -down-> AwaitsSnapshot : [DecidedAgainst]
+decide -down-> InBoth : [InBoth]
+
+Keeping -up-> NoMerge : caughtUp / finishKeep, merged(false)
+KeptByOwnLeader -up-> NoMerge : own leader's EpochStarted followed,\nor its Heartbeat above both summaries\n/ end, merged(false)
+AwaitsSnapshot -up-> NoMerge : own leader's newer EpochStarted\n[it follows it] / abandon
+InBoth -up-> NoMerge : an EpochStarted that it follows\n/ end, merged(false)
+DecidedAgainst -up-> NoMerge : the kept leader's Snapshot [epoch above]\n/ adopt, follow, merged(true);\nsilence of keptLeader / abandon, told;\nnewHandshake() / abandon untold, lead
+DecidedAgainst -down-> Left : the kept leader's EpochStarted\nnaming it in refused / it leaves
+
+KeptByOwnLeader -[#B07800,bold]up-> NoMerge : <color:#B07800>FIX FIRST: it stops following\n<color:#B07800>its own leader (an election, or it leads)\n<color:#B07800>/ end (action set by the protocol rule)
+DecidedAgainst -[#B07800,bold]up-> NoMerge : <color:#B07800>5g L5: keptLeader's Heartbeat names another\n<color:#B07800>leader, or itself in a merge decided against it\n<color:#B07800>/ abandon
+Keeping -[#B07800,bold]up-> NoMerge : <color:#B07800>5g F07: it leaves catching up\n<color:#B07800>(follows another EpochStarted) / abandon
+Keeping -[#B07800,bold]-> Keeping : <color:#B07800>5g option A: returning()\n<color:#B07800>/ nothing; QrHandshake arms JOIN_RETRY
+
+note right of NoMerge
+  returned, view and returner belong to the merge,
+  not to a phase: set by returning() or a returner's
+  JoinRequest, kept until NoMerge.
+  returning() with returned set: the same summary
+  again, no change (each JOIN_RETRY). Otherwise, from
+  Undecided or KeptByOwnLeader: end, then ReturnerAwaits.
+  AwaitsSnapshot and InBoth are abandoned first by
+  newHandshake(). From every phase: forget() / end.
+end note
+
+note bottom of DecidedAgainst
+  5g candidate (not run): with one summary lost, LeaderAwaits
+  on one leader, AwaitsSnapshot or InBoth on the other, and
+  KeptByOwnLeader on the first leader's followers can last
+  for good: each Heartbeat re-arms the evidence timer, and
+  JOIN_RETRY only retries. A rule is to choose in the protocol.
+  Orange: rule changes that today's code lacks, never part
+  of the refactoring.
+end note
+@enduml

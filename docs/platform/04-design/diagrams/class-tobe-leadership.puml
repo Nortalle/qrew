@@ -1,0 +1,206 @@
+@startuml
+title To-be: the leadership runner split into five parts behind a facade
+' Traces: SC-19, SC-20, SC-22, SC-23, SC-24, SC-25, SC-26, SC-27, SC-28, SC-29
+skinparam shadowing false
+skinparam defaultFontName sans-serif
+skinparam classFontSize 12
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+hide empty members
+
+class LeadershipRunner <<facade>> {
+  + heartbeat(sender, body, e)
+  + epochStarted(sender, body, e)
+  + silenceOf(member)
+  + awayOf(member)
+  + backOf(member)
+  + leaveOf(member)
+  + visible()
+  + resume()
+  + forget()
+}
+note right of LeadershipRunner
+  Keeps every public operation of today.
+  An operation that concerns several parts
+  calls them in one written order.
+end note
+
+class Election {
+  - role : Role
+  - knownEpoch : Epoch
+  - gone : ParticipantSet
+  - leaving : ParticipantSet
+  - held : HeldEpoch [0..1]
+  - timer : TimerId [0..1]
+  + elect()
+  + lead(abandoned)
+  + follow(started) : boolean
+  + hold(started)
+  + newerEntry(sender, entry, e)
+  + raiseEpoch(epoch)
+  + settleFollower()
+  + startCatchingUp(epoch, named)
+  + becomeLeader()
+  + clearHeld()
+  - settle(role)
+  - disconnectSilent()
+  - removeLeaving()
+}
+
+interface LeadershipView {
+  + leads() : boolean
+  + follows(member) : boolean
+  + isLeader(member) : boolean
+  + isMember(member) : boolean
+  + canLead(member) : boolean
+  + candidate() : boolean
+  + catchingUp() : boolean
+  + knownEpoch() : Epoch
+  + held() : HeldEpoch [0..1]
+}
+
+class CatchUp {
+  - excluded : Outsiders [0..1]
+  - timer : TimerId [0..1]
+  + start(epoch, named)
+  + stop()
+  + epochAck(sender, body)
+  + entriesRequest(sender, body)
+  + entries(sender, body, e)
+  + snapshot(sender, body, e)
+  + routeChanged(member)
+  + exclude(outsiders)
+  + heardFrom(sender, lastEntryEpoch)
+  - acksEnded()
+  - nextSource()
+  - requestEntries(again)
+  - giveUp()
+  - caughtUp()
+}
+
+class GroupMeeting {
+  - beats : ParticipantMap<Beat>
+  - seen : Seen [0..1]
+  + groupSeen(sender, body)
+  + meets(sender, other, e, force)
+  + clearSeen()
+  - meetAsLeader(other)
+  - tellLeader(other, e)
+}
+
+interface GroupView {
+  + ownGroup(replica) : ParticipantId [*]
+  + viewOf(replica) : ParticipantId [*]
+  + namesOtherPartner(leader) : boolean
+  + liveLeaders() : ParticipantId [*]
+}
+
+class MergeCoordinator {
+  - merge : Merge
+  - summaryAside : Aside [0..1]
+  - rejoinsAside : RejoinAside [*]
+  + groupSummary(sender, summary)
+  + joinRequest(link, body)
+  + returning() : GroupSummary [0..1]
+  + newHandshake()
+  + mergeSnapshot(sender, body, e)
+  + partnerShown() : ParticipantId [0..1]
+  + merging() : boolean
+  + awaitsMergeFrom(sender) : boolean
+  + start(partner)
+  + replayAside()
+  + clearAside()
+  - decide()
+  - abandon(told)
+  - askForMergeSnapshot()
+  - keepLatest(summary)
+  - arm(phase)
+}
+
+class KeptBranch {
+  - mergedIn : ParticipantMap<MergedIn>
+  - mergeStarted : MergeStarted [0..1]
+  + keepBranch(replica, own, other) : Keeping
+  + finishKeep(keeping)
+  + resyncRequest(sender, e) : boolean
+  + merged(leader, epoch) : boolean
+  + heardFrom(sender, lastEntryEpoch)
+  + forgetMember(member)
+  - realAddressOf(other, id) : boolean
+}
+
+class Numbering <<shared>> {
+  + number(command)
+}
+
+class Merge {
+  returned : GroupSummary [0..1]
+  view : GroupSummary [0..1]
+  returner : Returner [0..1]
+  phase : MergePhase
+}
+class "MergePhase" as MergePhase <<union>> {
+  NoMerge
+  LeaderAwaits {summaries, partner, timer}
+  ReturnerAwaits {summaries, timer}
+  FollowerPart {summaries, partner, timer}
+  Keeping {keeping, partner}
+  KeptByOwnLeader {summaries, partner}
+  AwaitsSnapshot {keptLeader, above, partner, timer}
+  InBoth {keptLeader, above, partner, timer}
+}
+Merge --> MergePhase
+
+class "Role" as Role <<union>> {
+  Leader
+  Follower
+  Candidate {skipped}
+  CatchingUp {named, acks, source, givenUp}
+}
+
+LeadershipRunner "1" *-- "1" Election
+LeadershipRunner "1" *-- "1" CatchUp
+LeadershipRunner "1" *-- "1" GroupMeeting
+LeadershipRunner "1" *-- "1" MergeCoordinator
+LeadershipRunner "1" *-- "1" KeptBranch
+Election ..|> LeadershipView
+GroupMeeting ..|> GroupView
+Election --> Role
+MergeCoordinator --> Merge
+
+Election --> CatchUp : startCatchingUp: start;\nsettle: stop
+Election ..> GroupView : lead reads the beats
+Election --> GroupMeeting : follow: clearSeen;\nheld timer: meets
+Election --> MergeCoordinator : follow: clearAside
+Election ..> MergeCoordinator : elect reads phase
+Election --> KeptBranch : disconnectSilent:\nforgetMember
+CatchUp --> Election : caughtUp: becomeLeader
+CatchUp --> MergeCoordinator : caughtUp: replayAside
+CatchUp --> KeptBranch : caughtUp: finishKeep
+GroupMeeting --> MergeCoordinator : meetAsLeader: start
+GroupMeeting ..> KeptBranch : merged
+MergeCoordinator --> Election : raiseEpoch, settleFollower,\nlead, clearHeld
+MergeCoordinator --> CatchUp : exclude
+MergeCoordinator --> GroupMeeting : endUndecided: meets
+MergeCoordinator ..> GroupView
+MergeCoordinator --> KeptBranch : keepBranch; joinRequest:\nmerged, forgetMember
+KeptBranch ..> MergeCoordinator : resyncRequest\nreads the phase
+KeptBranch --> Election : startCatchingUp\n(its epoch, named)
+CatchUp ..> LeadershipView
+GroupMeeting ..> LeadershipView
+MergeCoordinator ..> LeadershipView
+Election --> Numbering
+KeptBranch --> Numbering
+
+note bottom of MergeCoordinator
+  The parts depend on one another: every arrow above
+  is an operation named in the owner's interface,
+  never a field read or written from outside.
+  The facade also calls each part's public operations
+  for its own steps (heartbeat, epochStarted steps 1
+  and 4, silenceOf, forget). Election's timer counts
+  ELECTION_WAIT as a candidate; CatchUp's counts
+  ELECTION_WAIT for acknowledgements and ENTRIES_WAIT;
+  leaving catching up stops it.
+end note
+@enduml

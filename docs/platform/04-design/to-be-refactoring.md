@@ -1,0 +1,212 @@
+# To-be design of the session logic (slice 5 refactoring)
+
+The target structure of `packages/core/src/session/` and of the pure rules
+that move to `domain/`, agreed with the maintainer before the end of slice 5.
+It is the plan of a behaviour-preserving refactoring: it changes the shape of
+the code, not what the code does. Rule changes are kept apart: each is a rule
+of [the message protocol](message-protocol.md) (and an ADR when it changes a
+recorded choice), coded in its own commits, never inside a refactoring commit.
+
+Inputs: the class inventory generated from the code by tplant (not committed
+until a tools ADR), the reviewed as-is state and sequence diagrams of the
+leadership runner, the refactoring inventory (16 ranked candidates), the
+liveness review `docs/reviews/platform-06-architecture-and-adr-liveness.md`
+(L1 to L9) and the as-is review (27 findings, one confirmed bug).
+
+| Diagram                                                                   | Object, point of view                                        | Scenarios                                        |
+| ------------------------------------------------------------------------- | ------------------------------------------------------------ | ------------------------------------------------ |
+| [class-tobe-session-structure](diagrams/class-tobe-session-structure.svg) | The session logic, its domain rules and the protocol modules | all the platform's, as the session class diagram |
+| [class-tobe-leadership](diagrams/class-tobe-leadership.svg)               | Today's `LeadershipRunner`, split into five parts            | SC-19, SC-20, SC-22 to SC-29                     |
+| [state-tobe-merge-phase](diagrams/state-tobe-merge-phase.svg)             | `MergePhase`, as one device sees its part in a merge         | SC-24, SC-27, SC-28                              |
+
+## Why
+
+Four classes hold most of the session logic: `LeadershipRunner` (1554 lines,
+25 fields, 70 methods), `HandshakeRunner` (1064 lines), `SessionLogic` (729)
+and `ActionPipeline` (528). In the leadership runner, a merge is an implicit
+state machine spread over ten optional fields of one record, a merge ends in
+fourteen places, and the order of the tests that route an `EpochStarted` is
+hidden in the five terms of one guard. Participant identifiers are compared
+by hand 125 times. The edge cases of slice 5 came from these places.
+
+## Structure
+
+![To-be structure of the session logic](diagrams/class-tobe-session-structure.svg)
+
+- **Domain, pure.** `ParticipantId.equals` and `key`, `ParticipantSet` and
+  `ParticipantMap<V>`. The existing `Branches` module gains `decide`, the
+  pairing and outcome of today's `decide`, returning a `MergeOutcome` union;
+  the existing `Leadership` module replaces `chooseLeader` with the ranking,
+  the choice between held `EpochStarted`s and the longest source. `Session`
+  holds a `History` value: the starts of its epochs, the members that left
+  and the base's last action. Each rule is tested with tables of cases.
+- **Session.** `SessionLogic` stays the facade of the `SessionApi`. A
+  `MessageRouter` has one arm per message type, with named guards, and the
+  compiler checks that every type has its arm. A wiring module builds the
+  objects, a view projection module computes the view without effects, and
+  `Connectivity` holds the connection state. `Numbering` is the one place
+  that numbers an entry and sends it to everyone (five copies today).
+  `ActionPipeline` reads the merge phase instead of mirroring it in its own
+  flag; its operations called by the leadership runner stay, since they keep
+  entries aside and release them. `MeshRunner` does not change.
+- **Handshake.** `HandshakeRunner` becomes `QrHandshake` (one flow, a state
+  machine over its screens), `ForwardedHandshakes` and `VersionCheck`.
+- **Protocol.** `codec.ts` becomes a messages module (types), a JSON readers
+  module and one encode and decode pair per message type. The wire format
+  stays byte-identical.
+
+## The leadership runner
+
+![The leadership runner split](diagrams/class-tobe-leadership.svg)
+
+- `Election`: the role (a union whose variants carry their own data), the
+  known epoch, the held `EpochStarted`, the gone and leaving sets, and the
+  leader's upkeep. It offers the other parts named writes: raise the known
+  epoch, settle as a follower, start catching up with a given epoch and
+  named members, clear the held `EpochStarted`.
+- `CatchUp`: acknowledgements, source, pages of entries, given up sources,
+  and the members excluded as sources after a merge kept by their own leader.
+- `GroupMeeting`: the beats and `GroupSeen`; it detects another leader and
+  offers a read-only `GroupView` (own group, view, a partner named, the live
+  leaders heard).
+- `MergeCoordinator`: the merge (the returned summary, the view and the
+  returner, kept for the merge's whole life) and its phase, one timer per
+  phase, the summaries
+  and returners' `JoinRequest`s that pair and decide, the summary and
+  requests kept aside.
+- `KeptBranch`: the work of the leader whose branch is kept: the merge's
+  epoch, then its entries and `Snapshot`s, the merged-in records and the
+  answers to their `ResyncRequest`s.
+
+The parts depend on one another (about twenty links): every link is an
+operation named in its owner's interface, never a field read or written from
+outside. The facade keeps today's public operations. Each one that concerns
+several parts calls them in one written order. For `epochStarted`, the
+merge and whether its sender is the awaited kept leader are read once, before
+the first step, and passed on:
+
+1. `Election`: raise the known epoch, whatever follows, so that a dropped
+   `EpochStarted` still raises it;
+2. `MergeCoordinator`: refused in a merge, the decided-against filter, an
+   abandon;
+3. `GroupMeeting`: another leader's epoch;
+4. `Election`: follow or hold;
+5. `MergeCoordinator` again, with whether the device followed: that ends a
+   merge.
+
+This order is where the refactoring must be read with most care.
+
+**Checkpoint.** The split is the target, not yet a decision. Steps 2 to 6 of
+the order of work come first and do not change the classes; then the
+leadership runner is measured again, and the split is decided on the code:
+this one, a variant, or fewer parts.
+
+Where each field and private method of today's `LeadershipRunner` goes:
+
+| Member                                                            | Kind     | Place                                                                                                  | Note                                                                   |
+| ----------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------- |
+| `role`                                                            | field    | Election                                                                                               | the Role union; CatchUp writes only inside CatchingUp                  |
+| `timer`                                                           | field    | Election (ELECTION_WAIT as a candidate) and CatchUp (ELECTION_WAIT for acknowledgements, ENTRIES_WAIT) | today one field with two meanings; leaving catching up stops CatchUp's |
+| `skipped`                                                         | field    | Election, in Role.Candidate                                                                            |                                                                        |
+| `gone`                                                            | field    | Election                                                                                               |                                                                        |
+| `leaving`                                                         | field    | Election                                                                                               |                                                                        |
+| `knownEpoch`                                                      | field    | Election                                                                                               | others raise it through raiseEpoch                                     |
+| `named`                                                           | field    | CatchUp, in Role.CatchingUp                                                                            |                                                                        |
+| `acks`                                                            | field    | CatchUp, in Role.CatchingUp                                                                            |                                                                        |
+| `givenUp`                                                         | field    | CatchUp, in Role.CatchingUp                                                                            |                                                                        |
+| `source`                                                          | field    | CatchUp, in Role.CatchingUp                                                                            |                                                                        |
+| `heldEpoch`, `heldEntries`, `heldTimer`                           | field    | Election, as one HeldEpoch                                                                             |                                                                        |
+| `merge`                                                           | field    | MergeCoordinator, as MergePhase                                                                        | the unused followers field goes                                        |
+| `mergedIn`                                                        | field    | KeptBranch                                                                                             |                                                                        |
+| `mergeStarted`                                                    | field    | KeptBranch                                                                                             | a MergeStarted record                                                  |
+| `rejoinsAside`                                                    | field    | MergeCoordinator                                                                                       | replayed at caughtUp                                                   |
+| `beats`                                                           | field    | GroupMeeting                                                                                           |                                                                        |
+| `seen`                                                            | field    | GroupMeeting                                                                                           |                                                                        |
+| `summaryAside`                                                    | field    | MergeCoordinator                                                                                       | read by groupSummary only                                              |
+| `outsiders`                                                       | field    | CatchUp, as excluded                                                                                   | outlives the merge; set by decide, cleared by a Heartbeat              |
+| `mesh`, `pipeline`, `clock`, `host`                               | field    | each part receives the ports it uses                                                                   |                                                                        |
+| `decide`                                                          | method   | MergeCoordinator                                                                                       | pairing and outcome move to Branches.decide                            |
+| `abandon`                                                         | method   | MergeCoordinator                                                                                       |                                                                        |
+| `askForMergeSnapshot`                                             | method   | MergeCoordinator                                                                                       |                                                                        |
+| `keepBranch`                                                      | method   | KeptBranch                                                                                             | starts catching up through startCatchingUp                             |
+| `finishKeep`                                                      | method   | KeptBranch                                                                                             |                                                                        |
+| `number`                                                          | method   | Numbering                                                                                              |                                                                        |
+| `realAddressOf`                                                   | method   | KeptBranch                                                                                             |                                                                        |
+| `ownGroup`                                                        | method   | GroupMeeting, in GroupView                                                                             |                                                                        |
+| `viewOf`                                                          | method   | GroupMeeting, in GroupView                                                                             | not the view projection of the session                                 |
+| `endMerge`                                                        | method   | MergeCoordinator                                                                                       | a phase change to NoMerge                                              |
+| `cancelMergeTimer`                                                | method   | MergeCoordinator                                                                                       | the timer of the phase                                                 |
+| `undecided`                                                       | method   | MergeCoordinator                                                                                       | a test on the variant                                                  |
+| `leads`                                                           | method   | Election, in LeadershipView                                                                            |                                                                        |
+| `isMember`                                                        | method   | Election, in LeadershipView                                                                            |                                                                        |
+| `namesOtherPartner`                                               | method   | GroupMeeting, in GroupView                                                                             |                                                                        |
+| `merged`                                                          | method   | KeptBranch                                                                                             |                                                                        |
+| `meets`                                                           | method   | GroupMeeting                                                                                           |                                                                        |
+| `meetAsLeader`                                                    | method   | GroupMeeting                                                                                           |                                                                        |
+| `tellLeader`                                                      | method   | GroupMeeting                                                                                           |                                                                        |
+| `clearSeen`                                                       | method   | GroupMeeting                                                                                           |                                                                        |
+| `keepAside`, `clearAside`                                         | method   | MergeCoordinator                                                                                       |                                                                        |
+| `keepLatest`                                                      | method   | MergeCoordinator                                                                                       |                                                                        |
+| `armEvidence`, `armFollower`                                      | method   | MergeCoordinator                                                                                       | one arm per phase                                                      |
+| `endUndecided`                                                    | method   | MergeCoordinator                                                                                       | calls GroupMeeting.meets                                               |
+| `follows`, `isLeader`, `canLead`                                  | method   | Election, in LeadershipView                                                                            |                                                                        |
+| `hold`, `clearHeld`, `follow`                                     | method   | Election                                                                                               |                                                                        |
+| `elect`, `lead`, `settle`                                         | method   | Election                                                                                               |                                                                        |
+| `acksEnded`, `nextSource`, `requestEntries`, `giveUp`, `caughtUp` | method   | CatchUp                                                                                                |                                                                        |
+| `disconnectSilent`, `removeLeaving`                               | method   | Election                                                                                               | the leader's upkeep                                                    |
+| `wait`, `cancelTimer`                                             | method   | Election and CatchUp                                                                                   | each its own timer                                                     |
+| `higher` (module function)                                        | function | `Epoch.max` in the domain                                                                              |                                                                        |
+
+## Merge phases
+
+![MergePhase, one variant per state](diagrams/state-tobe-merge-phase.svg)
+
+Every phase is checked against one invariant: it ends on its own timer, or on
+a message that a live device must send. A timer that only sends a request
+again (`JOIN_RETRY`) is no end. The coloured exits are rule changes that today's
+code lacks:
+
+| Exit                                                                                                                                   | Source              | When                                   |
+| -------------------------------------------------------------------------------------------------------------------------------------- | ------------------- | -------------------------------------- |
+| `KeptByOwnLeader` ends as soon as the device stops following its own leader, whatever the cause                                        | confirmed bug, F4   | before the refactoring, as its own fix |
+| `AwaitsSnapshot` and `InBoth` abandon when the kept leader's `Heartbeat` names another leader, or itself in a merge decided against it | L5                  | step 5g                                |
+| `Keeping` ends with an abandon when the device follows another `EpochStarted`                                                          | as-is F07           | step 5g                                |
+| `returning()` during `Keeping` gives nothing; `QrHandshake` sends its `JoinRequest` again at `JOIN_RETRY`                              | as-is F06, option A | step 5g                                |
+
+One case still breaks the invariant, found by the review of this design and
+not yet run: with one summary lost, one leader can stay in `LeaderAwaits` and
+the other in `AwaitsSnapshot` for good, since each `Heartbeat` re-arms the
+evidence timer. Its rule is to choose in the protocol, in step 5g.
+
+## The other step 5g rules
+
+| Rule                                                                  | Place                                                    |
+| --------------------------------------------------------------------- | -------------------------------------------------------- |
+| L1: a summary from a leader that a heard member's `Heartbeat` names   | `MergeCoordinator.groupSummary`, reading `GroupView`     |
+| L2: the history bounded by its count                                  | `History`, held by `Session`                             |
+| L3: `left` and the base's last action kept when entries are cut       | `History`, read by `Session.summary`                     |
+| L4: one definition of the live leaders heard                          | `GroupView.liveLeaders`, reading the mesh and `Election` |
+| L6: the resumed-leader rule only after one unanswered `ResyncRequest` | `Election`, which reads the merge phase and waits        |
+| L7: one sentence of the protocol                                      | `message-protocol.md` only                               |
+| L8: a seeded convergence run, with message loss                       | the shared test toolkit                                  |
+| L9: the merge records typed                                           | `MergeStarted`, `MergedIn` in `KeptBranch`; `MergePhase` |
+
+The rules themselves stay in the protocol, their one source; the diagrams
+only show where each will live.
+
+## Order of work
+
+1. Fix the confirmed bug: protocol rule, reviewed; the integration test,
+   leader's silence, `Away` and `Leave` included; the code.
+2. Participant identity helpers.
+3. One test toolkit for the session logic tests.
+4. The message router.
+5. The pure leadership and merge rules in the domain.
+6. Explicit states: `Role` and `MergePhase` as unions.
+7. Checkpoint: measure the leadership runner again and decide its split.
+8. The leadership runner split, then its tests split the same way.
+9. The handshake runner split; `SessionLogic` wiring and view; the codec.
+10. Step 5g.
+
+The black-box `SessionLogic` tests are the safety net throughout: no test
+reaches into a runner's internals.

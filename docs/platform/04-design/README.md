@@ -483,6 +483,11 @@ handshake runner counts `LINK_OPEN_TIMEOUT` with the Clock port.
 
 ## Notes for the next parts
 
+- [The to-be design of the session logic](to-be-refactoring.md) is the
+  target of the slice 5 refactoring: the structure after it (SC-01 to
+  SC-37, SC-31 aside), the split of the leadership runner (SC-19 to SC-29) and the merge
+  phases (SC-24, SC-27, SC-28).
+
 - The protocol's messages carry no user-facing text: each participant shows
   the texts of its own language (SC-34), so messages carry codes and values.
 - Actions not yet numbered in a discarded branch are dropped, and their
