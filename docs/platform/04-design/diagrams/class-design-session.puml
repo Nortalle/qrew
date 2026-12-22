@@ -50,7 +50,7 @@ package "session (application service)" {
     that leader (SC-08). On the leader, one without group goes to
     the action pipeline (admit); one with group, from a returning
     participant, goes to the leadership runner's joinRequest, which
-    starts the merge (SC-24, SC-25, SC-28; slice 5). It passes
+    starts the merge (SC-24, SC-25, SC-28). It passes
     the mesh runner's routeChanged on to the pipeline's (DR-03)
     and to the leadership runner's.
     It passes an Entry or an ActionRefused
@@ -64,9 +64,19 @@ package "session (application service)" {
     an Entry from a leader of a newer epoch that this device does
     not follow yet (newerEntry). From the leader it follows, each
     entry of an Entries goes to the pipeline's entry, a Heartbeat
-    also to leaderHeartbeat, and a Snapshot to resync, but to the
-    leadership runner during a merge (Replica.adoptAfterMerge);
-    on the leader, a ResyncRequest goes to resyncRequest (slice 5).
+    also to leaderHeartbeat, and a Snapshot to resync. A Snapshot
+    from the kept leader that this device awaits its merge
+    Snapshot from (awaitsMergeFrom) goes to the leadership
+    runner's mergeSnapshot (Replica.adoptAfterMerge). A
+    GroupSummary goes to the handshake runner's summaryReceived,
+    then to the leadership runner's groupSummary. On the leader,
+    a ResyncRequest goes to the leadership runner's
+    resyncRequest, which answers one of a participant that it
+    merged in; otherwise to the pipeline's. The leadership
+    runner's merged, at a merge's outcome: the handshake
+    runner's mergeEnded, its forgetUnlinked for the merge's
+    Snapshot, then reconcile; a device disconnected from the
+    others is so no more (connectedAgain).
     leave: Leave to everyone, then the leadership runner, the
     action pipeline and the handshake runner forget what they kept
     of the session (forget); LEAVE_GRACE later (Clock.setTimer),
@@ -127,6 +137,10 @@ package "session (application service)" {
     + forget() : void
     + offered(offerer : ParticipantId, arrival : LinkId, data : string) : Promise<void>
     + answered(answerer : ParticipantId, data : string) : void
+    + frame(frame : Frame) : void
+    + summaryReceived() : void
+    + mergeEnded() : void
+    + forgetUnlinked(among : ParticipantFilter) : void
   }
   note bottom of HandshakeRunner
     Holds the screen on while a code is shown or read
@@ -217,6 +231,21 @@ package "session (application service)" {
     to every member again; it also ends a QR flow
     under way (cancel), and clears members.
     members: the members at the last reconcile.
+    frame: the camera's frames, through ScanGuidance.
+    A member that comes back (its host's returning
+    gives the summary of its group) answers a read
+    offer at once, under its own name, and sends
+    JoinRequest with rejoin and group, again after
+    JOIN_RETRY until GroupSummary (summaryReceived).
+    mergeEnded: the merge reached its outcome; the QR
+    handshake screens end, on the returner as on the
+    participant whose code it read, the link kept as
+    the session's (SC-24). forgetUnlinked: the
+    forwarded handshakes that ended relayed or
+    refused end for good with the members that among
+    keeps, every member by default, so that the pair
+    is offered again (Forwarded). ParticipantFilter:
+    (peer : ParticipantId) => boolean.
   end note
   class Forwarded {
     + handshake : ForwardedHandshake
@@ -237,10 +266,10 @@ package "session (application service)" {
     it the offerer: createOffer, then ForwardedOffer
     through the relays of its route (MeshRunner.sendTo).
     A member marked disconnected waits for its
-    participant-rejoined entry (SC-22, SC-24, slice 5).
+    participant-rejoined entry (SC-22, SC-24).
     A returning device starts none until its merge
     decides: its Snapshot, or, if its branch is kept,
-    the others' participant-rejoined entries (slice 5).
+    the others' participant-rejoined entries.
     timer: LINK_OPEN_TIMEOUT, counted from its offer
     or its answer (SC-09). A link that the transport
     gives after its entry ended closes at once.
@@ -272,7 +301,7 @@ package "session (application service)" {
     participant-rejoined entry for that member ends
     it; this device's own Welcome, or its own Snapshot
     after a merge (not one that answers a
-    ResyncRequest), ends them all (slice 5). An offer
+    ResyncRequest), ends them all. An offer
     from a member whose handshake with this device
     ended relayed or refused replaces that handshake;
     one from a member it has a link or a handshake
@@ -284,6 +313,8 @@ package "session (application service)" {
     + announce(code : MessageCode, values : Record<string, string>) : void
     + feedbackOn() : boolean
     + replica() : Replica [0..1]
+    + returning() : GroupSummary [0..1]
+    + merging() : boolean
   }
   interface MeshHost {
     + self() : ParticipantId [0..1]
@@ -300,6 +331,7 @@ package "session (application service)" {
     + app() : AppAdapter [0..1]
     + keep(replica : Replica, events : DomainEvent[*]) : void
     + hidden() : boolean
+    + merged(bySnapshot : boolean) : void
   }
   interface PipelineHost {
     + replica() : Replica [0..1]
@@ -331,6 +363,15 @@ package "session (application service)" {
     once there is a session; catchingUp: this
     device leads an epoch and has not caught up
     yet (the leadership runner's catchingUp).
+    returning: the summary of the group that a
+    member coming back comes from, which its
+    JoinRequest carries (the leadership runner's
+    returning); merging: a merge is under way, so a
+    member that comes back starts no forwarded
+    handshake until it decides (the leadership
+    runner's merging); merged: a merge reached its
+    outcome on this device, by its merge Snapshot
+    (bySnapshot) or its own EpochStarted.
     keep: the replica that a command
     gave becomes this device's and is saved. Of its
     domain events, those that the screens show are
@@ -368,7 +409,7 @@ package "session (application service)" {
     guidance: the camera view's; offer: the
     newcomer's, until it chooses its display
     name; failure: what the explained screen
-    tells (SC-12 to SC-16, slice 5); max: the
+    tells (SC-12 to SC-16); max: the
     app's maximum that JoinRefused carries, with
     sessionFull (SC-12).
   end note
@@ -389,7 +430,7 @@ package "session (application service)" {
     read at once; a tone at most every 0.5 s
     while a code is in view, a tone and a
     vibration when it is read, unless switched
-    off (DR-05). From slice 5, the handshake
+    off (DR-05). The handshake
     runner passes a code that the handshake
     ignores as a frame with no code (DR-04).
     codeInViewMoveCloser after CODE_NOT_READ_HINT
@@ -519,6 +560,8 @@ package "session (application service)" {
     - source : ParticipantId [0..1]
     - heldEpoch : Envelope [0..1]
     - heldEntries : Envelope[0..16] {ordered}
+    - mergedIn : Map<ParticipantId, GroupSummary>
+    - rejoinsAside : RejoinAside[*] {ordered}
     + catchingUp() : boolean
     + silenceOf(member : ParticipantId) : void
     + awayOf(member : ParticipantId) : void
@@ -535,6 +578,11 @@ package "session (application service)" {
     + routeChanged(member : ParticipantId) : void
     + groupSummary(body : MessageBody) : void
     + joinRequest(link : LinkId, body : MessageBody) : void
+    + returning() : GroupSummary [0..1]
+    + merging() : boolean
+    + awaitsMergeFrom(sender : ParticipantId) : boolean
+    + mergeSnapshot(sender : ParticipantId, body : MessageBody, e : Epoch) : void
+    + resyncRequest(sender : ParticipantId) : boolean
     + forget() : void
   }
   note bottom of LeadershipRunner
@@ -584,12 +632,12 @@ package "session (application service)" {
     leader it follows, from another leader, named
     or not, means that two groups meet (Session.
     follow takes no second leader of one number;
-    merges in slice 5). If that
+    the merge decides). If that
     leader is still heard SILENCE_TIMEOUT after it
     arrived, two groups meet; a Heartbeat whose
     leader is heldEpoch's sender, in its epoch,
     does not make them meet, whoever sends it
-    (heartbeat; merges in slice 5). epochAck: once
+    (heartbeat). epochAck: once
     every member named has acknowledged, or after
     ELECTION_WAIT, its source is the member still
     heard with the longest log acknowledged, if
@@ -602,15 +650,14 @@ package "session (application service)" {
     a page (Session.applyEntry), sends each entry
     as Entry to everyone and asks for the next
     one; snapshot adopts the source's Snapshot
-    (Replica.adoptAfterResync, slice 5). With no
+    (Replica.adoptAfterResync). With no
     answer within ENTRIES_WAIT, it takes the next
     source, or goes on with its own log when none
     is left; then leaderChanged. entriesRequest:
     as a source, it answers with Entries after the
     new leader's last entry when Session.holds it
     (Session.entriesAfter, with Codec.fitsInMessage),
-    otherwise with
-    Snapshot (slice 5; until then, no answer).
+    otherwise with Snapshot.
     gone: leaders that a Heartbeat showed
     following a newer one, not ranked in this
     election; named: the members its EpochStarted
@@ -628,24 +675,87 @@ package "session (application service)" {
     ELECTION_WAIT or ENTRIES_WAIT fires afterwards;
     skipped, gone, leaving, named, acks, givenUp,
     source, heldEpoch and heldEntries dropped, and
-    knownEpoch back to the first epoch. Merges:
-    groupSummary and joinRequest (slice 5).
+    knownEpoch back to the first epoch.
   end note
   enum Role {
     leader
     follower
     candidate
     catchingUp
-    merging
   }
+  class Merge {
+    + summaries : GroupSummary[0..2]
+    + followers : ParticipantId[0..8] {readOnly}
+    + returner : RejoinAside [0..1] {readOnly}
+    + keptLeader : ParticipantId [0..1]
+    + above : Epoch [0..1]
+    + timer : TimerId [0..1]
+  }
+  note bottom of Merge
+    A merge under way on this device, one at a time
+    (message protocol, Linking groups again), which
+    the leadership runner's merging tells. summaries:
+    one per leader. followers: the members of its own
+    group, itself included, when it leads it: the
+    connected members it hears; as a follower, itself
+    alone. returner: on the leader that a returning
+    participant's JoinRequest reached, that request
+    and the link it came by. Once decided against its
+    own group: keptLeader, above, the higher of the
+    two epochs, and timer, JOIN_RETRY, after which it
+    sends the kept leader ResyncRequest, again after
+    each such wait (step 4).
+    RejoinAside: a JoinRequest's body with the link
+    it came by.
+    Merges (LeadershipRunner): returning, on a member
+    that comes back, gives the summary of its group,
+    a group of one when it hears no other member, and
+    the same one for a repeat; it starts the merge.
+    joinRequest, on the leader, from a returning
+    participant: kept in rejoinsAside while it catches
+    up, handled once it has; refused with busy during
+    another merge, the returner of the merge under
+    way answered with its summary again; otherwise it
+    sends its own summary to the returner and both to
+    its group, then decides. groupSummary: kept, one
+    per leader; with no merge under way, only its own
+    leader's summary of its current epoch starts one;
+    with both summaries, it decides (D-15,
+    Branches.chooseKeptBranch). Its branch kept, the
+    leader starts an epoch above both, sends
+    EpochStarted naming both groups, numbers
+    participant-rejoined for the other group in its
+    seniority order and participant-left for its
+    left, sends each its merge Snapshot (by the
+    returner's link when no route reaches it), keeps
+    each in mergedIn with the summary it sent, and is
+    leader (host's merged). Its own leader's branch
+    kept, the merge ends and it follows that leader's
+    EpochStarted as any. The other's kept: the
+    pipeline's awaitMerge, and ResyncRequest every
+    JOIN_RETRY. awaitsMergeFrom: it waits for its
+    merge Snapshot from this kept leader;
+    mergeSnapshot: the first Snapshot from it above
+    the two epochs, adopted (Replica.adoptAfterMerge),
+    then it follows the kept leader, the pipeline's
+    merged and the host's merged. resyncRequest: as
+    the kept leader, a ResyncRequest of a participant
+    in mergedIn gets its Snapshot again; whether it
+    answered.
+  end note
   class ActionPipeline {
     - keptAside : Envelope[*] {ordered}
     - lastRefusals : Map<ParticipantId, MessageBody>
     - afterGap : Envelope[*] {ordered}
+    - refusedPaused : boolean
+    - resyncing : boolean
+    - diverged : boolean
+    - mergeWait : boolean
     + propose(payload : AppJson) : void
     + proposal(sender : ParticipantId, body : MessageBody) : void
     + admit(link : LinkId, body : MessageBody) : void
     + entry(body : MessageBody, e : Epoch) : void
+    + entries(body : MessageBody, e : Epoch) : void
     + refused(body : MessageBody, e : Epoch) : void
     + leaderHeartbeat(body : MessageBody) : void
     + resyncRequest(sender : ParticipantId, body : MessageBody) : void
@@ -653,6 +763,8 @@ package "session (application service)" {
     + leaderChanged() : void
     + forget() : void
     + routeChanged(member : ParticipantId) : void
+    + awaitMerge() : void
+    + merged() : void
   }
   note bottom of ActionPipeline
     Admission and the leader's order; each command's
@@ -672,11 +784,11 @@ package "session (application service)" {
     leader numbers its own at once (kept aside while
     it catches up; kept pending while the app is
     paused, until the group has its minimum again or
-    a merge's Snapshot, from slice 5), another
+    a merge's Snapshot), another
     participant sends ProposeAction to the leader;
     refused with paused, it keeps its pending one and
     sends it again once an entry or a Snapshot shows
-    the app no longer paused (DR-17, from slice 5).
+    the app no longer paused (DR-17).
     Once the pending one is numbered (its counter at
     most this device's lastCounter in the session
     recorded, by an entry or a Snapshot) or refused,
@@ -704,7 +816,7 @@ package "session (application service)" {
     applied (applyEntry). refused: with rules, the
     replica forgets its pending proposal if counter
     names it (Replica.refused), then proposes the
-    next; with paused, it keeps it (slice 5); no
+    next; with paused, it keeps it; no
     participant applies the refused action, and the
     app is not told (SC-18).
     leaderChanged: the leadership runner calls it
@@ -724,24 +836,26 @@ package "session (application service)" {
     answers a repeat of a refused one from
     lastRefusals. No retry timer: a link that stays
     open loses nothing (DR-03).
-    Slice 5 repairs a follower's log (message
-    protocol, Ordering, duplicates and loss); until
-    then entry drops an entry after a gap or one
-    already applied with another entry epoch.
+    It repairs a follower's log (message protocol,
+    Ordering, duplicates and loss).
     afterGap: the entries of its leader that come
     after a gap, kept aside in order. The gap, an
     entry already applied with another entry epoch,
     or a Heartbeat of its leader that shows either,
     or a last entry before its own (leaderHeartbeat),
     sends the leader ResyncRequest with its last
-    entry, one at a time: again after Entries that
-    leave it behind or, with no answer, on the
-    next such Heartbeat.
+    entry, one at a time (resyncing): again after
+    Entries that leave it behind or, with no answer,
+    on the next such Heartbeat. diverged: its log
+    diverged from its leader's, every later entry
+    kept aside until the Snapshot, or until Entries,
+    which clear it. refusedPaused: its pending
+    proposal was refused with paused (DR-17).
     resyncRequest: the leader answers with Entries,
     the next page (Session.entriesAfter, with
     Codec.fitsInMessage), when
     Session.holds the participant's last entry,
-    otherwise with Snapshot. entry also takes each
+    otherwise with Snapshot. entries applies each
     entry of Entries from its leader, then the
     entries kept aside that follow. resync: a
     Snapshot from its leader whose last entry its
@@ -759,8 +873,18 @@ package "session (application service)" {
     counter, since messages were lost, perhaps it, and
     the repeat check makes it safe; then the entries
     kept aside that follow it are applied.
+    awaitMerge: a merge kept the other group's
+    branch (mergeWait): the kept leader's entries are
+    kept aside, Entries dropped, and no
+    ResyncRequest or proposal sent, until its merge
+    Snapshot (step 4). merged: that Snapshot was
+    adopted; the entries kept aside that follow it
+    are applied, a gap left resynced, and its pending
+    proposal, if kept, goes to the kept leader
+    (step 5, DR-03).
     forget, when this device leaves (SC-29): drops
-    keptAside, lastRefusals and afterGap, so that a
+    keptAside, lastRefusals and afterGap, and clears
+    its flags, so that a
     session joined next keeps no proposal, refusal or
     entry of the one left; the replica's own kept
     proposals go with the record (SessionLogic.leave).
@@ -928,6 +1052,7 @@ HandshakeRunner --> "1" HandshakeHost : host
 MeshRunner --> "1" MeshHost : host
 ActionPipeline --> "1" PipelineHost : host
 LeadershipRunner --> "1" LeadershipHost : host
+LeadershipRunner "1" *-- "0..1" Merge : merge >
 StateListener ..> ViewState
 ViewState "1" *-- "0..8" ParticipantView : participants >
 ViewState "1" *-- "0..1" HandshakeView : handshake >

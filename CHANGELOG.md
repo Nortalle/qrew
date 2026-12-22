@@ -437,6 +437,10 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Design classes of the session logic, after step 5c's code review: the
+  merge operations and attributes of `LeadershipRunner`, `ActionPipeline`
+  and `HandshakeRunner` and their hosts as the code has them, a `Merge`
+  record, and no `merging` role.
 - Traceability matrix, after step 5c's code review: DR-03, DR-10 and DR-17
   stay planned until their last test, in 5d or 5e, is written, as DR-02
   does; DR-15 checks D-15's order with the last action.
