@@ -507,6 +507,11 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Message protocol, design and slice plan: a device that finds a member
+  silent forgets the links that member told until its next `LinkState`,
+  so that the relays pass its messages to everyone; after a split whose
+  only link that carries again joins two followers, the other leader's
+  `GroupSummary` then reaches the whole group.
 - Message protocol, design and slice plan, settling gaps left by 5e's
   code: a quiet link that carries messages again is a link change, both
   its ends sending their `LinkState` again; the kept leader numbers the

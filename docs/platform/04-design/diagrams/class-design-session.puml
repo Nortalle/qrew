@@ -522,7 +522,11 @@ package "session (application service)" {
   note bottom of MeshRunner
     Heartbeats every HEARTBEAT_INTERVAL, with what its
     host's heartbeat gives; silence after SILENCE_TIMEOUT,
-    told to its host's silent; a member marked away is
+    told to its host's silent, after forgetting the links
+    that member told (its LinkState taken as listing none,
+    routeChanged following) until its next LinkState, so
+    that the relays pass its messages to everyone (Relays);
+    a member marked away is
     silent only once no route reaches it (DR-07); LinkState,
     routes and relays; message identifiers against copies.
     nextId: drawn at random from 1 to 2^30 (Random port)
