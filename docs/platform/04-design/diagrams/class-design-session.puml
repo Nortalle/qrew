@@ -885,8 +885,14 @@ package "session (application service)" {
     A participant in both summaries counts in its own
     only: taken out of the other's before it numbers,
     sends and records, and never its source. A device
-    in both applies the decision as of the kept group;
-    one in neither treats itself as disconnected: no
+    in both applies the decision as of the kept group,
+    and without its EpochStarted JOIN_RETRY after the
+    decision sends the kept leader ResyncRequest, again
+    after each such wait; the kept leader, its merge
+    EpochStarted kept for its epoch, answers a member
+    that it names, from an epoch below it and with no
+    record in mergedIn, with that EpochStarted again,
+    to set; one in neither treats itself as disconnected: no
     merge Snapshot awaited, an epoch of its own above
     the merge's at once, back by the return path.
     Once caught up, it numbers participant-rejoined for

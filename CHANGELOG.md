@@ -507,6 +507,11 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Message protocol, design and slice plan: a device in both summaries of
+  a decided merge, still without the kept leader's `EpochStarted`
+  `JOIN_RETRY` after the decision, sends it `ResyncRequest`, which the
+  kept leader answers with that `EpochStarted` again, so that a lost one
+  no longer leaves two leaders for good.
 - Message protocol, design and slice plan: a device that finds a member
   silent forgets the links that member told until its next `LinkState`,
   so that the relays pass its messages to everyone; after a split whose
