@@ -40,8 +40,9 @@ package "domain (depends on nothing)" {
     linkClosedBeforeJoining: the newcomer's QR link
     closed before Welcome (SC-14).
     otherSession: JoinRefused {reason:
-    otherSession}: a member that comes back read
-    the code of another session's participant.
+    otherSession}: a device with a saved session
+    read the code of another session's participant,
+    which refused it before identifying the link.
   end note
 
   class ForwardedHandshake <<entity>> {

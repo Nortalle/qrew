@@ -51,10 +51,11 @@ package "session (application service)" {
     the action pipeline (admit); one with group, from a returning
     participant, goes to the leadership runner's joinRequest, which
     starts the merge (SC-24, SC-25, SC-28). Before
-    either, the leader answers a JoinRequest whose
-    rejoin names another session with JoinRefused
+    any of it, the device that receives a JoinRequest
+    whose rejoin names another session, on its QR
+    link or as the leader, answers JoinRefused
     otherSession at once, catching up or merging
-    included. A member drops a Welcome or a Snapshot
+    included, before identify, LinkState or relay. A member drops a Welcome or a Snapshot
     whose session is not its own, before any runner
     sees it. It passes
     the mesh runner's routeChanged on to the pipeline's (DR-03)

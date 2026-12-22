@@ -437,6 +437,10 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Message protocol, design and slice plan: the QR handshake participant
+  refuses another session's returner itself, before it identifies the
+  link or relays anything; only a member of the receiver's replica can
+  make two groups meet.
 - Mockups, design and slice plan: a merge abandoned ends the linking screen
   on `sc-23-disconnected` with "Could not link again. Read a code to try
   again." ("Impossible de vous relier de nouveau. Lisez un code pour
