@@ -437,6 +437,9 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- `class-design-session`: the merge's behaviour in a note of its own on
+  `LeadershipRunner`, `MergedIn` and `RejoinAside` said to be records, and
+  `epochStarted` following the kept leader of a merge.
 - Message protocol, design and slice plan: a follower of a merge's kept
   group whose `EpochStarted` is lost ends its part of the merge at its
   leader's `Heartbeat` in the merge's epoch or a later one.

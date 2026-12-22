@@ -616,7 +616,7 @@ package "session (application service)" {
     silenceOf, awayOf and leaveOf: if the member
     is the leader it follows, its election starts;
     silenceOf of a merge's keptLeader abandons the
-    merge first (Merge).
+    merge first (MergeRules).
     It follows heldEpoch if its sender is heard,
     then passes heldEntries to the pipeline's
     entry. If not, with its page hidden (its
@@ -647,7 +647,8 @@ package "session (application service)" {
     epochStarted: Session.follow if the epoch
     rules let it (named, and its leader silent,
     away, leaving or the sender, or its own page
-    hidden), then EpochAck and the pipeline's
+    hidden, or the merge kept the sender's branch:
+    awaitsMergeFrom), then EpochAck and the pipeline's
     leaderChanged. Named while its leader is heard
     and not away, it is kept as heldEpoch: the
     highest epoch, then the sender with the higher
@@ -720,89 +721,92 @@ package "session (application service)" {
   }
   note bottom of Merge
     A merge under way on this device, one at a time
-    (message protocol, Linking groups again), which
-    the leadership runner's merging tells. summaries:
-    one per leader. followers: the members of its own
-    group, itself included, when it leads it: the
-    connected members it hears; as a follower, itself
-    alone. returner: on the leader that a returning
-    participant's JoinRequest reached, that request
-    and the link it came by. Once decided against its
-    own group: keptLeader, above, the higher of the
-    two epochs, and timer, JOIN_RETRY, after which it
-    sends the kept leader ResyncRequest, again after
-    each such wait (step 4).
-    RejoinAside: a JoinRequest's body with the link
-    it came by.
-    Merges (LeadershipRunner): returning, on a member
-    that comes back, gives the summary of its group,
-    a group of one when it hears no other member, and
-    the same one for a repeat; it starts the merge.
+    (message protocol, Linking groups again), which the
+    leadership runner's merging tells. summaries: one
+    per leader. followers: the members of its own group,
+    itself included, when it leads it: the connected
+    members it hears; as a follower, itself alone.
+    returner: on the leader that a returning
+    participant's JoinRequest reached, that request and
+    the link it came by. Once decided against its own
+    group: keptLeader, above, the higher of the two
+    epochs, and timer, JOIN_RETRY, after which it sends
+    the kept leader ResyncRequest, again after each such
+    wait (step 4). RejoinAside and MergedIn: records of
+    two fields. RejoinAside: a JoinRequest's body and
+    the link it came by.
+  end note
+  note as MergeRules
+    How the leadership runner merges (message protocol,
+    Linking groups again). returning, on a member that
+    comes back, gives the summary of its group, a group
+    of one when it hears no other member, and the same
+    one for a repeat; it starts the merge.
     joinRequest, on the leader, from a returning
     participant: kept in rejoinsAside while it catches
     up, handled once it has; refused with busy during
-    another merge, the returner of the merge under
-    way answered with its summary again; otherwise it
-    sends its own summary to the returner and both to
-    its group, then decides. groupSummary: kept, one
-    per leader; with no merge under way, only its own
-    leader's summary of its current epoch starts one;
-    with both summaries, it decides (D-15,
-    Branches.chooseKeptBranch). Its branch kept, the
-    leader starts an epoch above both, sends
-    EpochStarted naming both groups, numbers
+    another merge, the returner of the merge under way
+    answered with its summary again; otherwise it sends
+    its own summary to the returner and both to its
+    group, then decides.
+    groupSummary: kept, one per leader; with no merge
+    under way, only its own leader's summary of its
+    current epoch starts one; with both summaries, it
+    decides (D-15, Branches.chooseKeptBranch). Its
+    branch kept, the leader starts an epoch above both,
+    sends EpochStarted naming both groups, numbers
     participant-rejoined for the other group in its
-    seniority order and participant-left for its
-    left, sends each its merge Snapshot (by the
-    returner's link when no route reaches it), keeps
-    each in mergedIn, and is leader (host's merged).
-    MergedIn: the other group's summary that it
-    merged and its own that it sent. A later
-    joinRequest of a participant in mergedIn is a
-    repeat only when its group has the epoch, leader
-    and lastSequence of the summary merged: its own
-    summary and its Snapshot go again; any other
-    starts a new merge. The record goes once that
-    participant adopted its merge Snapshot (its
-    Heartbeat's last entry in the merge's entry epoch
-    or a later one; naming this device is not
-    enough) or is numbered disconnected (step 4). Its own leader's branch
-        kept, the merge ends and it follows that leader's
-    EpochStarted as any. A follower of the kept group
-    ends its merge at the EpochStarted it follows
-    (epochStarted), even with one summary of the two,
-    so that merging no longer stops its forwarded
-    handshakes, or, that EpochStarted lost, at its
-    leader's Heartbeat in an epoch above the
-    summaries' (heartbeat) (step 4). The other's kept: the
-    pipeline's awaitMerge, and ResyncRequest every
-    JOIN_RETRY. awaitsMergeFrom: it waits for its
-    merge Snapshot from this kept leader;
-    mergeSnapshot: the first Snapshot from it above
-    the two epochs, adopted (Replica.adoptAfterMerge),
-    then it follows the kept leader, the pipeline's
-    merged and the host's merged. resyncRequest: as
-    the kept leader, a ResyncRequest of a participant
-    in mergedIn gets its Snapshot again; whether it
-    answered.
-    No exit through the kept leader: decided against
-    its own group, with no merge Snapshot and nothing
-    heard from keptLeader for SILENCE_TIMEOUT
-    (MeshRunner.isHeard), ResyncRequest sent or not,
-    the merge ends before any election (silenceOf
-    abandons first): the kept leader and the
-    decision forgotten, the pipeline's and the host's
-    mergeAbandoned, its own log kept. Then its
-    election starts if it followed the merge's epoch,
-    or, leading its own group, it starts an epoch at
-    once; either epoch above the merge's (one above
-    knownEpoch, at least two above above). A
-    returner is back in SC-23's state and can read
-    any participant's code again. On the leader, a
-    merge not decided yet whose returner and other
-    group it no longer hears for SILENCE_TIMEOUT
-    ends, so that it answers busy no longer (step 1).
+    seniority order and participant-left for its left,
+    sends each its merge Snapshot (by the returner's
+    link when no route reaches it), keeps each in
+    mergedIn, and is leader (host's merged).
+    MergedIn: the other group's summary that it merged
+    and its own that it sent, kept per participant. A
+    later joinRequest of a participant in mergedIn is a
+    repeat only when its group has the epoch, leader and
+    lastSequence of the summary merged: its own summary
+    and its Snapshot go again; any other starts a new
+    merge. The record goes once that participant adopted
+    its merge Snapshot (its Heartbeat's last entry in
+    the merge's entry epoch or a later one; naming this
+    device is not enough) or is numbered disconnected
+    (step 4).
+    Its own leader's branch kept, the merge ends and it
+    follows that leader's EpochStarted as any. A
+    follower of the kept group ends its merge at the
+    EpochStarted it follows (epochStarted), even with
+    one summary of the two, so that merging no longer
+    stops its forwarded handshakes, or, that
+    EpochStarted lost, at its leader's Heartbeat in an
+    epoch above the summaries' (heartbeat) (step 4).
+    The other's kept: the pipeline's awaitMerge, and
+    ResyncRequest every JOIN_RETRY. awaitsMergeFrom: it
+    waits for its merge Snapshot from this kept leader;
+    mergeSnapshot: the first Snapshot from it above the
+    two epochs, adopted (Replica.adoptAfterMerge), then
+    it follows the kept leader, the pipeline's merged
+    and the host's merged. resyncRequest: as the kept
+    leader, a ResyncRequest of a participant in mergedIn
+    gets its Snapshot again; whether it answered.
+    No exit through the kept leader: decided against its
+    own group, with no merge Snapshot and nothing heard
+    from keptLeader for SILENCE_TIMEOUT
+    (MeshRunner.isHeard), ResyncRequest sent or not, the
+    merge ends before any election (silenceOf abandons
+    first): the kept leader and the decision forgotten,
+    the pipeline's and the host's mergeAbandoned, its
+    own log kept. Then its election starts if it
+    followed the merge's epoch, or, leading its own
+    group, it starts an epoch at once; either epoch
+    above the merge's (one above knownEpoch, at least
+    two above above). A returner is back in SC-23's
+    state and can read any participant's code again. On
+    the leader, a merge not decided yet whose returner
+    and other group it no longer hears for
+    SILENCE_TIMEOUT ends, so that it answers busy no
+    longer (step 1).
   end note
+  LeadershipRunner .. MergeRules
   class ActionPipeline {
     - keptAside : Envelope[*] {ordered}
     - lastRefusals : Map<ParticipantId, MessageBody>
