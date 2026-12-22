@@ -5,11 +5,13 @@ import { decodeConnectionData, encodeRefusal } from '../protocol/connection-data
 import type { LinkId } from '../ports/transport.ts';
 import { decodeUtf8 } from '../protocol/utf8.ts';
 import {
+  HEARTBEAT_INTERVAL,
   JOIN_RETRY,
   LEAVE_GRACE,
   LINK_OPEN_TIMEOUT,
   OLDEST_COMPATIBLE,
   PROTOCOL_VERSION,
+  SILENCE_TIMEOUT,
 } from '../protocol/constants.ts';
 import { FakeWorld, TEST_OFFER_PREFIX } from '../testing/fake-world.ts';
 import { deviceIn, joinThrough, listApp, type TestDevice } from '../testing/test-device.ts';
@@ -430,15 +432,16 @@ describe('SessionLogic, the QR handshake', () => {
     expect(ana.shown()?.screen).toBe('offerShown');
   });
 
-  it('ignores an offer that cannot be read, and one opened by a participant', async () => {
+  it('ignores an offer that cannot be read; SC-24: a device with a saved session that opens an offer answers it at once as a returner, with no display name step', async () => {
     const { world, ana, ben } = await twoDevices();
     ben.logic.joinFromOffer('o=!!!');
     expect(ben.shown()?.screen).toBe('shell');
     ana.logic.inviteSomeone();
     await world.settle();
-    const other = await anasSession(new FakeWorld());
+    const other = await anasSession(world);
     other.logic.joinFromOffer(fragmentOf(codeOf(ana)));
-    expect(other.shown()?.screen).toBe('session');
+    await world.settle();
+    expect(other.shown()?.screen).toBe('answerShown');
   });
 
   it("SC-24: opens the camera view from a session's screen, where a member comes back through the code it reads", async () => {
@@ -1029,4 +1032,61 @@ describe('SC-15: SessionLogic, a link that does not open after swapping roles', 
       handshake: { side: 'newcomer', rolesSwapped: false },
     });
   });
+});
+
+/** Ana's session, which Chloe joins; Dan's, which Ben joins, then Ben cut off from it. */
+async function twoSessions() {
+  const world = new FakeWorld();
+  const ana = await anasSession(world);
+  const chloe = deviceIn(world, 'Chloe', 3, [listApp]);
+  await joinThrough(ana, chloe, 'Chloe');
+  const dan = deviceIn(world, 'Dan', 4, [listApp]);
+  dan.logic.createSession(listApp.id);
+  dan.logic.setDisplayName('Dan');
+  await world.settle();
+  const ben = deviceIn(world, 'Ben', 2, [listApp]);
+  await joinThrough(dan, ben, 'Ben');
+  for (const link of world.network.openLinks('Ben')) ben.transport.close(link);
+  await world.pass(SILENCE_TIMEOUT + 2 * HEARTBEAT_INTERVAL);
+  return { world, ana, ben, chloe };
+}
+
+/** The types that the device sends from now on, on each link. */
+function sentOn(device: TestDevice): () => { link: LinkId; t: string }[] {
+  const send = vi.spyOn(device.transport, 'send');
+  const from = send.mock.calls.length;
+  return () =>
+    send.mock.calls.slice(from).map(([link, bytes]) => ({
+      link,
+      t: String(JSON.parse(decodeUtf8(bytes) ?? '{}').t),
+    }));
+}
+
+describe('SC-24: SessionLogic, a return through another session’s code', () => {
+  it.each(['a follower', 'the leader'] as const)(
+    'the QR handshake participant, %s, answers a JoinRequest whose rejoin names another session with JoinRefused otherSession before it identifies the link, sends LinkState or relays anything on it; the returner’s flow goes to explained with otherSession, JOIN_RETRY stopped and the link closed, and Back to the session shows sc-23-disconnected',
+    async (who) => {
+      const { world, ana, ben, chloe } = await twoSessions();
+      const participant = who === 'the leader' ? ana : chloe;
+      const bens = sentOn(ben);
+      participant.logic.inviteSomeone();
+      await world.settle();
+      ben.logic.readACode();
+      await world.settle();
+      await read(world, ben, codeOf(participant));
+      // From the answer read on, the participant sends nothing but the refusal, heartbeats aside.
+      const sent = sentOn(participant);
+      participant.logic.readACode();
+      await read(world, participant, codeOf(ben));
+      expect(sent().flatMap(({ t }) => (t === 'Heartbeat' ? [] : [t]))).toEqual(['JoinRefused']);
+      expect(ben.shown()?.screen).toBe('explained');
+      expect(ben.shown()?.handshake?.failure).toBe('otherSession');
+      expect(world.network.openLinks('Ben')).toHaveLength(0);
+      await world.pass(JOIN_RETRY * 2);
+      expect(bens().filter(({ t }) => t === 'JoinRequest')).toHaveLength(1);
+      ben.logic.cancelHandshake();
+      expect(ben.shown()?.screen).toBe('session');
+      expect(ben.shown()?.disconnected).toBe(true);
+    },
+  );
 });

@@ -157,10 +157,9 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
     this.show();
   }
 
+  /** A device with a saved session answers the offer as a returner (message protocol, Session identifier). */
   joinFromOffer(fragment: string): void {
-    // A participant who opens an offer is already in a session.
-    if (this.current !== undefined) return;
-    this.endGrace();
+    if (this.current === undefined) this.endGrace();
     this.handshake.joinFromOffer(fragment);
   }
 
@@ -304,6 +303,19 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
   }
 
   private received(link: LinkId, envelope: Envelope): void {
+    // A Welcome or a Snapshot of another session is dropped before any runner sees it (Ordering).
+    if (
+      (envelope.t === 'Welcome' || envelope.t === 'Snapshot') &&
+      this.otherSession(envelope.body.id)
+    ) {
+      return;
+    }
+    const { rejoin } = envelope.t === 'JoinRequest' ? envelope.body : {};
+    if (rejoin !== undefined && this.otherSession(rejoin.session)) {
+      // A return through another session's code: refused at once, before the link's peer is identified (SC-24).
+      this.mesh.send(link, { t: 'JoinRefused', body: { reason: 'otherSession' } }, envelope.from);
+      return;
+    }
     if (envelope.t === 'JoinRequest') {
       // The newcomer's first message names the participant at the other end of its QR handshake's link.
       if (this.mesh.peerOf(link) === undefined) this.mesh.identify(link, envelope.from);
@@ -313,6 +325,7 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
     } else if (envelope.t === 'JoinRefused') {
       // busy: the newcomer asks again after JOIN_RETRY, showing nothing (SC-28, slice 5e).
       if (envelope.body.reason === 'full') this.handshake.refused(link, envelope.body.max);
+      if (envelope.body.reason === 'otherSession') this.handshake.refusedOtherSession(link);
     } else if (envelope.t === 'ProposeAction') {
       this.pipeline.proposal(envelope.from, envelope.body);
     } else if (envelope.t === 'Entry') {
@@ -333,6 +346,12 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
     // A new member, or a new route to one, may start a forwarded handshake (SC-08).
     if (CHANGE_MEMBERS_OR_ROUTES.has(envelope.t)) this.handshake.reconcile();
     if (this.hearsAgain()) this.reconnected();
+  }
+
+  /** Whether this device is a member of a session other than this one (message protocol, Session identifier). */
+  private otherSession(id: SessionId): boolean {
+    const own = this.current?.session.id;
+    return own !== undefined && toBase64Url(own.bytes) !== toBase64Url(id.bytes);
   }
 
   /** Whether this device is a member of a session that has another member, none of whom it hears (SC-23). */

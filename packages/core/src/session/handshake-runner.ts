@@ -238,6 +238,11 @@ export class HandshakeRunner implements CameraListener {
       this.refuseVersions(flow, offer.versions);
       return;
     }
+    // A device with a saved session is a returner: it answers at once, under its own name (SC-24).
+    if (this.host.replica() !== undefined) {
+      void this.answer(flow, offer.data);
+      return;
+    }
     flow.offer = offer.data;
     this.changed();
   }
@@ -529,6 +534,23 @@ export class HandshakeRunner implements CameraListener {
     flow.screen = 'explained';
     flow.failure = 'sessionFull';
     flow.max = max;
+    this.changed();
+  }
+
+  /**
+   * The code read belongs to another session, which refused this returner
+   * on this link (otherSession): the JOIN_RETRY timer stops, the link
+   * closes, and the explained screen says so; its Back to the session shows
+   * sc-23-disconnected, the session kept (SC-24).
+   */
+  refusedOtherSession(link: LinkId): void {
+    const flow = this.flowOf(link);
+    if (flow?.side !== 'newcomer') return;
+    this.cancelTimer(flow);
+    flow.link = undefined;
+    this.ports.transport.close(link);
+    flow.screen = 'explained';
+    flow.failure = 'otherSession';
     this.changed();
   }
 

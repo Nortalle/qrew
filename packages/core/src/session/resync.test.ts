@@ -333,3 +333,34 @@ describe("SessionLogic, a participant of a merge's discarded branch", () => {
     world.network.restore('Ben');
   });
 });
+
+describe('SessionLogic, a message of another session', () => {
+  it("SC-24: a member drops a `Welcome` and a `Snapshot`, a merge's included, whose `session` is not its own, its replica unchanged", async () => {
+    const { world, ana, ben } = await session();
+    const dan = deviceIn(world, 'Dan', 4, [listApp], new MemoryStorage());
+    await sessionOf(dan, 'Dan');
+    dan.logic.proposeAction('other');
+    await world.settle();
+    const other = dan.logic.replica?.session ?? fail('expected a session');
+    const fromAna = (t: 'Welcome' | 'Snapshot', e: Epoch) => {
+      const [link] = world.network.openLinks('Ben');
+      if (link === undefined) fail("expected a link of Ben's");
+      nextId += 1;
+      const envelope = { v: PROTOCOL_VERSION, id: nextId, from: idOf(ana), e };
+      ben.logic.message(link, encodeMessage({ ...envelope, t, body: other }));
+    };
+    const before = ben.logic.replica;
+    fromAna('Welcome', Epoch.FIRST);
+    fromAna('Snapshot', Epoch.FIRST);
+    expect(ben.logic.replica).toBe(before);
+    // Waiting for its merge Snapshot, Ben drops one of another session too.
+    await cutOff(world, ben);
+    world.network.drop('Ana', 'Ben', ['Snapshot']);
+    await comeBack(world, ben, ana);
+    const waiting = ben.logic.replica;
+    fromAna('Snapshot', ana.logic.replica?.session.epoch ?? fail('expected an epoch'));
+    expect(ben.logic.replica).toBe(waiting);
+    expect(ben.shown()?.disconnected).toBe(true);
+    world.network.restore('Ana');
+  });
+});

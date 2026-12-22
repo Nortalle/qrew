@@ -238,6 +238,7 @@ describe('encodeMessage and decodeMessage', () => {
     ['Welcome', WELCOME],
     ['JoinRefused, the session full (SC-12)', JOIN_REFUSED],
     ['JoinRefused, the leader busy', { ...JOIN_REFUSED, body: { reason: 'busy' } }],
+    ['JoinRefused, another session (SC-24)', { ...JOIN_REFUSED, body: { reason: 'otherSession' } }],
     ['ProposeAction', PROPOSE_ACTION],
     ['ActionRefused', ACTION_REFUSED],
     ['ActionRefused while the app does not run', changed(ACTION_REFUSED, 'body.reason', 'paused')],
@@ -529,6 +530,10 @@ describe('Protocol: Transport and encoding: decodeMessage drops what fails valid
 
   it('JoinRefused busy with a max', () => {
     expect(decoded(changed(JOIN_REFUSED, 'body.reason', 'busy'))).toBeInstanceOf(Invalid);
+  });
+
+  it('SC-24: JoinRefused otherSession with a max', () => {
+    expect(decoded(changed(JOIN_REFUSED, 'body.reason', 'otherSession'))).toBeInstanceOf(Invalid);
   });
 
   it.each([

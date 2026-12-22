@@ -90,6 +90,16 @@ function FailureTextsProbe() {
 
 const shownLines = (into: HTMLElement) => [...into.querySelectorAll('p')].map((p) => p.textContent);
 
+/** The otherSession failure's texts, in the active language (SC-24). */
+const OtherSession = () => {
+  const texts = failureTexts('otherSession', 'newcomer', false);
+  return (
+    <p>
+      {[texts.heading, texts.title, texts.status, texts.why, texts.next, texts.button].join(' | ')}
+    </p>
+  );
+};
+
 describe('Localization', () => {
   it("DR-14: sets the catalogs, React Aria and the page's lang to one language, without a reload", () => {
     const into = container();
@@ -243,4 +253,28 @@ describe('Localization', () => {
       'Ces appareils ne peuvent pas se joindre | Liaison impossible | La liaison ne s’est pas ouverte, même en échangeant les rôles. | Ce réseau Wi-Fi ne laisse peut-être pas les appareils se joindre. | Rejoignez un autre réseau Wi-Fi sur les deux appareils, puis recommencez. | Recommencer',
     ]);
   });
+
+  it('SC-24, SC-34: gives the `otherSession` failure its h1, page title, status, explanation, next action and primary action in English and French', () => {
+    const into = container();
+    show('en', into, <OtherSession />);
+    expect(into.textContent).toBe(
+      'This code is from another session | Other session | The code you read belongs to another session. | This device still belongs to its own session. | Read a code shown in your own session, or leave your session to join this one. | Back to the session',
+    );
+    show('fr', into, <OtherSession />);
+    expect(into.textContent).toBe(
+      'Ce code vient d’une autre session | Autre session | Le code lu appartient à une autre session. | Cet appareil fait toujours partie de sa propre session. | Lisez un code montré dans votre session, ou quittez-la pour rejoindre celle-ci. | Retour à la session',
+    );
+  });
+
+  it.each([
+    ['en', 'Could not link again. Read a code to try again.'],
+    ['fr', 'Impossible de vous relier de nouveau. Lisez un code pour réessayer.'],
+  ] as const)(
+    'SC-24, SC-34: gives the status `notLinkedAgain`, after an abandoned merge, in %s, with the warning icon',
+    (language, expected) => {
+      const into = container();
+      show(language, into, status('notLinkedAgain'));
+      expect(into.textContent).toBe(expected);
+    },
+  );
 });

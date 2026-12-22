@@ -1,7 +1,16 @@
 import { HEARTBEAT_INTERVAL, JOIN_RETRY, LINK_OPEN_TIMEOUT, SILENCE_TIMEOUT } from '@qrew/core';
 import { FakeWorld } from '@qrew/core/testing';
 import { describe, expect, it } from 'vitest';
-import { comeBack, type Device, device, disconnect, join } from './devices.ts';
+import {
+  code,
+  comeBack,
+  type Device,
+  device,
+  disconnect,
+  fragment,
+  join,
+  read,
+} from './devices.ts';
 
 const NAMES = ['Ana', 'Ben', 'Chloe', 'Dan'];
 
@@ -242,6 +251,46 @@ describe('Disconnection and return', () => {
     expect(follows(ben, ben)).toBe(true);
     expect(ben.logic.replica?.session.epoch.number).toBeGreaterThan(merge);
   });
+
+  for (const way of ['Read a code', 'the camera app'] as const) {
+    it(`SC-23, SC-24: a disconnected member of one session that reads the code of another session's participant (${way}) is refused with \`otherSession\`: it shows that failure, then \`sc-23-disconnected\` in its own session, its replica unchanged; the other session numbers nothing, and its participant's flow ends with \`newcomerLinkClosed\``, async () => {
+      const world = new FakeWorld();
+      const [, ben] = await sessionOf(world, 2);
+      const dan = device(world, 'Dan', 4);
+      if (ben === undefined) throw new Error('devices');
+      dan.logic.createSession('test-app');
+      dan.logic.setDisplayName('Dan');
+      await world.settle();
+      await disconnect(world, ben, 'Ben');
+      const bens = ben.logic.replica;
+      const dans = dan.logic.replica?.session.last;
+      dan.logic.inviteSomeone();
+      await world.settle();
+      if (way === 'Read a code') {
+        ben.logic.readACode();
+        await world.settle();
+        await read(world, ben, code(dan));
+      } else {
+        ben.logic.joinFromOffer(fragment(code(dan)));
+        await world.settle();
+      }
+      dan.logic.readACode();
+      await read(world, dan, code(ben));
+      expect(ben.shown().screen).toBe('explained');
+      expect(ben.shown().handshake?.failure).toBe('otherSession');
+      expect(world.network.openLinks('Ben')).toHaveLength(0);
+      expect(ben.logic.replica).toBe(bens);
+      expect(dan.logic.replica?.session.last).toEqual(dans);
+      expect(dan.logic.replica?.session.members).toHaveLength(1);
+      expect(dan.shown().screen).toBe('session');
+      expect(codes(dan).at(-1)).toBe('newcomerLinkClosed');
+      ben.logic.cancelHandshake();
+      await world.pass(JOIN_RETRY);
+      expect(ben.shown().screen).toBe('session');
+      expect(ben.shown().disconnected).toBe(true);
+      expect(ben.logic.replica?.session.id).toEqual(bens?.session.id);
+    });
+  }
 
   it('SC-24: after the comeback the returner has a link with every other member, a pair whose forwarded handshake ended relayed before included', async () => {
     const world = new FakeWorld();

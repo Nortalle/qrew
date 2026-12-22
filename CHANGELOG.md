@@ -435,6 +435,15 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
     offered only once its participant-rejoined entry arrives, and a
     device starts none while a merge is under way (SC-13, SC-24, DR-02).
 
+- A return through another session's code is refused: the QR handshake
+  participant, or the leader, answers a `JoinRequest` whose `rejoin` names
+  another session with `JoinRefused` `otherSession` before it identifies
+  the link, and the returner shows "This code is from another session",
+  then `sc-23-disconnected` in its own session, in English and French; a
+  member drops a `Welcome` or a `Snapshot` of another session, and a
+  device with a saved session answers an offer opened with the camera app
+  as a returner (SC-24).
+
 ### Changed
 
 - Slice plan: three notes for 5c's producer from the third review of its

@@ -63,10 +63,13 @@ export interface ActionRefusedBody {
 
 /**
  * The leader refuses a newcomer: the session is full, with the app's
- * maximum (SC-12), or the leader is busy with another merge (SC-28).
+ * maximum (SC-12), or the leader is busy with another merge (SC-28); or a
+ * returning participant's rejoin names another session (otherSession, SC-24).
  */
 export type JoinRefusedBody =
-  { readonly reason: 'full'; readonly max: number } | { readonly reason: 'busy' };
+  | { readonly reason: 'full'; readonly max: number }
+  | { readonly reason: 'busy' }
+  | { readonly reason: 'otherSession' };
 
 /** What a participant's Heartbeat tells (message protocol, Messages). */
 export interface HeartbeatBody {
@@ -593,9 +596,9 @@ function readEpochStart(item: unknown): EpochStart {
 }
 
 function readJoinRefused(body: Readonly<Record<string, unknown>>): JoinRefusedBody {
-  if (body.reason === 'busy') {
-    if (body.max !== undefined) throw new Refused('a max with busy');
-    return { reason: 'busy' };
+  if (body.reason === 'busy' || body.reason === 'otherSession') {
+    if (body.max !== undefined) throw new Refused(`a max with ${body.reason}`);
+    return { reason: body.reason };
   }
   if (body.reason !== 'full') throw new Refused('a join refusal reason');
   return { reason: 'full', max: readInteger(body.max, 'max', 1, AppLimits.MAX_PARTICIPANTS) };

@@ -4,7 +4,11 @@ import { m } from '../i18n/index.ts';
 import { HandshakeLayout } from './handshake-layout.tsx';
 import { usePageTitle } from './use-page-title.ts';
 
-/** The failures of sc-14-handshake-failure and sc-15-network-failure, each with its own texts. */
+/**
+ * The failures of sc-14-handshake-failure and sc-15-network-failure, each
+ * with its own texts; otherSession, a return through another session's
+ * code, has sc-14's layout (mockups, Failure texts).
+ */
 export type ExplainedFailure = Extract<
   HandshakeFailure,
   | 'cameraDenied'
@@ -13,6 +17,7 @@ export type ExplainedFailure = Extract<
   | 'localNetworkDenied'
   | 'linkClosedBeforeJoining'
   | 'linkFailedAfterSwap'
+  | 'otherSession'
 >;
 
 /** Where a failure's one primary action leads (mockups, Failure texts). */
@@ -37,6 +42,7 @@ const EXPLAINED: ReadonlySet<HandshakeFailure> = new Set<ExplainedFailure>([
   'localNetworkDenied',
   'linkClosedBeforeJoining',
   'linkFailedAfterSwap',
+  'otherSession',
 ]);
 
 /** Whether the failure has the texts of the failure screens. */
@@ -117,6 +123,17 @@ export function failureTexts(
         next: m.failure_link_closed_next(),
         button: m.try_again(),
         action: 'tryAgain',
+      };
+    case 'otherSession':
+      // A returner's code from another session: back to its own, sc-23-disconnected (SC-24).
+      return {
+        heading: m.failure_other_session_heading(),
+        title: m.failure_other_session_title(),
+        status: m.failure_other_session_status(),
+        why: m.failure_other_session_why(),
+        next: m.failure_other_session_next(),
+        button: m.back_to_session(),
+        action: 'back',
       };
     case 'linkFailedAfterSwap':
       return {
