@@ -30,6 +30,16 @@ export class Replica {
     return new Replica(self, snapshot, 1, []);
   }
 
+  /** The replica as the saved record gives it, its next counter and kept proposals included (DR-03, SC-25). */
+  static resume(
+    self: ParticipantId,
+    session: Session,
+    nextCounter: number,
+    proposals: readonly Action[],
+  ): Replica {
+    return new Replica(self, session, nextCounter, proposals);
+  }
+
   /** The first kept proposal, the one under way: the next is proposed once it is numbered or refused. */
   get pending(): Action | undefined {
     return this.proposals[0];

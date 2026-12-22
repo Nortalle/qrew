@@ -443,6 +443,12 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
   member drops a `Welcome` or a `Snapshot` of another session, and a
   device with a saved session answers an offer opened with the camera app
   as a returner (SC-24).
+- The saved record keeps the whole replica: the snapshot's fields, the
+  base and its last action, the log after the base, the next proposal
+  counter and the proposals not numbered yet, in order; `decodeReplica`
+  reads it back under the limits of the device's own app, and gives
+  Invalid for a record of an older build or of an app the device does
+  not have (SC-25, DR-03, DR-10, DR-15).
 
 ### Changed
 

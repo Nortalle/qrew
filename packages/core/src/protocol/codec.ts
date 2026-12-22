@@ -239,12 +239,12 @@ function encodeLastEntry({ lastSequence, lastEntryEpoch }: LastEntryBody): {
 }
 
 /** An entry epoch on the wire: its epoch number and its leader (Identifiers and values). */
-interface EncodedEntryEpoch {
+export interface EncodedEntryEpoch {
   readonly epoch: number;
   readonly leader: string;
 }
 
-function encodeEntryEpoch({ epoch, leader }: EntryEpoch): EncodedEntryEpoch {
+export function encodeEntryEpoch({ epoch, leader }: EntryEpoch): EncodedEntryEpoch {
   return { epoch: epoch.number, leader: toBase64Url(leader.bytes) };
 }
 
@@ -265,7 +265,7 @@ function encodeGroupSummary(group: GroupSummary): unknown {
 }
 
 /** The message protocol's entry: an action's subject and counter are its proposer's (Entries). */
-function encodeEntry(entry: Entry): unknown {
+export function encodeEntry(entry: Entry): unknown {
   const { n } = entry;
   const epoch = encodeEntryEpoch(entry.entryEpoch);
   const previous = encodeEntryEpoch(entry.previous);
@@ -302,7 +302,7 @@ function encodeEntry(entry: Entry): unknown {
   };
 }
 
-function encodeSnapshot(snapshot: Snapshot): unknown {
+export function encodeSnapshot(snapshot: Snapshot): Readonly<Record<string, unknown>> {
   return {
     session: toBase64Url(snapshot.id.bytes),
     app: snapshot.appId,
@@ -347,8 +347,8 @@ export function decodeMessage(bytes: Uint8Array): Envelope | Invalid {
   }
 }
 
-/** Thrown by the checks inside decodeMessage only, and turned into Invalid there. */
-class Refused extends Error {}
+/** Thrown by the checks inside decodeMessage and decodeReplica only, and turned into Invalid there. */
+export class Refused extends Error {}
 
 function decodeEnvelope(json: unknown): Envelope {
   const message = readRecord(json, 'the message');
@@ -490,7 +490,7 @@ function readGroupSummary(value: unknown): GroupSummary {
   };
 }
 
-function readEntry(body: Readonly<Record<string, unknown>>): Entry {
+export function readEntry(body: Readonly<Record<string, unknown>>): Entry {
   const n = readInteger(body.n, 'n', 1, MAX_INTEGER);
   const entryEpoch = readEntryEpoch(body.epoch, 'an entry epoch');
   const previous = readEntryEpoch(body.previous, 'an entry previous');
@@ -528,7 +528,7 @@ function readEntry(body: Readonly<Record<string, unknown>>): Entry {
   };
 }
 
-function readSnapshot(body: Readonly<Record<string, unknown>>): Snapshot {
+export function readSnapshot(body: Readonly<Record<string, unknown>>): Snapshot {
   const members = readList(body.members, 'members', 1, AppLimits.MAX_PARTICIPANTS).map((item) => {
     const member = readRecord(item, 'a member');
     const status = member.status;
@@ -568,7 +568,7 @@ function readSnapshot(body: Readonly<Record<string, unknown>>): Snapshot {
 }
 
 /** A snapshot's lastAction: required, {n, epoch} or null for none (message protocol, Snapshot). */
-function readLastAction(value: unknown): LogPoint | undefined {
+export function readLastAction(value: unknown): LogPoint | undefined {
   if (value === null) return undefined;
   const action = readRecord(value, 'a snapshot lastAction');
   return new LogPoint(
@@ -616,21 +616,26 @@ function readConnectionData(value: unknown, kinds: readonly ConnectionKind[]): s
   return value;
 }
 
-function readRecord(value: unknown, what: string): Readonly<Record<string, unknown>> {
+export function readRecord(value: unknown, what: string): Readonly<Record<string, unknown>> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     throw new Refused(`${what} is not an object`);
   }
   return Object.fromEntries(Object.entries(value));
 }
 
-function readList(value: unknown, what: string, min: number, max: number): readonly unknown[] {
+export function readList(
+  value: unknown,
+  what: string,
+  min: number,
+  max: number,
+): readonly unknown[] {
   if (!Array.isArray(value) || value.length < min || value.length > max) {
     throw new Refused(`${what}: not a list of ${min} to ${max}`);
   }
   return Array.from<unknown>(value);
 }
 
-function readInteger(value: unknown, what: string, min: number, max: number): number {
+export function readInteger(value: unknown, what: string, min: number, max: number): number {
   if (typeof value !== 'number' || !Number.isInteger(value) || value < min || value > max) {
     throw new Refused(`${what}: not an integer from ${min} to ${max}`);
   }
@@ -648,7 +653,7 @@ function readIdentifier(value: unknown, what: string): Uint8Array {
   return bytes;
 }
 
-function readParticipant(value: unknown, what: string): ParticipantId {
+export function readParticipant(value: unknown, what: string): ParticipantId {
   return new ParticipantId(readIdentifier(value, what));
 }
 
@@ -659,7 +664,7 @@ function readEpoch(value: unknown, what: string): Epoch {
 }
 
 /** An entry epoch: its epoch number and the leader that numbered in it; one without its leader fails. */
-function readEntryEpoch(value: unknown, what: string): EntryEpoch {
+export function readEntryEpoch(value: unknown, what: string): EntryEpoch {
   const found = readRecord(value, what);
   return new EntryEpoch(
     readEpoch(found.epoch, `${what} number`),
@@ -674,7 +679,7 @@ function readDisplayName(value: unknown, what: string): DisplayName {
 }
 
 /** An app's JSON value, at most max bytes once encoded. JSON.parse gives only JSON values. */
-function readAppJson(value: unknown, what: string, max: number): AppJson {
+export function readAppJson(value: unknown, what: string, max: number): AppJson {
   if (value === undefined) throw new Refused(`${what}: missing`);
   if (encodeUtf8(JSON.stringify(value)).length > max) throw new Refused(`${what}: above ${max}`);
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- JSON.parse produced it.

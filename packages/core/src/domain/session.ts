@@ -156,9 +156,13 @@ export class Session {
     return { session: new Session(parts, [], start), events: [] };
   }
 
-  /** A session as a snapshot gives it (Welcome): its log starts at the snapshot point. */
-  static restore(parts: SessionParts): Session {
-    return new Session(parts, [], parts.last);
+  /**
+   * A session as a snapshot gives it (Welcome): its log starts at the
+   * snapshot point; or as the saved record gives it, with its log after its
+   * base (DR-03, SC-25).
+   */
+  static restore(parts: SessionParts, log: readonly Entry[] = [], base = parts.last): Session {
+    return new Session(parts, log, base);
   }
 
   /**
