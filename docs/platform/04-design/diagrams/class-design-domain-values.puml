@@ -66,6 +66,18 @@ package "domain (depends on nothing)" {
     participant-joined needs when the kept
     replica does not hold it (step 4).
   end note
+  class MergeAdmission <<value object>> {
+    + rejoined : ParticipantId[0..8] {ordered}
+    + refused : ParticipantId[0..7] {ordered}
+  }
+  note bottom of MergeAdmission
+    What Session.mergeAdmission gives the
+    kept leader of a merge: participant-
+    rejoined, participant-joined (a default
+    name already used replaced) and the
+    members refused over the app's maximum,
+    which EpochStarted's refused names.
+  end note
   class AppLimits <<value object>> {
     + {static} MAX_PARTICIPANTS = 8
     + min : number
@@ -121,6 +133,7 @@ package "domain (depends on nothing)" {
 
 GroupSummary "1" *-- "0..16" EpochStart : history\n{ordered} >
 Branches ..> GroupSummary
+MergeAdmission "1" *-- "0..8" GroupMember : joined\n{ordered} >
 Branches ..> EpochStart
 Leadership ..> Participant
 DisplayNames ..> Participant

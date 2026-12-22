@@ -33,6 +33,7 @@ package "domain (depends on nothing)" {
     + adopt(snapshot : Session, sender : Epoch) : Applied | EntryRefusal
     + isPaused() : boolean
     + summary(members : ParticipantId[1..8], to : ParticipantId [0..1]) : GroupSummary
+    + mergeAdmission(own : GroupSummary, other : GroupSummary) : MergeAdmission
     + entriesAfter(n : number, fits : Predicate<Entry[1..16]>) : Entry[0..16]
     + holds(point : LogPoint) : boolean
   }
@@ -76,6 +77,16 @@ package "domain (depends on nothing)" {
     always kept; none when the log does not hold n + 1. The domain cannot
     know the encoded size: the leader and a source pass the codec's
     fitsInMessage (MAX_MESSAGE_SIZE).
+    mergeAdmission, on the kept leader at a merge's decision (message
+    protocol, Linking groups again, step 4): of the other summary's
+    members, without those in own (they count in own only), rejoined:
+    those that the session holds; joined: the others, in order, with a
+    new default name (DisplayNames) for a default name "Participant n"
+    already used; refused: the last of joined that do not fit
+    limits.max, the places counted as the members, less those the
+    other summary's left names, plus joined. The invariant
+    {members: at most limits.max} decides who is over it, not the
+    order of the entries.
     restore: a session as a snapshot gives it (Welcome, Snapshot),
     parts being its fields, its log empty and base its /last; or as
     the saved record gives it, with its log after its base (DR-03,

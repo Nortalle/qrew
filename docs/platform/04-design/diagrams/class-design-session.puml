@@ -362,6 +362,7 @@ package "session (application service)" {
     + hidden() : boolean
     + merged(bySnapshot : boolean) : void
     + mergeAbandoned() : void
+    + refusedInMerge() : void
   }
   interface PipelineHost {
     + replica() : Replica [0..1]
@@ -408,6 +409,13 @@ package "session (application service)" {
     the status message notLinkedAgain, not
     connectedAgain, and the device stays
     disconnected (sc-23-disconnected).
+    refusedInMerge: the kept leader's EpochStarted
+    named this device in refused (over the app's
+    maximum, step 4): after its Leave, the session
+    logic forgets the session as leave does and
+    shows the explained screen with the failure
+    fullAfterMerge and max, its own app's maximum,
+    whether or not a QR handshake was under way.
     keep: the replica that a command
     gave becomes this device's and is saved. Of its
     domain events, those that the screens show are
@@ -784,13 +792,20 @@ package "session (application service)" {
     merge, when it names the leader and epoch of a
     summary in mergedIn, or when that leader's last
     Heartbeat names this leader in its epoch; a device
-    that does not lead drops every GroupSeen. Over the app's maximum: at the
-    decision, the kept leader leaves out of EpochStarted
-    and of its entries the members to be joined that do
-    not fit, the last of the other summary's members
-    first, and sends each JoinRefused full; that device
-    shows SC-12's text, forgets the session and closes
-    its links LEAVE_GRACE later. With no merge under way,
+    that does not lead drops every GroupSeen.
+    Over the app's maximum: at the
+    decision, the kept leader asks Session.mergeAdmission
+    which members to be joined do not fit (counted after
+    the other summary's left, the newest first), names
+    them in EpochStarted's refused, neither in members
+    nor in an entry, keeps them in mergedIn until their
+    Leave or silence, and sends that EpochStarted again,
+    to one of them, on its ResyncRequest or JoinRequest.
+    epochStarted receives refused: only from keptLeader,
+    above above; a device that sees itself there sends
+    Leave to everyone, then the host's refusedInMerge;
+    before that it waits, and abandons, as any device
+    decided against its own group. With no merge under way,
     another leader's summary starts step 1 on the
     leader, and a follower keeps it in summaryAside for
     SILENCE_TIMEOUT, so that its own leader's summary
@@ -854,7 +869,8 @@ package "session (application service)" {
     each of the other summary's members that its replica
     holds, in its order, then participant-joined for
     each it does not hold (Session.admit, with the
-    summary's display name and realAddress), then
+    summary's display name, or the new default that
+    mergeAdmission gave, and realAddress), then
     participant-left for its left, sends each of
     those members its merge Snapshot (by the returner's
     link when no route reaches it), keeps each in
@@ -1139,7 +1155,7 @@ package "session (application service)" {
     + side : HandshakeSide
     + rolesSwapped : boolean
     + failure : HandshakeFailure [0..1]
-    + max : number [0..1] {1 to MAX_PARTICIPANTS; present iff failure = sessionFull}
+    + max : number [0..1] {1 to MAX_PARTICIPANTS; present iff failure = sessionFull or fullAfterMerge}
   }
   note right of HandshakeView
     Present during a QR handshake, for the
@@ -1149,6 +1165,10 @@ package "session (application service)" {
     explained screen, chosen by side and failure:
     sessionFull with max, "max of max
     participants" (sc-12-refused-newcomer);
+    fullAfterMerge with max, either side, on
+    sc-14-handshake-failure's layout (mockups,
+    Failure texts), also with no handshake under
+    way: refusedInMerge;
     ownMustUpdate or otherMustUpdate, which name
     this device or the other as the one to
     update: the newcomer's, with ViewState.code

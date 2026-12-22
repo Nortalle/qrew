@@ -477,6 +477,14 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Message protocol, design and slice plan: over the app's maximum after a
+  merge, counted once the other group's departures apply, the kept leader
+  names the refused members in its `EpochStarted` (`refused`), sent again
+  on their next request, instead of one `JoinRefused`; a device accepts it
+  only from the kept leader of its decided merge, sends `Leave`, forgets
+  the session and shows `fullAfterMerge`. The domain chooses who is over
+  the maximum (`Session.mergeAdmission`) and gives a new default to a
+  default name already used (design review of 5e, F6 to F8).
 - Platform mockups: the failure texts of `fullAfterMerge`, in English and
   French, for a member refused when the groups are linked again over the
   app's maximum, on `sc-14-handshake-failure`'s layout (design review of

@@ -32,11 +32,15 @@ package "domain (depends on nothing)" {
     sessionFull
     linkClosedBeforeJoining
     otherSession
+    fullAfterMerge
   }
   note bottom of HandshakeFailure
     ownMustUpdate: this device must update Qrew;
     otherMustUpdate: the other device must (SC-13).
     sessionFull: JoinRefused {reason: full, max} (SC-12).
+    fullAfterMerge: a merge's kept leader named this
+    device in EpochStarted's refused, over the app's
+    maximum (SC-28, D-15); not from a handshake.
     linkClosedBeforeJoining: the newcomer's QR link
     closed before Welcome (SC-14).
     otherSession: JoinRefused {reason:
