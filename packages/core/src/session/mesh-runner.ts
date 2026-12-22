@@ -386,9 +386,12 @@ export class MeshRunner {
   }
 
   /**
-   * Tells the host that the member is silent once the delay passes; a
-   * member away that a route still reaches is checked again every
-   * HEARTBEAT_INTERVAL, its page's timers having maybe stopped (DR-07).
+   * Tells the host that the member is silent once the delay passes, after
+   * forgetting the links that it told, as if its LinkState listed none,
+   * until its next one: the relays then pass its messages to everyone on to
+   * each participant (Relays). A member away that a route still reaches is
+   * checked again every HEARTBEAT_INTERVAL, its page's timers having maybe
+   * stopped (DR-07).
    */
   private countSilence(member: ParticipantId, delay: number): void {
     const key = toBase64Url(member.bytes);
@@ -396,8 +399,14 @@ export class MeshRunner {
     if (before !== undefined) this.clock.cancelTimer(before);
     const timer = this.clock.setTimer(delay, () => {
       this.silences.delete(key);
-      if (this.isHeard(member)) this.countSilence(member, HEARTBEAT_INTERVAL);
-      else this.host.silent(member);
+      if (this.isHeard(member)) {
+        this.countSilence(member, HEARTBEAT_INTERVAL);
+        return;
+      }
+      this.changingRoutes(() => {
+        this.mesh = this.mesh.withLinks(member, []);
+      });
+      this.host.silent(member);
     });
     this.silences.set(key, timer);
   }

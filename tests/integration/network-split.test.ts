@@ -189,6 +189,28 @@ describe('Network split', () => {
     }
   });
 
+  it('SC-28: after a split, the link between a follower of each group, which stayed open, carries messages again: each follower sends its leader `GroupSeen`, the leaders exchange their summaries, one merge keeps one branch and every device follows its leader', async () => {
+    const world = new FakeWorld();
+    const [ana, ben, chloe, dan] = four(await sessionOf(world, 4));
+    split(world, ['Ana', 'Ben'], ['Chloe', 'Dan']);
+    await world.pass(10_000);
+    ben.logic.proposeAction({ by: 'Ben' });
+    await world.settle();
+    const fromBen = typesReceived(ana, ben);
+    const fromDan = typesReceived(chloe, dan);
+
+    // Only the link between Ben and Dan, two followers, carries messages again.
+    world.network.carryAgain('Ben', 'Dan');
+    await world.pass(20_000);
+    expect(fromBen()).toContain('GroupSeen');
+    expect(fromDan()).toContain('GroupSeen');
+    for (const member of [ana, ben, chloe, dan]) {
+      expect(follows(member, ana)).toBe(true);
+      expect(epochOf(member)).toBe(3);
+      expect(appliedActions(member)).toEqual([{ by: 'Ben' }]);
+    }
+  });
+
   it("SC-28, SC-12: an app of maximum 3, a session of two split, each group admitting a newcomer: once the groups are linked again, the other group's newcomer is refused, shows `fullAfterMerge` and has left, the three others follow one leader and show the kept branch's app state", async () => {
     const world = new FakeWorld();
     const [ana, ben] = await sessionOf(world, 2, 1, 3);

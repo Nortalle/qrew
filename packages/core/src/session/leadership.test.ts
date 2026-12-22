@@ -98,7 +98,18 @@ const entriesAfter = (device: TestDevice, n: number) =>
 
 let nextId = 1_000_000;
 
-/** A message from another member arrives at the device, as that member would send it in that epoch. */
+/** A message identifier that no message of the tests used before. */
+function newId(): number {
+  nextId += 1;
+  return nextId;
+}
+
+/**
+ * A message from another member arrives at the device, as that member would
+ * send it in that epoch; a new message identifier unless given one, which a
+ * message that reaches several devices keeps, so that their relays drop the
+ * copies (message protocol, Relays).
+ */
 function arrives(
   world: FakeWorld,
   device: TestDevice,
@@ -106,11 +117,11 @@ function arrives(
   from: TestDevice,
   e: Epoch,
   message: Message,
+  id = newId(),
 ): void {
   const [link] = world.network.openLinks(name);
   if (link === undefined) throw new Error(`expected a link of ${name}'s`);
-  nextId += 1;
-  const envelope = { v: PROTOCOL_VERSION, id: nextId, from: idOf(from), e, ...message };
+  const envelope = { v: PROTOCOL_VERSION, id, from: idOf(from), e, ...message };
   device.logic.message(link, encodeMessage(envelope));
 }
 
@@ -1337,6 +1348,12 @@ function dansSummary(
   return { t: 'GroupSummary', body: { ...own, leader: idOf(dan), epoch: e, history, left: [] } };
 }
 
+/** A LinkState naming these devices: its sender tells its links again, which a silent member's made forgotten (Relays). */
+const linksOf = (devices: readonly TestDevice[]): Message => ({
+  t: 'LinkState',
+  body: { links: devices.map(idOf) },
+});
+
 /** The participants that the sent messages of this type name in `to`. */
 const sentTo = (sent: readonly Sent[], type: string) =>
   sent.flatMap(({ t, to }) => (t === type && to !== undefined ? [to] : []));
@@ -1413,12 +1430,13 @@ describe('SessionLogic, two groups that meet', () => {
     const anas = sentBy(ana);
     // Dan's summary of epoch 2 names Ben and Dan, and Ana as its partner: it reaches Ana, Ben and Chloe.
     const summary = dansSummary(ana, dan, epoch(2), [ben, dan], ana);
+    const id = newId();
     for (const [device, name] of [
       [ana, 'Ana'],
       [ben, 'Ben'],
       [chloe, 'Chloe'],
     ] as const) {
-      arrives(world, device, name, dan, epoch(2), summary);
+      arrives(world, device, name, dan, epoch(2), summary, id);
     }
     await world.settle();
     // Chloe, in neither list, leads an epoch of her own above the merge's at once.
@@ -1519,7 +1537,9 @@ describe('SessionLogic, GroupSeen', () => {
     expect(epochOf(ana)).toBe(1);
 
     // A summary of Dan's, the leader of a group of one, reaches Ben first, kept aside, then Ana.
+    // Dan's links, told again, name Ana: Ben passes nothing of Dan's on to her.
     await danSilent(world);
+    arrives(world, ben, 'Ben', dan, epoch(2), linksOf([ana, ben]));
     const summary = dansSummary(ana, dan, epoch(2), [dan], ana);
     arrives(world, ben, 'Ben', dan, epoch(2), summary);
     await world.pass(HEARTBEAT_INTERVAL);
@@ -1552,11 +1572,11 @@ describe('SessionLogic, pairs', () => {
     world.network.silence('Chloe');
     await danSilent(world);
     const anas = sentBy(ana);
-    // One copy of each summary broadcast, which goes once on each link.
+    // One copy of each summary of Ana's own broadcast, which goes once on each link; not those relayed.
     const summaries = () => [
       ...new Map(
         anas()
-          .filter(({ t }) => t === 'GroupSummary')
+          .filter(({ t, from }) => t === 'GroupSummary' && from === encodedId(ana))
           .map((one) => [JSON.stringify(one), one]),
       ).values(),
     ];
@@ -1616,7 +1636,9 @@ describe('SessionLogic, pairs', () => {
       body:
         ana.logic.replica?.session.summary([idOf(ana)], idOf(chloe)) ?? fail('expected a replica'),
     });
-    const answer = chloes().find(({ t }) => t === 'GroupSummary') ?? fail('expected a summary');
+    const answer =
+      chloes().find(({ t, from }) => t === 'GroupSummary' && from === encodedId(chloe)) ??
+      fail('expected a summary');
     expect(answer.body['to']).toBe(encodedId(ana));
   });
 });
@@ -1656,7 +1678,9 @@ describe('SessionLogic, an undecided merge', () => {
     world.network.silence('Chloe');
     await danSilent(world);
     // Ben hears Dan lead, and tells Ana; Ana's GroupSeen is lost.
+    // Dan's links, told again, name Ana: Ben passes nothing of Dan's on to her.
     world.network.drop('Ben', 'Ana', ['GroupSeen']);
+    arrives(world, ben, 'Ben', dan, epoch(2), linksOf([ana, ben]));
     const bens = sentBy(ben);
     const seen = () => bens().filter(({ t }) => t === 'GroupSeen');
     arrives(world, ben, 'Ben', dan, epoch(2), leading(dan));

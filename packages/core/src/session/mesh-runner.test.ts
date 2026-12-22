@@ -429,6 +429,44 @@ describe('MeshRunner', () => {
     expect(told()).toEqual([]);
   });
 
+  it('SC-28: a member silent for `SILENCE_TIMEOUT` has the links it told forgotten, as if its `LinkState` listed none: its next message to everyone is passed on to each participant that this device has a link with, and no route goes through it, until its next `LinkState` tells its links again', async () => {
+    // Ana has links with Ben and Chloe; Dan tells, through Ben, its links with both.
+    const { world, mesh, sent, silent } = anasMeshWith(ben, chloe);
+    const relayed = () =>
+      sentJson(sent)
+        .filter(({ t }) => t === 'Back')
+        .map(({ link: on }) => on);
+    mesh.message({ value: 1 }, linkState(dan, [ben, chloe], 3));
+    mesh.message({ value: 1 }, backOf(4));
+    expect(relayed()).toEqual([]);
+    await world.pass(SILENCE_TIMEOUT);
+    expect(silent.map((member) => member.bytes[0])).toContain(4);
+    sent.mockClear();
+    // Dan is silent: his next message goes on to Ben and Chloe, whose copies drop it.
+    mesh.message({ value: 1 }, backOf(5));
+    expect(relayed()).toEqual([1, 2]);
+    // Its next LinkState tells its links again: Chloe, linked with Dan, gets nothing more from Ana.
+    mesh.message({ value: 1 }, linkState(dan, [ben, chloe], 6));
+    sent.mockClear();
+    mesh.message({ value: 1 }, backOf(7));
+    expect(relayed()).toEqual([]);
+
+    // Ana's only link is with Ben: her route to Chloe goes through Ben, then Dan, until Dan is silent.
+    const other = anasMeshWith(ben);
+    other.mesh.message({ value: 1 }, linkState(ben, [ana, dan], 3));
+    other.mesh.message({ value: 1 }, linkState(dan, [ben, chloe], 3));
+    expect(other.mesh.reaches(chloe)).toBe(true);
+    await other.world.pass(SILENCE_TIMEOUT - HEARTBEAT_INTERVAL);
+    other.mesh.message({ value: 1 }, linkState(ben, [ana, dan], 4));
+    other.routes.splice(0);
+    await other.world.pass(HEARTBEAT_INTERVAL);
+    expect(other.silent.map((member) => member.bytes[0])).toEqual([4]);
+    expect([other.mesh.reaches(chloe), other.mesh.reaches(dan)]).toEqual([false, true]);
+    expect(other.routes.map((member) => member.bytes[0])).toEqual([3]);
+    other.mesh.message({ value: 1 }, linkState(dan, [ben, chloe], 4));
+    expect(other.mesh.reaches(chloe)).toBe(true);
+  });
+
   it('DR-07: a member away from which nothing arrives for `SILENCE_TIMEOUT` is silent only once no route reaches it', async () => {
     const { world, mesh, silent } = anasMeshWith(ben, chloe);
     const told = () => silent.splice(0).map((member) => member.bytes[0]);
