@@ -156,6 +156,17 @@ export class FakeNetwork {
     this.dropped = this.dropped.filter(({ from, to }) => from !== device && to !== device);
   }
 
+  /**
+   * The device's page reloads: every link of it closes, on both ends, as a
+   * browser closes a page's data channels (SC-25, SC-30).
+   */
+  reload(device: string): void {
+    for (const { offerer, answerer, open } of this.links.values()) {
+      const end = [offerer, answerer].find((one) => one?.device.name === device);
+      if (open && end !== undefined) this.close(end.device, end.link);
+    }
+  }
+
   offer(device: FakeTransport, link: LinkId): string {
     const id = this.nextOffer++;
     this.links.set(id, { offerer: { device, link }, open: false });

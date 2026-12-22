@@ -9,6 +9,8 @@ import { encodeUtf8 } from '../protocol/utf8.ts';
 import { transportContract } from './contracts/transport.contract.ts';
 import { FakeClock } from './fake-clock.ts';
 import { FakeNetwork } from './fake-network.ts';
+import { FakeWorld } from './fake-world.ts';
+import { MemoryStorage } from './memory-storage.ts';
 
 transportContract('FakeTransport', () => {
   const clock = new FakeClock();
@@ -316,5 +318,68 @@ describe('FakeClock', () => {
     expect(clock.now()).toBe(15);
     clock.advance(5);
     expect(fired).toEqual(['10', '20']);
+  });
+});
+
+describe('FakeNetwork.reload', () => {
+  it("SC-25, SC-30: closes every link of the device whose page reloads, on both ends, and no other device's", async () => {
+    const clock = new FakeClock();
+    const network = new FakeNetwork(clock);
+    const [ana, ben, chloe] = ['Ana', 'Ben', 'Chloe'].map((name) => network.addDevice(name));
+    if (ana === undefined || ben === undefined || chloe === undefined) throw new Error('devices');
+    const closed: string[] = [];
+    for (const [name, device] of [
+      ['Ana', ana],
+      ['Ben', ben],
+      ['Chloe', chloe],
+    ] as const) {
+      device.listen({
+        linkChecking: () => undefined,
+        linkOpen: () => undefined,
+        message: () => undefined,
+        linkClosed: () => closed.push(name),
+        linkFailed: () => undefined,
+      });
+    }
+    for (const [offerer, answerer] of [
+      [ana, ben],
+      [ana, chloe],
+      [ben, chloe],
+    ] as const) {
+      const offer = await offerer.createOffer();
+      const answer = await answerer.acceptOffer(offer.description);
+      offerer.acceptAnswer(offer.link, answer.description);
+    }
+    clock.advance(0);
+    network.reload('Ben');
+    clock.advance(0);
+    expect(network.openLinks('Ben')).toEqual([]);
+    expect(network.openLinks('Ana')).toHaveLength(1);
+    expect(closed.toSorted()).toEqual(['Ana', 'Ben', 'Ben', 'Chloe']);
+  });
+});
+
+describe('FakeWorld.reload', () => {
+  it("K5, SC-25: ends the page's timers and saves, and opens the device again on the same storage", async () => {
+    const world = new FakeWorld();
+    const storage = new MemoryStorage();
+    const before = world.device('Ben', 1, storage);
+    const fired: string[] = [];
+    before.ports.clock.setTimer(10, () => fired.push('before'));
+    await before.ports.storage.save({ feedback: false });
+    const after = world.reload(before, 2);
+    before.ports.clock.setTimer(5, () => fired.push('late'));
+    await before.ports.storage.save({ feedback: true });
+    after.ports.clock.setTimer(10, () => fired.push('after'));
+    world.clock.advance(10);
+    expect(fired).toEqual(['after']);
+    expect(await after.ports.storage.load()).toEqual({ feedback: false });
+    expect(after.transport).not.toBe(before.transport);
+  });
+
+  it('refuses a device that is not of a FakeWorld', () => {
+    const world = new FakeWorld();
+    const ports = { ...world.device('Ben', 1).ports };
+    expect(() => world.reload({ ...world.device('Ana', 2), ports }, 3)).toThrow(/Not a device/u);
   });
 });
