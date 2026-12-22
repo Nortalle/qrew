@@ -751,7 +751,9 @@ package "session (application service)" {
     members it hears, in seniority order, without those
     that follow another leader (the returner, a member
     whose Heartbeat names another leader); as a
-    follower, itself alone.
+    follower that returns, its view of its leader's
+    group: the members it hears following that leader
+    in its epoch, that leader and itself included.
     returner: on the leader that a returning
     participant's JoinRequest reached, that request and
     the link it came by. Once decided against its own
@@ -788,8 +790,10 @@ package "session (application service)" {
     SILENCE_TIMEOUT, so that its own leader's summary
     finds it. returning, on a member that
     comes back, gives the summary of its group, a group
-    of one when it hears no other member, and the same
-    one for a repeat; it starts the merge.
+    of one when it hears no other member, its view of
+    its leader's group when it still follows one (that
+    leader among its members), and the same one for a
+    repeat; it starts the merge.
     joinRequest, on the leader, from a returning
     participant: kept in rejoinsAside while it catches
     up, handled once it has; refused with busy during

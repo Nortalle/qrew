@@ -477,6 +477,11 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Message protocol, design and slice plan: a returning participant that
+  still follows a leader sends as its `group` its view of that leader's
+  group, that leader among its members, so that the summary passes
+  validation; the leader it names sees its own group and answers with its
+  own summary (design review of 5e, F1).
 - Message protocol, design and slice plan: a group summary's members carry
   their display name and `realAddress`; the kept leader of a merge numbers
   `participant-joined` for a member admitted in the other group during the
