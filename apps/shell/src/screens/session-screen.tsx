@@ -99,7 +99,7 @@ export function SessionScreen({ api, state, app }: SessionScreenProps) {
   return (
     <ScreenLayout
       screen={cutOff ? 'sc-23-disconnected' : waiting ? 'sc-02-waiting' : 'sc-17-session-running'}
-      // The shell's actions during a session; "Read a code" comes with SC-28 (slice 5).
+      // The shell's actions during a session; disconnected, "Read a code" is the primary action (SC-24).
       start={
         <HeaderMenu label={m.session_menu()}>
           <HeaderMenuItem onAction={() => api.inviteSomeone()}>{m.invite_someone()}</HeaderMenuItem>
@@ -118,12 +118,9 @@ export function SessionScreen({ api, state, app }: SessionScreenProps) {
       }
     >
       <ScreenHeading id={heading}>{name}</ScreenHeading>
+      {/* One status region in both states, whose text changes, so that each change is announced (I-14). */}
       {cutOff ? (
-        <>
-          <StatusMessage icon="brokenLink">{m.disconnected_status()}</StatusMessage>
-          <p className="m-0">{m.disconnected_explanation()}</p>
-          {latest === undefined ? null : <SessionStatus message={latest} />}
-        </>
+        <StatusMessage icon="brokenLink">{m.disconnected_status()}</StatusMessage>
       ) : (
         <StatusMessage {...(latest === undefined ? {} : { icon: messageIcons[latest.code] })}>
           {latest === undefined
@@ -133,6 +130,13 @@ export function SessionScreen({ api, state, app }: SessionScreenProps) {
             : textOf(latest)}
         </StatusMessage>
       )}
+      {cutOff ? <p className="m-0">{m.disconnected_explanation()}</p> : null}
+      {/* Disconnected, the messages told since below the status; empty otherwise, so that the first is announced. */}
+      <StatusMessage
+        {...(cutOff && latest !== undefined ? { icon: messageIcons[latest.code] } : {})}
+      >
+        {cutOff && latest !== undefined ? textOf(latest) : undefined}
+      </StatusMessage>
       <Disclosure
         title={m.participants_summary({ count: state.participants.length })}
         // Alone in the session: "you" (sc-02-waiting); else how many are disconnected, if any (sc-17-session-running).

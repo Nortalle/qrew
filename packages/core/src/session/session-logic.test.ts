@@ -277,6 +277,15 @@ describe('SessionLogic, disconnected from the others', () => {
     expect(codes(ana)).toContain('participantDisconnected');
   });
 
+  it('SC-23: on arrival, no message from before the state shows below its status: only those told since, a message that stays until dismissed aside', async () => {
+    const { world, ben } = await threeDevices();
+    expect(codes(ben)).toContain('participantJoined');
+    cutOff(world);
+    await world.pass(SILENCE_TIMEOUT + ELECTION_WAIT + HEARTBEAT_INTERVAL);
+    expect(ben.shown()?.disconnected).toBe(true);
+    expect(codes(ben)).toEqual([]);
+  });
+
   it('SC-23: an action tried meanwhile is not kept and gives "Paused until the connection is back", each time with a new message identifier', async () => {
     const { world, ben } = await threeDevices();
     cutOff(world);

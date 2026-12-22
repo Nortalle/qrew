@@ -6,7 +6,7 @@ import { apps } from '../apps.ts';
 import { getLocale } from '../paraglide/runtime.js';
 import { type ExplainedFailure, failureTexts } from '../screens/failure-screens.tsx';
 import { guidanceText } from '../screens/handshake-screens.tsx';
-import { SessionStatus } from '../screens/session-screen.tsx';
+import { SessionScreen, SessionStatus } from '../screens/session-screen.tsx';
 import { m } from './index.ts';
 import { Localization } from './localization.tsx';
 
@@ -99,6 +99,63 @@ const OtherSession = () => {
     </p>
   );
 };
+
+/** The session screen's props, whose types the screen takes from the session API. */
+type ScreenProps = Parameters<typeof SessionScreen>[0];
+type SessionApi = ScreenProps['api'];
+type ViewState = ScreenProps['state'];
+type StatusMessage = ViewState['messages'][number];
+
+const nothing = () => undefined;
+
+/** A session API that does nothing: these tests only render the screen. */
+const api: SessionApi = {
+  createSession: nothing,
+  joinFromOffer: nothing,
+  setDisplayName: nothing,
+  inviteSomeone: nothing,
+  readACode: nothing,
+  showMyCodeAgain: nothing,
+  swapRoles: nothing,
+  cancelHandshake: nothing,
+  proposeAction: nothing,
+  setFeedback: nothing,
+  setLanguage: nothing,
+  leave: nothing,
+  resumeAfterReload: () => Promise.resolve(),
+  subscribe: () => nothing,
+};
+
+const message = (id: number, code: StatusMessage['code']): StatusMessage => ({
+  id,
+  code,
+  values: { name: 'Chloe' },
+  dismissible: false,
+});
+
+/** Ana's running session of the test app with Chloe, disconnected or not, with these messages. */
+const stateOf = (disconnected: boolean, messages: readonly StatusMessage[]): ViewState => ({
+  screen: 'session',
+  appId: 'test-app',
+  appState: { actions: [] },
+  participants: [
+    { id: 'a', displayName: 'Ana', connected: true, isLocal: true },
+    { id: 'c', displayName: 'Chloe', connected: !disconnected, isLocal: false },
+  ],
+  paused: false,
+  disconnected,
+  feedback: true,
+  messages,
+});
+
+const regions = (into: HTMLElement) => [...into.querySelectorAll('main [role="status"]')];
+
+/** The session screen of the registry's first app, in English, with this state. */
+function shown(state: ViewState, into: HTMLElement): void {
+  const [app] = apps;
+  if (app === undefined) throw new Error('expected an app');
+  show('en', into, <SessionScreen api={api} state={state} app={app} />);
+}
 
 describe('Localization', () => {
   it("DR-14: sets the catalogs, React Aria and the page's lang to one language, without a reload", () => {
@@ -277,4 +334,25 @@ describe('Localization', () => {
       expect(into.textContent).toBe(expected);
     },
   );
+});
+
+describe('SessionScreen, its status regions', () => {
+  it('I-14, SC-23: the status region of sc-17-session-running is the same node once sc-23-disconnected shows, and back; the region for the messages below it exists, empty, before its first message', () => {
+    const into = container();
+    shown(stateOf(false, [message(1, 'participantJoined')]), into);
+    const [above, below] = regions(into);
+    expect(above?.textContent).toBe('Chloe joined');
+    expect(below?.textContent).toBe('');
+    shown(stateOf(true, []), into);
+    expect(regions(into)).toEqual([above, below]);
+    expect(above?.textContent).toBe('Disconnected from the others');
+    expect(below?.textContent).toBe('');
+    shown(stateOf(true, [message(2, 'pausedUntilConnected')]), into);
+    expect(regions(into)).toEqual([above, below]);
+    expect(below?.textContent).toBe('Paused until the connection is back');
+    shown(stateOf(false, [message(3, 'connectedAgain')]), into);
+    expect(regions(into)).toEqual([above, below]);
+    expect(above?.textContent).toBe('Connected to the others again');
+    expect(below?.textContent).toBe('');
+  });
 });

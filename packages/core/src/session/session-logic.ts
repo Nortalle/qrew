@@ -105,7 +105,7 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
       },
       silent: (member) => {
         // Before the group of one numbers anything: its disconnections then tell nothing (SC-23).
-        if (this.hearsNoMember()) this.disconnected = true;
+        if (!this.disconnected && this.hearsNoMember()) this.cutOff();
         this.leadership.silenceOf(member);
         this.show();
       },
@@ -346,6 +346,16 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
     // A new member, or a new route to one, may start a forwarded handshake (SC-08).
     if (CHANGE_MEMBERS_OR_ROUTES.has(envelope.t)) this.handshake.reconcile();
     if (this.hearsAgain()) this.reconnected();
+  }
+
+  /**
+   * This device hears no other member any more (SC-23): below the state's
+   * status show only the messages told since, those that stay until
+   * dismissed aside (step 5c's code review, F12).
+   */
+  private cutOff(): void {
+    this.disconnected = true;
+    this.messages = this.messages.filter((message) => message.dismissible);
   }
 
   /** Whether this device is a member of a session other than this one (message protocol, Session identifier). */
