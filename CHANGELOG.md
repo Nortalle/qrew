@@ -477,6 +477,10 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Design diagrams: `sequence-reconnection`'s `JoinRequest` shows a
+  summary's `members`, `GroupSummary` composes its `GroupMember` parts,
+  `sequence-merge` notes the members joined or refused in step 4, and the
+  design README's tables follow (design review of 5e, F12 to F14).
 - Message protocol: the known cost of a summary sent while catching up,
   the source of `GroupSeen`'s `leader` and `epoch` for each message, a
   follower's `GroupSeen` on another leader's summary, the merge in K4's

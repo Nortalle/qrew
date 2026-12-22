@@ -48,7 +48,6 @@ package "domain (depends on nothing)" {
     compares the epoch number, then n.
   end note
   class GroupSummary <<value object>> {
-    + members : GroupMember[1..8] {ordered, unique}
     + epoch : Epoch
     + leader : ParticipantId
     + to : ParticipantId [0..1] {not leader}
@@ -132,6 +131,7 @@ package "domain (depends on nothing)" {
 }
 
 GroupSummary "1" *-- "0..16" EpochStart : history\n{ordered} >
+GroupSummary "1" *-- "1..8" GroupMember : members\n{ordered, unique} >
 Branches ..> GroupSummary
 MergeAdmission "1" *-- "0..8" GroupMember : joined\n{ordered} >
 Branches ..> EpochStart

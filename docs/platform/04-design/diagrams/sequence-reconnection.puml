@@ -80,7 +80,7 @@ ref over benScreens, chloeLogic
   (sequence-qr-handshake): with any participant (SC-24)
 end ref
 
-benTr ->> chloeTr : JoinRequest {participant, rejoin: {session, lastSequence, lastEntryEpoch}, group: {size: 1, epoch: 2, ...}}
+benTr ->> chloeTr : JoinRequest {participant, rejoin: {session, lastSequence, lastEntryEpoch}, group: {members: [Ben], epoch: 2, leader: Ben, ...}}
 chloeTr ->> anaTr : JoinRequest (forwarded to the leader)
 note over anaLogic : A return is a merge of a group of one\n(Linking groups again in the protocol);\nBen keeps a place: no place check.
 ref over benScreens, anaDomain

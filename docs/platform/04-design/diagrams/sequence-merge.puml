@@ -81,6 +81,14 @@ chloeTr ->> danTr : Entry {participant-rejoined: Ana}, Entry {participant-rejoin
 chloeTr ->> anaTr : Entry {participant-rejoined: Ana}, Entry {participant-rejoined: Ben}
 anaTr ->> benTr : Entries relayed by Ana
 note over chloeLogic : Ana and Ben, the members of Ana's summary,\nmove to the end of the list in that order.
+note over chloeLogic, chloeDomain
+  Not drawn (message protocol, step 4, from Session.mergeAdmission):
+  participant-joined, after these entries, for a member of Ana's
+  summary that Chloe's replica does not hold (admitted during the
+  split), a default name already used replaced; and over the app's
+  maximum, the newest of those named in EpochStarted's refused
+  instead, which then send Leave and show fullAfterMerge.
+end note
 note over benLogic, anaLogic
   Before their merge Snapshot, Ana and Ben keep
   Chloe's entries aside and send no ResyncRequest;
