@@ -513,6 +513,12 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Message protocol and design: a device keeps at most `MAX_LOG` (64)
+  entries after its log's base, and its epoch history only from the base's
+  entry epoch on, at most `MAX_HISTORY` (65) starts, so that a long session
+  no longer outgrows the history limit of 16 and leaves a device apart for
+  good; the fork point is read where both histories cover the same
+  sequence numbers, 0 when they share none there.
 - Message protocol, design and slice plan: a device in both summaries of
   a decided merge, still without the kept leader's `EpochStarted`
   `JOIN_RETRY` after the decision, sends it `ResyncRequest`, which the

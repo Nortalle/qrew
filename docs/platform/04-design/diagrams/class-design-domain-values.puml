@@ -101,7 +101,7 @@ package "domain (depends on nothing)" {
   end note
   class Branches <<domain service>> {
     + {static} chooseKeptBranch(a : GroupSummary, b : GroupSummary) : GroupSummary
-    + {static} forkPoint(a : EpochStart[0..16], aLast : number, b : EpochStart[0..16], bLast : number) : number
+    + {static} forkPoint(a : EpochStart[0..65], aLast : number, b : EpochStart[0..65], bLast : number) : number
   }
   note bottom of Branches
     D-15: more members, then the later
@@ -111,11 +111,13 @@ package "domain (depends on nothing)" {
     identifier: an epoch that numbered no
     action never discards actions numbered
     since the fork. forkPoint: the last sequence
-    number numbered in the same entry epoch,
-    number and leader, in both; aLast and
-    bLast, each log's last sequence number,
-    bound it: when both histories end in the
-    same entry epoch, the shorter log's last.
+    number, at most aLast and bLast (each log's
+    last), that both histories cover (from their
+    first start's from) and give the same entry
+    epoch, number and leader: when both end in
+    the same entry epoch, the shorter log's last;
+    0 when no number that both cover matches,
+    the histories being cut at their base.
   end note
   class DisplayNames <<domain service>> {
     + {static} defaultDisplayName(members : Participant[0..8]) : DisplayName
@@ -130,7 +132,7 @@ package "domain (depends on nothing)" {
   class Participant <<entity>>
 }
 
-GroupSummary "1" *-- "0..16" EpochStart : history\n{ordered} >
+GroupSummary "1" *-- "0..65" EpochStart : history\n{ordered} >
 GroupSummary "1" *-- "1..8" GroupMember : members\n{ordered, unique} >
 Branches ..> GroupSummary
 MergeAdmission "1" *-- "0..8" GroupMember : joined\n{ordered} >
