@@ -502,7 +502,7 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
     const repairs = this.fromLeader(envelope) && !this.leadership.catchingUp();
     if (envelope.t === 'Snapshot' && this.leadership.awaitsMergeFrom(from)) {
       this.leadership.mergeSnapshot(from, envelope.body, e);
-    } else if (envelope.t === 'ResyncRequest' && this.leadership.resyncRequest(from)) {
+    } else if (envelope.t === 'ResyncRequest' && this.leadership.resyncRequest(from, e)) {
       // A participant of a merge's other group asked for its merge Snapshot again.
     } else if (envelope.t === 'Away') this.leadership.awayOf(from);
     else if (envelope.t === 'Leave') this.leadership.leaveOf(from);

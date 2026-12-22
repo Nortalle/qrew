@@ -1463,6 +1463,49 @@ describe('SessionLogic, two groups that meet', () => {
   });
 });
 
+describe("SessionLogic, a device in both summaries without the kept leader's `EpochStarted`", () => {
+  it("SC-28: a device in both summaries of a decided merge whose kept leader's `EpochStarted` is lost, that leader still heard, sends it `ResyncRequest` `JOIN_RETRY` after the decision, again after each such wait; the kept leader answers with that `EpochStarted` again, `to` set to that device, which follows it and ends its part of the merge; a `ResyncRequest` in the merge's epoch gets no `EpochStarted`", async () => {
+    const { world, ana, ben, chloe, dan } = await sessionWith(4);
+    // Ben's EpochStarted messages reach Dan only; Ana, hidden, is in both summaries, Ben's kept.
+    for (const [from, to] of [
+      ['Ben', 'Chloe'],
+      ['Dan', 'Chloe'],
+      ['Ben', 'Ana'],
+      ['Dan', 'Ana'],
+    ] as const) {
+      world.network.drop(from, to, ['EpochStarted']);
+    }
+    const anas = sentBy(ana);
+    const bens = sentBy(ben);
+    ana.visibility.hide();
+    await world.pass(HEARTBEAT_INTERVAL);
+    expect([follows(ben, ben), epochOf(ben), follows(ana, ana), epochOf(ana)]).toEqual([
+      true,
+      3,
+      true,
+      1,
+    ]);
+    ana.visibility.show();
+    world.network.restore('Ben');
+    world.network.restore('Dan');
+    // JOIN_RETRY after the decision, Ana and Chloe ask Ben; Ben sends each its EpochStarted again.
+    await world.pass(JOIN_RETRY);
+    expect(sentTo(anas(), 'ResyncRequest')).toEqual([encodedId(ben)]);
+    expect(sentTo(bens(), 'EpochStarted').toSorted()).toEqual(
+      [ana, chloe].map(encodedId).toSorted(),
+    );
+    for (const member of [ana, chloe])
+      expect([follows(member, ben), epochOf(member)]).toEqual([true, 3]);
+    expect(ana.shown()?.screen).toBe('session');
+    // Dan, who follows epoch 3, gets no EpochStarted for a ResyncRequest.
+    const after = sentBy(ben);
+    arrives(world, ben, 'Ben', dan, epoch(3), { t: 'ResyncRequest', body: lastBody(dan) });
+    expect(sentTo(after(), 'EpochStarted')).toEqual([]);
+    await world.pass(JOIN_RETRY);
+    for (const member of [ana, chloe, dan]) expect(follows(member, ben)).toBe(true);
+  });
+});
+
 /** The partner that each Heartbeat of a leader's own names in `merging`, or none; not those it relays. */
 const mergingOf = (sent: readonly Sent[]) =>
   sent.flatMap(({ t, from, body }) =>

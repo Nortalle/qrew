@@ -186,6 +186,8 @@ export class LeadershipRunner {
   private merge: Merge | undefined;
   /** As a merge's kept leader, its record of each participant of the other group, until it follows (step 4). */
   private readonly mergedIn = new Map<string, MergedIn>();
+  /** As the kept leader of a merge, the EpochStarted that it sent, in that merge's epoch (step 4). */
+  private mergeStarted: { readonly body: EpochStartedBody; readonly epoch: Epoch } | undefined;
   /** The returning participants' JoinRequests that reached it while it caught up, in their order. */
   private rejoinsAside: { readonly link: LinkId; readonly body: JoinRequestBody }[] = [];
   /** Each member's last Heartbeat (Two groups meet, pairs). */
@@ -790,14 +792,27 @@ export class LeadershipRunner {
    * On the leader, a ResyncRequest from a participant of a merge's other
    * group: dropped while the kept leader catches up; a member refused over
    * the maximum gets its EpochStarted again; one whose merge Snapshot may
-   * have been lost gets it again (step 4). Whether it answered.
+   * have been lost gets it again; a member that the merge's EpochStarted
+   * names, still in an epoch below it with no record, a device in both
+   * summaries, gets that EpochStarted again (step 4). Whether it answered.
    */
-  resyncRequest(sender: ParticipantId): boolean {
+  resyncRequest(sender: ParticipantId, e: Epoch): boolean {
     const replica = this.host.replica();
     if (replica === undefined) return false;
     const keeping = this.merge?.keeping;
     if (keeping !== undefined && lists(keeping.other, sender)) return true;
     const record = this.mergedIn.get(key(sender));
+    const started = this.mergeStarted;
+    if (
+      record === undefined &&
+      started !== undefined &&
+      started.epoch.number === replica.session.epoch.number &&
+      e.isOlderThan(started.epoch) &&
+      includes(started.body.members, sender)
+    ) {
+      this.mesh.sendTo(sender, { t: 'EpochStarted', body: started.body });
+      return true;
+    }
     if (record === undefined) return false;
     if (record.refused !== undefined) {
       this.mesh.sendTo(sender, { t: 'EpochStarted', body: record.refused });
@@ -857,8 +872,10 @@ export class LeadershipRunner {
     merge.keptLeader = other.leader;
     merge.above = above;
     if (lists(other, self)) {
-      // In both summaries: it counts in the kept leader's own list, and awaits no merge Snapshot.
+      // In both summaries: it counts in the kept leader's own list, and awaits no merge Snapshot,
+      // but asks the kept leader for its EpochStarted should it be lost.
       merge.inBoth = true;
+      this.askForMergeSnapshot(merge);
       return;
     }
     this.pipeline.awaitMerge();
@@ -887,7 +904,11 @@ export class LeadershipRunner {
     if (told) this.host.mergeAbandoned();
   }
 
-  /** JOIN_RETRY after the decision, and after each such wait, a ResyncRequest asks for the merge Snapshot. */
+  /**
+   * JOIN_RETRY after the decision, and after each such wait, a ResyncRequest
+   * asks for the merge Snapshot, or, in both summaries, for the merge's
+   * EpochStarted (step 4).
+   */
   private askForMergeSnapshot(merge: Merge): void {
     merge.timer = this.clock.setTimer(JOIN_RETRY, () => {
       const replica = this.host.replica();
@@ -929,6 +950,7 @@ export class LeadershipRunner {
       lastEntryEpoch: last.entryEpoch,
     };
     this.mesh.broadcast({ t: 'EpochStarted', body });
+    this.mergeStarted = { body, epoch: started.session.epoch };
     for (const id of admission.refused) {
       this.mergedIn.set(key(id), { other, own, epoch: started.session.epoch, refused: body });
     }

@@ -211,6 +211,39 @@ describe('Network split', () => {
     }
   });
 
+  it("SC-28: the leader hidden and visible again before the new leader's `EpochStarted` reaches a waiting candidate, through a relay: the two groups that this makes merge (slice 4's implementation review, F4)", async () => {
+    const world = new FakeWorld();
+    const [ana, ben, chloe, dan] = four(await sessionOf(world, 4));
+    // Ben's EpochStarted reaches Dan, but neither Ana nor Chloe, who waits for it as a candidate.
+    for (const [from, to] of [
+      ['Ben', 'Chloe'],
+      ['Dan', 'Chloe'],
+      ['Ben', 'Ana'],
+      ['Dan', 'Ana'],
+    ] as const) {
+      world.network.drop(from, to, ['EpochStarted']);
+    }
+    ana.visibility.hide();
+    await world.settle();
+    await world.pass(HEARTBEAT_INTERVAL);
+    expect(epochOf(ben)).toBeGreaterThanOrEqual(2);
+    expect(epochOf(chloe)).toBe(1);
+    // Ana is visible again, and Ben's messages pass again, as relays would bring them.
+    ana.visibility.show();
+    await world.settle();
+    world.network.restore('Ben');
+    world.network.restore('Dan');
+    // The two groups meet over their open links, and merge.
+    await world.pass(10_000);
+    const [leader] = [ana, ben].filter((one) => follows(one, one));
+    if (leader === undefined) throw new Error('expected one leader');
+    for (const member of [ana, ben, chloe, dan]) {
+      expect(follows(member, leader)).toBe(true);
+      expect(epochOf(member)).toBe(epochOf(leader));
+    }
+    expect(epochOf(leader)).toBeGreaterThanOrEqual(3);
+  });
+
   it("SC-28, SC-12: an app of maximum 3, a session of two split, each group admitting a newcomer: once the groups are linked again, the other group's newcomer is refused, shows `fullAfterMerge` and has left, the three others follow one leader and show the kept branch's app state", async () => {
     const world = new FakeWorld();
     const [ana, ben] = await sessionOf(world, 2, 1, 3);
