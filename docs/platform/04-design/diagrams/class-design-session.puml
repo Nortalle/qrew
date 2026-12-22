@@ -926,15 +926,17 @@ package "session (application service)" {
     election, keptLeader heard or not; the pipeline's
     mergeAbandoned, not the host's: it says nothing and
     ends no screen (step 4). On
-    the leader, a merge not decided yet ends
-    SILENCE_TIMEOUT after the last evidence of the other
-    group, so that it answers busy no longer (step 1):
-    started by a returner, any message from the returner
-    or the other summary's members; started by GroupSeen
-    or another leader's message, a Heartbeat naming a
-    leader other than this one or such a leader's
-    EpochStarted, never mere presence (MeshRunner.isHeard
-    does not count).
+    the leader, a merge not decided yet ends on the
+    merge's timer, so that it answers busy no longer and
+    starts again while the groups meet (step 1):
+    SILENCE_TIMEOUT after its own summary without
+    evidence of its partner, then after the last: the
+    partner's summary naming it in to, or the partner's
+    Heartbeat naming it in merging. Never mere presence
+    (MeshRunner.isHeard), another leader's Heartbeat, or
+    the returner of a view. A returner keeps JOIN_RETRY
+    until the merge's outcome, its next JoinRequest
+    carrying its group as it stands.
   end note
   LeadershipRunner .. MergeRules
   class ActionPipeline {

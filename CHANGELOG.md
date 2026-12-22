@@ -477,6 +477,12 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Message protocol, design and slice plan: a leader's undecided merge
+  lasts only on evidence of its partner, its summary or its `Heartbeat`
+  naming this leader in `merging`, and ends `SILENCE_TIMEOUT` after its
+  own summary without it; a merge started by a returner's view follows
+  that rule, the returner's `JOIN_RETRY` going on until the merge's
+  outcome (second design review of 5e, G1 to G3).
 - Slice plan: an integration test of a merge whose kept leader catches up
   from a follower with a longer log, or vanishes while it does (design
   review of 5e, F16).
