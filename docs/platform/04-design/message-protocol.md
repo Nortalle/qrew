@@ -1172,6 +1172,13 @@ Each situation below has its rule, the situation and what the receiver does; the
 table indexes them, with the rules of the topics above that they restate
 or rely on.
 
+The receiver rules below still restate many topic rules in full, and so do
+the Messages table's "What the receiver does" cells, sometimes in other
+words. This is a known debt, kept so that this document's restructuring
+changed no meaning: the coming protocol change reduces each restatement to
+a citation of the topic rule, and keeps the receiver rules that no topic
+rule states.
+
 | Situation                                                                                                                                                                                                                | Rule       | See also                                                                    |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------- | --------------------------------------------------------------------------- |
 | An entry whose `n` is the next one, from the leader it follows, whose `previous` is the entry epoch of its last entry                                                                                                    | P-ORDER-01 |                                                                             |
