@@ -27,6 +27,7 @@ const TO_EVERYONE: ReadonlySet<Message['t']> = new Set([
   'EpochStarted',
   'Entry',
   'Leave',
+  'GroupSummary',
 ]);
 
 /** How many identifiers of each sender a device keeps against copies (message protocol, Envelope). */

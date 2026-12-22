@@ -223,6 +223,31 @@ describe('MeshRunner', () => {
     },
   );
 
+  it('SC-28: relays a `GroupSummary` on to everyone it reaches, as message protocol, Relays, lists it, so that a member with no direct link to its leader gets both summaries', () => {
+    const { mesh, received, sent } = anasMeshWith(ben, chloe, dan);
+    mesh.message({ value: 1 }, linkState(ben, [ana, dan], 1));
+    sent.mockClear();
+    const group = {
+      size: 1,
+      epoch: Epoch.FIRST,
+      leader: ben,
+      lastSequence: 1,
+      history: [],
+      left: [],
+    };
+    const bytes = encodeMessage({
+      v: PROTOCOL_VERSION,
+      id: 5,
+      from: ben,
+      e: Epoch.FIRST,
+      t: 'GroupSummary',
+      body: group,
+    });
+    mesh.message({ value: 1 }, bytes);
+    expect(sent.mock.calls).toEqual([[{ value: 2 }, bytes]]);
+    expect(received).toHaveLength(2);
+  });
+
   it('SC-09: relays a message to everyone to each participant when its sender has told no links yet', () => {
     const { mesh, sent } = anasMeshWith(ben, chloe, dan);
     mesh.message({ value: 1 }, bensEntry());
