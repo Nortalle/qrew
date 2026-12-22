@@ -1463,6 +1463,92 @@ describe('SessionLogic, two groups that meet', () => {
   });
 });
 
+/**
+ * Dan split from the others; Ana's action reaches Chloe, not Ben, and Ana
+ * goes silent: Ben leads, Chloe's EpochAck lost, and while he still catches
+ * up the split ends for his group, which meets Dan's: Ben's branch is kept
+ * and Dan decides against his own. Chloe's entries never reach Ben, nor, if
+ * told, the merge's EpochStarted Dan.
+ */
+async function keptWhileCatchingUp(danGetsEpoch: boolean) {
+  const session = await sessionWith(4);
+  const { world, ana, ben } = session;
+  split(world, ['Ana', 'Ben', 'Chloe'], ['Dan']);
+  await world.pass(10_000);
+  world.network.drop('Ana', 'Ben', ['Entry']);
+  ana.logic.proposeAction('by Ana');
+  await world.settle();
+  world.network.silence('Ana');
+  world.network.drop('Chloe', 'Ben', ['EpochAck']);
+  while (!follows(ben, ben)) await world.pass(100);
+  world.network.carryAgain('Chloe', 'Ben');
+  world.network.drop('Chloe', 'Ben', ['Entries']);
+  carryAgain(world, ['Ben', 'Chloe'], ['Dan']);
+  if (!danGetsEpoch) {
+    world.network.drop('Ben', 'Dan', ['EpochStarted']);
+    world.network.drop('Chloe', 'Dan', ['EpochStarted']);
+  }
+  while (epochOf(ben) !== 3) await world.pass(100);
+  return session;
+}
+
+describe('SessionLogic, a kept leader that vanishes while it catches up', () => {
+  it("SC-28: a device decided against its own branch, its kept leader silent before its merge `Snapshot`, drops another participant's `EpochStarted` meanwhile and, once it abandons, leads an epoch of its own above the merge's naming itself alone, whether or not it had followed the merge's `EpochStarted`", async () => {
+    for (const danGetsEpoch of [true, false]) {
+      const { world, ben, chloe, dan } = await keptWhileCatchingUp(danGetsEpoch);
+      expect(follows(dan, ben)).toBe(danGetsEpoch);
+      const leader = dan.logic.replica?.session.leader;
+      // Chloe's EpochStarted naming Dan, while he awaits his merge Snapshot: dropped.
+      arrives(world, dan, 'Dan', chloe, epoch(9), epochStarted([chloe, dan], chloe));
+      expect(dan.logic.replica?.session.leader).toEqual(leader);
+      const dans = sentBy(dan);
+      world.network.silence('Ben');
+      await world.pass(SILENCE_TIMEOUT + HEARTBEAT_INTERVAL);
+      const started = dans().filter(
+        ({ t, from }) => t === 'EpochStarted' && from === encodedId(dan),
+      );
+      expect(started.length).toBeGreaterThan(0);
+      for (const one of started) {
+        expect(one.body['members']).toEqual([encodedId(dan)]);
+        expect('e' in one ? one.e : undefined).toBeGreaterThan(3);
+      }
+    }
+  });
+
+  it("SC-28: a new leader of the kept group takes no source among the members that the merge's `EpochStarted` named and its own leader's summary did not list, until a `Heartbeat` of the kept leader shows its last entry in the merge's epoch", async () => {
+    const { world, chloe, dan } = await keptWhileCatchingUp(true);
+    // Ben vanishes before he caught up: Chloe leads, and Dan's longer log is no source of hers.
+    world.network.silence('Ben');
+    world.network.drop('Dan', 'Chloe', ['EpochAck']);
+    while (!follows(chloe, chloe)) await world.pass(100);
+    const chloes = sentBy(chloe);
+    const longer = { lastSequence: 99, lastEntryEpoch: new EntryEpoch(epoch(2), idOf(dan)) };
+    arrives(world, chloe, 'Chloe', dan, epoch(epochOf(chloe) ?? 1), {
+      t: 'EpochAck',
+      body: longer,
+    });
+    await world.pass(ELECTION_WAIT);
+    expect(sentTo(chloes(), 'EntriesRequest')).toEqual([]);
+    expect(entriesAfter(chloe, 0)).toContain('by Ana');
+
+    // Once Ben's Heartbeat shows his last entry in the merge's epoch, Dan's acknowledgement is a source.
+    const caught = await keptWhileCatchingUp(true);
+    caught.world.network.carryAgain('Chloe', 'Ben');
+    await caught.world.pass(2 * HEARTBEAT_INTERVAL);
+    expect(caught.ben.logic.replica?.session.last.entryEpoch.epoch.number).toBe(3);
+    caught.world.network.silence('Ben');
+    caught.world.network.drop('Dan', 'Chloe', ['EpochAck']);
+    while (!follows(caught.chloe, caught.chloe)) await caught.world.pass(100);
+    const requests = sentBy(caught.chloe);
+    arrives(caught.world, caught.chloe, 'Chloe', caught.dan, epoch(epochOf(caught.chloe) ?? 1), {
+      t: 'EpochAck',
+      body: { lastSequence: 99, lastEntryEpoch: new EntryEpoch(epoch(3), idOf(caught.ben)) },
+    });
+    await caught.world.pass(ELECTION_WAIT);
+    expect(sentTo(requests(), 'EntriesRequest')).toContain(encodedId(caught.dan));
+  });
+});
+
 describe('SessionLogic, a kept leader that catches up from its own follower', () => {
   it("SC-28: a kept leader whose own follower holds entries that it does not catches up from that follower before it numbers `participant-rejoined` or sends a merge `Snapshot`, so that the merge `Snapshot` holds them; meanwhile it drops a `JoinRequest` and a `ResyncRequest` from a member of the other summary, refuses another returner with `busy`, and keeps no `mergedIn` record; once caught up, the other group's next `ResyncRequest` gets its merge `Snapshot`", async () => {
     const { world, ana, ben, chloe, dan } = await sessionWith(4);

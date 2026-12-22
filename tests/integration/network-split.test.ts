@@ -71,6 +71,22 @@ function ownSummaries(world: FakeWorld, devices: readonly Device[]) {
   return () => [...sent.values()];
 }
 
+/** The envelopes that the device sends from now on, once each whatever the number of its links. */
+function envelopesSentBy(member: Device) {
+  const sent = new Map<
+    number,
+    { t: string; from: unknown; self: unknown; e: number; body: Record<string, unknown> }
+  >();
+  const send = Object.getPrototypeOf(member.transport).send.bind(member.transport);
+  const self = () => member.shown().participants.find(({ isLocal }) => isLocal)?.id;
+  vi.spyOn(member.transport, 'send').mockImplementation((link, bytes) => {
+    send(link, bytes);
+    const envelope = JSON.parse(String.fromCharCode(...bytes));
+    sent.set(envelope.id, { ...envelope, self: self() });
+  });
+  return () => [...sent.values()];
+}
+
 /** The kinds of the entries in the device's log. */
 const kinds = (member: Device) => (member.logic.replica?.session.log ?? []).map(({ kind }) => kind);
 
@@ -401,5 +417,78 @@ describe('Network split', () => {
     }
     // With three groups of one, a third leader's summary goes again.
     expect(resent[0]).toBeGreaterThan(0);
+  });
+
+  it("SC-28: a merge whose kept leader, a new leader still catching up, has a follower with a longer log: it catches up from that follower first, and the merge `Snapshot` that the other group gets holds the follower's entries; and, the kept leader silenced (`silence`) while it catches up, the other group abandons the merge `SILENCE_TIMEOUT` after its last message, keeps its own log and leads an epoch of its own above the merge's, the kept group's new leader catches up from its own branch only, and the groups merge by D-15, the follower's entries kept", async () => {
+    /**
+     * Dan split from the others; Ana's action reaches Chloe, not Ben, and Ana
+     * goes silent: Ben leads, Chloe's EpochAck lost, and while he still
+     * catches up the split ends for his group, which meets Dan's.
+     */
+    async function keptWhileCatchingUp(world: FakeWorld, chloesEntries: boolean) {
+      const [ana, ben, chloe, dan] = four(await sessionOf(world, 4));
+      split(world, ['Ana', 'Ben', 'Chloe'], ['Dan']);
+      await world.pass(10_000);
+      world.network.drop('Ana', 'Ben', ['Entry']);
+      ana.logic.proposeAction({ by: 'Ana' });
+      await world.settle();
+      world.network.silence('Ana');
+      world.network.drop('Chloe', 'Ben', ['EpochAck']);
+      while (!follows(ben, ben)) await world.pass(100);
+      world.network.carryAgain('Chloe', 'Ben');
+      if (!chloesEntries) world.network.drop('Chloe', 'Ben', ['Entries']);
+      const before = kinds(ben).length;
+      const danLast = dan.logic.replica?.session.last;
+      if (danLast === undefined) throw new Error('expected a replica');
+      expect(appliedActions(ben)).toEqual([]);
+      expect(appliedActions(chloe)).toEqual([{ by: 'Ana' }]);
+      world.network.carryAgain('Ben', 'Dan');
+      world.network.carryAgain('Chloe', 'Dan');
+      return { ben, chloe, dan, before, danLast };
+    }
+
+    const world = new FakeWorld();
+    const { ben, chloe, dan, before } = await keptWhileCatchingUp(world, true);
+    await world.pass(10_000);
+    // Ben fetched Chloe's entries before he numbered Dan rejoined: Dan shows Ana's action.
+    expect(kinds(ben).slice(before, before + 2)).toEqual(['action', 'participantRejoined']);
+    for (const member of [ben, chloe, dan]) {
+      expect(follows(member, ben)).toBe(true);
+      expect(epochOf(member)).toBe(3);
+      expect(appliedActions(member)).toEqual([{ by: 'Ana' }]);
+    }
+
+    // Ben goes silent while he waits for Chloe's entries: Dan abandons the merge and leads.
+    const other = new FakeWorld();
+    const kept = await keptWhileCatchingUp(other, false);
+    while (epochOf(kept.ben) !== 3) await other.pass(100);
+    expect(kinds(kept.ben).slice(kept.before)).toEqual([]);
+    const fromDan = envelopesSentBy(kept.dan);
+    other.network.silence('Ben');
+    const own = (t: string) => fromDan().filter((one) => one.t === t && one.from === one.self);
+    // Dan abandons the merge SILENCE_TIMEOUT after Ben's last message, and leads an epoch of his own.
+    await other.pass(SILENCE_TIMEOUT - HEARTBEAT_INTERVAL);
+    expect(own('EpochStarted')).toEqual([]);
+    await other.pass(2 * HEARTBEAT_INTERVAL);
+    const [started] = own('EpochStarted');
+    expect(started?.e).toBeGreaterThan(3);
+    expect(started?.body['members']).toEqual([started?.from]);
+    // His summary, as the leader of his own group, has his own log.
+    const [summary] = own('GroupSummary');
+    expect(summary?.body['lastSequence']).toBe(kept.danLast.n);
+    expect(summary?.body['history']).toContainEqual(
+      expect.objectContaining({
+        epoch: kept.danLast.entryEpoch.epoch.number,
+        leader: summary?.from,
+      }),
+    );
+    // Chloe leads the kept group from her own branch; the two groups merge by D-15, Ana's action kept.
+    await other.pass(15_000);
+    const [leader] = [kept.chloe, kept.dan].filter((member) => follows(member, member));
+    if (leader === undefined) throw new Error('expected a leader');
+    for (const member of [kept.chloe, kept.dan]) {
+      expect(follows(member, leader)).toBe(true);
+      expect(appliedActions(member)).toEqual([{ by: 'Ana' }]);
+    }
   });
 });
