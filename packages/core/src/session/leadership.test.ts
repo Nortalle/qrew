@@ -1766,7 +1766,7 @@ describe('SessionLogic, an undecided merge', () => {
     expect(epochOf(ana)).toBe(1);
   });
 
-  it("SC-28: a partner whose `Heartbeat` names another leader frees the leader's undecided merge `SILENCE_TIMEOUT` after its last evidence; SC-24: a merge that a returner's view started, its named leader silent, ends the same way though the returner is heard, after which the leader refuses no returner with `busy`, and the returner's `JOIN_RETRY` goes on until the merge's outcome, its group then merged with the leader's", async () => {
+  it("SC-28: a partner whose `Heartbeat` names another leader frees the leader's undecided merge `SILENCE_TIMEOUT` after its last evidence; SC-24: a merge that a returner's view started, its named leader silent, ends the same way though the returner is heard, after which the leader refuses no returner with `busy`, and the returner's `JOIN_RETRY`, going on until the merge's outcome, sends a `JoinRequest` with its own summary once it leads, its group then merged with the leader's", async () => {
     const { world, ana, ben, chloe, dan } = await sessionWith(4);
     world.network.silence('Chloe');
     await danSilent(world);
@@ -1800,9 +1800,16 @@ describe('SessionLogic, an undecided merge', () => {
     await other.world.pass(SILENCE_TIMEOUT);
     expect(mergingOf(others()).at(-1)).toBeNull();
     expect(sentTo(others(), 'JoinRefused')).toEqual([]);
-    // Chloe's JoinRequest goes again JOIN_RETRY later; she leads once Ben is silent for her, and they merge.
+    // Chloe's JoinRequest goes again JOIN_RETRY later; she leads once Ben is silent for her, and
+    // her next JoinRequest, the only message of hers that reaches Ana as a leader, has her own summary.
+    other.world.network.drop('Chloe', 'Ana', ['Heartbeat', 'GroupSummary']);
     await other.world.pass(10_000);
-    expect(typesOf(chloes()).filter((t) => t === 'JoinRequest').length).toBeGreaterThanOrEqual(2);
+    const groups = chloes().flatMap(({ t, body }) => (t === 'JoinRequest' ? [body['group']] : []));
+    expect(groups.length).toBeGreaterThanOrEqual(3);
+    expect(groups[0]).toMatchObject({ leader: encodedId(other.ben), epoch: 2 });
+    expect(groups.at(-1)).toMatchObject({ leader: encodedId(other.chloe), epoch: 3 });
+    other.world.network.carryAgain('Chloe', 'Ana');
+    await other.world.pass(HEARTBEAT_INTERVAL);
     expect(follows(other.chloe, other.ana) || follows(other.ana, other.chloe)).toBe(true);
     expect(typesOf(others())).not.toContain('JoinRefused');
   });
