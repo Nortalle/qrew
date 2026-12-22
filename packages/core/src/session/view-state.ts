@@ -51,6 +51,8 @@ export type MessageCode =
   | 'pausedUntilConnected'
   /** This device is no longer disconnected from the others (SC-23, SC-24). */
   | 'connectedAgain'
+  /** A merge that this device abandoned, its kept leader gone: it is still disconnected (SC-24). */
+  | 'notLinkedAgain'
   /** A merge discarded this device's actions: it stays until dismissed (SC-28, DR-03). */
   | 'actionsDiscarded'
   /** This device's last actions were lost in a resync: it stays until dismissed (DR-03). */

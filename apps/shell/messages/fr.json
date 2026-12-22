@@ -148,6 +148,7 @@
   "message_participant_back": "{name} est de retour",
   "message_paused_until_connected": "En pause jusqu’au retour de la connexion",
   "message_connected_again": "Connexion rétablie avec les autres",
+  "message_not_linked_again": "Impossible de vous relier de nouveau. Lisez un code pour réessayer.",
   "disconnected_title": "Connexion perdue",
   "disconnected_status": "Connexion perdue avec les autres",
   "disconnected_explanation": "Toutes les places sont gardées. Pour vous relier de nouveau, lisez le code d’un autre participant ou montrez le vôtre avec Inviter quelqu’un.",

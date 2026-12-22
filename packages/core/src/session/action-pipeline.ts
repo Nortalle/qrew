@@ -153,6 +153,18 @@ export class ActionPipeline {
   }
 
   /**
+   * The merge was abandoned, its kept leader gone before its merge
+   * Snapshot: the entries kept aside from that leader are dropped, and this
+   * device goes on with its own log (Linking groups again, step 4).
+   */
+  mergeAbandoned(): void {
+    this.mergeWait = false;
+    this.resyncing = false;
+    this.diverged = false;
+    this.afterGap = [];
+  }
+
+  /**
    * Its merge Snapshot was adopted: the entries kept aside that follow it
    * are applied, a gap left resynced, and its pending proposal, if kept,
    * goes to the kept leader that it follows (step 5, DR-03).

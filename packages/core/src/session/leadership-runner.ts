@@ -20,7 +20,13 @@ import {
   type LastEntryBody,
   type Snapshot,
 } from '../protocol/codec.ts';
-import { ELECTION_WAIT, ENTRIES_WAIT, JOIN_RETRY } from '../protocol/constants.ts';
+import {
+  ELECTION_WAIT,
+  ENTRIES_WAIT,
+  HEARTBEAT_INTERVAL,
+  JOIN_RETRY,
+  SILENCE_TIMEOUT,
+} from '../protocol/constants.ts';
 import { type ActionPipeline, forkPointOf } from './action-pipeline.ts';
 import type { AppAdapter } from './app-adapter.ts';
 import type { MeshRunner } from './mesh-runner.ts';
@@ -40,6 +46,8 @@ export interface LeadershipHost {
    * own EpochStarted when its branch is kept (Linking groups again, step 4).
    */
   merged(bySnapshot: boolean): void;
+  /** This device abandoned a merge whose kept leader vanished before its merge Snapshot (step 4). */
+  mergeAbandoned(): void;
 }
 
 /**
@@ -48,7 +56,8 @@ export interface LeadershipHost {
  * returning participant's JoinRequest reached, that participant and the
  * link it came by; once decided against its own group, the kept leader, the
  * higher of the two epochs, and JOIN_RETRY, after which it asks for its
- * merge Snapshot.
+ * merge Snapshot; before that, on a device that leads its group, the timer
+ * that drops the merge once its returner and the other group stay silent.
  */
 interface Merge {
   summaries: GroupSummary[];
@@ -164,6 +173,13 @@ export class LeadershipRunner {
    */
   silenceOf(member: ParticipantId): void {
     const replica = this.host.replica();
+    if (replica !== undefined && this.awaitsMergeFrom(member)) {
+      // The kept leader vanished before the merge's outcome: the merge is abandoned first (step 4).
+      this.abandon();
+      if (this.follows(member)) this.elect();
+      else if (this.isLeader(replica.self)) this.lead(replica);
+      return;
+    }
     if (this.follows(member)) this.elect();
     else if (replica !== undefined && this.isLeader(replica.self) && this.role !== 'catchingUp') {
       this.disconnectSilent();
@@ -234,6 +250,14 @@ export class LeadershipRunner {
       this.elect();
     } else if (leader.compare(sender) === 0) {
       this.backOf(sender);
+      // Its leader's EpochStarted lost, a Heartbeat above the summaries' epochs ends its part of the merge (step 4).
+      const merge = this.merge;
+      if (
+        merge?.keptLeader === undefined &&
+        merge?.summaries.every((one) => one.epoch.isOlderThan(e))
+      ) {
+        this.endMerge();
+      }
     }
   }
 
@@ -255,7 +279,10 @@ export class LeadershipRunner {
    * page is hidden, if it is a candidate, or if both started the same epoch,
    * where the domain keeps the leader ranked first; otherwise it keeps it
    * aside until its own election starts. One that does not name it means
-   * that two groups meet, which the merge decides (slice 5).
+   * that two groups meet, which the merge decides (5e). A follower whose
+   * own leader's branch a merge kept ends its part of the merge at that
+   * leader's EpochStarted that it follows, even with one summary of the two
+   * (Linking groups again, step 4).
    */
   epochStarted(sender: ParticipantId, body: EpochStartedBody, e: Epoch): void {
     const replica = this.host.replica();
@@ -270,8 +297,12 @@ export class LeadershipRunner {
       !this.canLead(leader) ||
       leader.compare(sender) === 0 ||
       epoch.number === e.number;
-    if (free) this.follow({ sender, body, e });
-    else if (epoch.isOlderThan(e)) this.hold({ sender, body, e });
+    const ownLeader = leader.compare(sender) === 0 && leader.compare(replica.self) !== 0;
+    if (free && this.follow({ sender, body, e })) {
+      if (ownLeader && this.merge !== undefined && this.merge.keptLeader === undefined) {
+        this.endMerge();
+      }
+    } else if (!free && epoch.isOlderThan(e)) this.hold({ sender, body, e });
   }
 
   /**
@@ -388,6 +419,7 @@ export class LeadershipRunner {
     const summary = replica.session.summary(followers);
     this.endMerge();
     this.merge = { summaries: [summary], followers };
+    this.watchUndecided(this.merge);
     return summary;
   }
 
@@ -431,6 +463,7 @@ export class LeadershipRunner {
     const followers = this.ownGroup(replica).filter((id) => id.compare(participant) !== 0);
     const own = replica.session.summary(followers);
     this.merge = { summaries: [own, group], followers, returner: { body, link } };
+    this.watchUndecided(this.merge);
     this.mesh.send(link, { t: 'GroupSummary', body: own }, participant);
     this.mesh.broadcast({ t: 'GroupSummary', body: own }, participant);
     this.mesh.broadcast({ t: 'GroupSummary', body: group }, participant);
@@ -536,8 +569,57 @@ export class LeadershipRunner {
     }
     merge.keptLeader = other.leader;
     merge.above = own.epoch.isOlderThan(other.epoch) ? other.epoch : own.epoch;
+    if (merge.timer !== undefined) this.clock.cancelTimer(merge.timer);
     this.pipeline.awaitMerge();
     this.askForMergeSnapshot(merge);
+  }
+
+  /**
+   * On a device that leads its group, a merge not decided yet is dropped
+   * once it hears neither its returner nor any participant of the other
+   * group for SILENCE_TIMEOUT, so that it refuses no later returner for good
+   * (Linking groups again, step 1).
+   */
+  private watchUndecided(merge: Merge, delay = SILENCE_TIMEOUT): void {
+    const replica = this.host.replica();
+    if (replica === undefined || !this.isLeader(replica.self)) return;
+    merge.timer = this.clock.setTimer(delay, () => {
+      merge.timer = undefined;
+      const now = this.host.replica();
+      if (this.merge !== merge || merge.keptLeader !== undefined || now === undefined) return;
+      const others = now.session.members.flatMap(({ id }) =>
+        includes(merge.followers, id) ? [] : [id],
+      );
+      const returner = merge.returner?.body.participant;
+      const heard = [...others, ...(returner === undefined ? [] : [returner])].some(
+        (id) => this.mesh.isHeard(id) && id.compare(now.self) !== 0,
+      );
+      if (heard) this.watchUndecided(merge, HEARTBEAT_INTERVAL);
+      else this.endMerge();
+    });
+  }
+
+  /**
+   * Decided against its own branch, with no merge Snapshot and nothing heard
+   * from the kept leader for SILENCE_TIMEOUT: the merge is abandoned, the
+   * kept leader and the decision forgotten, the entries kept aside from it
+   * dropped, its own log kept; any epoch it starts next is above the
+   * merge's, at least two above the higher epoch of the two summaries
+   * (Linking groups again, step 4).
+   */
+  private abandon(): void {
+    const above = this.merge?.above;
+    const kept = this.merge?.keptLeader;
+    this.endMerge();
+    if (above !== undefined && this.knownEpoch.isOlderThan(above.next())) {
+      this.knownEpoch = above.next();
+    }
+    if (kept !== undefined && this.heldEpoch?.sender.compare(kept) === 0) {
+      this.heldEpoch = undefined;
+      this.heldEntries = [];
+    }
+    this.pipeline.mergeAbandoned();
+    this.host.mergeAbandoned();
   }
 
   /** JOIN_RETRY after the decision, and after each such wait, a ResyncRequest asks for the merge Snapshot. */

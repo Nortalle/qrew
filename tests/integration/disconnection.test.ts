@@ -1,4 +1,4 @@
-import { HEARTBEAT_INTERVAL, JOIN_RETRY, LINK_OPEN_TIMEOUT } from '@qrew/core';
+import { HEARTBEAT_INTERVAL, JOIN_RETRY, LINK_OPEN_TIMEOUT, SILENCE_TIMEOUT } from '@qrew/core';
 import { FakeWorld } from '@qrew/core/testing';
 import { describe, expect, it } from 'vitest';
 import { comeBack, type Device, device, disconnect, join } from './devices.ts';
@@ -195,6 +195,53 @@ describe('Disconnection and return', () => {
       }
     });
   }
+
+  it("SC-23, SC-24: with three devices, a returner whose kept leader's link closes before its `EpochStarted` and `Snapshot` arrive abandons the merge, then comes back through the third device's code", async () => {
+    const world = new FakeWorld();
+    const [ana, ben, chloe] = await sessionOf(world, 3);
+    if (ana === undefined || ben === undefined || chloe === undefined) throw new Error('devices');
+    await disconnect(world, ben, 'Ben');
+    world.network.drop('Ana', 'Ben', ['EpochStarted', 'Snapshot', 'Entry']);
+    await comeBack(world, ben, ana);
+    for (const link of world.network.openLinks('Ben')) ben.transport.close(link);
+    world.network.restore('Ana');
+    await world.pass(SILENCE_TIMEOUT + HEARTBEAT_INTERVAL);
+    expect(ben.shown().screen).toBe('session');
+    expect(ben.shown().disconnected).toBe(true);
+    expect(codes(ben).at(-1)).toBe('notLinkedAgain');
+    await world.pass(SILENCE_TIMEOUT);
+    await comeBack(world, ben, chloe);
+    await world.pass(JOIN_RETRY);
+    for (const member of [ana, ben, chloe]) {
+      expect(member.shown().disconnected).toBe(false);
+      expect(follows(member, ana)).toBe(true);
+      expect(listed(member)).toEqual([
+        ['Ana', true],
+        ['Chloe', true],
+        ['Ben', true],
+      ]);
+    }
+    expect(codes(ben)).toContain('connectedAgain');
+  });
+
+  it("SC-23, SC-24: a returner that receives the kept leader's `EpochStarted` but not its `Snapshot`, the kept leader then gone, abandons the merge at the kept leader's silence, before its election, starts an epoch of its own above the merge's and stays on `sc-23-disconnected`", async () => {
+    const world = new FakeWorld();
+    const [ana, ben] = await sessionOf(world, 3);
+    if (ana === undefined || ben === undefined) throw new Error('devices');
+    await disconnect(world, ben, 'Ben');
+    world.network.drop('Ana', 'Ben', ['Snapshot']);
+    await comeBack(world, ben, ana);
+    const merge = ana.logic.replica?.session.epoch.number ?? 0;
+    expect(follows(ben, ana)).toBe(true);
+    world.network.silence('Ana');
+    await world.pass(SILENCE_TIMEOUT + HEARTBEAT_INTERVAL);
+    expect(ben.shown().screen).toBe('session');
+    expect(ben.shown().disconnected).toBe(true);
+    expect(codes(ben).at(-1)).toBe('notLinkedAgain');
+    expect(codes(ben)).not.toContain('connectedAgain');
+    expect(follows(ben, ben)).toBe(true);
+    expect(ben.logic.replica?.session.epoch.number).toBeGreaterThan(merge);
+  });
 
   it('SC-24: after the comeback the returner has a link with every other member, a pair whose forwarded handshake ended relayed before included', async () => {
     const world = new FakeWorld();

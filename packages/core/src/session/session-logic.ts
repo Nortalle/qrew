@@ -131,6 +131,7 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
       keep: (replica, events) => this.keep(replica, events),
       hidden: () => ports.visibility.isHidden(),
       merged: (bySnapshot) => this.merged(bySnapshot),
+      mergeAbandoned: () => this.mergeAbandoned(),
     });
     ports.transport.listen(this);
     ports.visibility.listen(this);
@@ -366,6 +367,17 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
     this.handshake.reconcile();
     if (this.disconnected) this.reconnected();
     else this.show();
+  }
+
+  /**
+   * A merge whose kept leader vanished was abandoned: the QR handshake
+   * screens end, and the device, still disconnected from the others, says
+   * that it could not link again (SC-23, SC-24).
+   */
+  private mergeAbandoned(): void {
+    this.handshake.mergeEnded();
+    this.tell('notLinkedAgain', {});
+    this.show();
   }
 
   /** The device is no longer disconnected from the others, and says so (SC-23, SC-24). */

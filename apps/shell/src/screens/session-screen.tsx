@@ -42,6 +42,7 @@ const messageTexts: Record<MessageCode, (values: Message['values']) => string> =
   participantBack: ({ name = '' }) => m.message_participant_back({ name }),
   pausedUntilConnected: () => m.message_paused_until_connected(),
   connectedAgain: () => m.message_connected_again(),
+  notLinkedAgain: () => m.message_not_linked_again(),
 };
 
 const textOf = ({ code, values }: Message) => messageTexts[code](values);
@@ -59,6 +60,7 @@ const messageIcons: Record<MessageCode, StatusIcon> = {
   participantBack: 'info',
   pausedUntilConnected: 'info',
   connectedAgain: 'info',
+  notLinkedAgain: 'warning',
 };
 
 /** The session screen's status line for a status message, with its icon (sc-17-session-running). */

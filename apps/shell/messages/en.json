@@ -148,6 +148,7 @@
   "message_participant_back": "{name} is back",
   "message_paused_until_connected": "Paused until the connection is back",
   "message_connected_again": "Connected to the others again",
+  "message_not_linked_again": "Could not link again. Read a code to try again.",
   "disconnected_title": "Disconnected",
   "disconnected_status": "Disconnected from the others",
   "disconnected_explanation": "Everyone keeps their place. To link again, read another participant's code, or show yours with Invite someone.",

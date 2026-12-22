@@ -919,3 +919,161 @@ describe("SessionLogic, a kept leader's record of a merge", () => {
     expect(typesOf(resync())).toEqual(['Entries']);
   });
 });
+
+const codesOf = (device: TestDevice) => device.shown()?.messages.map(({ code }) => code) ?? [];
+
+describe('SessionLogic, a merge abandoned', () => {
+  it('SC-24: a returner decided against its own branch, its kept leader silent by every route without the merge `EpochStarted` and `Snapshot`, abandons the merge `SILENCE_TIMEOUT` after it last heard it, not before and before any election: `sc-23-disconnected` with `notLinkedAgain`, its own log kept, then an epoch of its own at least two above the higher epoch of the two summaries', async () => {
+    const { world, ana, ben } = await sessionWith(3);
+    await cutOff(world, ben, 'Ben');
+    const own = ben.logic.replica?.session.log.length ?? fail('expected a replica');
+    const summaries = Math.max(epochOf(ana) ?? 0, epochOf(ben) ?? 0);
+    world.network.drop('Ana', 'Ben', [
+      'EpochStarted',
+      'Snapshot',
+      'Entry',
+      'Heartbeat',
+      'LinkState',
+    ]);
+    await comeBack(world, ben, ana);
+    expect(ben.shown()?.screen).toBe('linking');
+    await world.pass(SILENCE_TIMEOUT - HEARTBEAT_INTERVAL);
+    expect(ben.shown()?.screen).toBe('linking');
+    await world.pass(2 * HEARTBEAT_INTERVAL);
+    expect(ben.shown()?.screen).toBe('session');
+    expect(ben.shown()?.disconnected).toBe(true);
+    expect(codesOf(ben).at(-1)).toBe('notLinkedAgain');
+    expect(codesOf(ben)).not.toContain('connectedAgain');
+    expect(follows(ben, ben)).toBe(true);
+    expect(epochOf(ben)).toBeGreaterThanOrEqual(summaries + 2);
+    expect(ben.logic.replica?.session.log.slice(0, own)).toHaveLength(own);
+  });
+
+  it("SC-24: a returner that followed the merge's `EpochStarted` but lost its `Snapshot`, having sent `ResyncRequest`, abandons the merge once the kept leader is silent for `SILENCE_TIMEOUT`, before its election, the entries kept aside dropped, and starts an epoch above the merge's", async () => {
+    const { world, ana, ben } = await sessionWith(3);
+    await cutOff(world, ben, 'Ben');
+    world.network.drop('Ana', 'Ben', ['Snapshot']);
+    const requests = sentBy(ben);
+    await comeBack(world, ben, ana);
+    const mergeEpoch = epochOf(ana) ?? fail('expected an epoch');
+    expect(follows(ben, ana)).toBe(true);
+    ana.logic.proposeAction('aside');
+    await world.pass(JOIN_RETRY);
+    expect(typesOf(requests())).toContain('ResyncRequest');
+    world.network.drop('Ana', 'Ben');
+    await world.pass(SILENCE_TIMEOUT + HEARTBEAT_INTERVAL);
+    expect(codesOf(ben).at(-1)).toBe('notLinkedAgain');
+    expect(ben.shown()?.screen).toBe('session');
+    expect(ben.shown()?.disconnected).toBe(true);
+    expect(follows(ben, ben)).toBe(true);
+    expect(epochOf(ben)).toBeGreaterThan(mergeEpoch);
+    expect(entriesAfter(ben, 0)).not.toContain('aside');
+  });
+
+  it("SC-24: a leader decided against its own branch that still hears a follower of the kept group abandons by the kept leader's silence alone", async () => {
+    const { world, ben, chloe } = await sessionWith(3);
+    await cutOff(world, ben, 'Ben');
+    world.network.drop('Ana', 'Chloe', ['EpochStarted', 'Snapshot', 'Entry']);
+    await comeBack(world, ben, chloe);
+    expect(ben.shown()?.screen).toBe('linking');
+    world.network.silence('Ana');
+    await world.pass(SILENCE_TIMEOUT + HEARTBEAT_INTERVAL);
+    expect(codesOf(ben)).toContain('notLinkedAgain');
+    expect(ben.shown()?.screen).toBe('session');
+    expect(follows(ben, ben)).toBe(true);
+  });
+
+  it('SC-23, SC-24: a leader whose merge, not decided yet, hears neither its returner nor the other group for `SILENCE_TIMEOUT` drops the merge, and answers the next returner without `busy`', async () => {
+    const { world, ana, ben, chloe } = await sessionWith(3);
+    await cutOff(world, chloe, 'Chloe');
+    await cutOff(world, ben, 'Ben');
+    // Ben's merge never decides: Ana's summary is lost, then her link closes.
+    world.network.drop('Ana', 'Ben', ['GroupSummary']);
+    await comeBack(world, ben, ana);
+    for (const link of world.network.openLinks('Ben')) ben.transport.close(link);
+    await world.pass(SILENCE_TIMEOUT + 2 * HEARTBEAT_INTERVAL);
+    ben.logic.cancelHandshake();
+    await world.settle();
+    const answers = sentBy(ben);
+    await comeBack(world, chloe, ben);
+    expect(typesOf(answers())).toContain('GroupSummary');
+    expect(typesOf(answers())).not.toContain('JoinRefused');
+  });
+});
+
+/**
+ * Ana's session of three: of Ben and Chloe, the one that offers in their
+ * forwarded handshake (DR-02, the smaller identifier) stays Ana's follower,
+ * the other is cut off; the follower gets Ana's summary alone, which starts
+ * a merge on its side.
+ */
+async function followerWithOneSummary() {
+  const { world, ana, ben, chloe } = await sessionWith(3);
+  const [follower, returner] = idOf(ben).compare(idOf(chloe)) < 0 ? [ben, chloe] : [chloe, ben];
+  const [followerName, returnerName] = follower === ben ? ['Ben', 'Chloe'] : ['Chloe', 'Ben'];
+  await cutOff(world, returner, returnerName);
+  const summary =
+    ana.logic.replica?.session.summary([idOf(ana), idOf(follower)]) ?? fail('replica');
+  arrives(world, follower, followerName, ana, epoch(epochOf(ana) ?? 1), {
+    t: 'GroupSummary',
+    body: summary,
+  });
+  return { world, ana, follower, returner, followerName, returnerName };
+}
+
+describe('SessionLogic, a merge abandoned, its kept leader unknown to the returner', () => {
+  it('SC-24: a returner abandons the merge at the silence of a kept leader that joined after it was cut off, heard from its summary alone, never taken for heard while it is silent', async () => {
+    const { world, ana, ben, chloe, dan } = await sessionWith(2);
+    await cutOff(world, ben, 'Ben');
+    await joinThrough(ana, dan, 'Dan');
+    await joinThrough(ana, chloe, 'Chloe');
+    ana.logic.leave();
+    await world.pass(LEAVE_GRACE + ELECTION_WAIT + HEARTBEAT_INTERVAL);
+    expect(follows(chloe, dan)).toBe(true);
+    world.network.drop('Dan', 'Chloe', ['EpochStarted', 'Snapshot', 'Entry']);
+    await comeBack(world, ben, chloe);
+    expect(ben.shown()?.screen).toBe('linking');
+    world.network.silence('Dan');
+    await world.pass(SILENCE_TIMEOUT + HEARTBEAT_INTERVAL);
+    expect(codesOf(ben)).toContain('notLinkedAgain');
+    expect(ben.shown()?.screen).toBe('session');
+  });
+});
+
+describe('SessionLogic, a follower of the kept group', () => {
+  it('SC-24: a follower of the kept group that received only one of the two summaries ends its merge at the `EpochStarted` it follows, after which it starts its forwarded handshakes again', async () => {
+    const { world, ana, follower, returner, followerName } = await followerWithOneSummary();
+    world.network.drop('Ana', followerName, ['GroupSummary']);
+    await comeBack(world, returner, ana);
+    await world.pass(LEAVE_GRACE);
+    expect(follows(follower, ana)).toBe(true);
+    expect(world.network.openLinks(followerName)).toHaveLength(2);
+  });
+
+  it("SC-24: a follower of the kept group whose leader's `EpochStarted` is lost ends its merge at its leader's `Heartbeat` in an epoch above the summaries', not at one in the summaries' epoch", async () => {
+    const { world, ana, follower, returner, followerName } = await followerWithOneSummary();
+    // Its leader's EpochStarted is lost, and its Heartbeats come only as the test sends them.
+    world.network.drop('Ana', followerName, ['GroupSummary', 'EpochStarted', 'Heartbeat']);
+    await comeBack(world, returner, ana);
+    const summaries = epochOf(follower) ?? fail('expected an epoch');
+    const heartbeatIn = (e: number) =>
+      arrives(world, follower, followerName, ana, epoch(e), {
+        t: 'Heartbeat',
+        body: { leader: idOf(ana), ...lastBody(ana) },
+      });
+    heartbeatIn(summaries);
+    ana.logic.proposeAction('one');
+    await world.pass(HEARTBEAT_INTERVAL);
+    expect(world.network.openLinks(followerName)).toHaveLength(1);
+    heartbeatIn(epochOf(ana) ?? fail('expected an epoch'));
+    ana.logic.proposeAction('two');
+    await world.pass(HEARTBEAT_INTERVAL);
+    expect(world.network.openLinks(followerName)).toHaveLength(2);
+  });
+});
+
+/** The device's last entry, as a Heartbeat or an EpochAck carries it. */
+function lastBody(device: TestDevice) {
+  const last = device.logic.replica?.session.last ?? fail('expected a replica');
+  return { lastSequence: last.n, lastEntryEpoch: last.entryEpoch };
+}
