@@ -88,7 +88,8 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
     private readonly apps: readonly AppContract<Json>[],
     offerPrefix: string,
   ) {
-    this.mesh = new MeshRunner(ports.transport, ports.clock, {
+    // The first message identifier is drawn first, before any participant or session identifier.
+    this.mesh = new MeshRunner(ports.transport, ports.clock, ports.random, {
       self: () => this.current?.self ?? this.handshake.newcomerSelf,
       epoch: () => this.current?.session.epoch ?? Epoch.FIRST,
       seniority: () => this.current?.session.members.map(({ id }) => id) ?? [],

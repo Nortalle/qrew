@@ -449,6 +449,10 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
   reads it back under the limits of the device's own app, and gives
   Invalid for a record of an older build or of an app the device does
   not have (SC-25, DR-03, DR-10, DR-15).
+- The first message identifier is drawn at random, from 1 to 2^30, at
+  each page load, before any participant or session identifier, so that
+  a reloaded sender repeats no identifier that receivers still keep
+  against copies (SC-25).
 
 ### Changed
 

@@ -14,7 +14,9 @@ import {
   SILENCE_TIMEOUT,
 } from '../protocol/constants.ts';
 import { decodeUtf8, encodeUtf8 } from '../protocol/utf8.ts';
+import type { Random } from '../ports/random.ts';
 import { FakeWorld } from '../testing/fake-world.ts';
+import { SeededRandom } from '../testing/seeded-random.ts';
 import { deviceIn, joinThrough, sessionOf, type TestDevice } from '../testing/test-device.ts';
 import { MeshRunner } from './mesh-runner.ts';
 
@@ -31,14 +33,14 @@ const CHLOE = 'AwMDAwMDAwMDAwMDAwMDAw';
 const DAN = 'BAQEBAQEBAQEBAQEBAQEBA';
 
 /** A mesh runner on a fake transport, for this participant, which records what it receives. */
-function meshOf(self: ParticipantId | null = ben) {
+function meshOf(self: ParticipantId | null = ben, random?: Random) {
   const world = new FakeWorld();
-  const { transport } = world.device('Ben', 1);
+  const { transport, ports } = world.device('Ben', 1);
   const received: Envelope[] = [];
   const routes: ParticipantId[] = [];
   const silent: ParticipantId[] = [];
   const refusals: [number, number][] = [];
-  const mesh = new MeshRunner(transport, world.clock, {
+  const mesh = new MeshRunner(transport, world.clock, random ?? ports.random, {
     self: () => self ?? undefined,
     epoch: () => Epoch.FIRST,
     seniority: () => [ana, ben, chloe, dan],
@@ -51,6 +53,9 @@ function meshOf(self: ParticipantId | null = ben) {
   return { world, mesh, received, routes, silent, refusals, sent: vi.spyOn(transport, 'send') };
 }
 const bensMesh = meshOf;
+
+/** A Random port that draws 1 as the first message identifier. */
+const fromOne: Random = { bytes: (count) => new Uint8Array(count) };
 
 /** The link, the type, the identifier, the receiver and the body of each message sent. */
 const sentJson = (sent: ReturnType<typeof bensMesh>['sent']) =>
@@ -102,8 +107,8 @@ function anasMeshWith(...peers: ParticipantId[]) {
 }
 
 describe('MeshRunner', () => {
-  it('numbers the messages it sends, from 1', () => {
-    const { mesh, sent } = bensMesh();
+  it('numbers the messages it sends, one more for each, from the first identifier drawn', () => {
+    const { mesh, sent } = bensMesh(ben, fromOne);
     mesh.send(link, join);
     mesh.send(link, join);
     expect(sentJson(sent).map(({ id }) => id)).toEqual([1, 2]);
@@ -117,7 +122,7 @@ describe('MeshRunner', () => {
   });
 
   it('broadcasts one message, under one identifier, to each known peer but the one left out', () => {
-    const { mesh, sent } = bensMesh();
+    const { mesh, sent } = bensMesh(ben, fromOne);
     for (const value of [1, 2, 3, 4]) mesh.linkOpen({ value });
     mesh.identify({ value: 1 }, chloe);
     mesh.identify({ value: 2 }, dan);
@@ -526,5 +531,34 @@ describe('MeshRunner, a device that leaves', () => {
     await world.pass(LEAVE_GRACE);
     expect(world.network.openLinks('Ben')).toHaveLength(1);
     expect(chloePhone.logic.replica?.session.members).toHaveLength(2);
+  });
+});
+
+/** The identifier of the first message that a runner made with this Random port sends. */
+function firstId(random: Random): number {
+  const { mesh, sent } = meshOf(ben, random);
+  mesh.send(link, join);
+  const [first] = sentJson(sent);
+  if (first === undefined) throw new Error('expected a message');
+  return first.id;
+}
+
+/** A Random port that gives these bytes, again and again. */
+const giving = (byte: number): Random => ({ bytes: (count) => new Uint8Array(count).fill(byte) });
+
+describe('MeshRunner, the first message identifier', () => {
+  it('SC-25: the first message identifier comes from the Random port, from 1 to 2^30, and two seeds start apart', () => {
+    expect(firstId(giving(0))).toBe(1);
+    expect(firstId(giving(255))).toBe(2 ** 30);
+    const [one, two] = [1, 2].map((seed) => firstId(new SeededRandom(seed)));
+    for (const id of [one, two]) {
+      expect(id).toBeGreaterThanOrEqual(1);
+      expect(id).toBeLessThanOrEqual(2 ** 30);
+    }
+    expect(one).not.toBe(two);
+    const { mesh, sent } = meshOf(ben, new SeededRandom(1));
+    mesh.send(link, join);
+    mesh.send(link, join);
+    expect(sentJson(sent).map(({ id }) => id)).toEqual([one, (one ?? 0) + 1]);
   });
 });

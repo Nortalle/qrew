@@ -2,6 +2,7 @@ import type { Epoch } from '../domain/epoch.ts';
 import { Mesh } from '../domain/mesh.ts';
 import type { ParticipantId } from '../domain/participant-id.ts';
 import type { Clock, TimerId } from '../ports/clock.ts';
+import type { Random } from '../ports/random.ts';
 import type { LinkId, Transport } from '../ports/transport.ts';
 import { toBase64Url } from '../protocol/base64url.ts';
 import {
@@ -29,6 +30,9 @@ const TO_EVERYONE: ReadonlySet<Message['t']> = new Set([
   'Leave',
   'GroupSummary',
 ]);
+
+/** The first message identifier is drawn from 1 to this, so that at least as many are left below 2^31 (message protocol). */
+const FIRST_IDS = 2 ** 30;
 
 /** How many identifiers of each sender a device keeps against copies (message protocol, Envelope). */
 const SEEN_PER_SENDER = 256;
@@ -72,7 +76,7 @@ interface Link {
  * (message protocol, Relays).
  */
 export class MeshRunner {
-  private nextId = 1;
+  private nextId: number;
   private dropped = 0;
   private readonly links = new Map<number, Link>();
   /** The links that the other participants told. */
@@ -86,11 +90,19 @@ export class MeshRunner {
   /** The members whose page is hidden, by base64url identifier (DR-07). */
   private readonly away = new Set<string>();
 
+  /**
+   * The first message identifier is drawn at random, from 1 to 2^30, at each
+   * page load, so that a reloaded sender repeats no identifier that receivers
+   * still keep (SC-25, message protocol, Identifiers and values).
+   */
   constructor(
     private readonly transport: Transport,
     private readonly clock: Clock,
+    random: Random,
     private readonly host: MeshHost,
   ) {
+    const [a = 0, b = 0, c = 0, d = 0] = random.bytes(4);
+    this.nextId = ((((a << 24) | (b << 16) | (c << 8) | d) >>> 0) % FIRST_IDS) + 1;
     this.clock.setTimer(HEARTBEAT_INTERVAL, () => this.beat());
   }
 
