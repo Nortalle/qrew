@@ -944,9 +944,10 @@ export class LeadershipRunner {
   /**
    * The kept leader has caught up: it numbers participant-rejoined for each
    * of the other summary's members that its replica holds, in that order,
-   * participant-joined for each that it does not hold, with the summary's
-   * display name or a new default and realAddress, then participant-left
-   * for each member that the other summary's left names; it sends each of
+   * participant-left for each member that the other summary's left names,
+   * then participant-joined for each that it does not hold, with the
+   * summary's display name or a new default and realAddress, so that admit
+   * counts the places after the departures, as mergeAdmission does; it sends each of
    * those members its merge Snapshot, by the returner's link when no route
    * reaches it, and keeps its record of each (steps 4 and 6).
    */
@@ -956,15 +957,15 @@ export class LeadershipRunner {
     for (const id of admission.rejoined) {
       this.number((session, app) => session.readmit(id, this.realAddressOf(other, id), app));
     }
-    for (const { participant, displayName, realAddress } of admission.joined) {
-      this.number((session, app) => session.admit(participant, displayName, realAddress, app));
-    }
     const self = this.host.replica()?.self;
     for (const id of other.left) {
       const member = this.host.replica()?.session.members.some((one) => one.id.compare(id) === 0);
       if (member === true && self?.compare(id) !== 0) {
         this.number((session, app) => session.remove(id, app));
       }
+    }
+    for (const { participant, displayName, realAddress } of admission.joined) {
+      this.number((session, app) => session.admit(participant, displayName, realAddress, app));
     }
     const snapshot = this.host.replica()?.session;
     if (snapshot !== undefined) {

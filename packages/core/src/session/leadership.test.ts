@@ -1147,3 +1147,73 @@ function lastBody(device: TestDevice) {
   const last = device.logic.replica?.session.last ?? fail('expected a replica');
   return { lastSequence: last.n, lastEntryEpoch: last.entryEpoch };
 }
+
+/** Nothing passes between the two groups any more, either way; their links stay open (spike H-06). */
+function split(world: FakeWorld, one: readonly string[], other: readonly string[]): void {
+  for (const a of one) {
+    for (const b of other) {
+      world.network.drop(a, b);
+      world.network.drop(b, a);
+    }
+  }
+}
+
+/** Every link between the two groups carries messages again. */
+function carryAgain(world: FakeWorld, one: readonly string[], other: readonly string[]): void {
+  for (const a of one) for (const b of other) world.network.carryAgain(a, b);
+}
+
+/**
+ * Ana, Ben, Chloe and Dan in a session of the list app of this maximum,
+ * split into Ana and Ben, and Chloe and Dan, who leads epoch 2 with Chloe
+ * once Dan has left it; Eve joins Chloe's group, Fay Ana's, neither with a
+ * display name, and Ben numbers an action. Eve and Fay both show
+ * "Participant 1".
+ */
+async function splitWithNewcomers(max: number) {
+  const world = new FakeWorld();
+  const app = { ...listApp, maxParticipants: max };
+  const [ana, ben, chloe, dan, eve, fay] = [...NAMES, 'Eve', 'Fay'].map((name, at) =>
+    deviceIn(world, name, at + 1, [app], new MemoryStorage()),
+  );
+  if (!ana || !ben || !chloe || !dan || !eve || !fay) throw new Error('expected six devices');
+  await sessionOf(ana, 'Ana');
+  for (const [at, other] of [ben, chloe, dan].entries()) {
+    await joinThrough(ana, other, NAMES[at + 1] ?? '');
+  }
+  await world.pass(HEARTBEAT_INTERVAL);
+  split(world, ['Ana', 'Ben'], ['Chloe', 'Dan']);
+  await world.pass(10_000);
+  dan.logic.leave();
+  await world.pass(LEAVE_GRACE + HEARTBEAT_INTERVAL);
+  await joinThrough(chloe, eve, '');
+  await joinThrough(ana, fay, '');
+  ben.logic.proposeAction('by Ben');
+  await world.pass(HEARTBEAT_INTERVAL);
+  return { world, ana, ben, chloe, dan, eve, fay };
+}
+
+const namesOf = (device: TestDevice) =>
+  device.logic.replica?.session.members.map(({ displayName }) => displayName.text);
+
+describe('SessionLogic, members joined or refused in a merge', () => {
+  it("SC-28: a member admitted in the other group during the split, which the kept replica does not hold, is numbered `participant-joined` after the `participant-rejoined` entries and the `participant-left` entries of the other summary's `left`, last in seniority, one that fits only once those members left joined too, a default name already used replaced by a new default", async () => {
+    const { world, ana, ben, chloe, eve, fay } = await splitWithNewcomers(5);
+    expect([namesOf(chloe), namesOf(ana)]).toEqual([
+      ['Ana', 'Ben', 'Chloe', 'Participant 1'],
+      ['Ana', 'Ben', 'Chloe', 'Dan', 'Participant 1'],
+    ]);
+    const before = ana.logic.replica?.session.last.n ?? fail('expected a replica');
+    carryAgain(world, ['Ana', 'Ben'], ['Chloe']);
+    await world.pass(10_000);
+    expect(entriesAfter(ana, before)).toEqual([
+      'participantRejoined',
+      'participantLeft',
+      'participantJoined',
+    ]);
+    for (const member of [ana, ben, chloe, eve, fay]) {
+      expect(follows(member, ana)).toBe(true);
+      expect(namesOf(member)).toEqual(['Ana', 'Ben', 'Participant 1', 'Chloe', 'Participant 2']);
+    }
+  });
+});
