@@ -983,6 +983,36 @@ describe('SessionLogic, a merge abandoned', () => {
     expect(follows(ben, ben)).toBe(true);
   });
 
+  for (const way of ['Read a code', 'Invite someone', 'an offer opened'] as const) {
+    it(`SC-24: a returner decided against its own branch, with no merge \`Snapshot\` and its kept leader still heard, that starts a new QR handshake (${way}) abandons the merge at once and starts an epoch of its own above the merge's, with no \`notLinkedAgain\` and its new handshake's screen kept, then or at the kept leader's silence`, async () => {
+      const { world, ana, ben, dan } = await sessionWith(4);
+      await cutOff(world, dan, 'Dan');
+      await cutOff(world, ben, 'Ben');
+      world.network.drop('Ana', 'Ben', ['EpochStarted', 'Snapshot', 'Entry']);
+      await comeBack(world, ben, ana);
+      const mergeEpoch = epochOf(ana) ?? fail('expected an epoch');
+      expect(ben.shown()?.screen).toBe('linking');
+      ben.logic.cancelHandshake();
+      await world.settle();
+      if (way === 'Read a code') ben.logic.readACode();
+      else if (way === 'Invite someone') ben.logic.inviteSomeone();
+      else {
+        dan.logic.inviteSomeone();
+        await world.settle();
+        ben.logic.joinFromOffer(codeOf(dan).slice(codeOf(dan).indexOf('#') + 1));
+      }
+      expect(follows(ben, ben)).toBe(true);
+      expect(epochOf(ben)).toBeGreaterThan(mergeEpoch);
+      await world.settle();
+      const screen = ben.shown()?.screen;
+      expect(screen).not.toBe('session');
+      world.network.silence('Ana');
+      await world.pass(SILENCE_TIMEOUT + HEARTBEAT_INTERVAL);
+      expect(codesOf(ben)).not.toContain('notLinkedAgain');
+      expect(ben.shown()?.screen).toBe(screen);
+    });
+  }
+
   it('SC-23, SC-24: a leader whose merge, not decided yet, hears neither its returner nor the other group for `SILENCE_TIMEOUT` drops the merge, and answers the next returner without `busy`', async () => {
     const { world, ana, ben, chloe } = await sessionWith(3);
     await cutOff(world, chloe, 'Chloe');

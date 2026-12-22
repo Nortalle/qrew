@@ -175,7 +175,7 @@ export class LeadershipRunner {
     const replica = this.host.replica();
     if (replica !== undefined && this.awaitsMergeFrom(member)) {
       // The kept leader vanished before the merge's outcome: the merge is abandoned first (step 4).
-      this.abandon();
+      this.abandon(true);
       if (this.follows(member)) this.elect();
       else if (this.isLeader(replica.self)) this.lead(replica);
       return;
@@ -490,6 +490,21 @@ export class LeadershipRunner {
     this.decide();
   }
 
+  /**
+   * This device starts a new QR handshake: decided against its own branch
+   * and still without its merge Snapshot, it abandons the merge first,
+   * before returning takes its new JoinRequest's summary, then starts an
+   * epoch of its own at once, above the merge's, never an election, whether
+   * or not it still hears the kept leader. That abandon says nothing and
+   * ends no screen (Linking groups again, step 4, A new QR handshake).
+   */
+  newHandshake(): void {
+    const replica = this.host.replica();
+    if (replica === undefined || this.merge?.keptLeader === undefined) return;
+    this.abandon(false);
+    this.lead(replica);
+  }
+
   /** Whether a merge is under way on this device. */
   merging(): boolean {
     return this.merge !== undefined;
@@ -605,9 +620,11 @@ export class LeadershipRunner {
    * kept leader and the decision forgotten, the entries kept aside from it
    * dropped, its own log kept; any epoch it starts next is above the
    * merge's, at least two above the higher epoch of the two summaries
-   * (Linking groups again, step 4).
+   * (Linking groups again, step 4). Told: the host hears of it, which ends
+   * the QR handshake screens and says that it could not link again; an
+   * abandon at a new QR handshake is not told.
    */
-  private abandon(): void {
+  private abandon(told: boolean): void {
     const above = this.merge?.above;
     const kept = this.merge?.keptLeader;
     this.endMerge();
@@ -619,7 +636,7 @@ export class LeadershipRunner {
       this.heldEntries = [];
     }
     this.pipeline.mergeAbandoned();
-    this.host.mergeAbandoned();
+    if (told) this.host.mergeAbandoned();
   }
 
   /** JOIN_RETRY after the decision, and after each such wait, a ResyncRequest asks for the merge Snapshot. */

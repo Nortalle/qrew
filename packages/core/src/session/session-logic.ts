@@ -118,6 +118,7 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
       announce: (code, values) => this.tell(code, values),
       returning: () => this.leadership.returning(),
       merging: () => this.leadership.merging(),
+      starting: () => this.leadership.newHandshake(),
     });
     this.pipeline = new ActionPipeline(this.mesh, {
       replica: () => this.current,

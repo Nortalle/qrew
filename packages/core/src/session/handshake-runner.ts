@@ -83,6 +83,12 @@ export interface HandshakeHost {
   returning(): GroupSummary | undefined;
   /** A merge is under way: a member that comes back starts no forwarded handshake until it decides. */
   merging(): boolean;
+  /**
+   * A new QR handshake starts on this device, not a later step of one on
+   * screen: a merge decided against its own branch is abandoned first
+   * (message protocol, Linking groups again, step 4).
+   */
+  starting(): void;
 }
 
 /**
@@ -223,6 +229,7 @@ export class HandshakeRunner implements CameraListener {
 
   /** A participant invites someone: its camera starts, then its offer shows (SC-06, DR-01). */
   invite(): void {
+    this.host.starting();
     void this.showOffer(this.begin('startingCamera', 'participant', false));
   }
 
@@ -233,6 +240,7 @@ export class HandshakeRunner implements CameraListener {
     if (offer === undefined || offer.data?.kind === 'answer' || offer.data?.kind === 'refusal') {
       return;
     }
+    this.host.starting();
     const flow = this.begin('displayName', 'newcomer', false);
     if (offer.data === undefined) {
       this.refuseVersions(flow, offer.versions);
@@ -251,6 +259,7 @@ export class HandshakeRunner implements CameraListener {
   readACode(): void {
     const flow = this.qr;
     if (flow === undefined) {
+      this.host.starting();
       void this.startCamera(this.begin('scanning', 'newcomer', false));
     } else if (flow.screen === 'offerShown') {
       flow.screen = 'scanning';

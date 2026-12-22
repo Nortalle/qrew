@@ -252,6 +252,37 @@ describe('Disconnection and return', () => {
     expect(ben.logic.replica?.session.epoch.number).toBeGreaterThan(merge);
   });
 
+  it("SC-23, SC-24: Ben and Chloe each alone, Chloe reads Ben's code, nothing of the merge reaches Ben and Chloe's link closes: Ben reads Ana's code at once, which abandons the decided merge, and Ana and Ben end with one leader, both connected and the same list", async () => {
+    const world = new FakeWorld();
+    const [ana, ben, chloe] = await sessionOf(world, 3);
+    if (ana === undefined || ben === undefined || chloe === undefined) throw new Error('devices');
+    await disconnect(world, ben, 'Ben');
+    await disconnect(world, chloe, 'Chloe');
+    // Chloe's action alone keeps its branch against Ben's (D-15).
+    chloe.logic.proposeAction('alone');
+    await world.settle();
+    world.network.drop('Chloe', 'Ben', ['EpochStarted', 'Snapshot', 'Entry']);
+    await comeBack(world, chloe, ben);
+    expect(follows(ben, ben)).toBe(true);
+    for (const link of world.network.openLinks('Chloe')) chloe.transport.close(link);
+    world.network.restore('Chloe');
+    await comeBack(world, ben, ana);
+    await world.pass(SILENCE_TIMEOUT + JOIN_RETRY + HEARTBEAT_INTERVAL);
+    const leader = ana.logic.replica?.session.leader;
+    expect(leader).toBeDefined();
+    expect(ben.logic.replica?.session.leader.compare(leader ?? ben.logic.replica.self)).toBe(0);
+    for (const member of [ana, ben]) {
+      expect(member.shown().disconnected).toBe(false);
+      expect(listed(member)).toEqual(listed(ana));
+      expect(
+        listed(member)
+          .filter(([name]) => name !== 'Chloe')
+          .map(([, connected]) => connected),
+      ).toEqual([true, true]);
+    }
+    expect(codes(ben)).not.toContain('notLinkedAgain');
+  });
+
   for (const way of ['Read a code', 'the camera app'] as const) {
     it(`SC-23, SC-24: a disconnected member of one session that reads the code of another session's participant (${way}) is refused with \`otherSession\`: it shows that failure, then \`sc-23-disconnected\` in its own session, its replica unchanged; the other session numbers nothing, and its participant's flow ends with \`newcomerLinkClosed\``, async () => {
       const world = new FakeWorld();
