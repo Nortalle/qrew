@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `docs/platform/04-design/as-is-notes.md`: where the code and the design
+  documents differ, transitions that look missing, duplicated or tangled
+  code, each runner's size, and the test-side findings, as input for a
+  refactoring designed in diagrams first.
 - As-is state machine diagrams of the session logic in
   `docs/platform/04-design/diagrams/`: the leadership runner's elections,
   leading and catching up, a merge up to and after its decision, the mesh

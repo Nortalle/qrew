@@ -484,7 +484,7 @@ handshake runner counts `LINK_OPEN_TIMEOUT` with the Clock port.
 ## State machines of the session logic, as the code has it
 
 These diagrams describe what the code of `packages/core/src/session/` does
-today, not what the message protocol says; `as-is-notes.md` lists where the
+today, not what the message protocol says; [the as-is notes](as-is-notes.md) list where the
 two differ. They are the base for a refactoring designed in diagrams first.
 Each one names, in its states, the fields of the runner that make the state.
 
