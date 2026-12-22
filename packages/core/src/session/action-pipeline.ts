@@ -325,7 +325,7 @@ export class ActionPipeline {
   /**
    * A Snapshot that its leader sent in reply to its ResyncRequest replaces
    * its replica, at the fork point of the two epoch histories: its own
-   * actions in the entries replaced are told discarded, and its kept
+   * actions in the entries replaced are told lost (actionsLost), and its kept
    * proposals follow the snapshot, the pending one sent again (DR-03);
    * then the entries kept aside that come after it are applied. A late
    * answer is dropped: one whose last entry its log holds, every entry of

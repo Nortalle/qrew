@@ -127,7 +127,7 @@ interface QrHandshakeFlow {
 }
 
 /** Whether the participant is among these identifiers. */
-const among = (ids: readonly ParticipantId[], peer: ParticipantId) =>
+const isAmong = (ids: readonly ParticipantId[], peer: ParticipantId) =>
   ids.some((id) => id.compare(peer) === 0);
 
 /** This build's versions, which the other end's connection data must be compatible with (SC-13). */
@@ -421,7 +421,7 @@ export class HandshakeRunner implements CameraListener {
     const now = members.map(({ id }) => id);
     const left = this.forwarded.filter(
       ({ peer, handshake }) =>
-        !among(now, peer) && (among(this.members, peer) || unlinked(handshake.state)),
+        !isAmong(now, peer) && (isAmong(this.members, peer) || unlinked(handshake.state)),
     );
     this.members = now;
     for (const forwarded of left) this.drop(forwarded);
@@ -560,9 +560,9 @@ export class HandshakeRunner implements CameraListener {
    * participant-rejoined entry ends its own; this device's own Snapshot
    * after a merge ends them all (Linking groups again, step 6).
    */
-  forgetUnlinked(among_: (peer: ParticipantId) => boolean = () => true): void {
+  forgetUnlinked(among: (peer: ParticipantId) => boolean = () => true): void {
     for (const forwarded of this.forwarded.filter(
-      ({ peer, handshake }) => among_(peer) && unlinked(handshake.state),
+      ({ peer, handshake }) => among(peer) && unlinked(handshake.state),
     )) {
       this.forwarded.splice(this.forwarded.indexOf(forwarded), 1);
     }

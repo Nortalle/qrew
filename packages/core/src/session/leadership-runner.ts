@@ -348,7 +348,7 @@ export class LeadershipRunner {
   /**
    * Its source's Snapshot, while it catches up: adopted under its own epoch
    * and leadership, at the fork point of the two epoch histories, its own
-   * actions in the entries replaced told discarded and its kept proposals
+   * actions in the entries replaced told lost (actionsLost) and its kept proposals
    * following it (DR-03, SC-28); then it has caught up, with no entries to
    * send: the members whose logs it does not extend resync.
    */
