@@ -437,6 +437,9 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Slice plan: three notes for 5c's producer from the third review of its
+  design (the returner left out of the kept leader's size and named once
+  in `EpochStarted`, `isHeard` for a kept leader that joined later).
 - `class-design-session`: the merge's behaviour in a note of its own on
   `LeadershipRunner`, `MergedIn` and `RejoinAside` said to be records, and
   `epochStarted` following the kept leader of a merge.
