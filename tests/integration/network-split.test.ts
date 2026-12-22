@@ -1,4 +1,4 @@
-import { HEARTBEAT_INTERVAL, LINK_OPEN_TIMEOUT } from '@qrew/core';
+import { HEARTBEAT_INTERVAL, LINK_OPEN_TIMEOUT, SILENCE_TIMEOUT } from '@qrew/core';
 import { FakeWorld } from '@qrew/core/testing';
 import { describe, expect, it } from 'vitest';
 import { type Device, device, join, typesReceived } from './devices.ts';
@@ -242,6 +242,42 @@ describe('Network split', () => {
       expect(epochOf(member)).toBe(epochOf(leader));
     }
     expect(epochOf(leader)).toBeGreaterThanOrEqual(3);
+  });
+
+  it("SC-28: a participant that still hears its leader `SILENCE_TIMEOUT` after an `EpochStarted` that names it, kept aside, starts the merge of the two groups (`drop`), and before then, with four devices, no `Heartbeat` whose `leader` is that `EpochStarted`'s sender does, neither its own nor those of Dan, who already follows it", async () => {
+    const world = new FakeWorld();
+    const devices = await sessionOf(world, 4);
+    const [ana, ben, chloe, dan] = four(devices);
+    // Nothing passes between Ana and Ben or Dan: Ben leads a new epoch, which Dan follows; Chloe still hears Ana.
+    split(world, ['Ana'], ['Ben', 'Dan']);
+    // Chloe learns no link change, so she relays nothing between the two groups.
+    for (const from of ['Ana', 'Ben', 'Dan']) world.network.drop(from, 'Chloe', ['LinkState']);
+    const toAna = typesReceived(ana, chloe);
+    const fromBen = typesReceived(chloe, ben);
+    const fromAna = typesReceived(chloe, ana);
+    for (let at = 0; at < 100 && !fromBen().includes('EpochStarted'); at += 1) {
+      await world.pass(100);
+    }
+    await world.pass(100);
+    expect([follows(dan, ben), follows(chloe, ana)]).toEqual([true, true]);
+    // Neither Ben's Heartbeat nor Dan's, both naming Ben, makes Chloe tell Ana before SILENCE_TIMEOUT.
+    await world.pass(SILENCE_TIMEOUT - 1000);
+    expect(toAna()).not.toContain('GroupSeen');
+    expect(fromAna()).not.toContain('GroupSummary');
+    // Then Chloe tells Ana, who starts the merge with Ben's group.
+    await world.pass(2000);
+    expect(toAna()).toContain('GroupSeen');
+    expect(fromAna()).toContain('GroupSummary');
+    // Every message passes again: the two groups merge into one.
+    for (const one of ['Ben', 'Chloe', 'Dan']) world.network.carryAgain('Ana', one);
+    for (const one of ['Ben', 'Dan']) world.network.carryAgain(one, 'Chloe');
+    await world.pass(15_000);
+    const [leader] = devices.filter((member) => follows(member, member));
+    if (leader === undefined) throw new Error('expected a leader');
+    for (const member of devices) {
+      expect(follows(member, leader)).toBe(true);
+      expect(epochOf(member)).toBe(3);
+    }
   });
 
   it('SC-28: a pair whose forwarded handshake ended relayed before the split links once the groups are linked again', async () => {

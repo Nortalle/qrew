@@ -102,21 +102,32 @@ export async function join(
   await read(world, participant, code(newcomer));
 }
 
+/** The messages that each spied receiver got, in order, since its first spy. */
+const receivedBy = new WeakMap<Device, { readonly t: string; readonly from: string }[]>();
+
 /**
  * The types of the messages that the receiver gets from the sender, by any
  * route, from now on; the sender is named by its participant identifier,
- * which the envelope's `from` carries.
+ * which the envelope's `from` carries. A receiver may be spied for several
+ * senders.
  */
 export function typesReceived(receiver: Device, sender: Device): () => readonly string[] {
-  const received: { readonly t: string; readonly from: string }[] = [];
-  const message = receiver.logic.message.bind(receiver.logic);
-  vi.spyOn(receiver.logic, 'message').mockImplementation((link, bytes) => {
-    received.push(JSON.parse(String.fromCharCode(...bytes)));
-    message(link, bytes);
-  });
+  let received = receivedBy.get(receiver);
+  if (received === undefined) {
+    const log: { readonly t: string; readonly from: string }[] = [];
+    const message = receiver.logic.message.bind(receiver.logic);
+    vi.spyOn(receiver.logic, 'message').mockImplementation((link, bytes) => {
+      log.push(JSON.parse(String.fromCharCode(...bytes)));
+      message(link, bytes);
+    });
+    receivedBy.set(receiver, log);
+    received = log;
+  }
+  const since = received.length;
+  const all = received;
   return () => {
     const self = sender.shown().participants.find(({ isLocal }) => isLocal)?.id;
-    return received.flatMap(({ t, from }) => (from === self ? [t] : []));
+    return all.slice(since).flatMap(({ t, from }) => (from === self ? [t] : []));
   };
 }
 
