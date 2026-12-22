@@ -501,6 +501,66 @@ describe('Failover', () => {
     expect(SILENCE_TIMEOUT + ELECTION_WAIT).toBeLessThanOrEqual(10_000);
   });
 
+  it("SC-19, SC-28, K4: two candidates that start one epoch number at the `ELECTION_WAIT` boundary: one merge, whichever candidate it keeps; every participant follows one leader within 10 s of the old leader's last message; the other's participants are numbered `participant-rejoined` and moved last, and no action is lost", async () => {
+    const world = new FakeWorld();
+    const devices = await joinedInThatOrder(world, 4);
+    const [, ben, chloe, dan] = devices;
+    if (ben === undefined || chloe === undefined || dan === undefined)
+      throw new Error('expected four devices');
+    dan.logic.proposeAction({ by: 'Dan', at: 'before' });
+    await world.settle();
+
+    // As above, Ben goes unheard by Chloe just after Ana goes silent, Dan with him: Ben starts epoch 2
+    // with Dan when Ana's silence is noticed, and Chloe starts epoch 2 too once ELECTION_WAIT has
+    // passed without his EpochStarted.
+    world.network.silence('Ana');
+    await world.pass(SILENCE_TIMEOUT - 1500);
+    const across = [
+      ['Ben', 'Chloe'],
+      ['Dan', 'Chloe'],
+    ] as const;
+    for (const [one, other] of across) {
+      world.network.drop(one, other);
+      world.network.drop(other, one);
+    }
+    await world.pass(1500 + ELECTION_WAIT);
+    expect(leads(ben, [ben, dan])).toBe(true);
+    expect(leads(chloe, [chloe])).toBe(true);
+    expect([epochOf(ben), epochOf(chloe)]).toEqual([2, 2]);
+    // Their messages pass again at that boundary: the two leaders of epoch 2 meet.
+    for (const [one, other] of across) world.network.carryAgain(one, other);
+    await world.pass(10_000 - (SILENCE_TIMEOUT + ELECTION_WAIT));
+
+    const group = [ben, chloe, dan];
+    const leaders = group.filter((member) => leads(member, group));
+    expect(leaders).toHaveLength(1);
+    const [kept] = leaders;
+    if (kept === undefined) throw new Error('expected a leader');
+    const other = kept === chloe ? ben : chloe;
+    const otherId = other.logic.replica?.self;
+    if (otherId === undefined) throw new Error('expected a member');
+    // The other candidate adopts the merge Snapshot, whose base holds the entry.
+    for (const member of group.filter((one) => one !== other)) {
+      const rejoined = (member.logic.replica?.session.log ?? []).filter(
+        (entry) => entry.kind === 'participantRejoined' && entry.subject.compare(otherId) === 0,
+      );
+      expect(rejoined).toHaveLength(1);
+    }
+    for (const member of group) {
+      const session = member.logic.replica?.session;
+      expect(session?.members.at(-1)?.id.compare(otherId)).toBe(0);
+      expect(session?.members.every(({ status }, at) => at === 0 || status === 'connected')).toBe(
+        true,
+      );
+    }
+    dan.logic.proposeAction({ by: 'Dan', at: 'after' });
+    await world.pass(HEARTBEAT_INTERVAL);
+    for (const member of group) {
+      expect(appliedActions(member)).toEqual(appliedActions(kept));
+      expect(JSON.stringify(appliedActions(member))).toMatch(/before.*after/u);
+    }
+  });
+
   it('K4: a new leader whose `EntriesRequest` gets no answer within `ENTRIES_WAIT`, its source silent, goes on with its own log, numbers the next action within 10 s, and the participants still heard apply it', async () => {
     const world = new FakeWorld();
     const devices = await joinedInThatOrder(world, 4);
