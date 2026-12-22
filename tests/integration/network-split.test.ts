@@ -1,0 +1,160 @@
+import { HEARTBEAT_INTERVAL } from '@qrew/core';
+import { FakeWorld } from '@qrew/core/testing';
+import { describe, expect, it } from 'vitest';
+import { type Device, device, join } from './devices.ts';
+
+const NAMES = ['Ana', 'Ben', 'Chloe', 'Dan'];
+
+/**
+ * The first of the names creates a session of the test app with these
+ * limits, and the others join it in that order, each through a QR handshake
+ * with the first; the forwarded handshakes then link every pair.
+ */
+async function sessionOf(world: FakeWorld, count: number, min = 1, max = 8): Promise<Device[]> {
+  const devices = NAMES.slice(0, count).map((name, at) => device(world, name, at + 1, min, max));
+  const [leader, ...newcomers] = devices;
+  if (leader === undefined) throw new Error('expected a device');
+  leader.logic.createSession('test-app');
+  leader.logic.setDisplayName(NAMES[0] ?? '');
+  await world.settle();
+  for (const [at, newcomer] of newcomers.entries()) {
+    await join(world, leader, newcomer, NAMES[at + 1] ?? '');
+  }
+  await world.pass(HEARTBEAT_INTERVAL);
+  return devices;
+}
+
+/** Nothing passes between the two groups any more, either way; their links stay open (spike H-06). */
+function split(world: FakeWorld, one: readonly string[], other: readonly string[]): void {
+  for (const a of one) {
+    for (const b of other) {
+      world.network.drop(a, b);
+      world.network.drop(b, a);
+    }
+  }
+}
+
+/** Whether the device follows that participant as its leader. */
+function follows(member: Device, leader: Device): boolean {
+  const self = leader.logic.replica?.self;
+  return self !== undefined && member.logic.replica?.session.leader.compare(self) === 0;
+}
+
+/** The display names as the device lists them, each with whether it shows it connected. */
+const listed = (member: Device) =>
+  member.shown().participants.map(({ displayName, connected }) => [displayName, connected]);
+
+/** The actions of the app state that the device shows. */
+function appliedActions(member: Device): unknown {
+  const state = member.shown().appState;
+  return typeof state === 'object' && state !== null
+    ? Object.entries(state).find(([key]) => key === 'actions')?.[1]
+    : undefined;
+}
+
+/** The kinds of the entries in the device's log. */
+const kinds = (member: Device) => (member.logic.replica?.session.log ?? []).map(({ kind }) => kind);
+
+const epochOf = (member: Device) => member.logic.replica?.session.epoch.number;
+
+function four(devices: readonly Device[]): [Device, Device, Device, Device] {
+  const [ana, ben, chloe, dan] = devices;
+  if (ana === undefined || ben === undefined || chloe === undefined || dan === undefined) {
+    throw new Error('expected four devices');
+  }
+  return [ana, ben, chloe, dan];
+}
+
+describe('Network split', () => {
+  it('SC-27: Each group of a network split goes on with its own leader', async () => {
+    const world = new FakeWorld();
+    // Given Ana, Ben, Chloe and Dan joined a session in that order
+    const [ana, ben, chloe, dan] = four(await sessionOf(world, 4));
+    // And Ana is the leader
+    expect([ana, ben, chloe, dan].every((member) => follows(member, ana))).toBe(true);
+
+    // When a network split separates Ana and Ben from Chloe and Dan
+    split(world, ['Ana', 'Ben'], ['Chloe', 'Dan']);
+    // Then within 10 seconds Chloe is the leader of the group of Chloe and Dan
+    await world.pass(10_000);
+    expect([follows(chloe, chloe), follows(dan, chloe)]).toEqual([true, true]);
+    expect([epochOf(chloe), epochOf(dan)]).toEqual([2, 2]);
+    // And Ana stays the leader of the group of Ana and Ben
+    expect([follows(ana, ana), follows(ben, ana)]).toEqual([true, true]);
+    expect([epochOf(ana), epochOf(ben)]).toEqual([1, 1]);
+
+    // Each group shows the other's participants disconnected, and goes on with the app.
+    for (const member of [ana, ben]) {
+      expect(listed(member)).toEqual([
+        ['Ana', true],
+        ['Ben', true],
+        ['Chloe', false],
+        ['Dan', false],
+      ]);
+    }
+    for (const member of [chloe, dan]) {
+      expect(listed(member)).toEqual([
+        ['Ana', false],
+        ['Ben', false],
+        ['Chloe', true],
+        ['Dan', true],
+      ]);
+    }
+    ben.logic.proposeAction({ by: 'Ben' });
+    dan.logic.proposeAction({ by: 'Dan' });
+    await world.settle();
+    for (const member of [ana, ben]) expect(appliedActions(member)).toEqual([{ by: 'Ben' }]);
+    for (const member of [chloe, dan]) expect(appliedActions(member)).toEqual([{ by: 'Dan' }]);
+  });
+
+  it("DR-17: in a network split, a group below the app's minimum pauses: its proposals stay pending, applied by no participant, and every device shows the app paused, not disconnected", async () => {
+    const world = new FakeWorld();
+    const [ana, ben, chloe, dan] = four(await sessionOf(world, 4, 3));
+    split(world, ['Ana', 'Ben'], ['Chloe', 'Dan']);
+    await world.pass(10_000);
+    ben.logic.proposeAction({ by: 'Ben' });
+    dan.logic.proposeAction({ by: 'Dan' });
+    await world.settle();
+    for (const member of [ana, ben, chloe, dan]) {
+      expect(member.shown()).toMatchObject({ paused: true, disconnected: false });
+      expect(appliedActions(member)).toEqual([]);
+    }
+    expect([ben, dan].map((member) => member.logic.replica?.proposals.length)).toEqual([1, 1]);
+  });
+
+  it('SC-27: a direct link that stops carrying messages both ways without closing (`drop`): its two ends keep hearing each other through a relay, nobody is marked disconnected and no election starts; once it carries messages again, it is used again', async () => {
+    const world = new FakeWorld();
+    const devices = await sessionOf(world, 3);
+    const [ana, ben, chloe] = devices;
+    if (ana === undefined || ben === undefined || chloe === undefined) {
+      throw new Error('expected three devices');
+    }
+    const before = devices.map(kinds);
+    world.network.drop('Ana', 'Ben');
+    world.network.drop('Ben', 'Ana');
+    await world.pass(10_000);
+    for (const [at, member] of devices.entries()) {
+      expect(follows(member, ana)).toBe(true);
+      expect(epochOf(member)).toBe(1);
+      expect(kinds(member)).toEqual(before[at]);
+      expect(listed(member).every(([, connected]) => connected)).toBe(true);
+    }
+    // Ben's action reaches Ana through Chloe, and its entry reaches Ben the same way.
+    ben.logic.proposeAction({ by: 'Ben', at: 1 });
+    await world.settle();
+    for (const member of devices) expect(appliedActions(member)).toEqual([{ by: 'Ben', at: 1 }]);
+
+    // The link carries messages again: once told, it is used again, with Chloe silent at once.
+    world.network.restore('Ben');
+    await world.pass(HEARTBEAT_INTERVAL);
+    world.network.silence('Chloe');
+    ben.logic.proposeAction({ by: 'Ben', at: 2 });
+    await world.settle();
+    for (const member of [ana, ben]) {
+      expect(appliedActions(member)).toEqual([
+        { by: 'Ben', at: 1 },
+        { by: 'Ben', at: 2 },
+      ]);
+    }
+  });
+});
