@@ -119,6 +119,7 @@ const api: SessionApi = {
   swapRoles: nothing,
   cancelHandshake: nothing,
   proposeAction: nothing,
+  dismissMessage: nothing,
   setFeedback: nothing,
   setLanguage: nothing,
   leave: nothing,

@@ -471,6 +471,9 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
   page: a request sent again on a route change, a link that becomes quiet
   or carries again included, does not count it again, so that route
   changes keep K4's worst case at 9 s.
+- The Session API's `dismissMessage(id)` removes a status message that
+  stays until dismissed, by its identifier, the others kept: the actions
+  discarded by a merge or lost in a resync (SC-28, DR-03).
 
 ### Changed
 

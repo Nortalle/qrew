@@ -212,6 +212,14 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
     this.pipeline.propose(action);
   }
 
+  /** A message that stays until dismissed goes; the others stay (SC-28, DR-03). */
+  dismissMessage(id: number): void {
+    const kept = this.messages.filter((message) => !(message.dismissible && message.id === id));
+    if (kept.length === this.messages.length) return;
+    this.messages = kept;
+    this.show();
+  }
+
   setFeedback(on: boolean): void {
     this.save({ ...this.record, feedback: on });
     this.show();

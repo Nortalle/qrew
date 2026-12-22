@@ -198,6 +198,23 @@ describe('SessionLogic, a follower whose log is repaired', () => {
     expect(chloe.shown()?.messages.some(({ code }) => code === 'actionsLost')).toBe(false);
   });
 
+  it('SC-28, DR-03: `dismissMessage` removes a message that stays until dismissed, by its identifier, and leaves the others; an identifier shown by no message changes nothing', async () => {
+    const { world, ana, ben, chloe } = await session();
+    entryFromAna(world, ben, ana, bensAction(ben, lastOf(ben).n + 1, chloe));
+    await world.pass(HEARTBEAT_INTERVAL);
+    const lost = ben.shown()?.messages.at(-1) ?? fail('expected a message');
+    expect(lost).toMatchObject({ code: 'actionsLost', dismissible: true });
+    // A later message shows below it; Dismiss removes only the one that stays.
+    world.network.silence('Chloe');
+    await world.pass(SILENCE_TIMEOUT + 2 * HEARTBEAT_INTERVAL);
+    const codes = () => ben.shown()?.messages.map(({ code }) => code);
+    expect(codes()).toEqual(['actionsLost', 'participantDisconnected']);
+    ben.logic.dismissMessage(lost.id + 1000);
+    expect(codes()).toEqual(['actionsLost', 'participantDisconnected']);
+    ben.logic.dismissMessage(lost.id);
+    expect(codes()).toEqual(['participantDisconnected']);
+  });
+
   it('SC-22: an entry after one refused as diverged is kept aside until the resync, not applied on the diverged log', async () => {
     const { world, ana, ben, chloe } = await session();
     const before = lastOf(ben).n;
