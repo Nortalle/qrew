@@ -757,8 +757,12 @@ package "session (application service)" {
     follows it (its Heartbeat names this device in
     the merge's epoch or a later one) or is numbered
     disconnected (step 4). Its own leader's branch
-    kept, the merge ends and it follows that leader's
-    EpochStarted as any. The other's kept: the
+        kept, the merge ends and it follows that leader's
+    EpochStarted as any. A follower of the kept group
+    ends its merge at the EpochStarted it follows
+    (epochStarted), even with one summary of the two,
+    so that merging no longer stops its forwarded
+    handshakes (step 4). The other's kept: the
     pipeline's awaitMerge, and ResyncRequest every
     JOIN_RETRY. awaitsMergeFrom: it waits for its
     merge Snapshot from this kept leader;

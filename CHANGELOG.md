@@ -437,6 +437,9 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Message protocol, design and slice plan: a follower of a merge's kept
+  group ends its part of the merge at the `EpochStarted` it follows, even
+  with one summary of the two.
 - Slice plan, after step 5c's code review: a relay passes `GroupSummary` on
   to everyone (planned in 5c); 5c's three merge approximations recorded as
   5e's work; the replica decoding test moved to 5d; no test claims the
