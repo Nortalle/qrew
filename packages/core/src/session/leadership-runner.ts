@@ -61,6 +61,24 @@ interface Merge {
 }
 
 /**
+ * The kept leader's record of a participant of the other group that it
+ * merged in (Linking groups again, step 4, A repeat or a new return): the
+ * other group's summary that it merged, its own that it sent, and the
+ * merge's epoch, in whose entry epoch the merge Snapshot's last entry is.
+ */
+interface MergedIn {
+  readonly other: GroupSummary;
+  readonly own: GroupSummary;
+  readonly epoch: Epoch;
+}
+
+/** Whether two summaries have the same epoch, leader and last sequence number: a merge's repeat. */
+const sameGroup = (one: GroupSummary, other: GroupSummary) =>
+  one.epoch.number === other.epoch.number &&
+  one.leader.compare(other.leader) === 0 &&
+  one.lastSequence === other.lastSequence;
+
+/**
  * Where this device is in the leadership (state-leadership): it follows a
  * leader, or leads one that has caught up; it is a candidate in an
  * election, waiting for the first in rank to start its epoch (or, its page
@@ -122,8 +140,8 @@ export class LeadershipRunner {
   private heldEntries: { readonly entry: Entry; readonly e: Epoch }[] = [];
   /** The merge under way, one at a time (Linking groups again). */
   private merge: Merge | undefined;
-  /** As a merge's kept leader, the summary it sent each participant of the other group, for a repeat. */
-  private readonly mergedIn = new Map<string, GroupSummary>();
+  /** As a merge's kept leader, its record of each participant of the other group, until it follows (step 4). */
+  private readonly mergedIn = new Map<string, MergedIn>();
   /** The returning participants' JoinRequests that reached it while it caught up, in their order. */
   private rejoinsAside: { readonly link: LinkId; readonly body: JoinRequestBody }[] = [];
 
@@ -198,9 +216,15 @@ export class LeadershipRunner {
    * A Heartbeat from the leader it follows: one that names another leader,
    * in a newer epoch, starts its election as if that leader were gone;
    * otherwise it ends an election under way, if that leader is not away
-   * (DR-07). Two groups meeting, and the resync, come with slice 5.
+   * (DR-07). As a merge's kept leader, a Heartbeat of a participant that it
+   * merged in, whose last entry is in the merge's entry epoch or a later
+   * one, shows that it adopted its merge Snapshot: the record goes (step 4).
    */
-  heartbeat(sender: ParticipantId, { leader }: HeartbeatBody, e: Epoch): void {
+  heartbeat(sender: ParticipantId, { leader, lastEntryEpoch }: HeartbeatBody, e: Epoch): void {
+    const record = this.mergedIn.get(key(sender));
+    if (record !== undefined && lastEntryEpoch.epoch.number >= record.epoch.number) {
+      this.mergedIn.delete(key(sender));
+    }
     const replica = this.host.replica();
     if (replica === undefined || !this.isLeader(sender) || replica.self.compare(sender) === 0) {
       return;
@@ -372,7 +396,11 @@ export class LeadershipRunner {
    * summary of its group: kept aside while it catches up; refused with busy
    * during another merge; otherwise it sends its own group's summary to the
    * participant and both summaries to its group, then decides (Linking
-   * groups again, steps 1 and 2). A repeat gets the same answer.
+   * groups again, steps 1 and 2). A repeat, whose group has the epoch,
+   * leader and last sequence number of the summary merged, gets the same
+   * answer; any other JoinRequest of a participant merged in starts a new
+   * merge (step 4). Its own group's size leaves the returner out, which
+   * follows another leader even while still heard (Group summary).
    */
   joinRequest(link: LinkId, body: JoinRequestBody): void {
     const replica = this.host.replica();
@@ -392,14 +420,15 @@ export class LeadershipRunner {
       }
       return;
     }
-    const sent = this.mergedIn.get(key(participant));
-    if (sent !== undefined) {
+    const record = this.mergedIn.get(key(participant));
+    if (record !== undefined && sameGroup(record.other, group)) {
       // Its GroupSummary or its merge Snapshot was lost: both go again.
-      this.mesh.send(link, { t: 'GroupSummary', body: sent }, participant);
+      this.mesh.send(link, { t: 'GroupSummary', body: record.own }, participant);
       this.mesh.send(link, { t: 'Snapshot', body: replica.session }, participant);
       return;
     }
-    const followers = this.ownGroup(replica);
+    this.mergedIn.delete(key(participant));
+    const followers = this.ownGroup(replica).filter((id) => id.compare(participant) !== 0);
     const own = replica.session.summary(followers);
     this.merge = { summaries: [own, group], followers, returner: { body, link } };
     this.mesh.send(link, { t: 'GroupSummary', body: own }, participant);
@@ -545,7 +574,8 @@ export class LeadershipRunner {
     this.knownEpoch = started.session.epoch;
     this.settle('leader');
     const { last } = started.session;
-    const members = [...merge.followers, ...others];
+    // A participant of the other group is named once, even while still heard by this device.
+    const members = [...merge.followers.filter((id) => !includes(others, id)), ...others];
     this.mesh.broadcast({
       t: 'EpochStarted',
       body: { members, lastSequence: last.n, lastEntryEpoch: last.entryEpoch },
@@ -561,7 +591,7 @@ export class LeadershipRunner {
     const snapshot = this.host.replica()?.session;
     if (snapshot !== undefined) {
       for (const id of others) {
-        this.mergedIn.set(key(id), own);
+        this.mergedIn.set(key(id), { other, own, epoch: started.session.epoch });
         const link = merge.returner?.link;
         if (!this.mesh.reaches(id) && link !== undefined) {
           this.mesh.send(link, { t: 'Snapshot', body: snapshot }, id);
@@ -836,6 +866,8 @@ export class LeadershipRunner {
         continue;
       }
       const disconnected = replica.session.disconnect(id, app);
+      // A participant merged in and numbered disconnected: a later JoinRequest of it is a new return (step 4).
+      this.mergedIn.delete(key(id));
       this.host.keep(replica.record(disconnected), disconnected.events);
       if (disconnected.entry !== undefined) {
         this.mesh.broadcast({ t: 'Entry', body: disconnected.entry });

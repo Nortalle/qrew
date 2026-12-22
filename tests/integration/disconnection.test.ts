@@ -141,6 +141,61 @@ describe('Disconnection and return', () => {
     expect(follows(ana, ben) && follows(ben, ben)).toBe(follows(ana, ben));
   });
 
+  it('SC-24: a participant that comes back a second time, after a new disconnection, through the same kept leader: a new merge starts, and the session ends with one leader, the same list on every device, the returner last (three devices)', async () => {
+    const world = new FakeWorld();
+    const [ana, ben, chloe] = await sessionOf(world, 3);
+    if (ana === undefined || ben === undefined || chloe === undefined) throw new Error('devices');
+    for (const action of ['one', 'two']) {
+      await disconnect(world, ben, 'Ben');
+      ana.logic.proposeAction(action);
+      await world.settle();
+      await comeBack(world, ben, ana);
+      await world.pass(JOIN_RETRY);
+    }
+    for (const member of [ana, ben, chloe]) {
+      expect(member.shown().screen).toBe('session');
+      expect(member.shown().disconnected).toBe(false);
+      expect(follows(member, ana)).toBe(true);
+      expect(appliedActions(member)).toEqual(['one', 'two']);
+      expect(listed(member)).toEqual([
+        ['Ana', true],
+        ['Chloe', true],
+        ['Ben', true],
+      ]);
+    }
+  });
+
+  for (const [first, second] of [
+    ['Ben', 'Ben'],
+    ['Ben', 'Ana'],
+    ['Ana', 'Ben'],
+    ['Ana', 'Ana'],
+  ] as const) {
+    it(`SC-24: a participant that comes back a second time, after a new disconnection, through the same kept leader: a new merge starts, and the session ends with one leader and the same list on every device (two devices, ${first} then ${second} reading the code)`, async () => {
+      const world = new FakeWorld();
+      const [ana, ben] = await sessionOf(world, 2, 1, 2);
+      if (ana === undefined || ben === undefined) throw new Error('devices');
+      const byName = { Ana: [ana, ben], Ben: [ben, ana] } as const;
+      for (const [at, reader] of [first, second].entries()) {
+        // An action before each disconnection, which every merge keeps.
+        ana.logic.proposeAction(`action ${at}`);
+        await world.settle();
+        await disconnect(world, ben, 'Ben');
+        const [returner, shower] = byName[reader];
+        await comeBack(world, returner, shower);
+        await world.pass(JOIN_RETRY);
+      }
+      const leaders = [ana, ben].filter((member) => follows(member, member));
+      expect(leaders).toHaveLength(1);
+      for (const member of [ana, ben]) {
+        expect(member.shown().screen).toBe('session');
+        expect(member.shown().disconnected).toBe(false);
+        expect(member.shown().participants.map(({ connected }) => connected)).toEqual([true, true]);
+        expect(appliedActions(member)).toEqual(['action 0', 'action 1']);
+      }
+    });
+  }
+
   it('SC-24: after the comeback the returner has a link with every other member, a pair whose forwarded handshake ended relayed before included', async () => {
     const world = new FakeWorld();
     const [ana, ben, chloe] = NAMES.slice(0, 3).map((name, at) => device(world, name, at + 1));

@@ -6,11 +6,12 @@ import { Epoch } from '../domain/epoch.ts';
 import { LogPoint } from '../domain/log-point.ts';
 import type { ParticipantId } from '../domain/participant-id.ts';
 import { toBase64Url } from '../protocol/base64url.ts';
-import { encodeMessage, type Message } from '../protocol/codec.ts';
+import { decodeMessage, type Envelope, encodeMessage, type Message } from '../protocol/codec.ts';
 import {
   ELECTION_WAIT,
   ENTRIES_WAIT,
   HEARTBEAT_INTERVAL,
+  JOIN_RETRY,
   LEAVE_GRACE,
   PROTOCOL_VERSION,
   SILENCE_TIMEOUT,
@@ -19,6 +20,7 @@ import { decodeUtf8 } from '../protocol/utf8.ts';
 import { FakeWorld } from '../testing/fake-world.ts';
 import { MemoryStorage } from '../testing/memory-storage.ts';
 import {
+  codeOf,
   deviceIn,
   joinThrough,
   listApp,
@@ -820,5 +822,100 @@ describe('SessionLogic, leaving', () => {
     expect([follows(ben, ben), epochOf(ben)]).toEqual([true, 2]);
     expect(ben.logic.replica?.session.log.filter(({ kind }) => kind === 'action')).toEqual([]);
     expect(ben.logic.replica?.proposals).toEqual([]);
+  });
+});
+
+/** Every link of the device closes, and it leads a group of one once the others are silent. */
+async function cutOff(world: FakeWorld, device: TestDevice, name: string): Promise<void> {
+  for (const link of world.network.openLinks(name)) device.transport.close(link);
+  await world.pass(SILENCE_TIMEOUT + 2 * HEARTBEAT_INTERVAL);
+}
+
+/** The returner comes back through a QR handshake with the participant, reading its code. */
+async function comeBack(world: FakeWorld, returner: TestDevice, participant: TestDevice) {
+  participant.logic.inviteSomeone();
+  await world.settle();
+  returner.logic.readACode();
+  await world.settle();
+  returner.camera.play([{ kind: 'codeRead', text: codeOf(participant) }]);
+  await world.settle();
+  participant.logic.readACode();
+  participant.camera.play([{ kind: 'codeRead', text: codeOf(returner) }]);
+  await world.settle();
+}
+
+/**
+ * Ben, cut off, comes back through Ana, his merge Snapshot lost: Ana's
+ * link with Ben, the JoinRequest that he sent and the merge's epoch.
+ */
+async function returnWithSnapshotLost() {
+  const { world, ana, ben } = await sessionWith(3);
+  await cutOff(world, ben, 'Ben');
+  world.network.drop('Ana', 'Ben', ['Snapshot']);
+  const bens = vi.spyOn(ben.transport, 'send');
+  await comeBack(world, ben, ana);
+  const shared = (one: { value: number }) =>
+    world.network.openLinks('Ben').some((other) => other.value === one.value);
+  const [link] = world.network.openLinks('Ana').filter(shared);
+  const request = bens.mock.calls
+    .map(([, bytes]) => decodeMessage(bytes))
+    .find(
+      (envelope): envelope is Envelope & { t: 'JoinRequest' } =>
+        't' in envelope && envelope.t === 'JoinRequest',
+    );
+  if (link === undefined || request === undefined) fail('expected a JoinRequest on a link');
+  const mergeEpoch = epochOf(ana) ?? fail('expected an epoch');
+  /** Ben's JoinRequest reaches Ana again, under a new identifier, with this group's last sequence number. */
+  const again = (lastSequence = request.body.group?.lastSequence ?? 0) => {
+    const group = request.body.group ?? fail('expected a group');
+    nextId += 1;
+    const body = { ...request.body, group: { ...group, lastSequence } };
+    ana.logic.message(link, encodeMessage({ ...request, id: nextId, body }));
+  };
+  return { world, ana, ben, again, mergeEpoch };
+}
+
+describe("SessionLogic, a kept leader's record of a merge", () => {
+  it("SC-24: the kept leader answers a `JoinRequest` whose `group` has the epoch, leader and `lastSequence` of the summary merged with the same `GroupSummary` and its `Snapshot` again; its record stays while the participant's `Heartbeat` shows a last entry before the merge's epoch, its `ResyncRequest` getting the merge `Snapshot` again, not `Entries`, and goes once that `Heartbeat` shows one in the merge's entry epoch: a `JoinRequest` then starts a new merge", async () => {
+    const { world, ana, ben, again, mergeEpoch } = await returnWithSnapshotLost();
+    await world.pass(HEARTBEAT_INTERVAL);
+    expect(follows(ben, ana)).toBe(true);
+    const sent = sentBy(ana);
+    again();
+    expect(typesOf(sent())).toEqual(['GroupSummary', 'Snapshot']);
+    const resync = sentBy(ana);
+    await world.pass(JOIN_RETRY);
+    expect(typesOf(resync())).toContain('Snapshot');
+    expect(typesOf(resync())).not.toContain('Entries');
+    // Its Snapshot adopted, its Heartbeat shows the merge's entry epoch: the record goes.
+    world.network.restore('Ana');
+    await world.pass(JOIN_RETRY + HEARTBEAT_INTERVAL);
+    expect(ben.logic.replica?.session.last.entryEpoch.epoch.number).toBe(mergeEpoch);
+    const after = sentBy(ana);
+    again();
+    expect(typesOf(after())).toContain('EpochStarted');
+    expect(epochOf(ana)).toBe(mergeEpoch + 1);
+  });
+
+  it("SC-24: a `JoinRequest` whose `group` has the epoch and leader of the summary merged but another `lastSequence` starts a new merge; once the participant is numbered disconnected, its record is gone and its `ResyncRequest` is answered with `Entries`, as any follower's", async () => {
+    const { world, ana, ben, again, mergeEpoch } = await returnWithSnapshotLost();
+    const sent = sentBy(ana);
+    again((ben.logic.replica?.session.last.n ?? 0) + 1);
+    expect(typesOf(sent())).toContain('EpochStarted');
+    expect(epochOf(ana)).toBe(mergeEpoch + 1);
+    // Ben's messages lost: numbered disconnected, with its record.
+    world.network.restore('Ana');
+    await world.pass(HEARTBEAT_INTERVAL);
+    world.network.drop('Ben', 'Ana');
+    world.network.drop('Ben', 'Chloe');
+    await world.pass(SILENCE_TIMEOUT + 2 * HEARTBEAT_INTERVAL);
+    expect(entriesAfter(ana, 0).at(-1)).toBe('participantDisconnected');
+    const last = ana.logic.replica?.session.log.at(-2) ?? fail('expected entries');
+    const resync = sentBy(ana);
+    arrives(world, ana, 'Ana', ben, epoch(mergeEpoch + 1), {
+      t: 'ResyncRequest',
+      body: { lastSequence: last.n, lastEntryEpoch: last.entryEpoch },
+    });
+    expect(typesOf(resync())).toEqual(['Entries']);
   });
 });
