@@ -513,6 +513,13 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Slice plan: step 5g, liveness after the end-of-slice code review, with
+  the unit and integration tests of the rules for findings F1 to F6, the
+  latter built from the reviewer's experiments: eight devices meeting at
+  once at several heartbeat phases within a stated bound, twenty returns
+  past the old history limit, a member numbered disconnected that still
+  follows, a leader that reloads and reads a code at once, a stale
+  `GroupSeen` and a lost merge `EpochStarted`.
 - Design: the session class diagram follows the code: the handshake
   runner's `summaryReceived` removed, the leadership runner's
   `groupSummary` and `resyncRequest` with their parameters, its
