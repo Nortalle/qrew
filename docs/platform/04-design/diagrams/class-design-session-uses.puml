@@ -71,7 +71,7 @@ HandshakeRunner ..> Clock
 HandshakeRunner ..> Codec
 HandshakeRunner ..> MeshRunner : send, sendTo, identify,\nlinkedWith, reaches, tellLinks
 HandshakeRunner ..> ForwardedHandshake : between,\nanswered, on
-HandshakeRunner ..> HandshakeHost : changed,\nfeedbackOn, replica
+HandshakeRunner ..> HandshakeHost : changed, feedbackOn,\nreplica, announce, returning,\nmerging, starting
 ScanGuidance ..> Feedback
 ScanGuidance ..> Clock
 MeshRunner ..> Transport
@@ -79,14 +79,14 @@ MeshRunner ..> Codec
 MeshRunner ..> Clock
 MeshRunner ..> Random
 MeshRunner ..> Mesh : withLinks, routeTo
-MeshRunner ..> MeshHost : self, epoch, seniority,\nreceived, routeChanged,\nheartbeat, silent
-LeadershipRunner ..> Session : startEpoch, follow,\napplyEntry, entriesAfter,\nholds, readmit, remove
-LeadershipRunner ..> Leadership
-LeadershipRunner ..> Branches
+MeshRunner ..> MeshHost : self, epoch, seniority,\nreceived, routeChanged,\nheartbeat, silent, refusalSent
+LeadershipRunner ..> Session : startEpoch, follow, restore,\napplyEntry, entriesAfter, holds,\nsummary, mergeAdmission, readmit,\nadmit, remove, disconnect
+LeadershipRunner ..> Leadership : chooseLeader
+LeadershipRunner ..> Branches : chooseKeptBranch
 LeadershipRunner ..> Clock
-LeadershipRunner ..> MeshRunner : broadcast, sendTo,\nisHeard, isAway
-LeadershipRunner ..> LeadershipHost : replica, app,\nkeep, hidden
-LeadershipRunner ..> ActionPipeline : leaderChanged, entry
+LeadershipRunner ..> MeshRunner : send, broadcast, sendTo,\nisHeard, isAway, reaches
+LeadershipRunner ..> LeadershipHost : replica, app, keep, hidden,\nmerged, mergeAbandoned,\nrefusedInMerge
+LeadershipRunner ..> ActionPipeline : leaderChanged, entry,\nawaitMerge, merged,\nmergeAbandoned, forkPointOf
 LeadershipRunner ..> Replica : adoptAfterMerge,\nadoptAfterResync, record
 ActionPipeline ..> Session : admit, number,\napplyEntry, entriesAfter,\nholds
 ActionPipeline ..> MeshRunner : broadcast,\nsendTo, send

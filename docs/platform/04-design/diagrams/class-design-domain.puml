@@ -52,20 +52,15 @@ package "domain (depends on nothing)" {
     Every command returns a new Session in Applied; nothing changes in place.
   end note
   note bottom of Session
-    log: the entries applied since base, oldest first, at most
-    MAX_LOG (64); base is the last entry of the last snapshot (Welcome
-    or Snapshot), or n = 0 for a new session, or the last entry that
-    applyEntry dropped from the log, the oldest, past MAX_LOG (message
-    protocol, Log and history bounds). /last: the last entry of the log, else base.
+    log: the entries applied since base, oldest first; base is the
+    last entry of the last snapshot (Welcome or Snapshot), or n = 0
+    for a new session. /last: the last entry of the log, else base.
     baseLastAction: the last action entry up to base, kept from the
     snapshot's lastAction, none for a new session; /lastAction: the
     last action entry of the log, else baseLastAction: summary's
     lastAction (D-15) and the one that a snapshot of it carries.
     history: taken from the snapshot, then one EpochStart for each
-    epoch that numbers an entry; only the starts from base's entry
-    epoch on are kept, at most MAX_HISTORY (MAX_LOG + 1, 65), the
-    older ones dropped as base moves. A dropped action entry becomes
-    baseLastAction. /started: appState is present.
+    epoch that numbers an entry. /started: appState is present.
     create starts the app when limits.min is 1 (SC-01, SC-02);
     admit, and applyEntry of a participantJoined entry on a
     follower, start it when the minimum is first reached (SC-03).
@@ -253,8 +248,8 @@ package "domain (depends on nothing)" {
 }
 
 Session "1" *-- "1..8" Participant : members\n{ordered: seniority} >
-Session "1" *-- "0..64" Entry : log\n{ordered by n} >
-Session "1" *-- "0..65" EpochStart : history\n{ordered} >
+Session "1" *-- "*" Entry : log\n{ordered by n} >
+Session "1" *-- "0..16" EpochStart : history\n{ordered} >
 Replica "0..1" --> "1" Session : copy >
 Replica "1" *-- "*" Action : proposals\n{ordered} >
 Entry "1" *-- "0..1" Action : action >

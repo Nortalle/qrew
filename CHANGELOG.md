@@ -517,6 +517,13 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- The session and domain class diagrams describe the code as it is: the
+  step 5g design (log and history bounds, merges one pair after another,
+  readmitting a disconnected follower, a resumed leader's old leadership,
+  GroupSeen of a device that still leads, a lost merge EpochStarted resent)
+  stays in the message protocol until it is implemented; the session logic's
+  and runners' missing fields, the leadership runner's records, the app
+  adapter's operations and the hosts' calls are drawn.
 - Slice plan: step 5g, liveness after the end-of-slice code review, with
   the unit and integration tests of the rules for findings F1 to F6, the
   latter built from the reviewer's experiments: eight devices meeting at

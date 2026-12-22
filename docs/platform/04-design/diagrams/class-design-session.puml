@@ -32,11 +32,25 @@ package "session (application service)" {
   end note
 
   class SessionLogic <<application service>> {
-    - language : Language [0..1]
-    - feedback : boolean
-    - graceTimer : TimerId [0..1]
+    - listeners : StateListener[*]
+    - state : ViewState
+    - record : SavedRecord {language, feedback, session}
+    - disconnected : boolean
+    - ownEpoch : boolean
     - refusal : number [0..1] {the app's max, after refusedInMerge}
+    - messages : StatusMessage[*] {ordered}
+    - nextMessage : number
+    - graceTimer : TimerId [0..1]
+    + /replica : Replica [0..1] {readOnly, for the tests}
+    + /droppedMessages : number {readOnly, for the tests}
     + SessionLogic(ports : Ports, apps : AppContract[1..*], offerPrefix : string)
+    + linkChecking(link : LinkId) : void
+    + linkOpen(link : LinkId) : void
+    + message(link : LinkId, bytes : Uint8Array) : void
+    + linkClosed(link : LinkId) : void
+    + linkFailed(link : LinkId, reason : LinkFailure) : void
+    + hidden() : void
+    + visible() : void
   }
   note top of SessionLogic
     Runs one device's part of a session through the ports. Every rule of the
@@ -134,7 +148,11 @@ package "session (application service)" {
     - newcomer : Newcomer [0..1] {until Welcome}
     - realAddress : Promise<boolean> [0..1] {until Welcome}
     - members : ParticipantId [0..8]
+    - lingering : Map<LinkId, TimerId> {LEAVE_GRACE}
+    - screenKeptOn : boolean
+    + /state : HandshakeState [0..1]
     + /newcomerSelf : ParticipantId [0..1]
+    + /awaitsDisplayName : boolean
     + invite() : void
     + joinFromOffer(fragment : string) : void
     + readACode() : void
@@ -443,8 +461,9 @@ package "session (application service)" {
     + code : string [0..1]
     + preview : PreviewHandle [0..1]
     + guidance : GuidanceMessage [0..1]
-    + offer : ConnectionData [0..1]
+    + offer : LinkData [0..1]
     + checking : boolean
+    + opened : boolean [0..1]
     + timer : TimerId [0..1]
     + failure : HandshakeFailure [0..1]
     + max : number [0..1] {1 to MAX_PARTICIPANTS; present iff failure = sessionFull}
@@ -497,7 +516,9 @@ package "session (application service)" {
     - away : ParticipantId[0..7]
     - seen : Map<ParticipantId, number[0..256]>
     - nextId : number
-    + droppedMessages : number {readOnly}
+    - dropped : number
+    - silences : Map<ParticipantId, TimerId> {SILENCE_TIMEOUT}
+    + /droppedMessages : number {readOnly}
     + send(link : LinkId, message : Message, to : ParticipantId [0..1]) : void
     + sendTo(to : ParticipantId, message : Message) : void
     + broadcast(message : Message, except : ParticipantId [0..1]) : void
@@ -594,38 +615,37 @@ package "session (application service)" {
   class Link {
     + link : LinkId {readOnly}
     + peer : ParticipantId [0..1]
-    + lastArrival : number
+    + quiet : boolean
+    + timer : TimerId [0..1] {LINK_SILENCE}
+    + leftOut : boolean [0..1]
   }
   note bottom of Link
     An open link of this device, kept
     by the mesh runner; peer: the
     participant at its other end,
-    once known (identify);
-    lastArrival: when a message
-    last arrived on it (Clock).
+    once known (identify); quiet:
+    nothing arrived on it for
+    LINK_SILENCE, counted by timer
+    while its peer is a member not
+    away; leftOut: the peer's last
+    LinkState left this link out.
   end note
 
   class LeadershipRunner {
     - role : Role
     - timer : TimerId [0..1]
-    - acks : Map<ParticipantId, LogPoint>
     - skipped : ParticipantId[0..7]
     - gone : ParticipantId[0..7]
     - named : ParticipantId[0..8]
     - givenUp : ParticipantId[0..7]
     - leaving : ParticipantId[0..7]
     - knownEpoch : Epoch
-    - source : ParticipantId [0..1]
-    - heldEpoch : Envelope [0..1]
-    - heldEntries : Envelope[0..16] {ordered}
-    - mergedIn : Map<ParticipantId, MergedIn>
+    - heldEntries : HeldEntry[0..16] {ordered}
     - rejoinsAside : RejoinAside[*] {ordered}
     - seen : GroupSeen [0..1]
     - summaryAside : GroupSummary [0..1]
-    - mergeStarted : Envelope [0..1]
-    - beats : Map<ParticipantId, Beat>
+    - mergeStarted : (body : EpochStartedBody, epoch : Epoch) [0..1]
     - heldTimer : TimerId [0..1]
-    - outsiders : Outsiders [0..1]
     + catchingUp() : boolean
     + silenceOf(member : ParticipantId) : void
     + awayOf(member : ParticipantId) : void
@@ -683,22 +703,7 @@ package "session (application service)" {
     it to skipped and ranks again. backOf and
     heartbeat: the leader it follows, heard again
     and not away, ends an election under way; it
-    keeps following it. heartbeat, on a leader caught
-    up with no merge under way: a member listed
-    disconnected whose Heartbeat names it in its epoch
-    gets participant-rejoined (Session.readmit, the entry
-    sent to everyone), no merge; its own ResyncRequest,
-    answered as any member's, fills a gap first.
-    heartbeat, epochStarted, groupSummary, joinRequest:
-    the leader it follows shown leading an epoch above
-    its own (its Heartbeat naming itself, its summary or
-    its JoinRequest's group, its EpochStarted not naming
-    this device), with no merge under way here: it
-    resumed after a reload, its leadership ends at once,
-    as at its silence, and it is put in gone (message
-    protocol, A leader that resumed); a leader drops a
-    JoinRequest whose group names it in an older epoch.
-    heartbeat: a Heartbeat
+    keeps following it. heartbeat: a Heartbeat
     from the leader it follows that names another
     leader, in a newer epoch, starts its election
     as if that leader were gone, heldEpoch first
@@ -790,6 +795,15 @@ package "session (application service)" {
     candidate
     catchingUp
   }
+  note right of Role
+    As the code has it: leader and follower
+    do not tell whether this device leads;
+    leads() and isLeader() read the replica's
+    leader. A session's creator keeps the
+    initial follower role until it first
+    catches up. state-leadership-runner-*
+    draw the states that the fields make.
+  end note
   class Merge {
     + summaries : GroupSummary[0..2]
     + partner : ParticipantId [0..1]
@@ -801,8 +815,38 @@ package "session (application service)" {
     + above : Epoch [0..1]
     + inBoth : boolean [0..1]
     + kept : boolean [0..1]
-    + keeping : Keeping [0..1]
     + timer : TimerId [0..1]
+  }
+  class Keeping <<record>> {
+    + own : GroupSummary
+    + other : GroupSummary
+    + admission : MergeAdmission
+    + epoch : Epoch
+  }
+  class MergedIn <<record>> {
+    + other : GroupSummary
+    + own : GroupSummary
+    + epoch : Epoch
+    + refused : EpochStartedBody [0..1]
+  }
+  class Beat <<record>> {
+    + leader : ParticipantId
+    + merging : ParticipantId [0..1]
+    + e : Epoch
+  }
+  class Started <<record>> {
+    + sender : ParticipantId
+    + body : EpochStartedBody
+    + e : Epoch
+  }
+  class Ack <<record>> {
+    + member : ParticipantId
+    + last : LogPoint
+  }
+  class Outsiders <<record>> {
+    + leader : ParticipantId
+    + above : Epoch
+    + members : ParticipantId[*]
   }
   note bottom of Merge
     A merge under way on this device, one at a time
@@ -851,16 +895,14 @@ package "session (application service)" {
     merge under way sends its leader GroupSeen, the other
     leader and its epoch, kept in seen with a
     SILENCE_TIMEOUT timer, after which it sends it again
-    while it still hears that group, that leader's latest
-    Heartbeat (beats) still naming itself, and no merge
-    has started. groupSeen, on the leader: step 1 as if it
+    while it still hears that group and no merge has
+    started. groupSeen, on the leader: step 1 as if it
     had heard that leader, at once even while it catches
-    up, the pairs rule included (meetAsLeader: only the
-    smallest live leader starts, with the next smallest); dropped when it names itself, during another
+    up, the pairs rule included (only the smaller
+    identifier starts, meetAsLeader); dropped when it names itself, during another
     merge, when it names the leader and epoch of a
     summary in mergedIn, or when that leader's last
-    Heartbeat (beats) names another leader than itself,
-    this one or any other; a device
+    Heartbeat names this leader in its epoch; a device
     that does not lead drops every GroupSeen.
     Over the app's maximum: at the
     decision, the kept leader asks Session.mergeAdmission
@@ -910,15 +952,10 @@ package "session (application service)" {
     names it in to (its sender the partner); a leader
     drops one naming another leader in to, and a third
     leader's during a merge. Pairs: a merge joins two
-    groups, one pair after another; without a
-    JoinRequest a leader starts one only when its
-    identifier is smaller than that of every live leader
-    it hears (beats within SILENCE_TIMEOUT naming
-    themselves, an EpochStarted, a GroupSummary or a
-    GroupSeen showing one leading, not a leader in
-    mergedIn), with the smallest of them, once that
-    leader's Heartbeat names no partner in merging; every
-    other leader waits to be named in to; a leader whose partner's
+    groups; without a JoinRequest only the leader with
+    the smaller identifier starts it, and none starts
+    one with a leader whose Heartbeat names another
+    partner in merging; a leader whose partner's
     summary or Heartbeat names another partner drops its
     merge (unpaired) and starts again while the groups
     meet. With a pair (each to naming the other's
@@ -930,8 +967,7 @@ package "session (application service)" {
     merge's timer, SILENCE_TIMEOUT after its leader's
     latest summary without the partner's; it then sends
     GroupSeen again while the groups meet. Its
-    branch kept, the leader starts an epoch one above
-    knownEpoch, not more,
+    branch kept, the leader starts an epoch above both,
     sends EpochStarted naming both summaries' members,
     each once, and catches up from its own group first
     (role catchingUp, named: its own summary's members),
@@ -982,11 +1018,7 @@ package "session (application service)" {
     one summary of the two, so that merging no longer
     stops its forwarded handshakes, or, that
     EpochStarted lost, at its leader's Heartbeat in an
-    epoch above the summaries' (heartbeat), decided or not,
-    merging named or not; it then sends ResyncRequest,
-    again at each such Heartbeat, which the kept leader
-    answers with its merge EpochStarted again, to set
-    (step 4).
+    epoch above the summaries' (heartbeat) (step 4).
     The other's kept: the pipeline's awaitMerge, and
     ResyncRequest every JOIN_RETRY. awaitsMergeFrom: it
     waits for its merge Snapshot from this kept leader;
@@ -1202,8 +1234,13 @@ package "session (application service)" {
     proposals go with the record (SessionLogic.leave).
   end note
   class AppAdapter {
+    + app : AppContract {readOnly}
     + limits() : AppLimits
     + toAppParticipant(member : Participant) : AppParticipant
+    + initialState(members : Participant[1..8]) : AppJson
+    + validate(state : AppJson, action : Action, members : Participant[1..8]) : boolean
+    + apply(state : AppJson, action : Action) : AppJson
+    + participantsChanged(state : AppJson, event : DomainEvent, subject : Participant, members : Participant[0..8]) : AppJson
   }
   note bottom of AppAdapter
     Realizes AppStep with the app contract: converts
@@ -1318,7 +1355,6 @@ package "session (application service)" {
     + id : number
     + code : MessageCode
     + values : Record<string, string>
-    + nextAction : MessageCode [0..1]
     + dismissible : boolean
   }
   enum MessageCode
@@ -1371,6 +1407,13 @@ MeshRunner --> "1" MeshHost : host
 ActionPipeline --> "1" PipelineHost : host
 LeadershipRunner --> "1" LeadershipHost : host
 LeadershipRunner "1" *-- "0..1" Merge : merge >
+Merge "1" *-- "0..1" Keeping : keeping >
+LeadershipRunner "1" *-- "0..7" Ack : acks\n{by member} >
+LeadershipRunner --> "0..1" Ack : source\n{one of acks} >
+LeadershipRunner "1" *-- "0..1" Started : heldEpoch >
+LeadershipRunner "1" *-- "*" MergedIn : mergedIn\n{by participant} >
+LeadershipRunner "1" *-- "0..7" Beat : beats\n{by sender} >
+LeadershipRunner "1" *-- "0..1" Outsiders : outsiders >
 StateListener ..> ViewState
 ViewState "1" *-- "0..8" ParticipantView : participants >
 ViewState "1" *-- "0..1" HandshakeView : handshake >
