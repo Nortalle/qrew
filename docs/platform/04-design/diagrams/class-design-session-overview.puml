@@ -1,0 +1,123 @@
+@startuml
+title Design classes: session logic, overview (packages/core/src/session)
+' Traces: SC-01, SC-02, SC-03, SC-04, SC-05, SC-06, SC-07, SC-08, SC-09, SC-10, SC-11, SC-12, SC-13, SC-14, SC-15, SC-16, SC-17, SC-18, SC-19, SC-20, SC-21, SC-22, SC-23, SC-24, SC-25, SC-26, SC-27, SC-28, SC-29, SC-30, SC-32, SC-33, SC-34, SC-35, SC-36, SC-37
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam defaultFontName sans-serif
+hide empty members
+
+package "session (application service)" {
+  interface SessionApi {
+    + createSession(appId : string) : void
+    + joinFromOffer(fragment : string) : void
+    + setDisplayName(name : string) : void
+    + inviteSomeone() : void
+    + readACode() : void
+    + showMyCodeAgain() : void
+    + swapRoles() : void
+    + cancelHandshake() : void
+    + proposeAction(action : AppJson) : void
+    + dismissMessage(id : number) : void
+    + setFeedback(on : boolean) : void
+    + setLanguage(language : Language) : void
+    + leave() : void
+    + resumeAfterReload() : Promise<void>
+    + subscribe(listener : StateListener) : Unsubscribe
+  }
+  interface StateListener {
+    + changed(state : ViewState) : void
+  }
+
+  class SessionLogic <<application service>> {
+    - listeners : Set<StateListener>
+    - state : ViewState
+    - record : SavedRecord
+    - disconnected : boolean
+    - ownEpoch : boolean
+    - refusal : {max : number} [0..1]
+    - messages : StatusMessage[*] {ordered}
+    - nextMessage : number
+    - graceTimer : TimerId [0..1]
+    + /replica : Replica [0..1] {readOnly, for the tests}
+    + /droppedMessages : number {readOnly, for the tests}
+    + SessionLogic(ports : Ports, apps : AppContract[*], offerPrefix : string)
+    + linkChecking(link : LinkId) : void
+    + linkOpen(link : LinkId) : void
+    + message(link : LinkId, bytes : Uint8Array) : void
+    + linkClosed(link : LinkId) : void
+    + linkFailed(link : LinkId, reason : LinkFailure) : void
+    + hidden() : void
+    + visible() : void
+  }
+  note right of SessionLogic
+    Receives the Transport and Visibility events and dispatches
+    each message to a runner (as-is notes, section 6.1). Builds
+    each runner's host as an object literal in its constructor.
+    Its 24 private methods are left out: no state machine of
+    this baseline names them.
+  end note
+  class Creating <<record>> {
+    + app : AppAdapter {readOnly}
+    + realAddress : Promise<boolean> {readOnly}
+    + named : boolean
+  }
+  class Ports <<parameter object>> {
+    + transport : Transport
+    + camera : Camera
+    + storage : Storage
+    + wakeLock : WakeLock
+    + visibility : Visibility
+    + feedback : Feedback
+    + clock : Clock
+    + random : Random
+  }
+
+  class HandshakeRunner
+  class MeshRunner
+  class LeadershipRunner
+  class ActionPipeline
+  class AppAdapter
+  interface HandshakeHost
+  interface MeshHost
+  interface LeadershipHost
+  interface PipelineHost
+  class ViewState <<value object>>
+}
+
+package "domain" {
+  class Replica <<entity>>
+}
+
+note as Parts
+  One diagram per part:
+  class-design-session-handshake (HandshakeRunner),
+  class-design-session-mesh (MeshRunner),
+  class-design-session-leadership (LeadershipRunner,
+  ActionPipeline, AppAdapter), class-design-session-view
+  (ViewState). The rules in prose: as-is notes, section 6.
+end note
+
+SessionApi <|.. SessionLogic
+SessionLogic ..> StateListener : notifies
+StateListener ..> ViewState
+SessionLogic --> "1" Ports
+SessionLogic "1" *-- "0..1" Creating : creating >
+SessionLogic --> "0..1" Replica : current
+SessionLogic "1" *-- "1" HandshakeRunner : handshake >
+SessionLogic "1" *-- "1" MeshRunner : mesh >
+SessionLogic "1" *-- "1" LeadershipRunner : leadership >
+SessionLogic "1" *-- "1" ActionPipeline : pipeline >
+SessionLogic "1" *-- "0..1" AppAdapter : app >
+SessionLogic ..> HandshakeHost : gives
+SessionLogic ..> MeshHost : gives
+SessionLogic ..> LeadershipHost : gives
+SessionLogic ..> PipelineHost : gives
+HandshakeRunner --> "1" HandshakeHost : host
+MeshRunner --> "1" MeshHost : host
+LeadershipRunner --> "1" LeadershipHost : host
+ActionPipeline --> "1" PipelineHost : host
+HandshakeRunner --> "1" MeshRunner
+LeadershipRunner --> "1" MeshRunner
+LeadershipRunner --> "1" ActionPipeline
+ActionPipeline --> "1" MeshRunner
+@enduml

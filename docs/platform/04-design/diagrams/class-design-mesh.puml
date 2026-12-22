@@ -18,7 +18,7 @@ package "domain (depends on nothing)" {
   note top of HandshakeEvent
     The events of a forwarded handshake. A QR handshake's
     states are its screens, kept by the session logic's
-    handshake runner (class-design-session).
+    handshake runner (class-design-session-handshake).
   end note
   enum HandshakeFailure {
     cameraDenied
@@ -71,7 +71,7 @@ package "domain (depends on nothing)" {
     relayed: past LINK_OPEN_TIMEOUT, or connection
     data that no message can carry (SC-09).
     The session logic's handshake runner keeps each
-    with its link (class-design-session).
+    with its link (class-design-session-mesh).
   end note
   enum ForwardedHandshakeState {
     offerSent

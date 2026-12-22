@@ -1,0 +1,248 @@
+@startuml
+title Design classes: session logic, leadership and the action pipeline (packages/core/src/session)
+' Traces: SC-01, SC-02, SC-03, SC-05, SC-07, SC-08, SC-12, SC-17, SC-18, SC-19, SC-20, SC-21, SC-22, SC-24, SC-25, SC-26, SC-27, SC-28, SC-29, SC-35
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam defaultFontName sans-serif
+hide empty members
+
+package "session (application service)" {
+  class LeadershipRunner {
+    - role : Role
+    - timer : TimerId [0..1] {ELECTION_WAIT or ENTRIES_WAIT}
+    - skipped : Set<string> {base64url of the member}
+    - gone : Set<string> {base64url of the member}
+    - leaving : Set<string> {base64url of the member}
+    - knownEpoch : Epoch
+    - named : ParticipantId[*]
+    - givenUp : Set<string> {base64url of the member}
+    - heldEntries : {entry : Entry, e : Epoch}[0..16] {ordered}
+    - mergeStarted : {body : EpochStartedBody, epoch : Epoch} [0..1]
+    - rejoinsAside : {link : LinkId, body : JoinRequestBody}[*] {ordered}
+    - seen : {leader : ParticipantId, timer : TimerId} [0..1]
+    - summaryAside : {summary : GroupSummary, timer : TimerId} [0..1]
+    - heldTimer : TimerId [0..1]
+    - outsiders : {leader : ParticipantId, above : Epoch, members : ParticipantId[*]} [0..1]
+    .. election ..
+    + silenceOf(member : ParticipantId) : void
+    + awayOf(member : ParticipantId) : void
+    + backOf(member : ParticipantId) : void
+    + leaveOf(member : ParticipantId) : void
+    + visible() : void
+    + heartbeat(sender : ParticipantId, body : HeartbeatBody, e : Epoch) : void
+    + epochStarted(sender : ParticipantId, body : EpochStartedBody, e : Epoch) : void
+    + newerEntry(sender : ParticipantId, entry : Entry, e : Epoch) : void
+    + resume() : void
+    + forget() : void
+    - elect() : void
+    - lead(replica : Replica, abandoned : boolean = false) : void
+    - hold(started : Started) : void
+    - clearHeld() : void
+    - follow(started : Started) : boolean
+    - canLead(member : ParticipantId) : boolean
+    - follows(member : ParticipantId) : boolean
+    - isLeader(member : ParticipantId) : boolean
+    - leads() : boolean
+    - isMember(member : ParticipantId) : boolean
+    - settle(role : Role) : void
+    - wait(delay : number, then : () => void) : void
+    - cancelTimer() : void
+    .. catching up ..
+    + catchingUp() : boolean
+    + epochAck(sender : ParticipantId, body : LastEntryBody) : void
+    + entriesRequest(sender : ParticipantId, body : LastEntryBody) : void
+    + entries(sender : ParticipantId, body : EntriesBody, e : Epoch) : void
+    + snapshot(sender : ParticipantId, body : Snapshot, e : Epoch) : void
+    + routeChanged(member : ParticipantId) : void
+    - acksEnded() : void
+    - nextSource() : void
+    - requestEntries(again : boolean = false) : void
+    - giveUp() : void
+    - caughtUp() : void
+    - disconnectSilent() : void
+    - removeLeaving() : void
+    - number(command : (Session, AppAdapter) => Applied | Refusal) : void
+    .. two groups meet ..
+    + groupSeen(sender : ParticipantId, body : GroupSeenBody) : void
+    - meets(sender : ParticipantId, other : ParticipantId, e : Epoch, force : boolean = false) : void
+    - meetAsLeader(other : ParticipantId) : void
+    - tellLeader(other : ParticipantId, e : Epoch) : void
+    - clearSeen() : void
+    - keepAside(summary : GroupSummary) : void
+    - clearAside() : void
+    - namesOtherPartner(leader : ParticipantId) : boolean
+    - merged(leader : ParticipantId, epoch : Epoch) : boolean
+    .. merge ..
+    + groupSummary(sender : ParticipantId, summary : GroupSummary) : void
+    + joinRequest(link : LinkId, body : JoinRequestBody) : void
+    + returning() : GroupSummary [0..1]
+    + newHandshake() : void
+    + merging() : boolean
+    + awaitsMergeFrom(sender : ParticipantId) : boolean
+    + mergeSnapshot(sender : ParticipantId, body : Snapshot, e : Epoch) : void
+    + resyncRequest(sender : ParticipantId, e : Epoch) : boolean
+    + partnerShown() : ParticipantId [0..1]
+    - decide() : void
+    - keepBranch(replica : Replica, merge : Merge, own : GroupSummary, other : GroupSummary) : void
+    - finishKeep(keeping : Keeping) : void
+    - abandon(told : boolean) : void
+    - askForMergeSnapshot(merge : Merge) : void
+    - realAddressOf(other : GroupSummary, id : ParticipantId) : boolean
+    - ownGroup(replica : Replica) : ParticipantId[*]
+    - viewOf(replica : Replica) : ParticipantId[*]
+    - keepLatest(merge : Merge, summary : GroupSummary) : void
+    - armEvidence(merge : Merge) : void
+    - armFollower(merge : Merge) : void
+    - endUndecided(merge : Merge) : void
+    - endMerge() : void
+    - cancelMergeTimer(merge : Merge) : void
+    - undecided(merge : Merge) : boolean
+  }
+  note right of LeadershipRunner
+    The four compartments are the candidate split (as-is notes,
+    section 4); state-leadership-runner-* draw their states,
+    section 6.4 and 6.5 the rules. Module functions: key,
+    includes, lists, sameGroup, higher. Anonymous records
+    are drawn inline, as the code types them.
+  end note
+  enum Role {
+    leader
+    follower
+    candidate
+    catchingUp
+  }
+  class Started <<record>> {
+    + sender : ParticipantId
+    + body : EpochStartedBody
+    + e : Epoch
+  }
+  class Ack <<record>> {
+    + member : ParticipantId
+    + last : LogPoint
+  }
+  class Beat <<record>> {
+    + leader : ParticipantId
+    + merging : ParticipantId [0..1]
+    + e : Epoch
+  }
+  class Merge <<record>> {
+    + summaries : GroupSummary[*]
+    + partner : ParticipantId [0..1]
+    + followers : ParticipantId[*] {readOnly}
+    + returner : {body : JoinRequestBody, link : LinkId} [0..1] {readOnly}
+    + view : GroupSummary [0..1] {readOnly}
+    + returned : GroupSummary [0..1] {readOnly}
+    + keptLeader : ParticipantId [0..1]
+    + above : Epoch [0..1]
+    + inBoth : boolean [0..1]
+    + kept : boolean [0..1]
+    + timer : TimerId [0..1]
+  }
+  note bottom of Merge
+    Nine optional fields, timer aside, whose combinations make the merge
+    states (state-leadership-runner-merge-start and
+    -merge-decided); undecided() reads three of them.
+  end note
+  class Keeping <<record>> {
+    + own : GroupSummary
+    + other : GroupSummary
+    + admission : MergeAdmission
+    + epoch : Epoch
+  }
+  class MergedIn <<record>> {
+    + other : GroupSummary
+    + own : GroupSummary
+    + epoch : Epoch
+    + refused : EpochStartedBody [0..1]
+  }
+  interface LeadershipHost {
+    + replica() : Replica [0..1]
+    + app() : AppAdapter [0..1]
+    + keep(replica : Replica, events : DomainEvent[*]) : void
+    + hidden() : boolean
+    + merged(bySnapshot : boolean) : void
+    + mergeAbandoned() : void
+    + refusedInMerge() : void
+  }
+
+  class ActionPipeline {
+    - lastRefusals : Map<string, ActionRefusedBody> {key: base64url of the proposer}
+    - keptAside : KeptAside[*] {ordered}
+    - refusedPaused : boolean
+    - afterGap : {entry : Entry, e : Epoch}[*] {ordered}
+    - resyncing : boolean
+    - diverged : boolean
+    - mergeWait : boolean
+    + propose(payload : AppJson) : void
+    + proposal(sender : ParticipantId, proposed : ProposeActionBody) : void
+    + admit(link : LinkId, body : JoinRequestBody) : void
+    + entry(entry : Entry, e : Epoch) : void
+    + entries(body : EntriesBody, e : Epoch) : void
+    + refused(body : ActionRefusedBody, e : Epoch) : void
+    + leaderHeartbeat(body : HeartbeatBody) : void
+    + resyncRequest(sender : ParticipantId, body : LastEntryBody) : void
+    + resync(snapshot : Snapshot, e : Epoch) : void
+    + leaderChanged() : void
+    + routeChanged(member : ParticipantId) : void
+    + awaitMerge() : void
+    + merged() : void
+    + mergeAbandoned() : void
+    + forget() : void
+    - apply(entry : Entry, e : Epoch) : EntryRefusal [0..1]
+    - settled(before : Replica, after : Replica, events : DomainEvent[*]) : void
+    - underWay() : void
+    - keepAside(entry : Entry, e : Epoch) : void
+    - applyKeptAside() : void
+    - requestResync() : void
+    - send(leader : ParticipantId, action : Action) : void
+    - number(replica : Replica, action : Action) : Refusal [0..1]
+  }
+  note right of ActionPipeline
+    Admission, the leader's order and a follower's log repair
+    (as-is notes, section 6.6). KeptAside: {sender, body :
+    ProposeActionBody} or {link, body : JoinRequestBody}.
+    The module function forkPointOf(log, snapshot) : number
+    is also used by the leadership runner.
+  end note
+  interface PipelineHost {
+    + replica() : Replica [0..1]
+    + app() : AppAdapter [0..1]
+    + catchingUp() : boolean
+    + keep(replica : Replica, events : DomainEvent[*]) : void
+  }
+  class AppAdapter {
+    + app : AppContract {readOnly}
+    + limits() : AppLimits
+    + toAppParticipant(member : Participant) : AppParticipant
+    + initialState(members : Participant[1..8]) : AppJson
+    + validate(state : AppJson, action : Action, members : Participant[1..8]) : boolean
+    + apply(state : AppJson, action : Action) : AppJson
+    + participantsChanged(state : AppJson, event : DomainEvent, subject : Participant, members : Participant[0..8]) : AppJson
+  }
+  note bottom of AppAdapter
+    Realizes AppStep with the app contract
+    (SC-35).
+  end note
+  class MeshRunner
+}
+
+package "domain" {
+  interface AppStep
+}
+
+LeadershipRunner "1" *-- "0..1" Merge : merge >
+Merge "1" *-- "0..1" Keeping : keeping >
+LeadershipRunner "1" *-- "*" Ack : acks\n{Map<string, Ack>,\nkey base64url} >
+LeadershipRunner --> "0..1" Ack : source\n{one of acks} >
+LeadershipRunner "1" *-- "0..1" Started : heldEpoch >
+LeadershipRunner "1" *-- "*" MergedIn : mergedIn\n{Map<string, MergedIn>,\nkey base64url} >
+LeadershipRunner "1" *-- "*" Beat : beats\n{Map<string, Beat>,\nkey base64url} >
+LeadershipRunner --> "1" LeadershipHost : host
+LeadershipRunner --> "1" MeshRunner : mesh
+LeadershipRunner --> "1" ActionPipeline : pipeline
+ActionPipeline --> "1" PipelineHost : host
+ActionPipeline --> "1" MeshRunner : mesh
+ActionPipeline ..> AppAdapter : passes as AppStep
+AppAdapter ..|> AppStep
+LeadershipRunner ..> Role
+@enduml

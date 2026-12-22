@@ -114,7 +114,7 @@ note top of SessionLogic
   goes to the leadership runner
   (joinRequest, slice 5).
   It gives each runner its host, what the
-  runner asks of it (class-design-session);
+  runner asks of it (class-design-session-overview);
   the action pipeline's commands change
   this device's replica through its keep.
   forkPointOf is an exported function of

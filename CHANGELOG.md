@@ -529,6 +529,16 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- The session logic's as-is class diagram split into five readable ones
+  (review F20): `class-design-session-overview`, `-handshake`, `-mesh`,
+  `-leadership` with the action pipeline, and `-view`. Their rule prose
+  moved to section 6 of `as-is-notes.md`, corrected where it contradicted
+  the code (F04, F12). Identifier-keyed sets and maps drawn as the
+  base64url-keyed `Set<string>` and `Map<string, …>` they are, with no
+  invented bounds (F01); the types and parameters as the code has them
+  (F13); the leadership and mesh runners' private methods drawn, grouped by
+  concern (F14). The design README, the matrix and the slice plan name the
+  new diagrams.
 - As-is domain class diagrams brought in line with the code (review F02,
   F03, F15): no `newerEpoch` refusal, `Language` literals `en` and `fr`, a
   domain event's participant required, a `paused` refusal kept only while

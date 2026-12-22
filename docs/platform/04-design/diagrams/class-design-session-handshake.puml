@@ -1,0 +1,123 @@
+@startuml
+title Design classes: session logic, handshakes (packages/core/src/session)
+' Traces: SC-04, SC-05, SC-06, SC-07, SC-08, SC-09, SC-10, SC-11, SC-12, SC-13, SC-14, SC-15, SC-16, SC-22, SC-24, SC-25, SC-28, SC-29, SC-36
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam defaultFontName sans-serif
+hide empty members
+
+package "session (application service)" {
+  class HandshakeRunner {
+    - newcomer : Newcomer [0..1] {until Welcome}
+    - realAddress : Promise<boolean> [0..1] {until Welcome}
+    - members : ParticipantId[*]
+    - lingering : Map<number, TimerId> {key: the link's number; LEAVE_GRACE}
+    - screenKeptOn : boolean
+    + /state : HandshakeState [0..1]
+    + /newcomerSelf : ParticipantId [0..1]
+    + /awaitsDisplayName : boolean
+    .. QR handshake ..
+    + invite() : void
+    + joinFromOffer(fragment : string) : void
+    + readACode() : void
+    + showMyCodeAgain() : void
+    + answerAs(newcomer : Newcomer) : void
+    + swapRoles() : void
+    + cancel() : void
+    + frame(frame : Frame) : void
+    + welcomed(link : LinkId) : Newcomer [0..1]
+    + admitted(link : LinkId) : void
+    + refused(link : LinkId, max : number) : void
+    + refusedOtherSession(link : LinkId) : void
+    + newcomerRefused(link : LinkId, max : number) : void
+    + visible() : void
+    .. links ..
+    + linkChecking(link : LinkId) : void
+    + linkOpen(link : LinkId) : void
+    + linkFailed(link : LinkId, reason : LinkFailure) : void
+    + linkClosed(link : LinkId) : void
+    .. forwarded handshakes ..
+    + reconcile() : void
+    + offered(offerer : ParticipantId, arrival : LinkId, data : string) : Promise<void>
+    + answered(answerer : ParticipantId, data : string) : void
+    + forgetUnlinked(among : (peer : ParticipantId) => boolean = all) : void
+    .. merges and leaving ..
+    + mergeEnded() : void
+    + forget() : void
+  }
+  note right of HandshakeRunner
+    One device's QR handshake (state-qr-handshake) and its
+    forwarded handshakes (as-is notes, section 6.2). Its 32
+    private methods are left out: no state machine of this
+    baseline names them.
+  end note
+  class QrHandshakeFlow <<record>> {
+    + screen : HandshakeScreen
+    + side : HandshakeSide {readOnly}
+    + rolesSwapped : boolean {readOnly}
+    + offerJustRead : boolean
+    + link : LinkId [0..1]
+    + code : string [0..1]
+    + preview : PreviewHandle [0..1]
+    + guidance : GuidanceMessage [0..1]
+    + offer : LinkData [0..1]
+    + checking : boolean
+    + opened : boolean [0..1]
+    + timer : TimerId [0..1]
+    + failure : HandshakeFailure [0..1]
+    + max : number [0..1]
+  }
+  class HandshakeState <<value object>> {
+    + screen : HandshakeScreen
+    + side : HandshakeSide
+    + rolesSwapped : boolean
+    + code : string [0..1]
+    + cameraPreview : PreviewHandle [0..1]
+    + scanGuidance : GuidanceMessage [0..1]
+    + failure : HandshakeFailure [0..1]
+    + max : number [0..1]
+  }
+  note bottom of HandshakeState
+    What the flow shows, read by the session
+    logic for its ViewState. HandshakeScreen:
+    the Screen literals but shell and session.
+  end note
+  class Forwarded <<record>> {
+    + handshake : ForwardedHandshake
+    + peer : ParticipantId {readOnly}
+    + link : LinkId [0..1]
+    + timer : TimerId [0..1]
+  }
+  class Newcomer <<value object>> {
+    + self : ParticipantId
+    + displayName : DisplayName [0..1]
+  }
+  class ScanGuidance {
+    + restart() : void
+    + frame(frame : Frame, feedbackOn : boolean) : GuidanceMessage [0..1]
+  }
+  interface HandshakeHost {
+    + changed() : void
+    + feedbackOn() : boolean
+    + replica() : Replica [0..1]
+    + announce(code : MessageCode, values : Record<string, string>) : void
+    + returning() : GroupSummary [0..1]
+    + merging() : boolean
+    + starting() : void
+  }
+  class MeshRunner
+}
+
+package "domain" {
+  class ForwardedHandshake <<entity>>
+}
+
+HandshakeRunner "1" *-- "0..1" QrHandshakeFlow : qr >
+HandshakeRunner "1" *-- "*" Forwarded : forwarded\n{ordered} >
+HandshakeRunner "1" *-- "1" ScanGuidance : guidance >
+HandshakeRunner ..> HandshakeState : gives
+HandshakeRunner --> "1" HandshakeHost : host
+HandshakeRunner --> "1" MeshRunner : mesh
+Forwarded --> "1" ForwardedHandshake
+HandshakeRunner ..> Newcomer
+@enduml

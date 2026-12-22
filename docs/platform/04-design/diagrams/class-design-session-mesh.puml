@@ -1,0 +1,99 @@
+@startuml
+title Design classes: session logic, the mesh runner (packages/core/src/session)
+' Traces: SC-08, SC-09, SC-12, SC-19, SC-22, SC-23, SC-25, SC-27, SC-29
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam defaultFontName sans-serif
+hide empty members
+
+package "session (application service)" {
+  class MeshRunner {
+    - nextId : number
+    - dropped : number
+    - links : Map<number, Link> {key: the link's number}
+    - mesh : Mesh
+    - seen : Map<string, number[0..256]> {key: base64url of the sender}
+    - lastHeard : Map<string, number> {key: base64url of the member}
+    - silences : Map<string, TimerId> {key: base64url of the member; SILENCE_TIMEOUT}
+    - away : Set<string> {base64url of the member}
+    + /droppedMessages : number {readOnly}
+    .. sending ..
+    + send(link : LinkId, message : Message, to : ParticipantId [0..1]) : void
+    + sendTo(to : ParticipantId, message : Message) : void
+    + broadcast(message : Message, except : ParticipantId [0..1]) : void
+    + forward(to : ParticipantId, envelope : Envelope) : void
+    .. links and routes ..
+    + linkOpen(link : LinkId) : void
+    + message(link : LinkId, bytes : Uint8Array) : void
+    + linkClosed(link : LinkId) : void
+    + identify(link : LinkId, peer : ParticipantId) : void
+    + peerOf(link : LinkId) : ParticipantId [0..1]
+    + linkTo(peer : ParticipantId) : LinkId [0..1]
+    + linkedWith(peer : ParticipantId) : boolean
+    + reaches(to : ParticipantId) : boolean
+    + tellLinks() : void
+    + closeLinks() : void
+    .. members heard ..
+    + isHeard(member : ParticipantId) : boolean
+    + isAway(member : ParticipantId) : boolean
+    + resumed(members : ParticipantId[*]) : void
+    .. private ..
+    - beat() : void
+    - arrived(link : LinkId) : void
+    - countsQuiet(open : Link) : boolean
+    - countQuiet(open : Link) : void
+    - openLinkTo(peer : ParticipantId) : Link [0..1]
+    - hear(sender : ParticipantId) : void
+    - countSilence(member : ParticipantId, delay : number) : void
+    - isSelf(member : ParticipantId) : boolean
+    - relay(sender : ParticipantId, bytes : Uint8Array) : void
+    - name(link : LinkId, peer : ParticipantId) : void
+    - changingRoutes(change : () => void) : void
+    - route(member : ParticipantId) : string [0..1]
+    - seenBefore(envelope : Envelope) : boolean
+    - peers() : ParticipantId[*]
+    - nextHop(to : ParticipantId) : LinkId [0..1]
+    - encode(message : Message, to : ParticipantId [0..1]) : Uint8Array [0..1]
+    - tellRefusal(link : LinkId, message : Message) : void
+  }
+  note right of MeshRunner
+    Links, message identifiers and copies, routes and relays,
+    heartbeats, silences and quiet links (state-mesh-runner-silence;
+    as-is notes, section 6.3). Every member-keyed collection
+    is keyed by toBase64Url(id.bytes), a string.
+  end note
+  class Link <<record>> {
+    + link : LinkId {readOnly}
+    + peer : ParticipantId [0..1]
+    + quiet : boolean
+    + timer : TimerId [0..1] {LINK_SILENCE}
+    + leftOut : boolean [0..1]
+  }
+  interface MeshHost {
+    + self() : ParticipantId [0..1]
+    + epoch() : Epoch
+    + seniority() : ParticipantId[*]
+    + received(link : LinkId, envelope : Envelope) : void
+    + routeChanged(member : ParticipantId) : void
+    + heartbeat() : HeartbeatBody [0..1]
+    + silent(member : ParticipantId) : void
+    + refusalSent(link : LinkId, max : number) : void
+  }
+}
+
+package "domain" {
+  class Mesh <<value object>>
+}
+package "ports" {
+  interface Transport
+  interface Clock
+  interface Random
+}
+
+MeshRunner "1" *-- "*" Link : links >
+MeshRunner --> "1" Mesh : mesh
+MeshRunner --> "1" MeshHost : host
+MeshRunner --> "1" Transport
+MeshRunner --> "1" Clock
+MeshRunner ..> Random : at construction
+@enduml

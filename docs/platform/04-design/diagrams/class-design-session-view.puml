@@ -1,0 +1,97 @@
+@startuml
+title Design classes: session logic, the view state (packages/core/src/session)
+' Traces: SC-06, SC-07, SC-10, SC-11, SC-12, SC-13, SC-14, SC-15, SC-16, SC-18, SC-19, SC-22, SC-23, SC-24, SC-25, SC-28, SC-29, SC-32, SC-33, SC-34, SC-35, SC-36, SC-37
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam defaultFontName sans-serif
+hide empty members
+
+package "session (application service)" {
+  class ViewState <<value object>> {
+    + screen : Screen
+    + appId : string [0..1]
+    + appState : AppJson [0..1]
+    + paused : boolean
+    + disconnected : boolean
+    + language : Language [0..1]
+    + feedback : boolean
+    + code : string [0..1]
+    + cameraPreview : PreviewHandle [0..1]
+    + scanGuidance : GuidanceMessage [0..1]
+  }
+  note right of ViewState
+    What the screens see, through StateListener. disconnected:
+    sc-23-disconnected whatever paused says; language absent:
+    the browser's (SC-32). As-is notes, section 6.7.
+  end note
+  class HandshakeView <<value object>> {
+    + side : HandshakeSide
+    + rolesSwapped : boolean
+    + failure : HandshakeFailure [0..1]
+    + max : number [0..1]
+  }
+  note right of HandshakeView
+    max: with sessionFull or fullAfterMerge.
+    Also shown with no handshake under way
+    after refusedInMerge (fullAfterMerge).
+  end note
+  class ParticipantView <<value object>> {
+    + id : string {opaque}
+    + displayName : string
+    + connected : boolean
+    + isLocal : boolean
+  }
+  class StatusMessage <<value object>> {
+    + id : number
+    + code : MessageCode
+    + values : Record<string, string>
+    + dismissible : boolean
+  }
+  enum Screen {
+    shell
+    displayName
+    startingCamera
+    offerShown
+    scanning
+    answerShown
+    answerSwapOffered
+    answerExplained
+    linking
+    swapOffered
+    explained
+    session
+  }
+  enum HandshakeSide {
+    participant
+    newcomer
+  }
+  enum MessageCode {
+    youJoined
+    participantJoined
+    participantDisconnected
+    participantLeft
+    newcomerRefusedFull
+    newcomerLinkClosed
+    participantBack
+    pausedUntilConnected
+    connectedAgain
+    notLinkedAgain
+    actionsDiscarded
+    actionsLost
+  }
+  enum GuidanceMessage {
+    noCodeInView
+    codeInViewHoldStill
+    codeInViewMoveCloser
+    codeRead
+  }
+}
+
+ViewState "1" *-- "*" ParticipantView : participants\n{ordered} >
+ViewState "1" *-- "0..1" HandshakeView : handshake >
+ViewState "1" *-- "*" StatusMessage : messages\n{ordered} >
+ViewState ..> Screen
+ViewState ..> GuidanceMessage
+HandshakeView ..> HandshakeSide
+StatusMessage ..> MessageCode
+@enduml

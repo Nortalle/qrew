@@ -494,7 +494,7 @@ links), ADR-0012 and ADR-0013 for the new components.
   and the offerer offers again while a route reaches the member. With
   SC-29, `reconcile` drops the entry of a participant that is no longer a
   member, closing its link and cancelling its timer if its handshake was
-  under way (`class-design-session`); no test observes it, since a
+  under way (`class-design-session-handshake`, as-is notes 6.2); no test observes it, since a
   participant that leaves never comes back under its identifier. Slice 5
   brings the rest of the design's rule: a refused entry stays as a relayed
   one (SC-13); a relayed or refused entry ends when either participant
@@ -502,7 +502,7 @@ links), ADR-0012 and ADR-0013 for the new components.
   replaces the ended handshake, and one that crosses an offer under way is
   dropped; a returning device offers only once its merge decides; and a
   disconnected member is offered only after its `participant-rejoined`
-  arrives (`class-design-mesh`, `class-design-session`,
+  arrives (`class-design-mesh`, `class-design-session-handshake`,
   `class-design-session-uses`, message protocol, `ForwardedOffer`).
 - Until SC-09, the QR handshake participant forwards a newcomer's
   `JoinRequest` to the leader with no `to`, and each participant on its
@@ -624,7 +624,7 @@ links), ADR-0012 and ADR-0013 for the new components.
   `apps/test-app` or `packages/ui-kit`, and before each slice's merge.
 - Three design changes came after the code that needed them, with no review
   report of their own: `9ff8f13` (the heartbeat's epoch and three sets in
-  `class-design-session`), `ff6bf26` (the `Forwarded` note) and `b862360`
+  the former `class-design-session`), `ff6bf26` (the `Forwarded` note) and `b862360`
   (the session classes after `f0b3e62` and `8cc6a92`); the slice's
   implementation reviews read them. Main-level tests came in commits after
   their code: SC-19's integration test (`980940d`) after `f94343f`, and
@@ -1083,7 +1083,7 @@ has a generated test), ADR-0028 (every state).
   the state at the first message heard, before the merge, which flips the
   list and lets the group of one number an action.
 - The end of a relayed or refused forwarded handshake at a return or a
-  merge, already recorded in the design (`class-design-session`,
+  merge, already recorded in the design (`class-design-session-handshake`,
   `Forwarded`) and the message protocol (`ForwardedOffer`, and step 6 of
   Linking groups again) through `class-diagrams` and
   `architecture-and-adr`: this slice builds what slice 4 leaves out (a
