@@ -437,6 +437,11 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Message protocol, design and slice plan: one rule for a merge's kept
+  leader that vanishes: a device decided against its own branch abandons
+  the merge at the kept leader's silence, before any election and with no
+  `ResyncRequest` needed, then starts an epoch above the merge's; a
+  leader's own drop of a merge holds only before it decides.
 - Message protocol, design and slice plan, after the third review of 5c's
   design: a merge's repeat compares the epoch, leader and `lastSequence` of
   the summary merged, and the kept leader drops its record of a merge only

@@ -607,7 +607,9 @@ package "session (application service)" {
     Elections, epochs and catching up (message
     protocol, Epochs and leaders, Catching up).
     silenceOf, awayOf and leaveOf: if the member
-    is the leader it follows, its election starts.
+    is the leader it follows, its election starts;
+    silenceOf of a merge's keptLeader abandons the
+    merge first (Merge).
     It follows heldEpoch if its sender is heard,
     then passes heldEntries to the pipeline's
     entry. If not, with its page hidden (its
@@ -775,17 +777,22 @@ package "session (application service)" {
     in mergedIn gets its Snapshot again; whether it
     answered.
     No exit through the kept leader: decided against
-    its own group, with no merge Snapshot after at
-    least one ResyncRequest and nothing heard from
-    keptLeader for SILENCE_TIMEOUT (MeshRunner.
-    isHeard), the merge ends: the kept leader and
-    the decision forgotten, the pipeline's and the
-    host's mergeAbandoned, its own log kept; it is back in SC-23's state, and a
-    returner can read any participant's code again.
-    On the leader, a merge with a returner whose
-    returner and other group it no longer hears for
-    SILENCE_TIMEOUT ends, so that it answers busy no
-    longer (step 1).
+    its own group, with no merge Snapshot and nothing
+    heard from keptLeader for SILENCE_TIMEOUT
+    (MeshRunner.isHeard), ResyncRequest sent or not,
+    the merge ends before any election (silenceOf
+    abandons first): the kept leader and the
+    decision forgotten, the pipeline's and the host's
+    mergeAbandoned, its own log kept. Then its
+    election starts if it followed the merge's epoch,
+    or, leading its own group, it starts an epoch at
+    once; either epoch above the merge's (one above
+    knownEpoch, at least two above above). A
+    returner is back in SC-23's state and can read
+    any participant's code again. On the leader, a
+    merge not decided yet whose returner and other
+    group it no longer hears for SILENCE_TIMEOUT
+    ends, so that it answers busy no longer (step 1).
   end note
   class ActionPipeline {
     - keptAside : Envelope[*] {ordered}
