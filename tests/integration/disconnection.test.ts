@@ -1,6 +1,6 @@
 import { HEARTBEAT_INTERVAL, JOIN_RETRY, LINK_OPEN_TIMEOUT, SILENCE_TIMEOUT } from '@qrew/core';
 import { FakeWorld } from '@qrew/core/testing';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   code,
   comeBack,
@@ -10,6 +10,7 @@ import {
   fragment,
   join,
   read,
+  reload,
 } from './devices.ts';
 
 const NAMES = ['Ana', 'Ben', 'Chloe', 'Dan'];
@@ -341,5 +342,87 @@ describe('Disconnection and return', () => {
     await comeBack(world, ben, ana);
     expect(world.network.openLinks('Ben')).toHaveLength(2);
     expect(world.network.openLinks('Chloe')).toHaveLength(2);
+  });
+});
+
+describe('Page reload', () => {
+  it.each([
+    ['at most 256', 0],
+    ['more than 256', 257],
+  ])(
+    'SC-25: the messages a participant sends after its page reload reach the others, having sent %s before',
+    async (_, beats) => {
+      const world = new FakeWorld();
+      const [ana, before, chloe] = await sessionOf(world, 3);
+      if (ana === undefined || before === undefined || chloe === undefined)
+        throw new Error('devices');
+      // Ben's heartbeats: one each HEARTBEAT_INTERVAL.
+      await world.pass(beats * HEARTBEAT_INTERVAL);
+      const ben = reload(world, before, 'Ben', 21);
+      await ben.logic.resumeAfterReload();
+      expect(ben.shown().disconnected).toBe(true);
+      await comeBack(world, ben, ana);
+      ben.logic.proposeAction('after');
+      await world.settle();
+      await world.pass(2 * SILENCE_TIMEOUT);
+      for (const member of [ana, ben, chloe]) {
+        expect(appliedActions(member)).toEqual(['after']);
+        expect(listed(member)).toEqual([
+          ['Ana', true],
+          ['Chloe', true],
+          ['Ben', true],
+        ]);
+      }
+      expect(ben.logic.replica?.self).toEqual(before.logic.replica?.self);
+      expect(follows(ben, ana)).toBe(true);
+    },
+  );
+
+  it('DR-03, SC-25: a participant whose page reloads with a pending proposal keeps it and has it applied once after its return, with no "actions discarded"', async () => {
+    const world = new FakeWorld();
+    const [ana, before, chloe] = await sessionOf(world, 3, 2);
+    if (ana === undefined || before === undefined || chloe === undefined)
+      throw new Error('devices');
+    world.network.drop('Ben', 'Ana', ['ProposeAction']);
+    world.network.drop('Ben', 'Chloe', ['ProposeAction']);
+    before.logic.proposeAction('kept');
+    await world.settle();
+    const ben = reload(world, before, 'Ben', 21);
+    world.network.restore('Ben');
+    await ben.logic.resumeAfterReload();
+    // Alone below the app's minimum, its group of one numbers no action.
+    expect(follows(ben, ben)).toBe(true);
+    expect(ben.logic.replica?.pending?.payload).toBe('kept');
+    await world.pass(SILENCE_TIMEOUT + HEARTBEAT_INTERVAL);
+    await comeBack(world, ben, ana);
+    await world.pass(HEARTBEAT_INTERVAL);
+    for (const member of [ana, ben, chloe]) expect(appliedActions(member)).toEqual(['kept']);
+    expect(codes(ben)).not.toContain('actionsDiscarded');
+    expect(ben.logic.replica?.pending).toBeUndefined();
+  });
+
+  it('DR-10: a record that cannot be loaded after a reload counts as no saved session: the device joins as a newcomer, and the others keep its participant disconnected', async () => {
+    const world = new FakeWorld();
+    const [ana, before, chloe] = await sessionOf(world, 3);
+    if (ana === undefined || before === undefined || chloe === undefined)
+      throw new Error('devices');
+    const ben = reload(world, before, 'Ben', 21);
+    vi.spyOn(ben.ports.storage, 'load').mockRejectedValue(new Error('blocked'));
+    await ben.logic.resumeAfterReload();
+    expect(ben.shown().screen).toBe('shell');
+    expect(ben.logic.replica).toBeUndefined();
+    await world.pass(SILENCE_TIMEOUT + HEARTBEAT_INTERVAL);
+    for (const member of [ana, chloe]) {
+      expect(listed(member)).toEqual([
+        ['Ana', true],
+        ['Ben', false],
+        ['Chloe', true],
+      ]);
+    }
+    await join(world, chloe, ben, 'Ben');
+    expect(ben.logic.replica?.self).not.toEqual(before.logic.replica?.self);
+    // A new participant: the one before the reload keeps its place, disconnected.
+    expect(listed(ana)).toHaveLength(4);
+    expect(listed(ana)[1]).toEqual(['Ben', false]);
   });
 });

@@ -47,6 +47,29 @@ export function device(
   };
 }
 
+/**
+ * The device's page reloads (K5, SC-25): its links close, its old page stops,
+ * and a new session logic starts on new fakes with the same storage and the
+ * same app, a Random port of this seed standing for a new page's draw. The
+ * test calls resumeAfterReload, as the shell does at each page load.
+ */
+export function reload(world: FakeWorld, member: Device, name: string, seed: number): Device {
+  const fakes = world.reload(member, seed);
+  const app = new TestAppLogic(member.app.minParticipants, member.app.maxParticipants);
+  const logic = new SessionLogic(fakes.ports, [app], TEST_OFFER_PREFIX);
+  let shown: ViewState | undefined;
+  logic.subscribe({ changed: (state) => (shown = state) });
+  return {
+    ...fakes,
+    logic,
+    app,
+    shown: () => {
+      if (shown === undefined) throw new Error(`${name} shows nothing`);
+      return shown;
+    },
+  };
+}
+
 /** The code that a device shows. */
 export function code(shower: Device): string {
   const shown = shower.shown().code;
