@@ -477,6 +477,11 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Message protocol: the known cost of a summary sent while catching up,
+  the source of `GroupSeen`'s `leader` and `epoch` for each message, a
+  follower's `GroupSeen` on another leader's summary, the merge in K4's
+  budget and the lost `GroupSeen` accepted, and a group summary in the
+  Privacy table (design review of 5e, F9 to F11, F15).
 - Message protocol, design and slice plan: over the app's maximum after a
   merge, counted once the other group's departures apply, the kept leader
   names the refused members in its `EpochStarted` (`refused`), sent again
