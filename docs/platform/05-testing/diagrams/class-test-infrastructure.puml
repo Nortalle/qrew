@@ -1,0 +1,140 @@
+@startuml
+title As-is test infrastructure: the fakes and contract suites of @qrew/core/testing
+' Traces: SC-07, SC-09, SC-10, SC-11, SC-14, SC-19, SC-20, SC-22, SC-24, SC-25, SC-27, SC-28, K4, K5, DR-02, DR-03, DR-04
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam defaultFontName sans-serif
+skinparam nodesep 30
+skinparam ranksep 50
+hide empty members
+
+package "packages/core/src/testing (export @qrew/core/testing)" {
+  class FakeWorld {
+    + clock : FakeClock
+    + network : FakeNetwork
+    - pages : WeakMap<Ports, Page>
+    + device(name, seed, storage = MemoryStorage, publishesRealAddress = false) : FakeDevice
+    + reload(device : FakeDevice, seed) : FakeDevice
+    + settle() : Promise<void>
+    + pass(delay) : Promise<void>
+  }
+  interface FakeDevice {
+    + ports : Ports
+    + transport : FakeTransport
+    + camera : FakeCamera
+    + wakeLock : FakeWakeLock
+    + visibility : FakeVisibility
+    + feedback : FakeFeedback
+  }
+  class PageClock <<not exported>> {
+    - timers : Set<number>
+    - gone : boolean
+    + close() : void
+  }
+  class PageStorage <<not exported>> {
+    + storage : Storage
+    - gone : boolean
+    + close() : void
+  }
+  class FakeClock {
+    - time : number
+    - timers : Timer[]
+    + now() : number
+    + setTimer(delay, callback) : TimerId
+    + cancelTimer(timer) : void
+    + advance(delay) : void
+  }
+  class FakeNetwork {
+    - links : Map<number, Link>
+    - held, cut, silenced : Set<string>
+    - failing, failures : Map<string, LinkFailure>
+    - dropped : Dropped[]
+    + addDevice(name, publishesRealAddress) : FakeTransport
+    + holdInChecks(device) / stopHolding(device)
+    + failNext(device, reason)
+    + cutOff(device)
+    + silence(device) / restore(device)
+    + drop(from, to, types = all)
+    + carryAgain(one, other)
+    + reload(device)
+    + openLinks(device) : LinkId[]
+    + whyNotOpen(device, link) : LinkFailure
+    ~ offer() / answer() / complete() / send() / close()
+  }
+  class FakeTransport {
+    + name : string
+    + listener : TransportListener
+    + createOffer() / acceptOffer() / acceptAnswer()
+    + send() / close() / whyNotOpen()
+    + publishesRealAddress() / listen()
+  }
+  class FakeCamera {
+    + isRunning : boolean
+    + play(frames) / script(frames)
+    + slowStart(delay) / fail(reason)
+  }
+  class MemoryStorage {
+    + persistenceGranted : boolean
+    + persistenceRequests : number
+  }
+  class SeededRandom {
+    + bytes(count) : Uint8Array
+  }
+  class FakeVisibility {
+    + hide() / show()
+  }
+  class FakeWakeLock {
+    + held : boolean
+    + requests : number
+  }
+  class FakeFeedback {
+    + given : string[]
+  }
+  class "contract suites" as Contracts <<function>> {
+    + transportContract(name, makePair)
+    + cameraContract(name, scene)
+    + storageContract(name, make)
+    + clockContract(name, make)
+  }
+}
+
+FakeWorld *-- "1" FakeClock
+FakeWorld *-- "1" FakeNetwork
+FakeWorld *-- "*" PageClock : one per page load
+FakeWorld *-- "*" PageStorage : one per page load
+FakeWorld ..> FakeDevice : creates
+PageClock --> "1" FakeClock
+PageStorage --> "1" MemoryStorage : survives reloads
+FakeNetwork --> "1" FakeClock : delivers on\nsetTimer(0)
+FakeNetwork "1" -- "*" FakeTransport
+FakeCamera --> FakeClock
+FakeDevice --> FakeTransport
+FakeDevice --> FakeCamera
+FakeDevice --> FakeVisibility
+FakeDevice --> FakeWakeLock
+FakeDevice --> FakeFeedback
+FakeDevice ..> SeededRandom : ports.random
+FakeDevice ..> PageClock : ports.clock
+FakeDevice ..> PageStorage : ports.storage
+Contracts ..> FakeTransport : run on (unit)
+Contracts ..> FakeClock : run on (unit)
+Contracts ..> FakeCamera : run on (unit)
+Contracts ..> MemoryStorage : run on (unit)
+
+
+note right of FakeNetwork
+  Messages and link events wait for FakeClock.advance (delay 0).
+  drop keeps the link open and loses the messages of the given
+  types; silence loses everything both ways; holdInChecks and
+  cutOff keep links from opening; failNext sets whyNotOpen.
+  It never calls listener.linkFailed, which WebRtcTransport does.
+end note
+
+note bottom of FakeWorld
+  settle(): 50 turns of await + clock.advance(0).
+  reload(): closes the page's clock and storage,
+  closes its links, then device() again on the same
+  storage with a new seed (K5, SC-25).
+end note
+
+@enduml

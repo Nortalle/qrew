@@ -1,0 +1,88 @@
+@startuml
+title As-is integration test: a network split, then the links that stayed open carry messages again and the groups merge
+' Traces: SC-27, SC-28
+skinparam shadowing false
+skinparam defaultFontName sans-serif
+skinparam sequenceMessageAlign center
+skinparam BoxPadding 20
+hide footbox
+
+participant "test : network-split.test.ts" as T
+participant "devices.ts" as D
+participant "world : FakeWorld" as W
+participant "clock : FakeClock" as C
+participant "network : FakeNetwork" as N
+box "Group of Ana and Ben"
+  participant "anaLogic : SessionLogic" as A
+  participant "benLogic : SessionLogic" as B
+end box
+box "Group of Chloe and Dan"
+  participant "chloeLogic : SessionLogic" as CL
+  participant "danLogic : SessionLogic" as DN
+end box
+
+note over T, DN
+  Test: "SC-28: after a split, the links that stayed open carry messages again: each follower sends its leader
+  `GroupSeen`, the leaders exchange their summaries, one merge keeps one branch and every device follows its leader"
+  (tests/integration/network-split.test.ts, lines 196 to 225). Every message between devices goes through FakeNetwork
+  on a clock timer of 0 ms: nothing arrives until the test moves the FakeClock.
+end note
+
+T -> W : new FakeWorld()
+group sessionOf(world, 4), local to the test file
+  loop Ana, Ben, Chloe, Dan (seeds 1 to 4)
+    T -> D : device(world, name, seed, 1, 8)
+    D -> W : device(name, seed, new MemoryStorage(), false)
+    D --> T : Device { logic, app : TestAppLogic, shown() }
+  end
+  T -> A : createSession('test-app'); setDisplayName('Ana')
+  T -> W : settle()
+  loop Ben, Chloe, Dan
+    T -> D : join(world, ana, newcomer, name)
+    note right of D : inviteSomeone, joinFromOffer(fragment(code)),\nsetDisplayName, readACode, camera.play(codeRead)
+  end
+  T -> W : pass(HEARTBEAT_INTERVAL)
+end
+
+group split(world, ['Ana', 'Ben'], ['Chloe', 'Dan']), local to the test file
+  loop each pair across the groups
+    T -> N : drop(a, b); drop(b, a)
+  end
+end
+T -> W : pass(10_000)
+W -> C : advance(10_000)
+note over CL, DN : Heartbeats lost: Chloe is elected,\nepoch 2 for Chloe and Dan
+
+T -> B : proposeAction({ by: 'Ben' })
+T -> W : settle()
+note over A, B : Ana numbers Ben's action in epoch 1
+
+T -> D : typesReceived(ana, ben), (chloe, dan), (ben, chloe), (dan, ana)
+D -> A : vi.spyOn(receiver.logic, 'message')
+note right of D : one spy per receiver logs every envelope;\neach returned function filters by sender id
+
+loop 'Ana', 'Ben' x 'Chloe', 'Dan'
+  T -> N : carryAgain(one, other)
+end
+T -> W : pass(10_000)
+W -> C : advance(10_000)
+loop each timer due
+  C -> N : deliver a sent message (setTimer 0)
+  N ->> A : listener.message(link, bytes), to the receiver (spied)
+end
+note over A, DN
+  Ben and Dan send GroupSeen to their leaders, Ana and Chloe exchange GroupSummary,
+  the merge keeps Ana's branch (D-15): epoch 3, every device follows Ana.
+end note
+
+T -> D : fromBen(), fromDan(), fromChloe(), fromAna()
+D --> T : message types
+T -> T : expect GroupSeen from Ben and Dan,\nGroupSummary from Chloe and Ana
+loop member in ana, ben, chloe, dan (drawn on anaLogic)
+  T -> A : follows(member, ana): logic.replica.session.leader
+  T -> A : epochOf(member): logic.replica.session.epoch = 3
+  T -> A : appliedActions(member): shown().appState.actions = [{ by: 'Ben' }]
+  T -> A : listed(member): shown().participants all connected
+end
+note right of T : The checks read logic.replica, the domain\nstate, as well as the ViewState from shown().
+@enduml

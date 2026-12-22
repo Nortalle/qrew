@@ -1,0 +1,71 @@
+@startuml
+title As-is end-to-end harness step: "a network split separated Ana and Ben from Chloe and Dan", then the AfterStep screen checks
+' Traces: SC-28, K10
+skinparam shadowing false
+skinparam defaultFontName sans-serif
+skinparam sequenceMessageAlign center
+skinparam BoxPadding 20
+hide footbox
+
+box "Playwright test process (Node)"
+  participant "step : network-split.steps.ts" as S
+  participant "harness : Harness" as H
+  participant "hook : AfterStep\n(accessibility.steps.ts)" as K
+  participant "screen-checks.ts" as SC
+  participant "axe : AxeBuilder" as AX
+end box
+box "Browser: harness page (localhost:4174)"
+  participant "qrewHarness : HarnessApi\n(harness.ts)" as HA
+  participant "world : FakeWorld" as W
+  participant "frame : device.tsx\n(one iframe per device)" as F
+end box
+
+note over S, F
+  Step definition: Given('a network split separated {word} and {word} from {word} and {word}'),
+  tests/e2e/steps/network-split.steps.ts lines 25 to 35, used by the SC-28 scenario; the hook: tests/e2e/steps/accessibility.steps.ts line 17;
+  checkChangedFrames: tests/e2e/steps/screen-checks.ts. In the page, setInterval runs world.clock.advance(0) every 20 ms.
+end note
+
+S -> H : split(['Ana', 'Ben'], ['Chloe', 'Dan'])
+H -> HA : page.evaluate: split(one, other)
+loop each a in one, b in other
+  HA -> W : network.drop(a, b); network.drop(b, a)
+end
+H -> H : splits.push([one, other])
+S -> H : pass(10_000)
+H -> HA : page.evaluate: pass(10_000)
+HA -> W : clock.advance(10_000)
+note right of W : Chloe's group elects Chloe;\nthe frames re-render
+loop expect.poll until leader = self
+  S -> H : state('Chloe')
+  H -> HA : page.evaluate: state('Chloe')
+  HA -> F : inspect() (registered by the frame)
+  F --> HA : DeviceState { self, leader, epoch, participants, code }
+  HA --> S : DeviceState
+end
+
+== AfterStep, after every step ==
+K -> SC : checkChangedFrames(page, harness)
+loop each name in harness.names
+  SC -> F : frame.evaluate(look): data-screen, role=status texts\n(numbered text nodes), focus or window.qrewLastFocused
+  F --> SC : Seen { screen, status, focus }
+  alt same screen and same status as the last check
+    SC -> SC : skip this frame
+  else first look, or a new screen (sameScreen() false)
+    loop expect.poll
+      SC -> F : look(frame).focus
+      F --> SC : must match /^H1#/
+    end
+  else status changed (here: Chloe and Dan shown disconnected)
+    SC -> SC : expect focus = last focus,\nunless focusCheckedOn = name
+  end
+  SC -> SC : seen.set(name, now)
+  SC -> AX : include(iframe[name=...]).withTags(K10's 5 tags).analyze()
+  AX -> F : run axe-core in the frame
+  AX --> SC : results
+  opt results.incomplete not empty
+    SC -> SC : test.info().attach(axe incomplete)
+  end
+  SC -> SC : expect(results.violations) = []
+end
+@enduml

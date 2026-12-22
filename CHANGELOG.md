@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- As-is test diagrams in `docs/platform/05-testing/diagrams/`: test levels
+  and CI jobs, dependency rules between test and production code, the fakes,
+  the device helpers, the end-to-end harness, an integration test of a split
+  and a merge, and an end-to-end step with its frame and focus checks.
 - The app contract's `participantsChanged`: once the app has started,
   every replica tells the app, in the leader's order, of each participant
   who joins, comes back, is disconnected or leaves, with that participant

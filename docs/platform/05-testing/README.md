@@ -583,3 +583,43 @@ page, the manifest and the icons, the service worker precaches 8 files,
 manifest twice, with the same revision). That is far below Workbox's limit of
 2 MiB for one precached file, and one download on the first visit; React
 stays. Later slices keep the build's report in view.
+
+## As-is test structure
+
+What the test code does today, drawn from the code rather than from this
+strategy: the input for a refactoring.
+
+![As-is test levels](diagrams/component-test-levels.svg)
+
+The Vitest and Playwright projects, what each runs against, and the CI jobs
+that run them.
+
+![As-is test dependency rules](diagrams/component-test-dependency-rules.svg)
+
+The imports between test code and production code, and which rules
+dependency-cruiser enforces and which are conventions only.
+
+![As-is test fakes](diagrams/class-test-infrastructure.svg)
+
+The fakes and contract suites of `@qrew/core/testing`, and how `FakeWorld`
+ties them together for each device and page load.
+
+![As-is device helpers](diagrams/class-test-device-helpers.svg)
+
+The device helpers of the unit tests (`test-device.ts`) and of the
+integration tests (`devices.ts`), and the helpers each test file redefines.
+
+![As-is end-to-end harness](diagrams/class-test-e2e-harness.svg)
+
+The harness page, the steps' `Harness` fixture, the screen checks, the
+end-to-end selection and the matrix check.
+
+![As-is integration test of a split and a merge](diagrams/sequence-integration-split-merge.svg)
+
+One integration test of `network-split.test.ts`: the test drives the
+`FakeWorld`, drops and carries messages, moves the clock and asserts.
+
+![As-is end-to-end harness step](diagrams/sequence-e2e-harness-step.svg)
+
+One harness step, a network split, then the `AfterStep` hook's focus and
+axe-core checks of every frame that changed.

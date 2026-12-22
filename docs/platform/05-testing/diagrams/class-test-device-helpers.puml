@@ -1,0 +1,102 @@
+@startuml
+title As-is test infrastructure: the device helpers of the unit tests (test-device.ts) and of the integration tests (devices.ts)
+' Traces: SC-07, SC-12, SC-18, SC-19, SC-22, SC-24, SC-25, SC-27, SC-28, K3, K4, K5
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam defaultFontName sans-serif
+skinparam nodesep 40
+skinparam ranksep 60
+hide empty members
+
+package "@qrew/core/testing" {
+  class FakeWorld {
+    + device(...) : FakeDevice
+    + reload(device, seed) : FakeDevice
+    + settle() / pass(delay)
+  }
+  interface FakeDevice
+}
+
+package "@qrew/core" {
+  class SessionLogic
+}
+
+package "packages/core/src/testing (not exported)" {
+  class "test-device.ts" as TestDeviceTs <<module>> {
+    + listApp : AppContract
+    + deviceIn(world, name, seed, apps = [listApp], storage, publishesRealAddress) : TestDevice
+    + reloadIn(world, device, seed, apps = [listApp]) : TestDevice
+    + testDevice(storage, seed = 7) : TestDevice
+    + codeOf(device) : string
+    + sessionOf(creator, name) : TestDevice
+    + joinThrough(participant, newcomer, name)
+  }
+  interface TestDevice {
+    + logic : SessionLogic
+    + shown() : ViewState | undefined
+    + settle() : Promise<void>
+  }
+}
+
+package "packages/core/src/session" {
+  class "<module>.test.ts" as UnitTests <<test file>>
+}
+
+package "tests/integration" {
+  class "devices.ts" as DevicesTs <<module>> {
+    - receivedBy : WeakMap<Device, log>
+    + device(world, name, seed, min = 1, max = 8, publishesRealAddress = false, refused = []) : Device
+    + reload(world, member, name, seed) : Device
+    + code(shower) : string
+    + read(world, reader, text)
+    + fragment(url) : string
+    + join(world, participant, newcomer, name)
+    + typesReceived(receiver, sender) : () => string[]
+    + disconnect(world, member, name)
+    + comeBack(world, returner, participant)
+  }
+  interface Device {
+    + logic : SessionLogic
+    + app : TestAppLogic
+    + shown() : ViewState
+  }
+  class "<area>.test.ts" as AreaTests <<test file>>
+}
+
+TestDevice --|> FakeDevice
+Device --|> FakeDevice
+TestDevice --> "1" SessionLogic
+Device --> "1" SessionLogic
+TestDeviceTs ..> FakeWorld
+TestDeviceTs ..> TestDevice : creates
+UnitTests ..> TestDeviceTs
+DevicesTs ..> FakeWorld
+DevicesTs ..> Device : creates
+AreaTests ..> DevicesTs
+AreaTests ..> FakeWorld : new FakeWorld()\nper test
+
+note bottom of DevicesTs
+  A near copy of test-device.ts: deviceIn / reloadIn, codeOf / code,
+  joinThrough / join, with the test app instead of listApp.
+  reload() keeps min and max but drops the refused actions.
+  typesReceived spies on logic.message (vi.spyOn).
+  disconnect() closes the open links, then passes
+  SILENCE_TIMEOUT + 2 HEARTBEAT_INTERVAL.
+  Network calls take the device's name, logic calls its Device:
+  disconnect and reload take both.
+end note
+
+note right of AreaTests
+  Local helpers, redefined per file: sessionOf (3 files),
+  joinedInThatOrder, participants, anasSession; appliedActions
+  (4 files); follows / leads, listed, epochOf, idOf; split,
+  onArrival, ownSummaries, envelopesSentBy.
+  Assertions read logic.replica (session.leader, log, epoch)
+  as well as shown(): 58 reads across five files.
+end note
+note top of UnitTests
+  Besides the helpers, they inject hand-encoded envelopes
+  through logic.message (53 calls in mesh-runner.test.ts)
+  and call port callbacks such as logic.linkFailed directly.
+end note
+@enduml

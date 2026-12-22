@@ -1,0 +1,155 @@
+@startuml
+title As-is end-to-end test infrastructure: the harness page, the steps' Harness, the screen checks, the selection and the matrix check
+' Traces: SC-07, SC-19, SC-22, SC-24, SC-25, SC-27, SC-28, SC-37, K3, K5, K10, ADR-0027
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam defaultFontName sans-serif
+skinparam nodesep 35
+skinparam ranksep 60
+hide empty members
+
+package "tests/e2e/harness (parent page, vite :4174)" {
+  interface HarnessApi <<window.qrewHarness>> {
+    + addDevice(name, setup, url?)
+    + setApp(name, setup) : Promise<void>
+    + reload(name) : Promise<void>
+    + state(name) : DeviceState
+    + play(name, frames) / slowCameraStart / cameraRunning / failCamera
+    + failNextLink() / holdInChecks() / cutOff() / silence()
+    + split(one[], other[]) / carryAgain(one, other)
+    + disconnect(name) / openLinks(name) : number
+    + feedback(name) : string[]
+    + pass(delay)
+  }
+  class "harness.ts" as HarnessTs <<module>> {
+    - world : FakeWorld
+    - devices : Map<string, Device>
+    - nextSeed = 100
+    - TICK = 20 ms, REGISTER_TIMEOUT = 15 s
+    - frameOf(name, url) : HTMLIFrameElement
+    - reopen(name, device) : Promise<void>
+  }
+  interface DeviceLink <<window.qrewDevices>> {
+    + setup(name) : DeviceSetup
+    + ports(name) : Ports
+    + register(name, inspect)
+  }
+  class "device.tsx" as DeviceTsx <<test composition root>>
+  class DeviceState <<data>> {
+    + self?, leader? : string
+    + epoch? : number
+    + participants : {id, displayName}[]
+    + code? : string
+  }
+}
+
+package "tests/e2e/steps" {
+  class Harness <<fixture>> {
+    + page : Page
+    + names : string[]
+    + silenced, left, refused, incompatible : string[]
+    + splits : [string[], string[]][]
+    + selfBefore, focusBefore, cameraFailures : Map
+    + codes : string[]
+    + setup : DeviceSetup
+    + scanner?, explainer? : string
+    + epochBefore? : number
+    + open(name, url?) : FrameLocator
+    + useApp / setBrowserLanguages / reload(name)
+    + device(name) : FrameLocator
+    + state(name) : Promise<DeviceState>
+    + split(one, other) / meetAcrossSplit(one, other)
+    + silence / disconnect / cameBack(name)
+    + heard : string[] {derived}
+    + pass(delay) / openLinks(name) / ...
+  }
+  class "screen-checks.ts" as ScreenChecks <<module>> {
+    - seen : WeakMap<Page, Map<name, Seen>>
+    - look(frame) : Seen
+    - sameScreen(last, now) : boolean
+    + checkChangedFrames(page, harness, {focusCheckedOn?})
+    + forgetFrame(page, name)
+    + focusMovedBy(page, name) : string
+    + focusOf(page, name) : string
+  }
+  class "handshake.ts" as HandshakeTs <<module>> {
+    + CONTROLS, SESSION_SCREENS
+    + reach(page, harness, name, screen)
+    + codeOf / readCode / createSession / invite
+    + showOffer / openOffer / scanOffer / showAnswer
+    + aimAtAnswer / readAnswer / join / listedNames
+  }
+  class "actions.ts" as ActionsTs <<module>> {
+    + appArea(device) / listedActions(device)
+    + proposeAtOnce(page, harness, names)
+  }
+  class "<feature>.steps.ts" as Steps <<step definitions>>
+  class "accessibility.steps.ts" as A11ySteps <<step definitions>> {
+    AfterStep(checkChangedFrames)
+  }
+}
+
+package "tests/e2e" {
+  class "selection.ts" as Selection <<module>> {
+    + WRITTEN : string[] (29 IDs)
+    + DESKTOP : string[] (6 IDs)
+  }
+  class "criteria/*.spec.ts,\nrules/harness/*.spec.ts" as Specs <<Playwright test>>
+}
+
+class "check-traceability.mjs" as Trace <<script>> {
+    - rows(matrix)
+    - titleCitations()
+    - featureTags()
+}
+note right of Trace
+  Fails when: a written row with a test file is cited by no test
+  title (and by no selected feature tag); a written feature row is
+  not in WRITTEN; a test title cites an ID that no row has; a WRITTEN
+  ID is not written or not tagged; a DESKTOP ID is not in WRITTEN.
+  It never checks that the cited test is in the file the row names,
+  nor the test titles that the row quotes.
+end note
+class "playwright.config.ts" as PwConfig <<config>>
+
+HarnessTs ..|> HarnessApi
+HarnessTs ..|> DeviceLink
+HarnessTs "1" *-- "*" DeviceTsx : one iframe\nper device
+DeviceTsx ..> DeviceLink : window.parent
+DeviceTsx ..> DeviceState : register(inspect)
+HarnessApi ..> DeviceState
+Harness ..> HarnessApi : page.evaluate
+Steps ..> Harness
+Steps ..> HandshakeTs
+Steps ..> ActionsTs
+Steps ..> ScreenChecks : forgetFrame,\ncheckChangedFrames
+A11ySteps ..> ScreenChecks
+HandshakeTs ..> ScreenChecks : reach() checks
+ActionsTs ..> Harness
+Specs ..> Harness : own base.extend\n(4 copies)
+Specs ..> HandshakeTs
+Specs ..> ScreenChecks : called by hand
+PwConfig ..> Selection : tags, grep
+Trace ..> Selection
+
+note bottom of ScreenChecks
+  look(frame): the data-screen, every role=status text with a number
+  per text node, and the focus (window.qrewLastFocused when the frame
+  lost the page's focus). For each frame whose screen or status changed:
+  a new screen: poll until the focus is on an H1; a status change:
+  focus kept, unless focusCheckedOn names the device; then axe-core
+  with K10's five tags, violations must be empty.
+end note
+
+note bottom of Harness
+  Keeps its own record of the scenario (silenced, left, refused,
+  splits...) beside the harness's world: heard derives from it,
+  so a step that forgets to update it misleads later steps.
+end note
+
+note top of HarnessTs
+  setInterval(clock.advance(0), 20 ms) delivers what is due;
+  only pass() moves the time. reload and setApp insert a new
+  iframe at the same URL and wait for register().
+end note
+@enduml

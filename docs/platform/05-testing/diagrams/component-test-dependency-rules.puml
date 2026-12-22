@@ -1,0 +1,67 @@
+@startuml
+title As-is dependencies between test code and production code: which are enforced and which are conventions
+' Traces: DR-13, ADR-0024, ADR-0027, ADR-0029
+skinparam componentStyle uml2
+skinparam shadowing false
+skinparam defaultFontName sans-serif
+skinparam nodesep 40
+skinparam ranksep 80
+
+package "Test code outside the packages (tests/)" as TestsPkg {
+  component "tests/integration\n(*.test.ts, devices.ts)" as TInt
+  component "tests/e2e/steps,\ncriteria, rules/harness" as TSteps
+  component "tests/e2e/harness\n(harness.ts, device.tsx)" as THarness
+  component "tests/e2e/shipped\n(real-link.ts page, specs)" as TShipped
+}
+
+package "apps" as AppsPkg {
+  component "@qrew/test-app\n(logic, view)" as TestApp
+  component "@qrew/shell: adapters,\nscreens, apps, main.tsx" as Shell
+  component "apps/shell/src/adapters/*.test.ts\n(adapter tests)" as ShellTests
+}
+
+package "packages/core" as CorePkg {
+  component "@qrew/core (main export):\ndomain, protocol, ports,\nsession logic" as CoreMain
+  component "@qrew/core/testing:\nfakes, contract suites" as CoreTesting
+  component "src/testing/test-device.ts\n(not exported)" as TestDevice
+  component "co-located *.test.ts\n(domain, protocol, session)" as CoreTests
+}
+
+TInt ..> TestApp : TestAppLogic
+TInt ..> CoreMain : SessionLogic, constants
+TInt ..> CoreTesting : FakeWorld, MemoryStorage
+TSteps ..> THarness : HarnessApi types,\nwindow.qrewHarness
+TSteps ..> CoreMain : constants, types
+THarness ..> TestApp
+THarness ..> Shell : adapters, screens, apps
+THarness ..> CoreTesting : FakeWorld
+TShipped ..> Shell : WebRtcTransport
+TShipped ..> CoreMain : connection data codec
+ShellTests ..> CoreTesting : contract suites
+CoreTests ..> TestDevice : relative
+CoreTests ..> CoreTesting : relative
+TestDevice ..> CoreTesting
+
+CoreTests .[#red].> TestApp : <<forbidden>> packages-not-apps\n(enforced, depcruise)
+Shell .[#gray].> CoreTesting : <<not forbidden>>\nno rule
+
+legend bottom left
+  <b>Enforced</b> by depcruise (.dependency-cruiser.cjs, in npm run lint):
+  - packages-not-apps covers tests too: test-device.ts defines its own listApp;
+  - domain-imports-nothing exempts *.test.ts; protocol-not-session-ports-react,
+    ports-import-nothing and core-not-react apply to test files as well;
+  - not-to-unresolvable with the packages' "exports" maps: by package name, a test
+    reaches only @qrew/core, @qrew/core/testing and the shell's five exports;
+    a relative path into another package is not checked.
+  check-dependency-rules.mjs proves that three rules catch a sample (ADR-0024).
+
+  <b>Conventions only</b>, no rule:
+  - no depcruise rule starts from tests/: tests/** may import anything that resolves;
+  - nothing stops production code (the shell, main.tsx) from importing
+    @qrew/core/testing, exported beside the main entry, whose contract suites import vitest;
+  - placement and naming (<module>.test.ts beside its module, <area>.test.ts) are kept
+    by the vitest include globs only.
+  <b>Checked</b> by check-traceability.mjs (CI, e2e chromium job): matrix rows, test titles'
+  IDs, feature tags and selection.ts agree (class-test-e2e-harness).
+endlegend
+@enduml

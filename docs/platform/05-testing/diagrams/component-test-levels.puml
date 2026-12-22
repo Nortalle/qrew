@@ -1,0 +1,77 @@
+@startuml
+title As-is test levels: the runners, their projects, what each exercises, and the CI jobs that run them
+' Traces: K2, K3, K4, K5, K6, K10, C4, DR-13, ADR-0016, ADR-0025, ADR-0027
+skinparam componentStyle uml2
+skinparam shadowing false
+skinparam defaultFontName sans-serif
+skinparam nodesep 25
+skinparam ranksep 60
+left to right direction
+
+package "CI: .github/workflows/ci.yml" as CI {
+  component "job test: npm test\n1. unit + integration (v8 coverage)\n2. adapter" as JobTest
+  component "job e2e (chromium)\nthen check-traceability.mjs" as JobE2eC
+  component "job e2e (firefox)" as JobE2eF
+  component "job e2e (webkit)" as JobE2eW
+  component "job deployed-checks\n(after deploy, main only)" as JobDeployed
+  component "job lint: no test runner\n(oxlint, depcruise,\ncheck-dependency-rules.mjs;\nsee component-test-dependency-rules)" as JobLint
+}
+
+package "Vitest: vitest.config.ts (retry 0)" as Vitest {
+  component "project unit (Node)\npackages/*/src/**/*.test.ts\napps/*/src/**/*.test.ts\ntests/unit/**/*.test.ts (none today)" as Unit
+  component "project integration (Node)\ntests/integration/*.test.ts" as Integration
+  component "project adapter (browser mode:\nChromium, Firefox, WebKit)\napps/shell/src/adapters/**\napps/shell/src/i18n/**/*.test.tsx\npackages/ui-kit/src/**/*.test.tsx" as Adapter
+}
+
+package "Playwright: playwright.config.ts (retries 0)" as PW {
+  component "harness-chromium / -firefox / -webkit\nbddgen specs of features/platform,\ntags of selection.ts WRITTEN" as PHarness
+  component "desktop (Chromium)\ntags of selection.ts DESKTOP,\n1280 x 800 frames" as PDesktop
+  component "criteria-chromium / -firefox / -webkit\ntests/e2e/criteria" as PCriteria
+  component "rules-harness-chromium\ntests/e2e/rules/harness" as PRulesH
+  component "rules-chromium\ntests/e2e/rules (harness/ ignored)" as PRules
+  component "shipped (Chromium, fake camera)\nk2-own-origin, offline, update" as PShipped
+  component "real-link-chromium\nreal-link.spec.ts" as PRealLink
+  component "deployed: only when\nQREW_DEPLOYED_URL is set" as PDeployed
+}
+
+package "What the tests run against" as SUT {
+  component "Domain, protocol\n(branches: 100 % threshold)" as DomProto
+  component "Session logic on fakes\n(FakeWorld, @qrew/core/testing)" as LogicFakes
+  component "Browser adapters (real APIs);\nWebRtcTransport's contract\nin Chromium only" as Adapters
+  component "UI kit, Localization\n(rendered alone)" as UiKit
+  component "End-to-end harness, vite :4174\none iframe per device,\nthe fakes in the parent page" as Harness
+  component "Shipped build, vite :4173/qrew/" as Shipped
+  component "Real-link test page, vite :4175\nWebRtcTransport and the codec" as RealLink
+  component "Deployed site\n(GitHub Pages, HTTPS)" as Deployed
+}
+
+JobTest --> Unit
+JobTest --> Integration
+JobTest --> Adapter
+JobE2eC --> PHarness
+JobE2eC --> PDesktop
+JobE2eC --> PCriteria
+JobE2eC --> PRulesH
+JobE2eC --> PRules
+JobE2eC --> PShipped
+JobE2eC --> PRealLink
+JobE2eF --> PHarness
+JobE2eF --> PCriteria
+JobE2eW --> PHarness
+JobE2eW --> PCriteria
+JobDeployed --> PDeployed
+
+Unit ..> DomProto : exercises
+Unit ..> LogicFakes : one device\n+ listApp
+Integration ..> LogicFakes : 1 to 9 devices\n+ the test app
+Adapter ..> Adapters : contract suites
+Adapter ..> UiKit
+PHarness ..> Harness
+PDesktop ..> Harness
+PCriteria ..> Harness
+PRulesH ..> Harness
+PRules ..> Shipped
+PShipped ..> Shipped
+PRealLink ..> RealLink
+PDeployed ..> Deployed
+@enduml
