@@ -474,6 +474,14 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 - The Session API's `dismissMessage(id)` removes a status message that
   stays until dismissed, by its identifier, the others kept: the actions
   discarded by a merge or lost in a resync (SC-28, DR-03).
+- A group summary lists its `members`, each with its display name and
+  whether it publishes a local address, and names its merge partner in
+  `to`; D-15 counts the `members`, and the kept leader readmits the other
+  summary's members (`Session.mergeAdmission`), which replace the guess
+  from the members heard. A `Heartbeat` may name a leader's partner in
+  `merging`, an `EpochStarted` names the members refused over the app's
+  maximum in `refused`, and the new `GroupSeen` message carries a leader
+  and its epoch (SC-28).
 
 ### Changed
 

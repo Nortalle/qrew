@@ -241,8 +241,10 @@ describe('MeshRunner', () => {
     const { mesh, received, sent } = anasMeshWith(ben, chloe, dan);
     mesh.message({ value: 1 }, linkState(ben, [ana, dan], 1));
     sent.mockClear();
+    const displayName = DisplayName.of('Ben');
+    if (displayName === undefined) throw new Error('expected a display name');
     const group = {
-      size: 1,
+      members: [{ participant: ben, displayName, realAddress: false }],
       epoch: Epoch.FIRST,
       leader: ben,
       lastSequence: 1,

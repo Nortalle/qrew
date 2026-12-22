@@ -4,13 +4,15 @@ import type { GroupSummary } from './group-summary.ts';
 export const Branches = {
   /**
    * The branch that two groups keep when they are linked again (D-15): the
-   * group with more participants, then the later last action entry (higher
-   * epoch number, then higher sequence number; none last), so that an epoch
-   * that numbered no action never discards the other group's actions, then
-   * the higher epoch, then the leader with the smaller identifier.
+   * group with more participants (more members), then the later last
+   * action entry (higher epoch number, then higher sequence number; none
+   * last), so that an epoch that numbered no action never discards the
+   * other group's actions, then the higher epoch, then the leader with the
+   * smaller identifier.
    */
   chooseKeptBranch(a: GroupSummary, b: GroupSummary): GroupSummary {
-    if (a.size !== b.size) return a.size > b.size ? a : b;
+    const [sizeA, sizeB] = [a.members.length, b.members.length];
+    if (sizeA !== sizeB) return sizeA > sizeB ? a : b;
     if (a.lastAction === undefined || b.lastAction === undefined) {
       if (a.lastAction !== b.lastAction) return a.lastAction === undefined ? b : a;
     } else if (!a.lastAction.equals(b.lastAction)) {

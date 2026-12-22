@@ -152,7 +152,7 @@ const EPOCH_STARTED = {
   ...ENVELOPE,
   e: 2,
   t: 'EpochStarted',
-  body: { members: [BEN, ANA], lastSequence: 4, lastEntryEpoch: FIRST },
+  body: { members: [BEN, ANA], refused: [], lastSequence: 4, lastEntryEpoch: FIRST },
 };
 const EPOCH_ACK = {
   ...ENVELOPE,
@@ -794,7 +794,7 @@ describe('SC-22, SC-24: entries of a member disconnected and of a member that ca
 
 describe('SC-24, SC-28: a returning participant and its group summary', () => {
   const GROUP = {
-    size: 1,
+    members: [{ participant: BEN, displayName: 'Ben', realAddress: false }],
     epoch: 2,
     leader: BEN,
     lastSequence: 4,
@@ -836,9 +836,99 @@ describe('SC-24, SC-28: a returning participant and its group summary', () => {
     const message = decoded(summary);
     if (message instanceof Invalid || message.t !== 'GroupSummary')
       throw new Error('expected a GroupSummary');
-    expect(message.body.size).toBe(1);
+    expect(message.body.members.map(({ participant }) => participant.compare(ben))).toEqual([0]);
     expect(message.body.leader.compare(ben)).toBe(0);
-    expect(decoded(changed(summary, 'body.size', 9))).toBeInstanceOf(Invalid);
+  });
+
+  /** Ben, then count − 1 other members of a group summary. */
+  const groupMembers = (count: number) => [
+    GROUP.members[0],
+    ...members(count)
+      .slice(1)
+      .map((member) => ({
+        participant: member?.id,
+        displayName: member?.displayName,
+        realAddress: true,
+      })),
+  ];
+  const SUMMARY = { ...ENVELOPE, t: 'GroupSummary', body: GROUP };
+
+  it("SC-28: a `GroupSummary`'s `members`, each `{participant, displayName, realAddress}`, round trip in order; its `to`, present or none, round trips (Group summary)", () => {
+    const three = changed(SUMMARY, 'body.members', groupMembers(3).toReversed());
+    expect(reEncoded(three)).toEqual(three);
+    const message = decoded(three);
+    if (message instanceof Invalid || message.t !== 'GroupSummary')
+      throw new Error('expected a GroupSummary');
+    expect(message.body.members.map(({ displayName }) => displayName.text)).toEqual([
+      'Participant 2',
+      'Participant 1',
+      'Ben',
+    ]);
+    expect(message.body.members.map(({ realAddress }) => realAddress)).toEqual([true, true, false]);
+    expect(message.body.to).toBeUndefined();
+    const to = changed(SUMMARY, 'body.to', ANA);
+    expect(reEncoded(to)).toEqual(to);
+    const named = decoded(to);
+    if (named instanceof Invalid || named.t !== 'GroupSummary')
+      throw new Error('expected a GroupSummary');
+    expect(named.body.to?.compare(ana)).toBe(0);
+    const eight = changed(SUMMARY, 'body.members', groupMembers(8));
+    expect(reEncoded(eight)).toEqual(eight);
+  });
+
+  it.each([
+    ['no `members`', 'body.members', []],
+    ['more than 8 `members`', 'body.members', groupMembers(9)],
+    ['an identifier twice', 'body.members', [GROUP.members[0], GROUP.members[0]]],
+    ['`members` that do not hold its `leader`', 'body.leader', ANA],
+    ['a display name over 32 code points', 'body.members.0.displayName', '😀'.repeat(33)],
+    ['a member without `realAddress`', 'body.members.0.realAddress', undefined],
+    ['a `to` equal to its `leader`', 'body.to', BEN],
+  ])('SC-28: refuses a `GroupSummary` with %s', (_, path, value) => {
+    expect(decoded(changed(SUMMARY, path, value))).toBeInstanceOf(Invalid);
+  });
+
+  it("SC-28: a `Heartbeat`'s `merging`, present or none, round trips; an `EpochStarted`'s `refused`, empty or up to 7, round trips", () => {
+    expect(reEncoded(HEARTBEAT)).toEqual(HEARTBEAT);
+    const merging = changed(HEARTBEAT, 'body.merging', BEN);
+    expect(reEncoded(merging)).toEqual(merging);
+    const heartbeat = decoded(merging);
+    if (heartbeat instanceof Invalid || heartbeat.t !== 'Heartbeat')
+      throw new Error('expected a Heartbeat');
+    expect(heartbeat.body.merging?.compare(ben)).toBe(0);
+    expect(decoded(changed(HEARTBEAT, 'body.merging', 'Ben'))).toBeInstanceOf(Invalid);
+    const seven = members(8)
+      .slice(1)
+      .map((member) => member?.id);
+    const refused = changed(EPOCH_STARTED, 'body.refused', seven);
+    expect(reEncoded(refused)).toEqual(refused);
+    const started = decoded(refused);
+    if (started instanceof Invalid || started.t !== 'EpochStarted')
+      throw new Error('expected an EpochStarted');
+    expect(started.body.refused).toHaveLength(7);
+    expect(decoded(changed(EPOCH_STARTED, 'body.refused', [...seven, BEN]))).toBeInstanceOf(
+      Invalid,
+    );
+    expect(decoded(changed(EPOCH_STARTED, 'body.refused', undefined))).toBeInstanceOf(Invalid);
+  });
+
+  const GROUP_SEEN = { ...ENVELOPE, to: ANA, t: 'GroupSeen', body: { leader: BEN, epoch: 3 } };
+
+  it('SC-28: a `GroupSeen` `{leader, epoch}` round trips', () => {
+    expect(reEncoded(GROUP_SEEN)).toEqual(GROUP_SEEN);
+    const message = decoded(GROUP_SEEN);
+    if (message instanceof Invalid || message.t !== 'GroupSeen')
+      throw new Error('expected a GroupSeen');
+    expect(message.body.leader.compare(ben)).toBe(0);
+    expect(message.body.epoch.number).toBe(3);
+  });
+
+  it.each([
+    ['without `leader`', 'body.leader', undefined],
+    ['with an epoch of 0', 'body.epoch', 0],
+    ['with an epoch that is not an integer', 'body.epoch', 1.5],
+  ])('SC-28: refuses a `GroupSeen` %s', (_, path, value) => {
+    expect(decoded(changed(GROUP_SEEN, path, value))).toBeInstanceOf(Invalid);
   });
 
   it("round trips a `Welcome`'s and a `Snapshot`'s `lastAction`, present or none, and refuses one without it", () => {
@@ -859,7 +949,7 @@ describe('SC-24, SC-28: a returning participant and its group summary', () => {
 
   it.each([
     ['a rejoin without group', changed(REJOIN, 'body.group', undefined)],
-    ['a group size of 0', changed(REJOIN, 'body.group.size', 0)],
+    ['a group with no members', changed(REJOIN, 'body.group.members', [])],
     [
       'a lastAction without its entry epoch',
       changed(REJOIN, 'body.group.lastAction.epoch', undefined),

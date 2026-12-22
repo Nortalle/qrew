@@ -119,7 +119,7 @@ function epochStarted(members: readonly TestDevice[], creator: TestDevice): Mess
   const { n, entryEpoch } = LogPoint.start(idOf(creator));
   return {
     t: 'EpochStarted',
-    body: { members: members.map(idOf), lastSequence: n, lastEntryEpoch: entryEpoch },
+    body: { members: members.map(idOf), refused: [], lastSequence: n, lastEntryEpoch: entryEpoch },
   };
 }
 

@@ -4,7 +4,7 @@ import { DisplayName } from '../domain/display-name.ts';
 import type { Entry, EpochStart } from '../domain/entry.ts';
 import { EntryEpoch } from '../domain/entry-epoch.ts';
 import { Epoch } from '../domain/epoch.ts';
-import type { GroupSummary } from '../domain/group-summary.ts';
+import type { GroupMember, GroupSummary } from '../domain/group-summary.ts';
 import { LogPoint } from '../domain/log-point.ts';
 import { Participant } from '../domain/participant.ts';
 import { ParticipantId } from '../domain/participant-id.ts';
@@ -77,13 +77,26 @@ export interface HeartbeatBody {
   readonly leader: ParticipantId;
   readonly lastSequence: number;
   readonly lastEntryEpoch: EntryEpoch;
+  /** From a leader with a merge under way, its partner, until that merge ends or is dropped (SC-28). */
+  readonly merging?: ParticipantId;
 }
 
-/** A new leader's epoch: the participants it ranked, and its last entry (SC-19). */
+/**
+ * A new leader's epoch: the participants it ranked, and its last entry
+ * (SC-19); after a merge, the members of the other summary refused over the
+ * app's maximum (SC-28), empty otherwise.
+ */
 export interface EpochStartedBody {
   readonly members: readonly ParticipantId[];
+  readonly refused: readonly ParticipantId[];
   readonly lastSequence: number;
   readonly lastEntryEpoch: EntryEpoch;
+}
+
+/** A follower tells its leader that two groups meet: the other group's leader and its epoch (SC-28). */
+export interface GroupSeenBody {
+  readonly leader: ParticipantId;
+  readonly epoch: Epoch;
 }
 
 /**
@@ -133,7 +146,8 @@ export type Message =
   | { readonly t: 'Entries'; readonly body: EntriesBody }
   | { readonly t: 'ResyncRequest'; readonly body: LastEntryBody }
   | { readonly t: 'Snapshot'; readonly body: Snapshot }
-  | { readonly t: 'GroupSummary'; readonly body: GroupSummary };
+  | { readonly t: 'GroupSummary'; readonly body: GroupSummary }
+  | { readonly t: 'GroupSeen'; readonly body: GroupSeenBody };
 
 /** A data channel message (message protocol, Envelope). */
 export type Envelope = Head & Message;
@@ -194,16 +208,22 @@ function encodeBody(message: Message): unknown {
       return { entries: message.body.entries.map(encodeEntry) };
     case 'LinkState':
       return { links: message.body.links.map((peer) => toBase64Url(peer.bytes)) };
-    case 'Heartbeat':
+    case 'Heartbeat': {
+      const { leader, merging } = message.body;
       return {
-        leader: toBase64Url(message.body.leader.bytes),
+        leader: toBase64Url(leader.bytes),
         ...encodeLastEntry(message.body),
+        ...(merging === undefined ? {} : { merging: toBase64Url(merging.bytes) }),
       };
+    }
     case 'EpochStarted':
       return {
         members: message.body.members.map((member) => toBase64Url(member.bytes)),
+        refused: message.body.refused.map((member) => toBase64Url(member.bytes)),
         ...encodeLastEntry(message.body),
       };
+    case 'GroupSeen':
+      return { leader: toBase64Url(message.body.leader.bytes), epoch: message.body.epoch.number };
     case 'EpochAck':
     case 'EntriesRequest':
     case 'ResyncRequest':
@@ -250,10 +270,15 @@ export function encodeEntryEpoch({ epoch, leader }: EntryEpoch): EncodedEntryEpo
 
 /** The message protocol's group summary (Group summary). */
 function encodeGroupSummary(group: GroupSummary): unknown {
-  const { size, epoch, leader, lastSequence, history, lastAction, left } = group;
+  const { members, epoch, to, leader, lastSequence, history, lastAction, left } = group;
   return {
-    size,
+    members: members.map(({ participant, displayName, realAddress }) => ({
+      participant: toBase64Url(participant.bytes),
+      displayName: displayName.text,
+      realAddress,
+    })),
     epoch: epoch.number,
+    ...(to === undefined ? {} : { to: toBase64Url(to.bytes) }),
     leader: toBase64Url(leader.bytes),
     lastSequence,
     history: history.map(({ entryEpoch, from }) => ({ ...encodeEntryEpoch(entryEpoch), from })),
@@ -404,7 +429,13 @@ function decodeEnvelope(json: unknown): Envelope {
       return {
         ...head,
         t: message.t,
-        body: { leader: readParticipant(body.leader, 'leader'), ...readLastEntry(body) },
+        body: {
+          leader: readParticipant(body.leader, 'leader'),
+          ...readLastEntry(body),
+          ...(body.merging === undefined
+            ? {}
+            : { merging: readParticipant(body.merging, 'merging') }),
+        },
       };
     case 'Away':
     case 'Back':
@@ -417,6 +448,9 @@ function decodeEnvelope(json: unknown): Envelope {
         t: message.t,
         body: {
           members: members.map((member) => readParticipant(member, 'a ranked member')),
+          refused: readList(body.refused, 'refused', 0, AppLimits.MAX_PARTICIPANTS - 1).map(
+            (member) => readParticipant(member, 'a refused member'),
+          ),
           ...readLastEntry(body),
         },
       };
@@ -439,6 +473,15 @@ function decodeEnvelope(json: unknown): Envelope {
       return { ...head, t: message.t, body: readSnapshot(body) };
     case 'GroupSummary':
       return { ...head, t: message.t, body: readGroupSummary(body) };
+    case 'GroupSeen':
+      return {
+        ...head,
+        t: message.t,
+        body: {
+          leader: readParticipant(body.leader, 'a seen leader'),
+          epoch: readEpoch(body.epoch, 'a seen epoch'),
+        },
+      };
     default:
       throw new Refused('an unknown type');
   }
@@ -470,10 +513,20 @@ function readGroupSummary(value: unknown): GroupSummary {
   const group = readRecord(value, 'group');
   const action =
     group.lastAction === undefined ? undefined : readRecord(group.lastAction, 'lastAction');
+  const members = readList(group.members, 'a group members', 1, AppLimits.MAX_PARTICIPANTS).map(
+    readGroupMember,
+  );
+  const leader = readParticipant(group.leader, 'a group leader');
+  const ids = new Set(members.map(({ participant }) => toBase64Url(participant.bytes)));
+  if (ids.size !== members.length) throw new Refused('a group member twice');
+  if (!ids.has(toBase64Url(leader.bytes))) throw new Refused('a group leader that is no member');
+  const to = group.to === undefined ? undefined : readParticipant(group.to, 'a group to');
+  if (to?.compare(leader) === 0) throw new Refused('a group to that is its leader');
   return {
-    size: readInteger(group.size, 'a group size', 1, AppLimits.MAX_PARTICIPANTS),
+    members,
     epoch: readEpoch(group.epoch, 'a group epoch'),
-    leader: readParticipant(group.leader, 'a group leader'),
+    ...(to === undefined ? {} : { to }),
+    leader,
     lastSequence: readInteger(group.lastSequence, 'a group lastSequence', 0, MAX_INTEGER),
     history: readList(group.history, 'a group history', 0, MAX_HISTORY).map(readEpochStart),
     ...(action === undefined
@@ -487,6 +540,15 @@ function readGroupSummary(value: unknown): GroupSummary {
     left: readList(group.left, 'a group left', 0, AppLimits.MAX_PARTICIPANTS).map((member) =>
       readParticipant(member, 'a member that left'),
     ),
+  };
+}
+
+function readGroupMember(value: unknown): GroupMember {
+  const member = readRecord(value, 'a group member');
+  return {
+    participant: readParticipant(member.participant, 'a group member participant'),
+    displayName: readDisplayName(member.displayName, 'a group member display name'),
+    realAddress: readBoolean(member.realAddress, 'a group member realAddress'),
   };
 }
 

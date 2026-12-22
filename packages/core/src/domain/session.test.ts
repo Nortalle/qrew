@@ -527,6 +527,75 @@ describe('Session.follow', () => {
   });
 });
 
+const dan = new ParticipantId(new Uint8Array(16).fill(4));
+const eve = new ParticipantId(new Uint8Array(16).fill(5));
+const fay = new ParticipantId(new Uint8Array(16).fill(6));
+const member = (participant: ParticipantId, text: string, realAddress = false) => ({
+  participant,
+  displayName: name(text),
+  realAddress,
+});
+/** A summary of these members, led by the first. */
+const group = (members: ReturnType<typeof member>[], left: ParticipantId[] = []) => ({
+  members,
+  epoch: epoch(2),
+  leader: members[0]?.participant ?? fail('a leader'),
+  lastSequence: 3,
+  history: [],
+  left,
+});
+/** Ana's session of maximum max, with Ben and Chloe, Chloe disconnected. */
+const kept = (max: number) => {
+  const withBen = admitted(created(1, max, listApp), ben, name('Ben'), listApp).session;
+  const withChloe = admitted(withBen, chloe, name('Chloe'), listApp).session;
+  return withChloe.disconnect(chloe, listApp).session;
+};
+
+describe('SC-28, DR-15: Session.mergeAdmission', () => {
+  it("gives the other summary's members that the session holds as rejoined, the others as joined in order, a default name already used given a new default and a chosen one kept, a participant in both summaries left out", () => {
+    const session = kept(8);
+    const own = group([member(ana.id, 'Ana'), member(ben, 'Ben')]);
+    const other = group([
+      member(chloe, 'Chloe'),
+      member(dan, 'Participant 2', true),
+      member(ben, 'Ben'),
+      member(eve, 'Ana'),
+      member(fay, 'Participant 2'),
+    ]);
+    const admission = session.mergeAdmission(own, other);
+    expect(admission.rejoined).toEqual([chloe]);
+    expect(admission.joined.map(({ participant }) => participant)).toEqual([dan, eve, fay]);
+    // Dan's default name is free; Eve's chosen one stays; Fay's default is now Dan's: a new default.
+    expect(admission.joined.map(({ displayName }) => displayName.text)).toEqual([
+      'Participant 2',
+      'Ana',
+      'Participant 1',
+    ]);
+    expect(admission.joined.map(({ realAddress }) => realAddress)).toEqual([true, false, false]);
+    expect(admission.refused).toEqual([]);
+  });
+
+  it("refuses the last of joined over `limits.max`, the places counted after the other summary's `left`, disconnected members included", () => {
+    const own = group([member(ana.id, 'Ana'), member(ben, 'Ben')]);
+    const other = group([member(chloe, 'Chloe'), member(dan, 'Dan'), member(eve, 'Eve')]);
+    // Ana, Ben and Chloe (disconnected) hold three places of four: Dan joins, Eve is refused.
+    const four = kept(4).mergeAdmission(own, other);
+    expect(four.joined.map(({ participant }) => participant)).toEqual([dan]);
+    expect(four.refused).toEqual([eve]);
+    expect(kept(3).mergeAdmission(own, other).refused).toEqual([dan, eve]);
+    // Ben left in the other group: his place is free.
+    const leaving = kept(4).mergeAdmission(own, { ...other, left: [ben] });
+    expect(leaving.joined.map(({ participant }) => participant)).toEqual([dan, eve]);
+    expect(leaving.refused).toEqual([]);
+  });
+
+  it('refuses none when only one group admitted newcomers', () => {
+    const session = kept(3);
+    const own = group([member(ana.id, 'Ana'), member(ben, 'Ben')]);
+    expect(session.mergeAdmission(own, group([member(chloe, 'Chloe')])).refused).toEqual([]);
+  });
+});
+
 describe('Session.adopt', () => {
   it("replaces the session with the leader's snapshot (Snapshot)", () => {
     const leader = numbered(ledBy(anaBenChloe(), ben), action(ben, 1, 'next')).session;
@@ -734,10 +803,19 @@ describe('Session.summary', () => {
     expect(welcomed.summary([ana.id]).lastAction).toEqual(last);
   });
 
-  it('SC-24: `summary` counts the followers given, with the epoch, leader, last sequence number, history and the members that left', () => {
+  it('SC-24, SC-28: `summary` lists the members given in seniority order, each with its display name and `realAddress`, names its partner in `to`, with the epoch, leader, last sequence number, history and the members that left', () => {
     const session = anaBenChloe().remove(chloe, listApp).session;
-    const summary = session.summary([ana.id, ben]);
-    expect(summary).toMatchObject({ size: 2, lastSequence: session.last.n });
+    const summary = session.summary([ben, ana.id]);
+    expect(summary.members.map(({ participant }) => participant)).toEqual([ana.id, ben]);
+    expect(summary.members.map(({ displayName }) => displayName.text)).toEqual(
+      session.members.map(({ displayName }) => displayName.text),
+    );
+    expect(summary.members.map(({ realAddress }) => realAddress)).toEqual(
+      session.members.map(({ realAddress }) => realAddress),
+    );
+    expect(summary.to).toBeUndefined();
+    expect(session.summary([ana.id], chloe).to).toBe(chloe);
+    expect(summary.lastSequence).toBe(session.last.n);
     expect(summary.epoch).toEqual(session.epoch);
     expect(summary.leader.compare(ana.id)).toBe(0);
     expect(summary.history).toEqual(session.history);

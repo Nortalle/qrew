@@ -677,7 +677,7 @@ export class LeadershipRunner {
    * caught-up leader's: it has caught up (steps 4 and 6).
    */
   private keepBranch(replica: Replica, merge: Merge, own: GroupSummary, other: GroupSummary): void {
-    const others = this.otherGroup(replica, merge, other);
+    const others = replica.session.mergeAdmission(own, other).rejoined;
     const above = own.epoch.isOlderThan(other.epoch) ? other.epoch : own.epoch;
     const started = replica.session.startEpoch(
       replica.self,
@@ -691,10 +691,10 @@ export class LeadershipRunner {
     const members = [...merge.followers.filter((id) => !includes(others, id)), ...others];
     this.mesh.broadcast({
       t: 'EpochStarted',
-      body: { members, lastSequence: last.n, lastEntryEpoch: last.entryEpoch },
+      body: { members, refused: [], lastSequence: last.n, lastEntryEpoch: last.entryEpoch },
     });
     for (const id of others)
-      this.number((session, app) => session.readmit(id, this.realAddressOf(merge, id), app));
+      this.number((session, app) => session.readmit(id, this.realAddressOf(other, id), app));
     for (const id of other.left) {
       const member = this.host.replica()?.session.members.some((one) => one.id.compare(id) === 0);
       if (member === true && id.compare(replica.self) !== 0) {
@@ -728,31 +728,11 @@ export class LeadershipRunner {
     if (applied.entry !== undefined) this.mesh.broadcast({ t: 'Entry', body: applied.entry });
   }
 
-  /** Whether the returning participant, or a member of its replica, publishes its real address (DR-02). */
-  private realAddressOf(merge: Merge, id: ParticipantId): boolean {
-    const { returner } = merge;
-    if (returner?.body.participant.compare(id) === 0) return returner.body.realAddress;
-    const member = this.host.replica()?.session.members.find((one) => one.id.compare(id) === 0);
-    return member?.realAddress ?? false;
-  }
-
-  /**
-   * The participants of the other group, in seniority order: its leader
-   * alone for a group of one; otherwise the members heard that are not of
-   * its own group (step 4).
-   */
-  private otherGroup(replica: Replica, merge: Merge, other: GroupSummary): ParticipantId[] {
-    const ours = (id: ParticipantId) => includes(merge.followers, id);
-    const members = replica.session.members.map(({ id }) => id);
-    const theirs =
-      other.size === 1
-        ? [other.leader]
-        : members.filter((id) => !ours(id) && this.mesh.isHeard(id));
-    const rank = (id: ParticipantId) => {
-      const at = members.findIndex((member) => member.compare(id) === 0);
-      return at === -1 ? members.length : at;
-    };
-    return theirs.toSorted((a, b) => rank(a) - rank(b));
+  /** Whether a member of the other summary publishes its real address, as that summary says (DR-02). */
+  private realAddressOf(other: GroupSummary, id: ParticipantId): boolean {
+    return (
+      other.members.find(({ participant }) => participant.compare(id) === 0)?.realAddress ?? false
+    );
   }
 
   /**
@@ -899,7 +879,7 @@ export class LeadershipRunner {
     const { last } = started.session;
     this.mesh.broadcast({
       t: 'EpochStarted',
-      body: { members, lastSequence: last.n, lastEntryEpoch: last.entryEpoch },
+      body: { members, refused: [], lastSequence: last.n, lastEntryEpoch: last.entryEpoch },
     });
     if (this.named.length === 0) this.acksEnded();
     else this.wait(ELECTION_WAIT, () => this.acksEnded());

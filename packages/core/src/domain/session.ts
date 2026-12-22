@@ -14,11 +14,18 @@ import type {
 } from './entry.ts';
 import { EntryEpoch } from './entry-epoch.ts';
 import { Epoch } from './epoch.ts';
-import type { GroupSummary } from './group-summary.ts';
+import type { GroupMember, GroupSummary, MergeAdmission } from './group-summary.ts';
 import { LogPoint } from './log-point.ts';
 import { Participant } from './participant.ts';
 import type { ParticipantId } from './participant-id.ts';
 import type { SessionId } from './session-id.ts';
+
+/** Whether the identifiers hold this one. */
+const has = (ids: readonly ParticipantId[], id: ParticipantId) =>
+  ids.some((one) => one.compare(id) === 0);
+
+/** A display name of the default form, "Participant" and a number (SC-05, SC-28). */
+const DEFAULT_NAME = /^Participant [1-9]\d*$/u;
 
 /** What a snapshot holds, with the app's limits that the receiver's own app gives. */
 export interface SessionParts {
@@ -108,24 +115,66 @@ export class Session {
 
   /**
    * What this group tells of itself when two groups are linked again: the
-   * followers given, its leader included, its epoch, leader, last sequence
-   * number, epoch history and lastAction, and the members that left in its
-   * log (message protocol, Group summary).
+   * members given that the session holds, its leader among them, in
+   * seniority order, each with its display name and realAddress; the
+   * partner of the merge it is sent for, if any; its epoch, leader, last
+   * sequence number, epoch history and lastAction, and the members that
+   * left in its log (message protocol, Group summary).
    */
-  summary(followers: readonly ParticipantId[]): GroupSummary {
+  summary(members: readonly ParticipantId[], to?: ParticipantId): GroupSummary {
     const left = this.log.flatMap((entry) =>
       entry.kind === 'participantLeft' ? [entry.subject] : [],
     );
     const { lastAction } = this;
     return {
-      size: followers.length,
+      members: this.members.flatMap(({ id, displayName, realAddress }) =>
+        members.some((one) => one.compare(id) === 0)
+          ? [{ participant: id, displayName, realAddress }]
+          : [],
+      ),
       epoch: this.epoch,
+      ...(to === undefined ? {} : { to }),
       leader: this.leader,
       lastSequence: this.last.n,
       history: this.history,
       ...(lastAction === undefined ? {} : { lastAction }),
       left,
     };
+  }
+
+  /**
+   * On the kept leader of a merge, at its decision (message protocol,
+   * Linking groups again, step 4): of the other summary's members, those in
+   * its own summary left out, since they count in its own only, the ones
+   * that this session holds rejoin, in that order; the others join, in that
+   * order, a display name of the default form that a member of the merged
+   * group already uses given a new default, a chosen one kept; the last of
+   * those joining that do not fit limits.max are refused, the places
+   * counted as the members, less those that the other summary's left
+   * names, plus those joining (SC-12, SC-26, SC-28).
+   */
+  mergeAdmission(own: GroupSummary, other: GroupSummary): MergeAdmission {
+    const ours = own.members.map(({ participant }) => participant);
+    const held = this.members.map(({ id }) => id);
+    const theirs = other.members.filter(({ participant }) => !has(ours, participant));
+    const rejoined = theirs.flatMap(({ participant }) =>
+      has(held, participant) ? [participant] : [],
+    );
+    const staying = this.members.filter(({ id }) => !has(other.left, id));
+    const places = Math.max(0, this.limits.max - staying.length);
+    const newcomers = theirs.filter(({ participant }) => !has(held, participant));
+    const merged = [...staying];
+    const joined = newcomers.slice(0, places).map((member): GroupMember => {
+      const used = merged.some(({ displayName }) => displayName.text === member.displayName.text);
+      const displayName =
+        used && DEFAULT_NAME.test(member.displayName.text)
+          ? DisplayNames.defaultDisplayName(merged)
+          : member.displayName;
+      merged.push(new Participant(member.participant, displayName, 'connected'));
+      return { ...member, displayName };
+    });
+    const refused = newcomers.slice(places).map(({ participant }) => participant);
+    return { rejoined, joined, refused };
   }
 
   /**

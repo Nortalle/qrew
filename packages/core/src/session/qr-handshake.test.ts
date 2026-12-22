@@ -1147,7 +1147,10 @@ describe('SC-25: SessionLogic, an offer opened by a device with a saved session'
       participant: self === undefined ? '' : toBase64Url(self.bytes),
       displayName: 'Ben',
       rejoin: { session: sessionId },
-      group: { size: 1, leader: self === undefined ? '' : toBase64Url(self.bytes) },
+      group: {
+        members: [{ participant: self === undefined ? '' : toBase64Url(self.bytes) }],
+        leader: self === undefined ? '' : toBase64Url(self.bytes),
+      },
     });
     expect(ben.shown()).toMatchObject({ screen: 'session', disconnected: false });
     expect(ben.logic.replica?.self).toEqual(self);

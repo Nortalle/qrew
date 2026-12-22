@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Branches } from './branches.ts';
+import { DisplayName } from './display-name.ts';
 import { EntryEpoch } from './entry-epoch.ts';
 import type { EpochStart } from './entry.ts';
 import { Epoch } from './epoch.ts';
@@ -15,6 +16,14 @@ const start = (number: number, leader: ParticipantId, from: number): EpochStart 
   from,
 });
 
+const NAME = DisplayName.of('Participant 1');
+if (NAME === undefined) throw new Error('expected a display name');
+const member = (participant: ParticipantId) => ({
+  participant,
+  displayName: NAME,
+  realAddress: false,
+});
+
 function summary(
   size: number,
   number: number,
@@ -22,7 +31,10 @@ function summary(
   lastAction?: LogPoint,
 ): GroupSummary {
   return {
-    size,
+    members: [leader, ana, ben, chloe, id(4), id(5), id(6), id(7)]
+      .filter((one, at, all) => all.findIndex((other) => other.compare(one) === 0) === at)
+      .slice(0, size)
+      .map(member),
     epoch: epoch(number),
     leader,
     lastSequence: 0,
@@ -36,7 +48,7 @@ const action = (n: number, number: number, leader: ParticipantId) =>
   new LogPoint(n, new EntryEpoch(epoch(number), leader));
 
 describe('SC-28, DR-15: Branches.chooseKeptBranch', () => {
-  it('keeps the group with more participants, whatever its epoch and leader', () => {
+  it('keeps the group with more participants, counting its `members`, whatever its epoch and leader', () => {
     const larger = summary(3, 2, chloe);
     const smaller = summary(2, 5, ana);
     expect(Branches.chooseKeptBranch(larger, smaller)).toBe(larger);
