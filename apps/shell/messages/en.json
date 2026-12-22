@@ -152,6 +152,7 @@
   "disconnected_title": "Disconnected",
   "disconnected_status": "Disconnected from the others",
   "disconnected_explanation": "Everyone keeps their place. To link again, read another participant's code, or show yours with Invite someone.",
+  "dismiss_message": "Dismiss message",
   "read_a_code": "Read a code",
   "failure_what_to_do": "What to do",
   "try_again": "Try again",

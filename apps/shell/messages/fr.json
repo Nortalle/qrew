@@ -152,6 +152,7 @@
   "disconnected_title": "Connexion perdue",
   "disconnected_status": "Connexion perdue avec les autres",
   "disconnected_explanation": "Toutes les places sont gardées. Pour vous relier de nouveau, lisez le code d’un autre appareil ou montrez le vôtre avec Inviter quelqu’un.",
+  "dismiss_message": "Fermer le message",
   "read_a_code": "Lire un code",
   "failure_what_to_do": "Que faire",
   "try_again": "Réessayer",

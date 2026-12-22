@@ -55,7 +55,7 @@ const messageIcons: Record<MessageCode, StatusIcon> = {
   participantLeft: 'brokenLink',
   newcomerRefusedFull: 'warning',
   newcomerLinkClosed: 'warning',
-  actionsDiscarded: 'info',
+  actionsDiscarded: 'warning',
   actionsLost: 'warning',
   participantBack: 'info',
   pausedUntilConnected: 'info',
@@ -94,7 +94,23 @@ export function SessionScreen({ api, state, app }: SessionScreenProps) {
   const participants = state.participants.map(toAppParticipant);
   const own = state.participants.find(({ isLocal }) => isLocal);
   const local = own === undefined ? undefined : toAppParticipant(own);
-  const latest = state.messages.at(-1);
+  // A message that stays until dismissed keeps the status region; newer messages show below it (SC-28, DR-03).
+  const kept = state.messages.filter(({ dismissible }) => dismissible);
+  const latest = state.messages.filter(({ dismissible }) => !dismissible).at(-1);
+  const [first, ...more] = kept;
+  const above = cutOff ? undefined : first;
+  const between = cutOff ? kept : more;
+  const below = cutOff || first !== undefined ? latest : undefined;
+  const dismiss = (id: number) => {
+    api.dismissMessage(id);
+    // Dismissing moves the focus to the h1 (mockups, Status messages).
+    document.getElementById(heading)?.focus();
+  };
+  const dismissible = (message: Message) => ({
+    icon: messageIcons[message.code],
+    dismissLabel: m.dismiss_message(),
+    onDismiss: () => dismiss(message.id),
+  });
   usePageTitle(cutOff ? m.disconnected_title() : name);
   return (
     <ScreenLayout
@@ -103,6 +119,10 @@ export function SessionScreen({ api, state, app }: SessionScreenProps) {
       start={
         <HeaderMenu label={m.session_menu()}>
           <HeaderMenuItem onAction={() => api.inviteSomeone()}>{m.invite_someone()}</HeaderMenuItem>
+          {/* Whenever a participant is disconnected, this device or another: linking the groups again (SC-28, I-09). */}
+          {cutOff || disconnected > 0 ? (
+            <HeaderMenuItem onAction={() => api.readACode()}>{m.read_a_code()}</HeaderMenuItem>
+          ) : null}
           <HeaderMenuItem onAction={() => api.leave()}>{m.leave()}</HeaderMenuItem>
         </HeaderMenu>
       }
@@ -121,6 +141,8 @@ export function SessionScreen({ api, state, app }: SessionScreenProps) {
       {/* One status region in both states, whose text changes, so that each change is announced (I-14). */}
       {cutOff ? (
         <StatusMessage icon="brokenLink">{m.disconnected_status()}</StatusMessage>
+      ) : above !== undefined ? (
+        <StatusMessage {...dismissible(above)}>{textOf(above)}</StatusMessage>
       ) : (
         <StatusMessage {...(latest === undefined ? {} : { icon: messageIcons[latest.code] })}>
           {latest === undefined
@@ -131,11 +153,14 @@ export function SessionScreen({ api, state, app }: SessionScreenProps) {
         </StatusMessage>
       )}
       {cutOff ? <p className="m-0">{m.disconnected_explanation()}</p> : null}
-      {/* Disconnected, the messages told since below the status; empty otherwise, so that the first is announced. */}
-      <StatusMessage
-        {...(cutOff && latest !== undefined ? { icon: messageIcons[latest.code] } : {})}
-      >
-        {cutOff && latest !== undefined ? textOf(latest) : undefined}
+      {between.map((message) => (
+        <StatusMessage key={message.id} {...dismissible(message)}>
+          {textOf(message)}
+        </StatusMessage>
+      ))}
+      {/* The messages told below a status that stays; empty otherwise, so that the first is announced. */}
+      <StatusMessage {...(below === undefined ? {} : { icon: messageIcons[below.code] })}>
+        {below === undefined ? undefined : textOf(below)}
       </StatusMessage>
       <Disclosure
         title={m.participants_summary({ count: state.participants.length })}

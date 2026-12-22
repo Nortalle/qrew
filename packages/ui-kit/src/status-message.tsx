@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react';
+import { Button } from 'react-aria-components';
+import { focusRing } from './focus-ring.ts';
 
 /** The icon beside a status text; the text alone carries the message (mockups, Status messages). */
 export type StatusIcon = 'info' | 'camera' | 'busy' | 'warning' | 'brokenLink';
@@ -6,6 +8,10 @@ export type StatusIcon = 'info' | 'camera' | 'busy' | 'warning' | 'brokenLink';
 export interface StatusMessageProps {
   readonly children?: ReactNode;
   readonly icon?: StatusIcon;
+  /** A message that stays until dismissed: its X button's accessible name (sc-28-actions-discarded). */
+  readonly dismissLabel?: string;
+  /** A message that stays until dismissed: what its X button does. */
+  readonly onDismiss?: () => void;
 }
 
 const icons: Record<StatusIcon, ReactNode> = {
@@ -84,23 +90,49 @@ export function BusyArc() {
  * The status line: announced when its text changes, without moving the focus (I-14).
  * Empty, it stays in the page, so that its first message is announced, but takes no room.
  */
-export function StatusMessage({ children, icon = 'info' }: StatusMessageProps) {
+export function StatusMessage({
+  children,
+  icon = 'info',
+  dismissLabel,
+  onDismiss,
+}: StatusMessageProps) {
+  const dismissible = onDismiss !== undefined && children !== undefined;
+  // The wrapper is always there, so that the region stays the same node (I-14); without an X it takes no box.
   return (
-    <p
-      // The mockups name a p with role status (mockups, Status messages).
-      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
-      role="status"
-      className="m-0 flex items-start gap-2 rounded-md border border-line bg-surface px-3 py-1.5 text-[0.9375rem] text-ink empty:sr-only"
-    >
-      {children === undefined ? null : (
-        <>
-          <svg aria-hidden="true" viewBox="0 0 20 20" className="mt-0.5 size-5 shrink-0">
-            {icons[icon]}
+    <div className={dismissible ? 'relative' : 'contents'}>
+      <p
+        // The mockups name a p with role status (mockups, Status messages).
+        // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
+        role="status"
+        className={`m-0 flex items-start gap-2 rounded-md border border-line bg-surface py-1.5 ps-3 text-[0.9375rem] text-ink empty:sr-only ${dismissible ? 'min-h-11 pe-12' : 'pe-3'}`}
+      >
+        {children === undefined ? null : (
+          <>
+            <svg aria-hidden="true" viewBox="0 0 20 20" className="mt-0.5 size-5 shrink-0">
+              {icons[icon]}
+            </svg>
+            {/* A name without spaces wraps anywhere rather than run past the box (WCAG 1.4.10). */}
+            <span className="min-w-0 wrap-anywhere">{children}</span>
+          </>
+        )}
+      </p>
+      {/* After the p in the page, so that it is not read as part of the message; drawn at its right (mockups, Status messages). */}
+      {dismissible ? (
+        <Button
+          aria-label={dismissLabel}
+          onPress={onDismiss}
+          className={`absolute top-0 right-0 inline-flex size-11 cursor-default items-center justify-center rounded-md text-ink pressed:bg-line ${focusRing}`}
+        >
+          <svg aria-hidden="true" viewBox="0 0 20 20" className="size-5">
+            <path
+              d="M5 5l10 10M15 5L5 15"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+            />
           </svg>
-          {/* A name without spaces wraps anywhere rather than run past the box (WCAG 1.4.10). */}
-          <span className="min-w-0 wrap-anywhere">{children}</span>
-        </>
-      )}
-    </p>
+        </Button>
+      ) : null}
+    </div>
   );
 }

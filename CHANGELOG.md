@@ -498,6 +498,12 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
   again shows sc-14-handshake-failure's layout with the texts of
   `fullAfterMerge`, in English and French, and goes back to the home
   screen (SC-28).
+- A message that stays until dismissed, the actions discarded by a merge
+  or lost in a resync, keeps the session's status region with a warning
+  icon and a 44 px "Dismiss message" button after it, which moves the
+  focus to the h1; newer messages show below it (SC-28, DR-03). The
+  Session menu lists "Read a code" whenever a participant is
+  disconnected, this device or another (SC-28).
 
 ### Changed
 

@@ -1,7 +1,8 @@
 import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { ProgressBar, useLocale } from 'react-aria-components';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { userEvent } from 'vitest/browser';
 import { apps } from '../apps.ts';
 import { getLocale } from '../paraglide/runtime.js';
 import { type ExplainedFailure, failureTexts } from '../screens/failure-screens.tsx';
@@ -152,10 +153,15 @@ const stateOf = (disconnected: boolean, messages: readonly StatusMessage[]): Vie
 const regions = (into: HTMLElement) => [...into.querySelectorAll('main [role="status"]')];
 
 /** The session screen of the registry's first app, in English, with this state. */
-function shown(state: ViewState, into: HTMLElement): void {
+function shown(
+  state: ViewState,
+  into: HTMLElement,
+  language: 'en' | 'fr' = 'en',
+  with_: SessionApi = api,
+): void {
   const [app] = apps;
   if (app === undefined) throw new Error('expected an app');
-  show('en', into, <SessionScreen api={api} state={state} app={app} />);
+  show(language, into, <SessionScreen api={with_} state={state} app={app} />);
 }
 
 describe('Localization', () => {
@@ -397,3 +403,69 @@ describe('SessionScreen, its status regions', () => {
     expect(below?.textContent).toBe('');
   });
 });
+
+describe('SessionScreen, a message that stays until dismissed', () => {
+  it.each([
+    [
+      'en',
+      'actionsDiscarded',
+      'The groups are linked again. Your actions during the network split were discarded.',
+      'Dismiss message',
+    ],
+    [
+      'fr',
+      'actionsLost',
+      'Vos dernières actions ont été perdues lors d’un problème de connexion. Refaites-les si besoin.',
+      'Fermer le message',
+    ],
+  ] as const)(
+    'SC-28, DR-03: in %s, `%s` stays above a newer message, with a warning icon and a Dismiss button after it that moves the focus to the h1',
+    async (language, code, expected, name) => {
+      const into = container();
+      const dismissMessage = vi.fn<(id: number) => void>();
+      const kept = { ...message(1, code), dismissible: true };
+      shown(stateOf(false, [kept, message(2, 'participantJoined')]), into, language, {
+        ...api,
+        dismissMessage,
+      });
+      const [above, below] = regions(into);
+      expect(above?.textContent).toBe(expected);
+      expect(above?.querySelector('path')?.getAttribute('d')).toMatch(/^M10 2\.5/u);
+      expect(below?.textContent).not.toBe('');
+      const button = into.querySelector(`main button[aria-label="${name}"]`);
+      expect(button).not.toBeNull();
+      expect(above?.contains(button)).toBe(false);
+      await userEvent.click(button ?? fail('expected a button'));
+      expect(dismissMessage).toHaveBeenCalledWith(1);
+      expect(document.activeElement?.tagName).toBe('H1');
+    },
+  );
+});
+
+describe('SessionScreen, its Session menu', () => {
+  it.each([
+    ['no participant disconnected', false, false, ['Invite someone', 'Leave']],
+    ['another participant disconnected', true, false, ['Invite someone', 'Read a code', 'Leave']],
+    ['this device disconnected', true, true, ['Invite someone', 'Read a code', 'Leave']],
+  ] as const)(
+    'SC-28: with %s, the menu lists "Read a code" only when a participant is disconnected',
+    async (_, chloeAway, cutOff, items) => {
+      const into = container();
+      const state = { ...stateOf(chloeAway, []), disconnected: cutOff };
+      shown(state, into);
+      const trigger = [...into.querySelectorAll('header button')].find(
+        (button) => button.textContent === 'Session',
+      );
+      await userEvent.click(trigger ?? fail('expected the Session menu'));
+      const listed = [...document.querySelectorAll('[role="menuitem"]')].map(
+        (item) => item.textContent,
+      );
+      expect(listed).toEqual(items);
+      await userEvent.keyboard('{Escape}');
+    },
+  );
+});
+
+function fail(why: string): never {
+  throw new Error(why);
+}
