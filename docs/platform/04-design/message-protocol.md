@@ -549,6 +549,27 @@ to have stayed open (SC-28):
    returner is then back in SC-23's state, from which it can come back
    through any participant, a new merge.
 
+   **A new QR handshake.** A device decided against its own branch that
+   still has no merge `Snapshot` abandons the merge when it starts a new QR
+   handshake, however it starts it: "Read a code", "Invite someone", or an
+   offer opened with the camera app. A later step of a handshake already
+   on screen, such as the participant reading the answer, or the swap
+   after a link that did not open, starts none. Otherwise the new
+   handshake would reuse the decided merge: its `JoinRequest` would carry
+   the old summary, the device that reads it would decide on that summary
+   and wait for a device that ignores its own, still waiting for the other
+   kept leader. The abandon comes before the summary of the new
+   `JoinRequest` is taken, so that it is that of the device's group as it
+   stands. As at the kept leader's silence, the device forgets the kept
+   leader and the decision, drops the entries kept aside from it and keeps
+   its own log; then it starts an epoch of its own at once, above the
+   merge's, whether or not it still hears the kept leader: never an
+   election, which could go back to following the kept leader with no
+   merge under way and a log that the kept leader's does not extend. That
+   abandon says nothing and ends no screen: "Could not link again" and the
+   end of the QR handshake screens stay for the abandon at the kept
+   leader's silence, with no new handshake under way.
+
 5. **Discarded actions.** Before replacing its replica, each participant of
    the other group checks its own log after the fork point: if it holds an
    action entry, its own or another participant's, its actions were
@@ -590,6 +611,7 @@ is discarded.
 | A `Snapshot` from its leader, answering a resync, whose last entry its log holds                                                             | Drops it when every entry of its log after that one was numbered in the sender's own entry epoch: a late answer, or one crossing a second request, that the entries since made needless, and that would cut its log back and tell of lost actions that the next `Entries` bring back. Otherwise, some of those entries numbered by a former leader, such as entries that only a source given up on held ([Catching up](#catching-up)), it adopts it, which cuts its log back.                                                                              |
 | An entry, or a `Snapshot`, from the kept leader of a merge, before its merge `Snapshot`                                                      | A participant of the discarded branch keeps the entries aside and sends no `ResyncRequest`; the first `Snapshot` in the merge's epoch is the merge's ([Linking groups again](#linking-groups-again), step 4); without it `JOIN_RETRY` after the decision, it sends `ResyncRequest`, again after each such wait, and the `Snapshot` that answers is the merge's.                                                                                                                                                                                            |
 | No merge `Snapshot`, and nothing from the kept leader, by any route, for `SILENCE_TIMEOUT`                                                   | The device decided against its own branch abandons the merge, whether or not it sent a `ResyncRequest`, before any election: it forgets the kept leader and the decision, drops what it kept aside from it, keeps its own log, then starts its election if it had followed the merge's epoch, or an epoch of its own if it leads; any epoch started is above the merge's. A returner is back in SC-23's state (step 4).                                                                                                                                    |
+| A new QR handshake that the device starts, decided against its own branch and still without its merge `Snapshot`                             | "Read a code", "Invite someone" or an offer opened, not a later step of a handshake on screen: it abandons the merge before its new `JoinRequest`'s summary is taken, as at the kept leader's silence, then starts an epoch of its own at once, above the merge's, never an election, whether or not it hears the kept leader. It says nothing and ends no screen (step 4).                                                                                                                                                                                |
 | A `JoinRequest` with `group` from a participant that the kept leader merged in                                                               | A repeat only when its `group` has the epoch, leader and `lastSequence` of the summary merged: its own summary and its `Snapshot` go again. Otherwise a new merge starts (step 4). The record goes once a `Heartbeat` of that participant shows a last entry in the merge's entry epoch or a later one, or once it is numbered disconnected.                                                                                                                                                                                                               |
 | A merge under way, not decided yet, on a leader that hears neither its returner nor any participant of the other group for `SILENCE_TIMEOUT` | The leader drops the merge, and answers the next returner as with no merge under way (step 1). Once decided against its own branch, the row above applies.                                                                                                                                                                                                                                                                                                                                                                                                 |
 | An `Entry` from another leader of the epoch number of the leader it follows                                                                  | Drops it: two groups meet ([epoch rules](#epochs-and-leaders)), and the merge decides.                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |

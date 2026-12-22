@@ -333,6 +333,7 @@ package "session (application service)" {
     + replica() : Replica [0..1]
     + returning() : GroupSummary [0..1]
     + merging() : boolean
+    + starting() : void
   }
   interface MeshHost {
     + self() : ParticipantId [0..1]
@@ -604,6 +605,7 @@ package "session (application service)" {
     + groupSummary(body : MessageBody) : void
     + joinRequest(link : LinkId, body : MessageBody) : void
     + returning() : GroupSummary [0..1]
+    + newHandshake() : void
     + merging() : boolean
     + awaitsMergeFrom(sender : ParticipantId) : boolean
     + mergeSnapshot(sender : ParticipantId, body : MessageBody, e : Epoch) : void
@@ -800,7 +802,17 @@ package "session (application service)" {
     group, it starts an epoch at once; either epoch
     above the merge's (one above knownEpoch, at least
     two above above). A returner is back in SC-23's
-    state and can read any participant's code again. On
+    state and can read any participant's code again.
+    newHandshake (the handshake host's starting): a new
+    QR handshake that this device starts ("Read a code", "Invite someone", an offer
+    opened; not a later step of one on screen), decided
+    against its own group and with no merge Snapshot,
+    abandons the merge first, before returning takes the
+    new JoinRequest's summary; then it starts an epoch
+    of its own at once, above the merge's, never an
+    election, keptLeader heard or not; the pipeline's
+    mergeAbandoned, not the host's: it says nothing and
+    ends no screen (step 4). On
     the leader, a merge not decided yet whose returner
     and other group it no longer hears for
     SILENCE_TIMEOUT ends, so that it answers busy no

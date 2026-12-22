@@ -446,6 +446,12 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Message protocol, design and slice plan: a device decided against its
+  own branch that starts a new QR handshake before its merge `Snapshot`
+  ("Read a code", "Invite someone", an offer opened) abandons the merge
+  first, without a word, then starts an epoch of its own above the
+  merge's; `ResyncRequest` never replacing a merge is left to 5e (step
+  5c's second code review, G1 and G2).
 - SC-26 says that Dan's device "says that the session is full", where it said "tells him": the scenarios give their personas no gendered pronoun.
 - Slice plan: three notes for 5c's producer from the third review of its
   design (the returner left out of the kept leader's size and named once
