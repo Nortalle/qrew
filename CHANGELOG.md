@@ -437,6 +437,12 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Message protocol, design, mockups and slice plan: a device with a saved
+  session is a returner whichever way it reads a code, the camera app's
+  link included; another session refuses it, and its record is replaced
+  only after it leaves. The `otherSession` texts say so, in English and
+  French, with no masculine generic in French; sc-23's French explanation
+  speaks of another device.
 - `sequence-merge`: D-15 decided by the later last action, `lastAction` in
   the summaries, and traced to SC-24 for the abandoned merge.
 - Message protocol, design and slice plan: one rule for a merge's kept

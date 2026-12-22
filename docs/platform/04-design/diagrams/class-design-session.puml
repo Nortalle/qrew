@@ -192,6 +192,11 @@ package "session (application service)" {
     either device (SC-14); otherwise as past
     LINK_OPEN_TIMEOUT, except that a device showing
     its answer keeps waiting.
+    joinFromOffer and readACode alike: a device with
+    a saved session (a replica) answers as a returner,
+    its JoinRequest with rejoin and group; another
+    session refuses it (refusedOtherSession), and its
+    record is replaced only after it leaves (SC-29).
     Sends JoinRequest, with realAddress once the
     throwaway offer that answerAs starts has given
     its result (DR-02), again after JOIN_RETRY until Welcome,
