@@ -1493,7 +1493,7 @@ async function keptWhileCatchingUp(danGetsEpoch: boolean) {
 }
 
 describe('SessionLogic, a kept leader that vanishes while it catches up', () => {
-  it("SC-28: a device decided against its own branch, its kept leader silent before its merge `Snapshot`, drops another participant's `EpochStarted` meanwhile and, once it abandons, leads an epoch of its own above the merge's naming itself alone, whether or not it had followed the merge's `EpochStarted`", async () => {
+  it("SC-28: a device decided against its own branch, its kept leader silent before its merge `Snapshot`, drops another participant's `EpochStarted` meanwhile and, once it abandons, leads an epoch of its own above the merge's, naming itself and the members whose latest `Heartbeat` names it, itself alone if it followed another leader before the merge, whether or not it had followed the merge's `EpochStarted`", async () => {
     for (const danGetsEpoch of [true, false]) {
       const { world, ben, chloe, dan } = await keptWhileCatchingUp(danGetsEpoch);
       expect(follows(dan, ben)).toBe(danGetsEpoch);
@@ -1546,6 +1546,62 @@ describe('SessionLogic, a kept leader that vanishes while it catches up', () => 
     });
     await caught.world.pass(ELECTION_WAIT);
     expect(sentTo(requests(), 'EntriesRequest')).toContain(encodedId(caught.dan));
+  });
+});
+
+/**
+ * Ana and Ben, and Chloe, who leads epoch 2, and Dan, split; Ben numbers an
+ * action, so that once linked again Ana's branch is kept. Neither the
+ * merge's EpochStarted nor a merge Snapshot reaches Chloe or Dan, which
+ * still follows Chloe.
+ */
+async function danNeverFollowsTheMerge() {
+  const session = await sessionWith(4);
+  const { world, ana, ben, chloe, dan } = session;
+  split(world, ['Ana', 'Ben'], ['Chloe', 'Dan']);
+  await world.pass(10_000);
+  expect([follows(dan, chloe), epochOf(chloe)]).toEqual([true, 2]);
+  ben.logic.proposeAction('by Ben');
+  await world.pass(HEARTBEAT_INTERVAL);
+  carryAgain(world, ['Ana', 'Ben'], ['Chloe', 'Dan']);
+  for (const from of ['Ana', 'Ben']) {
+    for (const to of ['Chloe', 'Dan']) world.network.drop(from, to, ['EpochStarted', 'Snapshot']);
+  }
+  while (epochOf(ana) !== 3) await world.pass(100);
+  await world.pass(HEARTBEAT_INTERVAL);
+  expect([follows(dan, chloe), epochOf(dan), follows(chloe, chloe)]).toEqual([true, 2, true]);
+  return session;
+}
+
+describe('SessionLogic, a discarded follower that never followed the merge', () => {
+  it("SC-28: a follower decided against its own branch that never followed the merge's `EpochStarted` and still hears its own leader keeps following it once the kept leader is silent, starts nothing, and follows that leader's new epoch, which names it, abandoning the merge at it should it come first", async () => {
+    const { world, ana, chloe, dan } = await danNeverFollowsTheMerge();
+    const dans = sentBy(dan);
+    const chloes = sentBy(chloe);
+    world.network.silence('Ana');
+    await world.pass(SILENCE_TIMEOUT + HEARTBEAT_INTERVAL);
+    const own = (sent: readonly Sent[], device: TestDevice) =>
+      sent.filter(({ t, from }) => t === 'EpochStarted' && from === encodedId(device));
+    expect(own(dans(), dan)).toEqual([]);
+    // Chloe names the member whose Heartbeat names it.
+    const [started] = own(chloes(), chloe);
+    expect(started?.body['members']).toEqual([chloe, dan].map(encodedId));
+    expect(follows(dan, chloe)).toBe(true);
+    expect(epochOf(dan)).toBe(epochOf(chloe));
+    expect(epochOf(dan)).toBeGreaterThan(3);
+    expect(follows(ana, ana)).toBe(true);
+
+    // Its own leader's EpochStarted, before its own abandon: it abandons the merge at it and follows it.
+    const again = await danNeverFollowsTheMerge();
+    const started9 = epochStarted([again.chloe, again.dan], again.chloe);
+    arrives(again.world, again.dan, 'Dan', again.chloe, epoch(9), started9);
+    expect(follows(again.dan, again.chloe)).toBe(true);
+    expect(epochOf(again.dan)).toBe(9);
+    // The merge abandoned, the kept leader's silence starts nothing on it.
+    const later = sentBy(again.dan);
+    again.world.network.silence('Ana');
+    await again.world.pass(SILENCE_TIMEOUT + HEARTBEAT_INTERVAL);
+    expect(own(later(), again.dan)).toEqual([]);
   });
 });
 

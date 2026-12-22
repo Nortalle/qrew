@@ -222,17 +222,22 @@ export class LeadershipRunner {
   /**
    * Nothing arrived from the member for SILENCE_TIMEOUT: if it is the
    * leader, an election starts (SC-19); if it is the kept leader of a merge
-   * decided against this device's branch, the merge is abandoned and the
-   * device leads an epoch of its own, naming itself alone (step 4); on the
-   * leader, once caught up, the member is disconnected (SC-22).
+   * decided against this device's branch, the merge is abandoned; then a
+   * follower that never followed the merge's EpochStarted and still hears
+   * its own leader keeps following it, and any other device leads an epoch
+   * of its own, naming the members whose latest Heartbeat names it (step
+   * 4); on the leader, once caught up, the member is disconnected (SC-22).
    */
   silenceOf(member: ParticipantId): void {
     const replica = this.host.replica();
     if (replica !== undefined && this.awaitsMergeFrom(member)) {
       // The kept leader vanished before the merge's outcome: the merge is abandoned first, then
       // it leads an epoch of its own, never an election across branches (step 4).
+      const { leader } = replica.session;
+      const stays =
+        this.follows(leader) && leader.compare(member) !== 0 && this.mesh.isHeard(leader);
       this.abandon(true);
-      this.lead(replica, true);
+      if (!stays) this.lead(replica, true);
       return;
     }
     if (this.follows(member)) this.elect();
@@ -363,7 +368,9 @@ export class LeadershipRunner {
    * A new leader started its epoch. A device that it names in refused, from
    * the kept leader of the merge that it decided, above both summaries'
    * epochs, leaves the session (step 4). Decided against its own branch, it
-   * follows no EpochStarted but its kept leader's (step 4). From another leader, one that does
+   * follows no EpochStarted but its kept leader's and, while it still
+   * follows it, its own leader's, at which it abandons the merge first
+   * (step 4). From another leader, one that does
    * not name it, or one with the epoch number of the leader it follows,
    * named or not, means that two groups meet: it follows one leader per
    * epoch number. A participant that it names follows it if the leader it
@@ -390,8 +397,10 @@ export class LeadershipRunner {
     }
     const { leader, epoch } = replica.session;
     if (merge?.keptLeader !== undefined && merge.inBoth !== true && !awaited) {
-      // Decided against its own branch: it follows no EpochStarted but its kept leader's (step 4).
-      return;
+      // Decided against its own branch: it follows no EpochStarted but its kept leader's, and its
+      // own leader's, which abandoned the merge, at which it abandons it too (step 4).
+      if (leader.compare(sender) !== 0 || !this.follows(sender) || !epoch.isOlderThan(e)) return;
+      this.abandon(true);
     }
     const named = includes(body.members, replica.self);
     const ownLeader = leader.compare(sender) === 0;
@@ -1381,19 +1390,22 @@ export class LeadershipRunner {
    * This device starts an epoch higher than any it knows and names every
    * member heard, itself and away ones included, but not those skipped; it
    * waits ELECTION_WAIT at most for their acknowledgements (Catching up);
-   * alone, after a merge abandoned, it names itself only (step 4).
+   * after a merge abandoned, it names only itself and the members whose
+   * latest Heartbeat names it as their leader (step 4).
    */
-  private lead(replica: Replica, alone = false): void {
+  private lead(replica: Replica, abandoned = false): void {
     const started = replica.session.startEpoch(replica.self, this.knownEpoch);
     this.host.keep(replica.record(started), started.events);
     this.knownEpoch = started.session.epoch;
-    const members = alone
-      ? [replica.self]
-      : replica.session.members.flatMap(({ id }) =>
-          this.mesh.isHeard(id) && !this.skipped.has(key(id)) && !this.leaving.has(key(id))
-            ? [id]
-            : [],
-        );
+    const members = replica.session.members.flatMap(({ id }) =>
+      id.compare(replica.self) === 0 ||
+      (this.mesh.isHeard(id) &&
+        !this.skipped.has(key(id)) &&
+        !this.leaving.has(key(id)) &&
+        (!abandoned || this.beats.get(key(id))?.leader.compare(replica.self) === 0))
+        ? [id]
+        : [],
+    );
     this.settle('catchingUp');
     this.named = members.filter((member) => member.compare(replica.self) !== 0);
     const { last } = started.session;
