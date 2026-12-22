@@ -1213,7 +1213,7 @@ that comes back), with R-05 and R-06; if the timing values must change, the
 message protocol changes first through `architecture-and-adr`, then the code,
 before the release.
 
-**Status:** planned.
+**Status:** steps 5a to 5f done; the end-of-slice reviews pending.
 
 ## After the slices: recorded descriptions
 
