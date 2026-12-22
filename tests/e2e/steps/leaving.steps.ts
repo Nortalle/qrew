@@ -31,6 +31,10 @@ Given(
   },
 );
 
+Given('{word} is the only participant of a session', async ({ page, harness }, name: string) => {
+  await createSession(page, harness, name);
+});
+
 When('{word} leaves the session', async ({ page, harness }, name: string) => {
   await leave(page, harness, name);
 });
@@ -79,5 +83,20 @@ Then(
     const order = await listedActions(harness.device(one));
     expect(order.toSorted()).toEqual([`Action by ${one}`, `Action by ${other}`].toSorted());
     await expect(appArea(harness.device(other)).getByRole('listitem')).toHaveText(order);
+  },
+);
+
+Then("{word}'s device shows the shell", async ({ page, harness }, name: string) => {
+  await reach(page, harness, name, 'sc-32-home');
+  expect((await harness.state(name)).participants).toEqual([]);
+});
+
+Then(
+  "reloading {word}'s page does not resume the session",
+  async ({ page, harness }, name: string) => {
+    await harness.reload(name);
+    // Its record kept only its language and its sound and vibration choice (SC-29).
+    await reach(page, harness, name, 'sc-32-home');
+    expect((await harness.state(name)).participants).toEqual([]);
   },
 );

@@ -12,8 +12,8 @@ const REGISTER_TIMEOUT = 15_000;
 
 interface Device {
   setup: DeviceSetup;
-  /** In this page, so that the device's frame, reopened, finds its record and its links. */
-  readonly fakes: FakeDevice;
+  /** In this page, so that the device's frame, reopened, finds its record and its links; new ones at a reload. */
+  fakes: FakeDevice;
   frame: HTMLIFrameElement;
   inspect?: () => DeviceState;
   /** Called when the device's frame registers, once after it reopens. */
@@ -23,6 +23,8 @@ interface Device {
 // The fakes live in this page so that every device shares them (strategy, End-to-end harness).
 const world = new FakeWorld();
 const devices = new Map<string, Device>();
+/** The seed of a reloaded page's Random port: a page load draws afresh. */
+let nextSeed = 100;
 setInterval(() => world.clock.advance(0), TICK);
 
 /** A device's frame at this URL: its name is the device's, so that a frame opened at an offer's URL finds its name there. */
@@ -41,6 +43,33 @@ function device(name: string): Device {
   const found = devices.get(name);
   if (found === undefined) throw new Error(`No device named ${name}`);
   return found;
+}
+
+/** Opens the device's frame anew at its URL; resolves once it registers, rejects, naming the device, if it does not in time. */
+function reopen(name: string, found: Device): Promise<void> {
+  // A new frame at the same URL, rather than a reload asked from this page,
+  // after which WebKit once never registered the frame (implementation
+  // review of slice 4, F2): inserting a frame always loads it.
+  const reopened = frameOf(name, found.frame.contentWindow?.location.href ?? 'device.html');
+  let loaded = false;
+  reopened.addEventListener('load', () => (loaded = true), { once: true });
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      delete found.registered;
+      const page = loaded ? 'its page loaded' : 'its page did not load';
+      reject(
+        new Error(
+          `${name}'s device did not register within ${REGISTER_TIMEOUT} ms of reopening: ${page}`,
+        ),
+      );
+    }, REGISTER_TIMEOUT);
+    found.registered = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    found.frame.replaceWith(reopened);
+    found.frame = reopened;
+  });
 }
 
 window.qrewDevices = {
@@ -67,29 +96,13 @@ window.qrewHarness = {
   setApp(name, setup) {
     const found = device(name);
     found.setup = setup;
-    // A new frame at the same URL, rather than a reload asked from this page,
-    // after which WebKit once never registered the frame (implementation
-    // review of slice 4, F2): inserting a frame always loads it.
-    const reopened = frameOf(name, found.frame.contentWindow?.location.href ?? 'device.html');
-    let loaded = false;
-    reopened.addEventListener('load', () => (loaded = true), { once: true });
-    return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        delete found.registered;
-        const page = loaded ? 'its page loaded' : 'its page did not load';
-        reject(
-          new Error(
-            `${name}'s device did not register within ${REGISTER_TIMEOUT} ms of reopening: ${page}`,
-          ),
-        );
-      }, REGISTER_TIMEOUT);
-      found.registered = () => {
-        clearTimeout(timer);
-        resolve();
-      };
-      found.frame.replaceWith(reopened);
-      found.frame = reopened;
-    });
+    return reopen(name, found);
+  },
+  reload(name) {
+    const found = device(name);
+    // A page reload: the FakeNetwork closes its links, and its old page's timers and saves stop (K5).
+    found.fakes = world.reload(found.fakes, nextSeed++);
+    return reopen(name, found);
   },
   state: (name) => device(name).inspect?.() ?? { participants: [] },
   play: (name, frames) => device(name).fakes.camera.play(frames),

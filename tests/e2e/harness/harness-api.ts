@@ -28,6 +28,12 @@ export interface HarnessApi {
    * device, if it does not within a bound.
    */
   setApp(name: string, setup: DeviceSetup): Promise<void>;
+  /**
+   * Reloads the device's page (K5): its links close, its old page stops,
+   * and its frame opens again at the same URL on new fakes with the same
+   * record; resolves once the frame registers, as setApp does.
+   */
+  reload(name: string): Promise<void>;
   state(name: string): DeviceState;
   /** The device's FakeCamera sees these frames now. */
   play(name: string, frames: readonly Frame[]): void;

@@ -47,6 +47,30 @@ Given('{word} was disconnected', async ({ page, harness }, name: string) => {
   await reach(page, harness, name, 'sc-23-disconnected');
 });
 
+Given("{word}'s page was reloaded", async ({ page, harness }, name: string) => {
+  harness.selfBefore.set(name, (await harness.state(name)).self);
+  await harness.reload(name);
+  // The others hear it no more until it comes back (SC-24).
+  harness.silenced.push(name);
+  // It hears no member since its page loaded: disconnected from the others at once (SC-23).
+  await reach(page, harness, name, 'sc-23-disconnected');
+});
+
+Then('{word} is the same participant as before the reload', async ({ harness }, name: string) => {
+  const self = harness.selfBefore.get(name);
+  expect(self).toBeDefined();
+  expect((await harness.state(name)).self).toBe(self);
+  for (const each of harness.names) {
+    const { participants } = await harness.state(each);
+    expect(
+      participants.filter(({ id }) => id === self).map(({ displayName }) => displayName),
+    ).toEqual([name]);
+    expect(await listedItems(harness, each)).toContain(
+      each === name ? `${name} (you)connected` : `${name}connected`,
+    );
+  }
+});
+
 Then(
   "{word}'s and {word}'s devices show that {word} is disconnected",
   async ({ page, harness }, one: string, other: string, name: string) => {

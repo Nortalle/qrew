@@ -17,6 +17,8 @@ export class Harness {
   readonly refused: string[] = [];
   /** The devices whose Qrew version is incompatible with the others' (SC-13). */
   readonly incompatible: string[] = [];
+  /** Each reloaded device's participant identifier before its reload (SC-25). */
+  readonly selfBefore = new Map<string, string | undefined>();
   /** The epoch of the device that a step silenced or made leave, just before (SC-19). */
   epochBefore?: number;
   /** The registry of the devices opened from now on: the same app as the session's (ADR-0029). */
@@ -68,6 +70,12 @@ export class Harness {
       },
       [name, languages] as const,
     );
+  }
+
+  /** Reloads the device's page (K5): its links close, its record stays, and its frame opens again. */
+  async reload(name: string): Promise<void> {
+    await this.page.evaluate((device) => window.qrewHarness.reload(device), name);
+    await this.device(name).locator('[data-screen]').waitFor();
   }
 
   isOpen(name: string): boolean {
