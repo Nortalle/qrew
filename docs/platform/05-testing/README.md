@@ -267,7 +267,9 @@ and ADR-0010 for K4 and K5. The harness is how:
   `scripts/check-traceability.mjs` fails if a written row whose matrix cell
   names a test file has no test that cites its ID, or if a test cites an ID
   that the matrix lacks. A row checked by a CI job, a review or another row's
-  test is not searched for a citing test.
+  test is not searched for a citing test. It also fails if a row's linked ID
+  has no section, if a section has no row, or if a section names other test
+  files than its row's cell.
 - A test that realizes a scenario cites its ID: the Gherkin tag (`@SC-17`) for
   an executed feature, its title `<ID>: <scenario name>` otherwise (for
   example `SC-17: Every action is applied in the leader's order`). A test of a

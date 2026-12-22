@@ -9,6 +9,9 @@
 //   ID's rows do not name in their test cell.
 // - The end-to-end selection holds exactly the written rows that name a
 //   feature file, and the desktop selection is part of it.
+// - Each row whose first cell links to a section has that section, a
+//   `### <link text>` heading; each section has a row; a section names the
+//   same test files as its row's cell.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DESKTOP, WRITTEN } from '../tests/e2e/selection.ts';
@@ -54,6 +57,73 @@ function rows(matrix) {
   return found;
 }
 
+/** A heading's anchor, as the Markdown renderer makes it. */
+function anchor(heading) {
+  return heading
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s-]/gu, '')
+    .replace(/\s/g, '-');
+}
+
+/** The set of backticked test files in a text. */
+function testFiles(text) {
+  return new Set(text.match(new RegExp(TEST_FILE.source, 'g')) ?? []);
+}
+
+/** Problems between a matrix's linked rows and the sections under its tables. */
+function sectionProblems(matrix) {
+  const lines = readFileSync(matrix, 'utf8').split('\n');
+  const problems = [];
+  const sections = new Map();
+  let open;
+  for (const line of lines) {
+    if (line.startsWith('#')) {
+      open = line.startsWith('### ') ? line.slice(4).trim() : undefined;
+      if (open === undefined) continue;
+      if (sections.has(open)) problems.push(`${matrix}: the section ${open} appears twice`);
+      sections.set(open, '');
+    } else if (open !== undefined) {
+      sections.set(open, `${sections.get(open)}${line}\n`);
+    }
+  }
+  const linked = new Set();
+  let header;
+  lines.forEach((line, at) => {
+    if (!line.startsWith('|')) {
+      header = undefined;
+      return;
+    }
+    const cells = line
+      .split('|')
+      .slice(1, -1)
+      .map((cell) => cell.trim());
+    if (lines[at + 1]?.startsWith('| ---')) {
+      header = cells;
+      return;
+    }
+    const link = /^\[([^\]]+)\]\(#([^)]+)\)/.exec(cells[0] ?? '');
+    if (header === undefined || link === null) return;
+    const [, text, target] = link;
+    linked.add(text);
+    if (!sections.has(text) || anchor(text) !== target) {
+      problems.push(
+        `${matrix}: the row ${text} links to #${target}, which no section "### ${text}" has`,
+      );
+      return;
+    }
+    const tests = cells[header.findIndex((name) => name === 'Tests' || name === 'Test')] ?? '';
+    const inRow = testFiles(tests);
+    const inSection = testFiles(sections.get(text));
+    if (inRow.size !== inSection.size || [...inRow].some((file) => !inSection.has(file))) {
+      problems.push(`${matrix}: the section ${text} does not name the same test files as its row`);
+    }
+  });
+  for (const heading of sections.keys()) {
+    if (!linked.has(heading)) problems.push(`${matrix}: the section ${heading} has no row`);
+  }
+  return problems;
+}
+
 function files(folder, keep) {
   return readdirSync(folder, { withFileTypes: true }).flatMap((entry) => {
     if (SKIPPED_FOLDERS.has(entry.name)) return [];
@@ -94,7 +164,7 @@ const cited = titleCitations();
 const citedIds = new Set(cited.map(({ id }) => id));
 const tags = featureTags();
 const selected = new Set(WRITTEN);
-const problems = [];
+const problems = MATRICES.flatMap(sectionProblems);
 
 for (const { id, matrix, tests, status } of all) {
   if (status !== 'written' || !TEST_FILE.test(tests)) continue;

@@ -527,8 +527,10 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
   notes, a scenario's diagrams and mockups and what a rule checks, word
   for word (991 KB down to about 175 KB). `scripts/check-traceability.mjs`
   reads the linked IDs and reports, without failing, each test file whose
-  titles cite an ID that the ID's row does not name (42 today); the
-  `test-strategy` skill describes the layout.
+  titles cite an ID that the ID's row does not name (42 today), and fails
+  when a row's linked ID has no section, a section has no row, or a section
+  names other test files than its row; the `test-strategy` skill describes
+  the layout.
 - Slice plan: step 5g, liveness after the end-of-slice code review, with
   the unit and integration tests of the rules for findings F1 to F6, the
   latter built from the reviewer's experiments: eight devices meeting at

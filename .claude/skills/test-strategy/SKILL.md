@@ -145,7 +145,8 @@ decisions ask for from the Confirmation sections of the ADRs.
     each table short: its test cell names the files by level only, and the
     row's ID links to a section under the table (`### <ID>`) that gives the
     test titles and notes, a scenario's diagrams and mockups, and what a
-    rule checks; `scripts/check-traceability.mjs` reads the tables.
+    rule checks; `scripts/check-traceability.mjs` reads the tables and checks
+    that each section names the same test files as its row.
 15. **Just enough.** No level, tool, double or check that no scenario,
     criterion, rule, decision or risk needs.
 
