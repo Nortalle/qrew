@@ -437,6 +437,13 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Message protocol, design and slice plan, after step 5c's code review: a
+  `JoinRequest` repeats a merge only when its `group` has the epoch and
+  leader of the summary merged, and the kept leader forgets a merge once
+  its participant follows it or is numbered disconnected; a device decided
+  against its own branch abandons the merge when the kept leader stays
+  silent, back in SC-23's state, and a leader drops a merge whose returner
+  and other group stay silent (`sequence-merge` draws the first).
 - Design classes of the session logic, after step 5c's code review: the
   merge operations and attributes of `LeadershipRunner`, `ActionPipeline`
   and `HandshakeRunner` and their hosts as the code has them, a `Merge`

@@ -332,6 +332,7 @@ package "session (application service)" {
     + keep(replica : Replica, events : DomainEvent[*]) : void
     + hidden() : boolean
     + merged(bySnapshot : boolean) : void
+    + mergeAbandoned() : void
   }
   interface PipelineHost {
     + replica() : Replica [0..1]
@@ -371,7 +372,12 @@ package "session (application service)" {
     handshake until it decides (the leadership
     runner's merging); merged: a merge reached its
     outcome on this device, by its merge Snapshot
-    (bySnapshot) or its own EpochStarted.
+    (bySnapshot) or its own EpochStarted;
+    mergeAbandoned: this device abandoned a merge
+    whose kept leader vanished: the QR handshake
+    screens end (HandshakeRunner.mergeEnded), with no
+    connectedAgain, and the device stays
+    disconnected (sc-23-disconnected).
     keep: the replica that a command
     gave becomes this device's and is saved. Of its
     domain events, those that the screens show are
@@ -560,7 +566,7 @@ package "session (application service)" {
     - source : ParticipantId [0..1]
     - heldEpoch : Envelope [0..1]
     - heldEntries : Envelope[0..16] {ordered}
-    - mergedIn : Map<ParticipantId, GroupSummary>
+    - mergedIn : Map<ParticipantId, MergedIn>
     - rejoinsAside : RejoinAside[*] {ordered}
     + catchingUp() : boolean
     + silenceOf(member : ParticipantId) : void
@@ -728,8 +734,17 @@ package "session (application service)" {
     seniority order and participant-left for its
     left, sends each its merge Snapshot (by the
     returner's link when no route reaches it), keeps
-    each in mergedIn with the summary it sent, and is
-    leader (host's merged). Its own leader's branch
+    each in mergedIn, and is leader (host's merged).
+    MergedIn: the other group's summary that it
+    merged and its own that it sent. A later
+    joinRequest of a participant in mergedIn is a
+    repeat only when its group has the epoch and
+    leader of the summary merged: its own summary and
+    its Snapshot go again; any other starts a new
+    merge. The record goes once that participant
+    follows it (its Heartbeat names this device in
+    the merge's epoch or a later one) or is numbered
+    disconnected (step 4). Its own leader's branch
     kept, the merge ends and it follows that leader's
     EpochStarted as any. The other's kept: the
     pipeline's awaitMerge, and ResyncRequest every
@@ -742,6 +757,18 @@ package "session (application service)" {
     the kept leader, a ResyncRequest of a participant
     in mergedIn gets its Snapshot again; whether it
     answered.
+    No exit through the kept leader: decided against
+    its own group, with no merge Snapshot after at
+    least one ResyncRequest and nothing heard from
+    keptLeader for SILENCE_TIMEOUT (MeshRunner.
+    isHeard), the merge ends: the kept leader and
+    the decision forgotten, the pipeline's and the
+    host's mergeAbandoned, its own log kept; it is back in SC-23's state, and a
+    returner can read any participant's code again.
+    On the leader, a merge with a returner whose
+    returner and other group it no longer hears for
+    SILENCE_TIMEOUT ends, so that it answers busy no
+    longer (step 1).
   end note
   class ActionPipeline {
     - keptAside : Envelope[*] {ordered}
@@ -765,6 +792,7 @@ package "session (application service)" {
     + routeChanged(member : ParticipantId) : void
     + awaitMerge() : void
     + merged() : void
+    + mergeAbandoned() : void
   }
   note bottom of ActionPipeline
     Admission and the leader's order; each command's
@@ -881,7 +909,10 @@ package "session (application service)" {
     adopted; the entries kept aside that follow it
     are applied, a gap left resynced, and its pending
     proposal, if kept, goes to the kept leader
-    (step 5, DR-03).
+    (step 5, DR-03). mergeAbandoned: the merge was
+    abandoned, its kept leader silent: mergeWait
+    cleared, and the kept leader's entries kept
+    aside dropped (step 4).
     forget, when this device leaves (SC-29): drops
     keptAside, lastRefusals and afterGap, and clears
     its flags, so that a
