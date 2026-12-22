@@ -308,14 +308,21 @@ export class ActionPipeline {
   /**
    * The leader answers a member's ResyncRequest: with Entries, the next
    * page, when its log holds the member's last entry; otherwise, the
-   * member's log having gone further or diverged, with its Snapshot.
+   * member's log having gone further or diverged, with its Snapshot. A
+   * ResyncRequest never replaces a merge: a member that its replica lists
+   * as disconnected, of which it has no record of a merge, gets no
+   * Snapshot, which a device waiting for its merge Snapshot from this
+   * leader would take as the merge's (Epochs and leaders, Former leader).
    */
   resyncRequest(sender: ParticipantId, { lastSequence, lastEntryEpoch }: LastEntryBody): void {
     const replica = this.host.replica();
     if (replica?.session.leader.compare(replica.self) !== 0 || this.host.catchingUp()) return;
     const { session } = replica;
     if (!session.holds(new LogPoint(lastSequence, lastEntryEpoch))) {
-      this.mesh.sendTo(sender, { t: 'Snapshot', body: session });
+      // A member listed disconnected, with no record of a merge (answered before), goes through a merge (G2).
+      const member = session.members.find(({ id }) => id.compare(sender) === 0);
+      if (member?.status !== 'disconnected')
+        this.mesh.sendTo(sender, { t: 'Snapshot', body: session });
       return;
     }
     const entries = session.entriesAfter(lastSequence, fitsInMessage);

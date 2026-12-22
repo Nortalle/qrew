@@ -364,3 +364,31 @@ describe('SessionLogic, a message of another session', () => {
     world.network.restore('Ana');
   });
 });
+
+describe('SessionLogic, a ResyncRequest never replaces a merge', () => {
+  it("SC-28: a leader with no record of a merge with a member that its replica lists as disconnected drops its `ResyncRequest` rather than answer with a `Snapshot`, which a device waiting for a merge `Snapshot` would take as the merge's; a connected member's gets its `Snapshot`", async () => {
+    const { world, ana, ben, chloe } = await session();
+    world.network.drop('Ben', 'Ana');
+    world.network.drop('Ben', 'Chloe');
+    await world.pass(SILENCE_TIMEOUT + 2 * HEARTBEAT_INTERVAL);
+    expect(entriesAfter(ana, 0).at(-1)).toBe('participantDisconnected');
+    // A last entry that Ana's log does not hold, numbered by another leader of a later epoch.
+    const { n } = lastOf(ana);
+    const foreign = new EntryEpoch(Epoch.of(5) ?? fail('expected an epoch'), idOf(ben));
+    const snapshots = sentBy(ana, 'Snapshot');
+    const resyncFrom = (member: TestDevice) => {
+      const [link] = world.network.openLinks('Ana');
+      if (link === undefined) fail("expected a link of Ana's");
+      nextId += 1;
+      const envelope = { v: PROTOCOL_VERSION, id: nextId, from: idOf(member), e: Epoch.FIRST };
+      const body = { lastSequence: n, lastEntryEpoch: foreign };
+      ana.logic.message(link, encodeMessage({ ...envelope, t: 'ResyncRequest', body }));
+    };
+    resyncFrom(ben);
+    await world.settle();
+    expect(snapshots()).toEqual([]);
+    resyncFrom(chloe);
+    await world.settle();
+    expect(snapshots()).toHaveLength(1);
+  });
+});
