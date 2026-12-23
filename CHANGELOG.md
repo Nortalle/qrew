@@ -520,6 +520,11 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Message protocol: a follower's part of a merge, undecided or decided for
+  its own leader's branch, ends as soon as it no longer follows that
+  leader, whatever the cause, and nothing is told (P-KEPTFOLLOWER-02,
+  P-ORDER-42), so that a part whose leader fell silent first no longer
+  stays for good and keeps the two groups apart.
 - Message protocol: each normative rule outside the tables is a paragraph
   with a stable ID (`P-ELECT-03`, 198 rules), under a heading of its topic
   (the election, the steps of linking groups again and their cases), word

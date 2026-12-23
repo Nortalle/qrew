@@ -858,10 +858,11 @@ one replacing the earlier, so that it decides on the summary that its leader
 last sent, with the same `members` as its leader. It ends its part undecided
 when its leader's `Heartbeat` names no partner in `merging`, its leader having
 dropped the merge, unless that `Heartbeat` is in an epoch above those of the
-summaries it holds, a merge that kept its leader's branch (step 4, A follower of
-the kept group), or `SILENCE_TIMEOUT` after its leader's latest summary without
-the partner's: it then sends `GroupSeen` again and offers its forwarded
-handshakes as with no merge under way.
+summaries it holds, a merge that kept its leader's branch (step 4, A follower
+of the kept group), or `SILENCE_TIMEOUT` after its leader's latest summary
+without the partner's: it then sends `GroupSeen` again and offers its forwarded
+handshakes as with no merge under way. It also ends when the follower no longer
+follows its leader, with nothing told (P-KEPTFOLLOWER-02).
 
 ### Step 2: Decision
 
@@ -1067,6 +1068,34 @@ most: with none by then, that leader having moved to another epoch that does not
 name it, the rule of a leader that resumed applies, and the follower elects, a
 group apart that meets that leader's as any.
 
+**P-KEPTFOLLOWER-02.** A follower's part of a merge, undecided or decided
+for its own leader's branch, ends as soon as the follower no longer follows
+that leader, whatever the cause: when that leader falls silent, is away, is
+gone or leaves, its own page hidden or not (a hidden page ranks nobody yet,
+P-ELECT-05); when its page becomes visible again with that leader unable to
+lead; and when it follows the `EpochStarted` of another leader. This rule
+does not cover a part decided for the other leader's branch, against its own
+or in both summaries: that part ends at the merge's `EpochStarted`, its
+merge `Snapshot` or its abandon (step 4, A kept leader that vanishes,
+Members in both summaries or in neither), and an election there would cross
+branches (P-ELECT-07). That end says nothing and ends no screen: the device
+forgets the summaries and the decision, offers its forwarded handshakes
+again as with no merge under way, and is told neither that it is linked
+again nor that it could not link again, since the merge reached no outcome
+on it. A returner that follows its leader (step 1), whether or not its
+leader's summary has come, keeps its QR handshake: its next `JoinRequest`,
+at `JOIN_RETRY`, carries the summary of the group it then belongs to, a new
+merge. Then the election, or the epoch that it follows, goes on as for any
+follower: the members of the kept group start their election and catch up
+only from their own branch (P-VANISH-05), and the groups left apart meet
+again as any groups (P-VANISH-06). If its election ends by following its
+own leader again (P-ELECT-03), an undecided part is taken up again only on
+a later summary of its leader (P-UNDECIDED-01); a decided part whose merge
+`EpochStarted` was lost is no longer there to send `ResyncRequest`
+(P-KEPTFOLLOWER-01): the rule of a leader that resumed applies
+(P-RESUME-02), its election gives a group apart, and a second merge joins
+the groups.
+
 #### A kept leader that vanishes
 
 **P-VANISH-01.** One rule: a device decided against its own branch, a returner
@@ -1102,9 +1131,10 @@ the device knows, and at least two above the higher epoch of the two
 summaries, since the merge's epoch is at least one above it and its
 `EpochStarted` may never have arrived.
 
-**P-VANISH-05.** The members of the kept group, whose leader fell silent,
-start their election as after any silent leader, and catch up only from
-their own branch ([Catching up](#catching-up)).
+**P-VANISH-05.** The members of the kept group, whose leader fell silent, start
+their election as after any silent leader, and catch up only from their own
+branch ([Catching up](#catching-up)): their parts of the merge end as their
+leader falls silent (P-KEPTFOLLOWER-02).
 
 **P-VANISH-06.** The groups that this leaves then meet, over their open
 links, and a merge decides between their branches by D-15, as for any
@@ -1238,6 +1268,7 @@ rule states.
 | A quiet link that carries messages again                                                                                                                                                                                 | P-ORDER-39 | P-RELAY-11                                                                  |
 | A `ProposeAction` or an `ActionRefused` lost on a link that closes, or a `ProposeAction` with no route                                                                                                                   | P-ORDER-40 | `ProposeAction`, `ActionRefused`                                            |
 | A message that fails validation, or an unknown message type                                                                                                                                                              | P-ORDER-41 | P-TRANS-03, P-VERSION-09                                                    |
+| A follower that no longer follows its leader, during its part of a merge, undecided or decided for its own leader's branch                                                                                               | P-ORDER-42 | P-KEPTFOLLOWER-02                                                           |
 
 ### Receiver rules
 
@@ -1425,8 +1456,9 @@ highest it knows.
 **P-ORDER-26.** A follower's merge under way, not decided yet: it keeps the
 latest summary of each leader, and ends its part undecided when its leader's
 `Heartbeat` names no partner in `merging`, or `SILENCE_TIMEOUT` after its
-leader's latest summary without the partner's; then it sends `GroupSeen`
-again if the groups still meet (step 1).
+leader's latest summary without the partner's; then it sends `GroupSeen` again
+if the groups still meet (step 1); its part also ends when it no longer follows
+its leader, with nothing told (P-KEPTFOLLOWER-02).
 
 **P-ORDER-27.** A participant in both summaries of a decided merge, or in
 neither: in both: it counts in the kept leader's own list only, which gives
@@ -1522,6 +1554,10 @@ that stays open loses nothing (DR-03).
 
 **P-ORDER-41.** A message that fails validation, or an unknown message type:
 drops it ([Versioning](#versioning)).
+
+**P-ORDER-42.** A follower that no longer follows its leader, during its
+part of a merge, undecided or decided for its own leader's branch: the part
+ends, and nothing is told (P-KEPTFOLLOWER-02).
 
 ## Choices and the options not taken
 
@@ -1838,6 +1874,42 @@ as a newcomer, its language and sound choice kept (DR-10).
   only shortens each stale round; the follower checking nothing and the
   leader alone dropping, which still lets a follower that hears the device
   while its leader does not start such merges.
+
+- **A follower's part of a merge ends when it stops following its
+  leader.** Decided on 2026-12-22, before any build of slice 5 is
+  deployed; it changes no message, so `PROTOCOL_VERSION` stays 2. A scratch
+  test confirmed the bug during the review of the as-is diagrams of the
+  session logic (on the `docs/as-is-diagrams` branch), and the review of
+  the to-be design (`docs/reviews/platform-06-to-be-refactoring.md`, F4)
+  widened it. Before this rule, a part decided for its own leader's branch
+  ended only at that leader's `EpochStarted` or at its `Heartbeat` above
+  both summaries: when that leader fell silent first, the part stayed for
+  good; the device, elected, still showed a merge under way, answered every
+  returner busy, and its `Heartbeat` named the other leader as its partner,
+  which kept that leader's undecided merge alive, so the two groups never
+  merged. An undecided part had the same state, until its own timer, after
+  its leader's `Away`, `Leave` or `Heartbeat` naming a newer leader. The
+  parts decided for the other leader's branch are left out: they end at the
+  merge's `EpochStarted`, its merge `Snapshot` or its abandon, and an
+  election there would cross branches. Costs: a device whose branch the
+  merge kept may then lose its actions in the next merge, its group now
+  smaller than the other (D-15), and be told `actionsDiscarded`, which is
+  right for that merge though unexpected after the first; a follower whose
+  undecided part ends because its leader decided against its own branch and
+  follows the partner loses its way into that merge and comes back by an
+  election and a second merge. That election relies on P-ELECT-02: a later
+  `Heartbeat` of the former leader does not start again an election under
+  way, which the code did not keep until a review of this rule found it
+  (`docs/reviews/platform-06-protocol-kept-follower-r2.md`, F1). Options
+  not taken: a timer of its own on the part, which would end it
+  `SILENCE_TIMEOUT` late and add a wait that no message ends; ending it at
+  the leader's silence alone, which leaves the same state after its `Away`,
+  its `Leave` or a `Heartbeat` naming a newer leader; ending it as at the
+  leader's `EpochStarted`, which tells a device cut off from the others that
+  it is connected again; abandoning it as a device decided against its own
+  branch does, which tells it that it could not link again while no outcome
+  was reached; covering only a decided part, which avoids the second merge
+  above but leaves an undecided part in that state until its timer.
 
 - **A follower of the kept group whose merge `EpochStarted` was lost asks
   for it again.** Decided on 2026-12-22 after slice 5's end-of-slice code
