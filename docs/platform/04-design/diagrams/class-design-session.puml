@@ -44,8 +44,9 @@ package "session (application service)" {
     catching up, one merge at a time, retries). It receives the Transport and
     Visibility events; the message router gives each message to its runner.
     offerPrefix: <origin>/qrew/#o=, from the composition root. The screens
-    see only SessionApi and ViewState. It gives each runner its host.
-    It passes the mesh runner's routeChanged on to the pipeline's (DR-03)
+    see only SessionApi and ViewState. Wiring builds the runners and gives
+    each its host, which passes on to the session logic (SessionHooks);
+    the mesh runner's routeChanged goes on to the pipeline's (DR-03)
     and to the leadership runner's. Once a member, it sends Away when its
     page is hidden and Back when it is visible again, which it also passes
     to the leadership runner's visible (DR-07). After a message that the
@@ -74,6 +75,76 @@ package "session (application service)" {
     group of one (resume). An invalid record, or one of an
     app this device does not have, is no saved session
     (SC-25, DR-10).
+  end note
+  class Connectivity {
+    - cut : boolean
+    - ownEpoch : boolean
+    - isHeard : (member : ParticipantId) => boolean {readOnly}
+    + Connectivity(isHeard : (member : ParticipantId) => boolean)
+    + /disconnected : boolean
+    + hearsNoMember(replica : Replica [0..1]) : boolean
+    + hearsAgain(replica : Replica [0..1]) : boolean
+    + cutOff() : void
+    + becameLeader() : void
+    + reconnect() : void
+  }
+  note bottom of Connectivity
+    Whether this device hears no other member of its
+    session (SC-23, ViewState.disconnected) and, so,
+    whether it started an epoch of its own, which only
+    the merge's outcome ends (SC-23, SC-24): hearsAgain
+    is then false. It asks the mesh runner's isHeard.
+  end note
+  class Wiring <<utility>> {
+    + {static} wire(ports : Ports, offerPrefix : string, hooks : SessionHooks) : Runners
+  }
+  note bottom of Wiring
+    Builds the five runners, the mesh runner first (the
+    first message identifier is drawn first), and gives
+    each its host, which passes on to the session
+    logic's hooks (SessionHooks). Runners: the mesh,
+    handshake, leadership runners, the action pipeline
+    and the message router.
+  end note
+  interface SessionHooks {
+    + replica() : Replica [0..1]
+    + app() : AppAdapter [0..1]
+    + feedbackOn() : boolean
+    + received(link : LinkId, envelope : Envelope) : void
+    + silent(member : ParticipantId) : void
+    + show() : void
+    + tell(code : MessageCode, values : Map<string, string>) : void
+    + keep(replica : Replica, events : DomainEvent[*]) : void
+    + merged(bySnapshot : boolean) : void
+    + mergeAbandoned() : void
+    + refusedInMerge() : void
+    + welcomed(link : LinkId, snapshot : Snapshot) : void
+  }
+  class Runners <<record>> {
+    + mesh : MeshRunner {readOnly}
+    + handshake : HandshakeRunner {readOnly}
+    + pipeline : ActionPipeline {readOnly}
+    + leadership : LeadershipRunner {readOnly}
+    + router : MessageRouter {readOnly}
+  }
+  class ViewInput <<record>> {
+    + record : SavedRecord {readOnly}
+    + replica : Replica [0..1] {readOnly}
+    + disconnected : boolean {readOnly}
+    + messages : StatusMessage[*] {readOnly}
+    + handshake : HandshakeState [0..1] {readOnly}
+    + refusal : number [0..1] {readOnly}
+    + creating : boolean {readOnly}
+  }
+  class ViewProjection <<utility>> {
+    + {static} viewOf(input : ViewInput) : ViewState
+  }
+  note bottom of ViewProjection
+    The screen shown, with no effect, from the saved
+    record (language, feedback), the replica, the
+    connectivity, the status messages, the QR handshake
+    under way, a refusal by a merge and whether the
+    creator chooses its display name (ViewInput).
   end note
   class MessageRouter {
     + MessageRouter(mesh : MeshRunner, handshake : HandshakeRunner, pipeline : ActionPipeline, leadership : LeadershipRunner, host : RouterHost)
@@ -1374,6 +1445,18 @@ ForwardedHandshakes ..> VersionCheck
 SessionLogic "1" *-- "1" MeshRunner
 SessionLogic "1" *-- "1" LeadershipRunner
 SessionLogic "1" *-- "1" ActionPipeline
+SessionLogic "1" *-- "1" Connectivity
+SessionLogic ..> Wiring : wire
+SessionLogic ..> ViewProjection : viewOf
+SessionLogic ..> SessionHooks : gives one to wire
+Wiring ..> SessionHooks
+Wiring ..> Runners : creates
+Wiring ..> MeshRunner : <<create>>
+Wiring ..> HandshakeRunner : <<create>>
+Wiring ..> ActionPipeline : <<create>>
+Wiring ..> LeadershipRunner : <<create>>
+Wiring ..> MessageRouter : <<create>>
+ViewProjection ..> ViewInput
 SessionLogic "1" *-- "0..1" AppAdapter
 QrHandshake "1" *-- "1" ScanGuidance
 MeshRunner "1" *-- "0..7" Link : links >

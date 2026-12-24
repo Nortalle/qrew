@@ -520,6 +520,11 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Session logic: the session logic's wiring of its runners, its view
+  projection and its connectivity (disconnected from the others, an epoch
+  of its own) leave it for modules of their own, the connectivity and the
+  view projection with unit tests of their own, with no change of
+  behaviour (to-be design, order of work, step 9).
 - Session logic: the handshake runner becomes a facade over the QR
   handshake and the forwarded handshakes, in `session/handshake/`, with the
   version check as functions of its own; its two test files move with them;

@@ -3,7 +3,6 @@ import type { AppJson } from '../domain/app-json.ts';
 import type { DomainEvent } from '../domain/applied.ts';
 import { DisplayName } from '../domain/display-name.ts';
 import { DisplayNames } from '../domain/display-names.ts';
-import { Epoch } from '../domain/epoch.ts';
 import type { Language } from '../domain/language.ts';
 import { Participant } from '../domain/participant.ts';
 import { ParticipantId } from '../domain/participant-id.ts';
@@ -14,20 +13,22 @@ import type { TimerId } from '../ports/clock.ts';
 import type { SavedRecord } from '../ports/storage.ts';
 import type { LinkFailure, LinkId, TransportListener } from '../ports/transport.ts';
 import type { VisibilityListener } from '../ports/visibility.ts';
-import { toBase64Url } from '../protocol/base64url.ts';
 import type { Envelope, Snapshot } from '../protocol/codec.ts';
 import { LEAVE_GRACE } from '../protocol/constants.ts';
 import { Invalid } from '../protocol/connection-data.ts';
 import { decodeReplica, encodeReplica } from '../protocol/replica-encoding.ts';
-import { ActionPipeline } from './action-pipeline.ts';
+import type { ActionPipeline } from './action-pipeline.ts';
 import { AppAdapter } from './app-adapter.ts';
-import { HandshakeRunner } from './handshake-runner.ts';
-import { LeadershipRunner } from './leadership-runner.ts';
-import { MeshRunner } from './mesh-runner.ts';
-import { MessageRouter } from './message-router.ts';
+import { Connectivity } from './connectivity.ts';
+import type { HandshakeRunner } from './handshake-runner.ts';
+import type { LeadershipRunner } from './leadership-runner.ts';
+import type { MeshRunner } from './mesh-runner.ts';
+import type { MessageRouter } from './message-router.ts';
 import type { Ports } from './ports.ts';
 import type { SessionApi, StateListener, Unsubscribe } from './session-api.ts';
+import { viewOf } from './view-projection.ts';
 import type { MessageCode, StatusMessage, ViewState } from './view-state.ts';
+import { wire } from './wiring.ts';
 
 const IDENTIFIER_BYTES = 16;
 
@@ -61,10 +62,6 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
   /** The app of the session this device takes part in. */
   private app: AppAdapter | undefined;
   private current: Replica | undefined;
-  /** This device hears no other member of its session (SC-23, ViewState.disconnected). */
-  private disconnected = false;
-  /** Disconnected, it started an epoch of its own: the state ends at the merge's outcome (SC-23, SC-24). */
-  private ownEpoch = false;
   /** The explained screen of a member refused over the app's maximum by a merge, until its Back (SC-28). */
   private refusal: { readonly max: number } | undefined;
   private messages: readonly StatusMessage[] = [];
@@ -76,70 +73,34 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
   private readonly pipeline: ActionPipeline;
   private readonly leadership: LeadershipRunner;
   private readonly router: MessageRouter;
+  private readonly connectivity: Connectivity;
 
   constructor(
     private readonly ports: Ports,
     private readonly apps: readonly AppContract<Json>[],
     offerPrefix: string,
   ) {
-    // The first message identifier is drawn first, before any participant or session identifier.
-    this.mesh = new MeshRunner(ports.transport, ports.clock, ports.random, {
-      self: () => this.current?.self ?? this.handshake.newcomerSelf,
-      epoch: () => this.current?.session.epoch ?? Epoch.FIRST,
-      seniority: () => this.current?.session.members.map(({ id }) => id) ?? [],
-      received: (link, envelope) => this.received(link, envelope),
-      routeChanged: (member) => {
-        this.pipeline.routeChanged(member);
-        this.leadership.routeChanged(member);
-      },
-      heartbeat: () => {
-        const session = this.current?.session;
-        if (session === undefined) return undefined;
-        const { leader, last } = session;
-        const merging = this.leadership.partnerShown();
-        return {
-          leader,
-          lastSequence: last.n,
-          lastEntryEpoch: last.entryEpoch,
-          ...(merging === undefined ? {} : { merging }),
-        };
-      },
-      silent: (member) => {
-        // Before the group of one numbers anything: its disconnections then tell nothing (SC-23).
-        if (!this.disconnected && this.hearsNoMember()) this.cutOff();
-        this.leadership.silenceOf(member);
-        this.show();
-      },
-      refusalSent: (link, max) => this.handshake.newcomerRefused(link, max),
-    });
-    this.handshake = new HandshakeRunner(ports, offerPrefix, this.mesh, {
-      changed: () => this.show(),
+    ({
+      mesh: this.mesh,
+      handshake: this.handshake,
+      pipeline: this.pipeline,
+      leadership: this.leadership,
+      router: this.router,
+    } = wire(ports, offerPrefix, {
+      replica: () => this.current,
+      app: () => this.app,
       feedbackOn: () => this.record.feedback,
-      replica: () => this.current,
-      announce: (code, values) => this.tell(code, values),
-      returning: () => this.leadership.returning(),
-      merging: () => this.leadership.merging(),
-      starting: () => this.leadership.newHandshake(),
-    });
-    this.pipeline = new ActionPipeline(this.mesh, {
-      replica: () => this.current,
-      app: () => this.app,
-      catchingUp: () => this.leadership.catchingUp(),
+      received: (link, envelope) => this.received(link, envelope),
+      silent: (member) => this.silent(member),
+      show: () => this.show(),
+      tell: (code, values) => this.tell(code, values),
       keep: (replica, events) => this.keep(replica, events),
-    });
-    this.leadership = new LeadershipRunner(this.mesh, this.pipeline, ports.clock, {
-      replica: () => this.current,
-      app: () => this.app,
-      keep: (replica, events) => this.keep(replica, events),
-      hidden: () => ports.visibility.isHidden(),
       merged: (bySnapshot) => this.merged(bySnapshot),
       mergeAbandoned: () => this.mergeAbandoned(),
       refusedInMerge: () => this.refusedInMerge(),
-    });
-    this.router = new MessageRouter(this.mesh, this.handshake, this.pipeline, this.leadership, {
-      replica: () => this.current,
       welcomed: (link, snapshot) => this.welcomed(link, snapshot),
-    });
+    }));
+    this.connectivity = new Connectivity((member) => this.mesh.isHeard(member));
     ports.transport.listen(this);
     ports.visibility.listen(this);
   }
@@ -210,7 +171,7 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
 
   /** While disconnected from the others, an action is not kept, and the device says so (SC-23). */
   proposeAction(action: AppJson): void {
-    if (this.disconnected) {
+    if (this.connectivity.disconnected) {
       this.tell('pausedUntilConnected', {});
       this.show();
       return;
@@ -251,8 +212,7 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
     this.handshake.forget();
     this.current = undefined;
     this.app = undefined;
-    this.disconnected = false;
-    this.ownEpoch = false;
+    this.connectivity.reconnect();
     this.messages = [];
     const { language, feedback } = this.record;
     this.save({ feedback, ...(language === undefined ? {} : { language }) });
@@ -299,7 +259,7 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
     this.app = app;
     this.current = replica;
     this.mesh.resumed(replica.session.members.map(({ id }) => id));
-    if (this.hearsNoMember()) this.cutOff();
+    if (this.connectivity.hearsNoMember(this.current)) this.cutOff();
     this.leadership.resume();
   }
 
@@ -345,7 +305,22 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
   }
 
   private received(link: LinkId, envelope: Envelope): void {
-    if (this.router.route(link, envelope) && this.hearsAgain()) this.reconnected();
+    if (this.router.route(link, envelope) && this.connectivity.hearsAgain(this.current)) {
+      this.reconnected();
+    }
+  }
+
+  /**
+   * A member went silent: a device that hears no one is cut off before its
+   * group of one numbers anything, so that its disconnections then tell
+   * nothing (SC-23).
+   */
+  private silent(member: ParticipantId): void {
+    if (!this.connectivity.disconnected && this.connectivity.hearsNoMember(this.current)) {
+      this.cutOff();
+    }
+    this.leadership.silenceOf(member);
+    this.show();
   }
 
   /**
@@ -354,28 +329,8 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
    * dismissed aside (step 5c's code review, F12).
    */
   private cutOff(): void {
-    this.disconnected = true;
+    this.connectivity.cutOff();
     this.messages = this.messages.filter((message) => message.dismissible);
-  }
-
-  /** Whether this device is a member of a session that has another member, none of whom it hears (SC-23). */
-  private hearsNoMember(): boolean {
-    const replica = this.current;
-    if (replica === undefined) return false;
-    const others = replica.session.members.filter(({ id }) => !id.equals(replica.self));
-    return others.length > 0 && others.every(({ id }) => !this.mesh.isHeard(id));
-  }
-
-  /**
-   * Whether this device, disconnected from the others, follows again a
-   * leader that it hears, another member heard: at once if it started no
-   * epoch of its own, never otherwise, the merge's outcome ending it then
-   * (SC-23, SC-24).
-   */
-  private hearsAgain(): boolean {
-    const replica = this.current;
-    if (!this.disconnected || this.ownEpoch || replica === undefined) return false;
-    return this.mesh.isHeard(replica.session.leader) && !this.hearsNoMember();
   }
 
   /**
@@ -388,7 +343,7 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
     // Its own Snapshot after a merge ends every forwarded handshake that ended relayed or refused (step 6).
     if (bySnapshot) this.handshake.forgetUnlinked();
     this.handshake.reconcile();
-    if (this.disconnected) this.reconnected();
+    if (this.connectivity.disconnected) this.reconnected();
     else this.show();
   }
 
@@ -419,8 +374,7 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
 
   /** The device is no longer disconnected from the others, and says so (SC-23, SC-24). */
   private reconnected(): void {
-    this.disconnected = false;
-    this.ownEpoch = false;
+    this.connectivity.reconnect();
     this.tell('connectedAgain', {});
     this.show();
   }
@@ -442,15 +396,17 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
     this.current = replica;
     this.save({ ...this.record, session: encodeReplica(replica) });
     // A newcomer admitted into its group, which it hears, ends it; its joining is told instead (SC-23).
-    if (events.some(({ kind }) => kind === 'participantJoined') && !this.hearsNoMember()) {
-      this.disconnected = false;
-      this.ownEpoch = false;
+    if (
+      events.some(({ kind }) => kind === 'participantJoined') &&
+      !this.connectivity.hearsNoMember(replica)
+    ) {
+      this.connectivity.reconnect();
     }
     const self = replica.self;
     const leads = events.some(
       ({ kind, participant }) => kind === 'leaderChanged' && participant.equals(self),
     );
-    if (this.disconnected && leads) this.ownEpoch = true;
+    if (leads) this.connectivity.becameLeader();
     for (const { kind, participant } of events) {
       if (kind === 'actionsDiscarded' || kind === 'actionsLost') this.tell(kind, {}, true);
       if (kind === 'participantCameBack') {
@@ -462,7 +418,11 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
         if (link !== undefined) this.handshake.admitted(link);
       }
       // The disconnections that its group of one numbers, and its own, tell nothing: no text names the side that lost the network (SC-23).
-      if (kind === 'participantDisconnected' && !this.disconnected && !participant.equals(self)) {
+      if (
+        kind === 'participantDisconnected' &&
+        !this.connectivity.disconnected &&
+        !participant.equals(self)
+      ) {
         const member = replica.session.members.find(({ id }) => id.equals(participant));
         if (member !== undefined) {
           this.tell('participantDisconnected', { name: member.displayName.text });
@@ -542,61 +502,15 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
 
   /** Shows the current screen, in the language chosen on this device, if any. */
   private show(): void {
-    const { language, feedback } = this.record;
-    const replica = this.current;
-    const flow = this.handshake.state;
-    const base: ViewState = {
-      screen: 'shell',
-      participants: replica === undefined ? [] : participants(replica, this.disconnected),
-      paused: replica?.session.isPaused() ?? false,
-      disconnected: this.disconnected,
-      feedback,
+    this.state = viewOf({
+      record: this.record,
+      replica: this.current,
+      disconnected: this.connectivity.disconnected,
       messages: this.messages,
-      ...(language === undefined ? {} : { language }),
-      ...(replica === undefined ? {} : sessionFields(replica)),
-    };
-    if (flow !== undefined) {
-      const { side, rolesSwapped, failure, max, ...shown } = flow;
-      const explains = {
-        ...(failure === undefined ? {} : { failure }),
-        ...(max === undefined ? {} : { max }),
-      };
-      this.state = { ...base, ...shown, handshake: { side, rolesSwapped, ...explains } };
-    } else if (this.refusal !== undefined) {
-      const handshake = { side: 'newcomer', rolesSwapped: false, ...this.refusal } as const;
-      this.state = {
-        ...base,
-        screen: 'explained',
-        handshake: { ...handshake, failure: 'fullAfterMerge' },
-      };
-    } else if (this.creating !== undefined) {
-      this.state = { ...base, screen: 'displayName' };
-    } else {
-      this.state = { ...base, screen: replica === undefined ? 'shell' : 'session' };
-    }
+      handshake: this.handshake.state,
+      refusal: this.refusal,
+      creating: this.creating !== undefined,
+    });
     for (const listener of this.listeners) listener.changed(this.state);
   }
-}
-
-function sessionFields({ session }: Replica): Pick<ViewState, 'appId' | 'appState'> {
-  return {
-    appId: session.appId,
-    ...(session.appState === undefined ? {} : { appState: session.appState }),
-  };
-}
-
-/** The replica's members; disconnected from the others, every other one is shown disconnected (SC-23). */
-function participants(
-  { session, self }: Replica,
-  disconnected: boolean,
-): ViewState['participants'] {
-  return session.members.map((member) => {
-    const isLocal = member.id.equals(self);
-    return {
-      id: toBase64Url(member.id.bytes),
-      displayName: member.displayName.text,
-      connected: member.status === 'connected' && (isLocal || !disconnected),
-      isLocal,
-    };
-  });
 }

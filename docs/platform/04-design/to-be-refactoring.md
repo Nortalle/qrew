@@ -50,6 +50,18 @@ by hand 125 times. The edge cases of slice 5 came from these places.
   `ActionPipeline` reads the merge phase instead of mirroring it in its own
   flag; its operations called by the leadership runner stay, since they keep
   entries aside and release them. `MeshRunner` does not change.
+  As built (step 9): `wiring.ts` (`wire`, which builds the runners in
+  today's order and gives each its host through one `SessionHooks`
+  record), `view-projection.ts` (`viewOf`) and `Connectivity` (whether the
+  device is disconnected from the others and has an epoch of its own).
+  Where it differs from the target above: `wire` takes the offer prefix
+  and a `SessionHooks` record of twelve operations that call back into
+  `SessionLogic`, and returns the `Runners`, not `SessionParts`; `viewOf`
+  takes a `ViewInput`; `Connectivity` is a mutable object that asks the
+  mesh runner whether a member is heard, not a value; the status messages
+  stay in `SessionLogic`; `Numbering` is not created (see "As built (step 8)");
+  `ActionPipeline` still mirrors the merge in its own flag (`mergeWait`), a change
+  left to step 10, whose rules change the merge.
 - **Handshake.** `HandshakeRunner` becomes `QrHandshake` (one flow, a state
   machine over its screens), `ForwardedHandshakes` and `VersionCheck`.
   As built (step 9): `QrHandshake` and `ForwardedHandshakes` in

@@ -127,8 +127,9 @@ note top of SessionLogic
   hidden and visible, the mesh runner
   sends Away and Back, and visible goes
   to the leadership runner (DR-07).
-  It gives each runner its host, what the
-  runner asks of it (class-design-session);
+  Wiring gives each runner its host, what
+  the runner asks of it, which passes on to
+  the session logic (class-design-session);
   the action pipeline's commands change
   this device's replica through its keep.
 end note
