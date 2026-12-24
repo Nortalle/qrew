@@ -520,6 +520,10 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Session logic: a message router gives each message to its runner, one
+  arm per message type that the compiler checks, with named guards;
+  `SessionLogic` keeps the welcome and the end of a disconnection (to-be
+  design, order of work, step 4).
 - Tests: one toolkit for the session logic tests in
   `packages/core/src/testing/` (devices, session queries, envelopes,
   scenarios), on which the integration tests' devices now build; the

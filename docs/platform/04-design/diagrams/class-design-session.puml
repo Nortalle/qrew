@@ -42,46 +42,15 @@ package "session (application service)" {
     Runs one device's part of a session through the ports. Every rule of the
     aggregate is a domain call; the runners hold the timing rules (elections,
     catching up, one merge at a time, retries). It receives the Transport and
-    Visibility events and dispatches them to the runners. offerPrefix:
-    <origin>/qrew/#o=, from the composition root. The screens see only
-    SessionApi and ViewState. It gives each runner its host.
-    A JoinRequest tells the mesh runner who is at the other end of
-    its link (identify). A participant that is not the leader
-    forwards it to the leader it follows, the envelope's to naming
-    that leader (SC-08). On the leader, one without group goes to
-    the action pipeline (admit); one with group, from a returning
-    participant, goes to the leadership runner's joinRequest, which
-    starts the merge (SC-24, SC-25, SC-28). Before
-    any of it, the device that receives a JoinRequest
-    whose rejoin names another session, on its QR
-    link or as the leader, answers JoinRefused
-    otherSession at once, catching up or merging
-    included, before identify, LinkState or relay. A member drops a Welcome or a Snapshot
-    whose session is not its own, before any runner
-    sees it. It passes
-    the mesh runner's routeChanged on to the pipeline's (DR-03)
-    and to the leadership runner's.
-    It passes an Entry or an ActionRefused
-    to the action pipeline only from the leader that this device
-    follows. Once a member, it sends Away when its page is hidden
-    and Back when it is visible again, which it also passes to the
-    leadership runner's visible (DR-07). The leadership runner
-    receives Away (awayOf), Back (backOf), Leave (leaveOf),
-    Heartbeat, EpochStarted, EpochAck, EntriesRequest and,
-    on the leader, GroupSeen;
-    Entries and Snapshot from its source while it catches up; and
-    an Entry from a leader of a newer epoch that this device does
-    not follow yet (newerEntry). From the leader it follows, each
-    entry of an Entries goes to the pipeline's entry, a Heartbeat
-    also to leaderHeartbeat, and a Snapshot to resync. A Snapshot
-    from the kept leader that this device awaits its merge
-    Snapshot from (awaitsMergeFrom) goes to the leadership
-    runner's mergeSnapshot (Replica.adoptAfterMerge). A
-    GroupSummary goes to the leadership runner's groupSummary,
-    with its sender. On the leader,
-    a ResyncRequest goes to the leadership runner's
-    resyncRequest, which answers one of a participant that it
-    merged in; otherwise to the pipeline's. The leadership
+    Visibility events; the message router gives each message to its runner.
+    offerPrefix: <origin>/qrew/#o=, from the composition root. The screens
+    see only SessionApi and ViewState. It gives each runner its host.
+    It passes the mesh runner's routeChanged on to the pipeline's (DR-03)
+    and to the leadership runner's. Once a member, it sends Away when its
+    page is hidden and Back when it is visible again, which it also passes
+    to the leadership runner's visible (DR-07). After a message that the
+    router took, a device disconnected from the others that hears its
+    leader again is so no more (connectedAgain, SC-23). The leadership
     runner's merged, at a merge's outcome: the handshake
     runner's mergeEnded, its forgetUnlinked for the merge's
     Snapshot, then reconcile; a device disconnected from the
@@ -105,6 +74,53 @@ package "session (application service)" {
     group of one (resume). An invalid record, or one of an
     app this device does not have, is no saved session
     (SC-25, DR-10).
+  end note
+  class MessageRouter {
+    + MessageRouter(mesh : MeshRunner, handshake : HandshakeRunner, pipeline : ActionPipeline, leadership : LeadershipRunner, host : RouterHost)
+    + route(link : LinkId, envelope : Envelope) : boolean
+  }
+  note top of MessageRouter
+    Gives each message that the mesh runner passes on to the runner
+    that handles it: one arm per message type, which the compiler
+    checks, and named guards (message protocol, Ordering).
+    Before any arm, the device that receives a JoinRequest
+    whose rejoin names another session, on its QR
+    link or as the leader, answers JoinRefused
+    otherSession at once, catching up or merging
+    included, before identify. A member drops a Welcome or a
+    Snapshot whose session is not its own, before any runner
+    sees it. route is false for these two, true otherwise.
+    A JoinRequest tells the mesh runner who is at the other end of
+    its link (identify). A participant that is not the leader
+    forwards it to the leader it follows, the envelope's to naming
+    that leader (SC-08). On the leader, one without group goes to
+    the action pipeline (admit); one with group, from a returning
+    participant, goes to the leadership runner's joinRequest, which
+    starts the merge (SC-24, SC-25, SC-28). A Welcome goes to the
+    session logic (welcomed). It passes an Entry or an ActionRefused
+    to the action pipeline only from the leader that this device
+    follows. The leadership runner
+    receives Away (awayOf), Back (backOf), Leave (leaveOf),
+    Heartbeat, EpochStarted, EpochAck, EntriesRequest and,
+    on the leader, GroupSeen;
+    Entries and Snapshot from its source while it catches up; and
+    an Entry from a leader of a newer epoch that this device does
+    not follow yet (newerEntry). From the leader it follows, each
+    entry of an Entries goes to the pipeline's entry, a Heartbeat
+    also to leaderHeartbeat, and a Snapshot to resync. A Snapshot
+    from the kept leader that this device awaits its merge
+    Snapshot from (awaitsMergeFrom) goes to the leadership
+    runner's mergeSnapshot (Replica.adoptAfterMerge). A
+    GroupSummary goes to the leadership runner's groupSummary,
+    with its sender. On the leader,
+    a ResyncRequest goes to the leadership runner's
+    resyncRequest, which answers one of a participant that it
+    merged in; otherwise to the pipeline's. A LinkState's
+    arm does nothing: the mesh runner took it, and it
+    changes the routes only. After the
+    arm, a JoinRequest, Welcome, Entry, Entries, Snapshot,
+    EpochStarted or LinkState starts the handshake runner's
+    reconcile (SC-08).
   end note
   class Creating {
     + app : AppAdapter {readOnly}
@@ -354,6 +370,10 @@ package "session (application service)" {
     + heartbeat() : MessageBody [0..1]
     + silent(member : ParticipantId) : void
     + refusalSent(link : LinkId, max : number) : void
+  }
+  interface RouterHost {
+    + replica() : Replica [0..1]
+    + welcomed(link : LinkId, snapshot : Snapshot) : void
   }
   interface LeadershipHost {
     + replica() : Replica [0..1]
@@ -1358,6 +1378,8 @@ SessionLogic --> "1" Ports
 SessionLogic "1" *-- "0..1" Creating : creating >
 SessionLogic --> "0..1" Replica : replica
 SessionLogic "1" *-- "1" HandshakeRunner
+SessionLogic "1" *-- "1" MessageRouter
+MessageRouter --> "1" RouterHost : host
 HandshakeRunner "1" *-- "0..1" QrHandshakeFlow : qr
 SessionLogic "1" *-- "1" MeshRunner
 SessionLogic "1" *-- "1" LeadershipRunner

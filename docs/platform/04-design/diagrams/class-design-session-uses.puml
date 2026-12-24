@@ -9,6 +9,8 @@ left to right direction
 
 package "session" {
   class SessionLogic <<application service>>
+  class MessageRouter
+  interface RouterHost
   class HandshakeRunner
   class ScanGuidance
   class MeshRunner
@@ -64,6 +66,12 @@ SessionLogic ..> Random
 SessionLogic ..> Clock : setTimer,\ncancelTimer\n(LEAVE_GRACE)
 SessionLogic ..> Codec : encodeReplica
 SessionLogic ..> Replica : welcome
+MessageRouter ..> MeshRunner : send, identify,\npeerOf, forward
+MessageRouter ..> HandshakeRunner : refused, refusedOtherSession,\noffered, answered, reconcile
+MessageRouter ..> ActionPipeline : proposal, admit, entry,\nrefused, entries, resync,\nresyncRequest, leaderHeartbeat
+MessageRouter ..> LeadershipRunner : joinRequest, newerEntry, heartbeat,\nawayOf, backOf, leaveOf, epochStarted,\nepochAck, entriesRequest, entries,\nresyncRequest, snapshot, mergeSnapshot,\nawaitsMergeFrom, catchingUp,\ngroupSummary, groupSeen
+MessageRouter ..> RouterHost : replica, welcomed
+MessageRouter ..> Codec : Envelope
 HandshakeRunner ..> Transport
 HandshakeRunner ..> Camera
 HandshakeRunner ..> WakeLock
@@ -98,14 +106,13 @@ AppAdapter ..> AppContract : adapts
 
 note top of SessionLogic
   Receives the Transport and Visibility
-  events and dispatches them to the
-  runners; on hidden and visible, the
-  mesh runner sends Away and Back, and
-  visible goes to the leadership runner
-  (DR-07).
-  A returning participant's JoinRequest
-  goes to the leadership runner
-  (joinRequest, slice 5).
+  events; the message router gives each
+  message to its runner, a returning
+  participant's JoinRequest to the
+  leadership runner (joinRequest). On
+  hidden and visible, the mesh runner
+  sends Away and Back, and visible goes
+  to the leadership runner (DR-07).
   It gives each runner its host, what the
   runner asks of it (class-design-session);
   the action pipeline's commands change

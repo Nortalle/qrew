@@ -67,7 +67,7 @@ package "session (effects: timers, sends, saves)" as session {
     + wire(ports) : SessionParts
   }
   class MessageRouter {
-    + route(envelope : Envelope)
+    + route(link : LinkId, envelope : Envelope) : boolean
   }
   class "view projection" as ViewProjection <<module>> {
     + viewOf(parts) : ViewState

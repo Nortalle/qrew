@@ -24,6 +24,7 @@ import { AppAdapter } from './app-adapter.ts';
 import { HandshakeRunner } from './handshake-runner.ts';
 import { LeadershipRunner } from './leadership-runner.ts';
 import { MeshRunner } from './mesh-runner.ts';
+import { MessageRouter } from './message-router.ts';
 import type { Ports } from './ports.ts';
 import type { SessionApi, StateListener, Unsubscribe } from './session-api.ts';
 import type { MessageCode, StatusMessage, ViewState } from './view-state.ts';
@@ -40,17 +41,6 @@ interface Creating {
   /** The creator chose a display name: the session is created once realAddress is known. */
   named?: true;
 }
-
-/** The messages after which this device may have a new member, or a new route to one. */
-const CHANGE_MEMBERS_OR_ROUTES: ReadonlySet<Envelope['t']> = new Set([
-  'JoinRequest',
-  'Welcome',
-  'Entry',
-  'Entries',
-  'Snapshot',
-  'EpochStarted',
-  'LinkState',
-]);
 
 /** Runs one device's part of a session through the ports. */
 
@@ -85,6 +75,7 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
   private readonly handshake: HandshakeRunner;
   private readonly pipeline: ActionPipeline;
   private readonly leadership: LeadershipRunner;
+  private readonly router: MessageRouter;
 
   constructor(
     private readonly ports: Ports,
@@ -144,6 +135,10 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
       merged: (bySnapshot) => this.merged(bySnapshot),
       mergeAbandoned: () => this.mergeAbandoned(),
       refusedInMerge: () => this.refusedInMerge(),
+    });
+    this.router = new MessageRouter(this.mesh, this.handshake, this.pipeline, this.leadership, {
+      replica: () => this.current,
+      welcomed: (link, snapshot) => this.welcomed(link, snapshot),
     });
     ports.transport.listen(this);
     ports.visibility.listen(this);
@@ -350,49 +345,7 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
   }
 
   private received(link: LinkId, envelope: Envelope): void {
-    // A Welcome or a Snapshot of another session is dropped before any runner sees it (Ordering).
-    if (
-      (envelope.t === 'Welcome' || envelope.t === 'Snapshot') &&
-      this.otherSession(envelope.body.id)
-    ) {
-      return;
-    }
-    const { rejoin } = envelope.t === 'JoinRequest' ? envelope.body : {};
-    if (rejoin !== undefined && this.otherSession(rejoin.session)) {
-      // A return through another session's code: refused at once, before the link's peer is identified (SC-24).
-      this.mesh.send(link, { t: 'JoinRefused', body: { reason: 'otherSession' } }, envelope.from);
-      return;
-    }
-    if (envelope.t === 'JoinRequest') {
-      // The newcomer's first message names the participant at the other end of its QR handshake's link.
-      if (this.mesh.peerOf(link) === undefined) this.mesh.identify(link, envelope.from);
-      this.joinRequest(link, envelope);
-    } else if (envelope.t === 'Welcome') {
-      this.welcomed(link, envelope.body);
-    } else if (envelope.t === 'JoinRefused') {
-      // busy: the newcomer asks again after JOIN_RETRY, showing nothing (SC-28, slice 5e).
-      if (envelope.body.reason === 'full') this.handshake.refused(link, envelope.body.max);
-      if (envelope.body.reason === 'otherSession') this.handshake.refusedOtherSession(link);
-    } else if (envelope.t === 'ProposeAction') {
-      this.pipeline.proposal(envelope.from, envelope.body);
-    } else if (envelope.t === 'Entry') {
-      this.entry(envelope);
-    } else if (envelope.t === 'ActionRefused') {
-      if (this.fromLeader(envelope)) this.pipeline.refused(envelope.body, envelope.e);
-    } else if (envelope.t === 'ForwardedOffer') {
-      void this.handshake.offered(envelope.from, link, envelope.body.data);
-    } else if (envelope.t === 'ForwardedAnswer') {
-      this.handshake.answered(envelope.from, envelope.body.data);
-    } else if (envelope.t === 'GroupSummary') {
-      this.leadership.groupSummary(envelope.from, envelope.body);
-    } else if (envelope.t === 'GroupSeen') {
-      this.leadership.groupSeen(envelope.from, envelope.body);
-    } else {
-      this.toLeadership(envelope);
-    }
-    // A new member, or a new route to one, may start a forwarded handshake (SC-08).
-    if (CHANGE_MEMBERS_OR_ROUTES.has(envelope.t)) this.handshake.reconcile();
-    if (this.hearsAgain()) this.reconnected();
+    if (this.router.route(link, envelope) && this.hearsAgain()) this.reconnected();
   }
 
   /**
@@ -403,12 +356,6 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
   private cutOff(): void {
     this.disconnected = true;
     this.messages = this.messages.filter((message) => message.dismissible);
-  }
-
-  /** Whether this device is a member of a session other than this one (message protocol, Session identifier). */
-  private otherSession(id: SessionId): boolean {
-    const own = this.current?.session.id;
-    return own !== undefined && toBase64Url(own.bytes) !== toBase64Url(id.bytes);
   }
 
   /** Whether this device is a member of a session that has another member, none of whom it hears (SC-23). */
@@ -476,76 +423,6 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
     this.ownEpoch = false;
     this.tell('connectedAgain', {});
     this.show();
-  }
-
-  /**
-   * An Entry counts from the leader that this device follows; one from a
-   * leader of a newer epoch is kept with that leader's EpochStarted, if
-   * this device kept it aside (message protocol, Ordering).
-   */
-  private entry(envelope: Envelope & { readonly t: 'Entry' }): void {
-    const epoch = this.current?.session.epoch;
-    if (this.fromLeader(envelope)) this.pipeline.entry(envelope.body, envelope.e);
-    else if (epoch?.isOlderThan(envelope.e) === true) {
-      this.leadership.newerEntry(envelope.from, envelope.body, envelope.e);
-    }
-  }
-
-  /**
-   * The messages of elections, epochs and catching up go to the leadership
-   * runner; from the leader that this device follows, a Heartbeat also goes
-   * to the action pipeline, and Entries and a Snapshot repair its log, unless
-   * it catches up from them as a new leader (message protocol, Ordering).
-   */
-  private toLeadership(envelope: Envelope): void {
-    const { from, e } = envelope;
-    const repairs = this.fromLeader(envelope) && !this.leadership.catchingUp();
-    if (envelope.t === 'Snapshot' && this.leadership.awaitsMergeFrom(from)) {
-      this.leadership.mergeSnapshot(from, envelope.body, e);
-    } else if (envelope.t === 'ResyncRequest' && this.leadership.resyncRequest(from, e)) {
-      // A participant of a merge's other group asked for its merge Snapshot again.
-    } else if (envelope.t === 'Away') this.leadership.awayOf(from);
-    else if (envelope.t === 'Leave') this.leadership.leaveOf(from);
-    else if (envelope.t === 'Back') this.leadership.backOf(from);
-    else if (envelope.t === 'Heartbeat') this.heartbeat(envelope);
-    else if (envelope.t === 'EpochStarted') this.leadership.epochStarted(from, envelope.body, e);
-    else if (envelope.t === 'EpochAck') this.leadership.epochAck(from, envelope.body);
-    else if (envelope.t === 'EntriesRequest') this.leadership.entriesRequest(from, envelope.body);
-    else if (envelope.t === 'ResyncRequest') this.pipeline.resyncRequest(from, envelope.body);
-    else if (envelope.t === 'Entries' && repairs) this.pipeline.entries(envelope.body, e);
-    else if (envelope.t === 'Entries') this.leadership.entries(from, envelope.body, e);
-    else if (envelope.t === 'Snapshot' && repairs) this.pipeline.resync(envelope.body, e);
-    else if (envelope.t === 'Snapshot') this.leadership.snapshot(from, envelope.body, e);
-  }
-
-  /** A Heartbeat: to the leadership runner, and from the leader it follows, to the action pipeline. */
-  private heartbeat(envelope: Envelope & { readonly t: 'Heartbeat' }): void {
-    const { from, e, body } = envelope;
-    const leader = this.fromLeader(envelope) && body.leader.equals(from);
-    this.leadership.heartbeat(from, body, e);
-    if (leader && this.fromLeader(envelope)) this.pipeline.leaderHeartbeat(body);
-  }
-
-  /** Whether a message comes from the leader that this device follows: only its entries and refusals count. */
-  private fromLeader({ from }: Envelope): boolean {
-    return this.current?.session.leader.equals(from) === true;
-  }
-
-  /**
-   * Any participant takes a newcomer's request: the leader admits it, and
-   * another participant forwards it to the leader it follows, `to` naming
-   * that leader, so that the relays on its route pass it on (SC-08).
-   */
-  private joinRequest(link: LinkId, envelope: Envelope & { readonly t: 'JoinRequest' }): void {
-    const replica = this.current;
-    if (replica === undefined) return;
-    const { leader, members } = replica.session;
-    const { group, participant } = envelope.body;
-    const returns = group !== undefined && members.some(({ id }) => id.equals(participant));
-    if (!leader.equals(replica.self)) this.mesh.forward(leader, envelope);
-    // A member that comes back starts a merge, keeping its place (SC-24, SC-26).
-    else if (returns) this.leadership.joinRequest(link, envelope.body);
-    else this.pipeline.admit(link, envelope.body);
   }
 
   /**
