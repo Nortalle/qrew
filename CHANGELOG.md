@@ -520,6 +520,12 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Tests: one toolkit for the session logic tests in
+  `packages/core/src/testing/` (devices, session queries, envelopes,
+  scenarios), on which the integration tests' devices now build; the
+  helpers that the test files each defined again go, and the messages that
+  the tests craft take identifiers above those that devices draw (to-be
+  design, order of work, step 3).
 - Session logic: participant identity helpers in the domain
   (`ParticipantId.equals` and `key`, `isAmong`, `ParticipantSet`,
   `ParticipantMap`) replace the comparisons to zero, the base64url keys and

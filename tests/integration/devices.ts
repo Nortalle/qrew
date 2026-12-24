@@ -1,20 +1,29 @@
-import { HEARTBEAT_INTERVAL, SILENCE_TIMEOUT, SessionLogic, type ViewState } from '@qrew/core';
+import { HEARTBEAT_INTERVAL, type ViewState } from '@qrew/core';
 import {
-  type FakeDevice,
+  deviceIn,
   type FakeWorld,
+  fail,
+  joinThrough,
   MemoryStorage,
-  TEST_OFFER_PREFIX,
+  NAMES,
+  reloadIn,
+  type TestDevice,
 } from '@qrew/core/testing';
 import type { Json } from '@qrew/sdk';
 import { TestAppLogic } from '@qrew/test-app';
 import { vi } from 'vitest';
 
 /** One device of an integration test: the session logic on the world's fakes, with what it shows. */
-export interface Device extends FakeDevice {
-  readonly logic: SessionLogic;
+export interface Device extends Omit<TestDevice, 'shown'> {
   /** The test app of the device's registry, whose rules a test can watch. */
   readonly app: TestAppLogic;
+  /** The last state that the device showed; the test fails if it showed none. */
   readonly shown: () => ViewState;
+}
+
+/** The device with the test app, whose shown state fails the test when it showed none. */
+function withApp(name: string, base: TestDevice, app: TestAppLogic): Device {
+  return { ...base, app, shown: () => base.shown() ?? fail(`${name} shows nothing`) };
 }
 
 /**
@@ -31,20 +40,12 @@ export function device(
   publishesRealAddress = false,
   refused: readonly Json[] = [],
 ): Device {
-  const fakes = world.device(name, seed, new MemoryStorage(), publishesRealAddress);
   const app = new TestAppLogic(min, max, refused);
-  const logic = new SessionLogic(fakes.ports, [app], TEST_OFFER_PREFIX);
-  let shown: ViewState | undefined;
-  logic.subscribe({ changed: (state) => (shown = state) });
-  return {
-    ...fakes,
-    logic,
+  return withApp(
+    name,
+    deviceIn(world, name, seed, [app], new MemoryStorage(), publishesRealAddress),
     app,
-    shown: () => {
-      if (shown === undefined) throw new Error(`${name} shows nothing`);
-      return shown;
-    },
-  };
+  );
 }
 
 /**
@@ -54,53 +55,49 @@ export function device(
  * test calls resumeAfterReload, as the shell does at each page load.
  */
 export function reload(world: FakeWorld, member: Device, name: string, seed: number): Device {
-  const fakes = world.reload(member, seed);
   const app = new TestAppLogic(member.app.minParticipants, member.app.maxParticipants);
-  const logic = new SessionLogic(fakes.ports, [app], TEST_OFFER_PREFIX);
-  let shown: ViewState | undefined;
-  logic.subscribe({ changed: (state) => (shown = state) });
-  return {
-    ...fakes,
-    logic,
-    app,
-    shown: () => {
-      if (shown === undefined) throw new Error(`${name} shows nothing`);
-      return shown;
-    },
-  };
+  return withApp(name, reloadIn(world, member, seed, [app]), app);
 }
 
-/** The code that a device shows. */
-export function code(shower: Device): string {
-  const shown = shower.shown().code;
-  if (shown === undefined) throw new Error(`no code on ${shower.shown().screen}`);
-  return shown;
-}
-
-/** The reader's camera reads a code. */
-export async function read(world: FakeWorld, reader: Device, text: string): Promise<void> {
-  reader.camera.play([{ kind: 'codeRead', text }]);
-  await world.settle();
-}
-
-/** The fragment of an offer's URL, as the phone's camera app opens it. */
-export const fragment = (url: string): string => url.slice(url.indexOf('#') + 1);
-
-/** The newcomer joins the participant's session through one QR handshake, with the phone's camera app. */
-export async function join(
+/**
+ * The first of the names creates a session of the test app with these
+ * limits and refused actions, and the next count − 1 join it in that order,
+ * each through a QR handshake with the first; the forwarded handshakes then
+ * link every pair. The test fails if a device does not list every name right
+ * after the joins, before one heartbeat interval passes.
+ */
+export async function testAppSession(
   world: FakeWorld,
-  participant: Device,
-  newcomer: Device,
-  name: string,
-): Promise<void> {
-  participant.logic.inviteSomeone();
+  count: number,
+  min = 1,
+  max = 8,
+  refused: readonly Json[] = [],
+): Promise<Device[]> {
+  const devices = NAMES.slice(0, count).map((name, at) =>
+    device(world, name, at + 1, min, max, false, refused),
+  );
+  const [leader, ...newcomers] = devices;
+  if (leader === undefined) fail('expected a device');
+  leader.logic.createSession('test-app');
+  leader.logic.setDisplayName(NAMES[0]);
   await world.settle();
-  newcomer.logic.joinFromOffer(fragment(code(participant)));
-  newcomer.logic.setDisplayName(name);
-  await world.settle();
-  participant.logic.readACode();
-  await read(world, participant, code(newcomer));
+  for (const [at, newcomer] of newcomers.entries()) {
+    await joinThrough(leader, newcomer, NAMES[at + 1] ?? '');
+  }
+  // Each device lists every name before a heartbeat could repair a missed entry.
+  const names = NAMES.slice(0, count).toSorted().join();
+  for (const member of devices) {
+    const listed = member.shown().participants.map(({ displayName }) => displayName);
+    if (listed.toSorted().join() !== names)
+      fail(`expected ${member.transport.name} to list ${names}`);
+  }
+  await world.pass(HEARTBEAT_INTERVAL);
+  return devices;
 }
+
+/** The participant's identifier as the view shows it, and as the app and the envelopes' `from` carry it (the toolkit's `encodedId`). */
+export const shownIdOf = (member: Device): string =>
+  member.shown().participants.find(({ isLocal }) => isLocal)?.id ?? '';
 
 /** The messages that each spied receiver got, in order, since its first spy. */
 const receivedBy = new WeakMap<Device, { readonly t: string; readonly from: string }[]>();
@@ -126,34 +123,7 @@ export function typesReceived(receiver: Device, sender: Device): () => readonly 
   const since = received.length;
   const all = received;
   return () => {
-    const self = sender.shown().participants.find(({ isLocal }) => isLocal)?.id;
+    const self = shownIdOf(sender);
     return all.slice(since).flatMap(({ t, from }) => (from === self ? [t] : []));
   };
-}
-
-/** Every link of the device closes: nothing passes between it and the others any more. */
-export async function disconnect(world: FakeWorld, member: Device, name: string): Promise<void> {
-  for (const link of world.network.openLinks(name)) member.transport.close(link);
-  await world.pass(SILENCE_TIMEOUT + 2 * HEARTBEAT_INTERVAL);
-}
-
-/**
- * The returner comes back through a QR handshake with the participant: the
- * participant shows its code through "Invite someone", the returner reads it
- * with "Read a code", and the participant reads the returner's answer.
- */
-export async function comeBack(
-  world: FakeWorld,
-  returner: Device,
-  participant: Device,
-): Promise<void> {
-  participant.logic.inviteSomeone();
-  await world.settle();
-  returner.logic.readACode();
-  await world.settle();
-  await read(world, returner, code(participant));
-  participant.logic.readACode();
-  await read(world, participant, code(returner));
-  // The forwarded handshakes that the return opens.
-  await world.pass(HEARTBEAT_INTERVAL);
 }

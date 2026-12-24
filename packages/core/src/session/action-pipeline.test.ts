@@ -9,10 +9,7 @@ import { deviceIn, joinThrough, listApp, sessionOf } from '../testing/test-devic
 import { ActionPipeline } from './action-pipeline.ts';
 import { AppAdapter } from './app-adapter.ts';
 import { MeshRunner } from './mesh-runner.ts';
-
-function fail(message: string): never {
-  throw new Error(message);
-}
+import { fail } from '../testing/session-queries.ts';
 
 /** Ben's replica of Ana's session of the list app, Ana its leader. */
 async function bensReplica(): Promise<Replica> {

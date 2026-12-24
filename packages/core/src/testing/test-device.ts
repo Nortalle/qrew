@@ -27,8 +27,9 @@ export interface TestDevice extends FakeDevice {
 }
 
 /**
- * A device of this world: for the session logic's unit tests only (not
- * exported). publishesRealAddress: whether its offers carry a local address (DR-02).
+ * A device of this world, running these apps: for the session logic's unit
+ * and integration tests. publishesRealAddress: whether its offers carry a
+ * local address (DR-02).
  */
 export function deviceIn(
   world: FakeWorld,
@@ -38,7 +39,15 @@ export function deviceIn(
   storage: Storage = new MemoryStorage(),
   publishesRealAddress = false,
 ): TestDevice {
-  const fakes = world.device(name, seed, storage, publishesRealAddress);
+  return running(world, world.device(name, seed, storage, publishesRealAddress), apps);
+}
+
+/** The session logic on these fakes, running these apps, with the last state it showed. */
+function running(
+  world: FakeWorld,
+  fakes: FakeDevice,
+  apps: readonly AppContract<Json>[],
+): TestDevice {
   const logic = new SessionLogic(fakes.ports, apps, TEST_OFFER_PREFIX);
   let shown: ViewState | undefined;
   logic.subscribe({ changed: (state) => (shown = state) });
@@ -52,11 +61,7 @@ export function reloadIn(
   seed: number,
   apps: readonly AppContract<Json>[] = [listApp],
 ): TestDevice {
-  const fakes = world.reload(device, seed);
-  const logic = new SessionLogic(fakes.ports, apps, TEST_OFFER_PREFIX);
-  let shown: ViewState | undefined;
-  logic.subscribe({ changed: (state) => (shown = state) });
-  return { ...fakes, logic, shown: () => shown, settle: () => world.settle() };
+  return running(world, world.reload(device, seed), apps);
 }
 
 /** One device alone, in a world of its own. */
@@ -69,6 +74,15 @@ export function codeOf(device: TestDevice): string {
   const code = device.shown()?.code;
   if (code === undefined) throw new Error(`expected a code, on ${String(device.shown()?.screen)}`);
   return code;
+}
+
+/** The fragment of an offer's URL, as the phone's camera app opens it. */
+export const fragmentOf = (url: string): string => url.slice(url.indexOf('#') + 1);
+
+/** The reader's camera reads a code. */
+export async function read(world: FakeWorld, reader: TestDevice, code: string): Promise<void> {
+  reader.camera.play([{ kind: 'codeRead', text: code }]);
+  await world.settle();
 }
 
 /** The creator's session of the list app, under this display name. */
@@ -87,8 +101,7 @@ export async function joinThrough(
 ): Promise<void> {
   participant.logic.inviteSomeone();
   await participant.settle();
-  const offer = codeOf(participant);
-  newcomer.logic.joinFromOffer(offer.slice(offer.indexOf('#') + 1));
+  newcomer.logic.joinFromOffer(fragmentOf(codeOf(participant)));
   newcomer.logic.setDisplayName(name);
   await newcomer.settle();
   participant.logic.readACode();

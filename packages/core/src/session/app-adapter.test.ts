@@ -5,15 +5,12 @@ import { DisplayName } from '../domain/display-name.ts';
 import { ParticipantId } from '../domain/participant-id.ts';
 import { Participant } from '../domain/participant.ts';
 import { AppAdapter } from './app-adapter.ts';
-
-function fail(what: string): never {
-  throw new Error(`expected ${what}`);
-}
+import { fail } from '../testing/session-queries.ts';
 
 const member = (byte: number, text: string, status: 'connected' | 'disconnected' = 'connected') =>
   new Participant(
     new ParticipantId(new Uint8Array(16).fill(byte)),
-    DisplayName.of(text) ?? fail('a display name'),
+    DisplayName.of(text) ?? fail('expected a display name'),
     status,
   );
 

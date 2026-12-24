@@ -1,43 +1,19 @@
 import { LEAVE_GRACE } from '@qrew/core';
-import { FakeWorld } from '@qrew/core/testing';
+import { appliedActions, FakeWorld, NAMES } from '@qrew/core/testing';
 import { describe, expect, it } from 'vitest';
-import { type Device, device, join } from './devices.ts';
-
-const NAMES = ['Ana', 'Ben', 'Chloe'];
-
-/** Ana creates a session of the test app, and Ben then Chloe join it through her. */
-async function participants(world: FakeWorld): Promise<Device[]> {
-  const devices = NAMES.map((name, at) => device(world, name, at + 1));
-  const [ana, ...newcomers] = devices;
-  if (ana === undefined) throw new Error('expected a device');
-  ana.logic.createSession('test-app');
-  ana.logic.setDisplayName('Ana');
-  await world.settle();
-  for (const [at, newcomer] of newcomers.entries()) {
-    await join(world, ana, newcomer, NAMES[at + 1] ?? '');
-  }
-  return devices;
-}
+import { type Device, testAppSession } from './devices.ts';
 
 const namesOf = (member: Device) =>
   member.shown().participants.map(({ displayName }) => displayName);
-
-/** The actions of the app state that the device shows. */
-function appliedActions(member: Device): unknown {
-  const state = member.shown().appState;
-  return typeof state === 'object' && state !== null
-    ? Object.entries(state).find(([key]) => key === 'actions')?.[1]
-    : undefined;
-}
 
 describe('Leaving', () => {
   it('SC-29: A participant leaves and the others go on', async () => {
     const world = new FakeWorld();
     // Given Ana, Ben and Chloe are participants of a session
-    const [ana, ben, chloe] = await participants(world);
+    const [ana, ben, chloe] = await testAppSession(world, 3);
     if (ana === undefined || ben === undefined || chloe === undefined)
       throw new Error('expected three devices');
-    for (const member of [ana, ben, chloe]) expect(namesOf(member)).toEqual(NAMES);
+    for (const member of [ana, ben, chloe]) expect(namesOf(member)).toEqual(NAMES.slice(0, 3));
 
     // When Ben leaves the session
     ben.logic.leave();

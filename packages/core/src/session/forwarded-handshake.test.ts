@@ -10,20 +10,21 @@ import {
   LINK_OPEN_TIMEOUT,
   OLDEST_COMPATIBLE,
   PROTOCOL_VERSION,
-  SILENCE_TIMEOUT,
 } from '../protocol/constants.ts';
 import { decodeUtf8, encodeUtf8 } from '../protocol/utf8.ts';
 import type { FakeTransport } from '../testing/fake-network.ts';
 import { FakeWorld } from '../testing/fake-world.ts';
 import { MemoryStorage } from '../testing/memory-storage.ts';
 import {
-  codeOf,
   deviceIn,
   joinThrough,
   listApp,
   sessionOf,
   type TestDevice,
 } from '../testing/test-device.ts';
+import { newId } from '../testing/envelopes.ts';
+import { comeBack, cutOff } from '../testing/scenarios.ts';
+import { isSmaller } from '../testing/session-queries.ts';
 
 /** A device of this world whose offers carry a local address, or only `.local` names (DR-02). */
 function deviceWith(world: FakeWorld, name: string, seed: number, publishes = false): TestDevice {
@@ -208,7 +209,7 @@ describe('SessionLogic, a forwarded offer that comes before the entry that admit
     const links = { t: 'LinkState', body: { links: [self, newcomer] } } as const;
     entry.receive(
       link,
-      encodeMessage({ v: PROTOCOL_VERSION, id: 1_000_000, from, e: Epoch.FIRST, ...links }),
+      encodeMessage({ v: PROTOCOL_VERSION, id: newId(), from, e: Epoch.FIRST, ...links }),
     );
     await world.settle();
     expect(closes).not.toHaveBeenCalled();
@@ -261,12 +262,12 @@ describe('SessionLogic, a forwarded offer from a participant that is never admit
     const stranger = toBase64Url(new Uint8Array(16).fill(9));
     const sent = vi.spyOn(ben.transport, 'send');
     const answers = () => envelopes(sent).filter(({ t }) => t === 'ForwardedAnswer');
-    offer.receive(link, resent(bytes, stranger, 2_000_000, await freshOffer(chloe)));
+    offer.receive(link, resent(bytes, stranger, newId(), await freshOffer(chloe)));
     await world.settle();
     expect(answers()).toHaveLength(1);
 
     await world.pass(LINK_OPEN_TIMEOUT);
-    offer.receive(link, resent(bytes, stranger, 2_000_001, await freshOffer(chloe)));
+    offer.receive(link, resent(bytes, stranger, newId(), await freshOffer(chloe)));
     await world.settle();
     expect(answers()).toHaveLength(2);
   });
@@ -587,13 +588,6 @@ function selfOf(device: TestDevice) {
   return self;
 }
 
-/** Whether the first device's participant identifier is the smaller one. */
-function isSmaller(first: TestDevice, other: TestDevice): boolean {
-  const [self, peer] = [first, other].map((member) => member.logic.replica?.self);
-  if (self === undefined || peer === undefined) throw new Error('expected two members');
-  return self.compare(peer) < 0;
-}
-
 describe('SessionLogic, which device offers in a forwarded handshake', () => {
   it.each([
     ['the member that publishes a real address offers, not the newcomer', true, false],
@@ -621,25 +615,6 @@ describe('SessionLogic, which device offers in a forwarded handshake', () => {
   });
 });
 
-/** Every link of the device closes, and the others mark it disconnected once it is silent. */
-async function cutOff(world: FakeWorld, device: TestDevice): Promise<void> {
-  for (const link of world.network.openLinks(device.transport.name)) device.transport.close(link);
-  await world.pass(SILENCE_TIMEOUT + 2 * SECOND);
-}
-
-/** The returner comes back through a QR handshake with the participant, reading its code. */
-async function comeBack(world: FakeWorld, returner: TestDevice, participant: TestDevice) {
-  participant.logic.inviteSomeone();
-  await world.settle();
-  returner.logic.readACode();
-  await world.settle();
-  returner.camera.play([{ kind: 'codeRead', text: codeOf(participant) }]);
-  await world.settle();
-  participant.logic.readACode();
-  participant.camera.play([{ kind: 'codeRead', text: codeOf(returner) }]);
-  await world.settle();
-}
-
 const offeredBy = (sent: MockInstance<FakeTransport['send']>) =>
   envelopes(sent).flatMap(({ t, to }) => (t === 'ForwardedOffer' ? [to] : []));
 
@@ -653,7 +628,7 @@ describe('SessionLogic, forwarded handshakes that a return ends and opens again'
     if (link === undefined) throw new Error("expected Chloe's link with Ana");
     const offer = {
       v: PROTOCOL_VERSION,
-      id: 3_000_000,
+      id: newId(),
       from: selfOf(ben),
       to: selfOf(chloe),
       e: Epoch.FIRST,
@@ -715,7 +690,7 @@ describe('SessionLogic, forwarded handshakes that a return ends and opens again'
       kind: 'action',
       action: { proposer: selfOf(ben), counter: 9, payload: 'x' },
     } as const;
-    const envelope = { v: PROTOCOL_VERSION, id: 3_000_001, from: selfOf(ana), e: Epoch.FIRST };
+    const envelope = { v: PROTOCOL_VERSION, id: newId(), from: selfOf(ana), e: Epoch.FIRST };
     ben.logic.message(link, encodeMessage({ ...envelope, t: 'Entry', body: entry }));
     await world.pass(SECOND);
     expect(envelopes(snapshots).some(({ t }) => t === 'Snapshot')).toBe(true);

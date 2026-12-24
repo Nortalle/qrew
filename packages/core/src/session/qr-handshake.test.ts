@@ -15,12 +15,19 @@ import {
 } from '../protocol/constants.ts';
 import { FakeWorld, TEST_OFFER_PREFIX } from '../testing/fake-world.ts';
 import {
+  codeOf,
   deviceIn,
+  fragmentOf,
   joinThrough,
   listApp,
+  read,
   reloadIn,
   type TestDevice,
 } from '../testing/test-device.ts';
+
+const screens = (...devices: TestDevice[]) => devices.map((device) => device.shown()?.screen);
+const names = (device: TestDevice) =>
+  device.shown()?.participants.map((participant) => participant.displayName);
 
 const MINUTE = 60_000;
 const pairApp: AppContract<Json> = {
@@ -29,22 +36,6 @@ const pairApp: AppContract<Json> = {
   minParticipants: 2,
   maxParticipants: 4,
 };
-
-function codeOf(device: TestDevice): string {
-  const code = device.shown()?.code;
-  if (code === undefined) throw new Error(`expected a code, on ${String(device.shown()?.screen)}`);
-  return code;
-}
-
-const fragmentOf = (url: string) => url.slice(url.indexOf('#') + 1);
-const screens = (...devices: TestDevice[]) => devices.map((device) => device.shown()?.screen);
-const names = (device: TestDevice) =>
-  device.shown()?.participants.map((participant) => participant.displayName);
-
-async function read(world: FakeWorld, reader: TestDevice, code: string): Promise<void> {
-  reader.camera.play([{ kind: 'codeRead', text: code }]);
-  await world.settle();
-}
 
 /** Ana's session, on a device of this world. */
 async function anasSession(world: FakeWorld, app = listApp): Promise<TestDevice> {

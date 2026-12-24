@@ -3,9 +3,6 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Entry } from '../domain/entry.ts';
 import { EntryEpoch } from '../domain/entry-epoch.ts';
 import { Epoch } from '../domain/epoch.ts';
-import { LogPoint } from '../domain/log-point.ts';
-import type { ParticipantId } from '../domain/participant-id.ts';
-import { toBase64Url } from '../protocol/base64url.ts';
 import { decodeMessage, type Envelope, encodeMessage, type Message } from '../protocol/codec.ts';
 import {
   ELECTION_WAIT,
@@ -13,7 +10,6 @@ import {
   HEARTBEAT_INTERVAL,
   JOIN_RETRY,
   LEAVE_GRACE,
-  PROTOCOL_VERSION,
   SILENCE_TIMEOUT,
 } from '../protocol/constants.ts';
 import { decodeUtf8 } from '../protocol/utf8.ts';
@@ -23,116 +19,24 @@ import {
   codeOf,
   deviceIn,
   joinThrough,
+  fragmentOf,
   listApp,
   sessionOf,
   type TestDevice,
 } from '../testing/test-device.ts';
-
-const NAMES = ['Ana', 'Ben', 'Chloe', 'Dan'] as const;
-
-/**
- * Ana's session of the list app, which the next count − 1 devices join in
- * that order through her; the others stay out of any session.
- */
-async function sessionWith(count: number) {
-  const world = new FakeWorld();
-  const [ana, ben, chloe, dan] = NAMES.map((name, at) =>
-    deviceIn(world, name, at + 1, [listApp], new MemoryStorage()),
-  );
-  if (ana === undefined || ben === undefined || chloe === undefined || dan === undefined) {
-    throw new Error('expected four devices');
-  }
-  const devices = [ana, ben, chloe, dan].slice(0, count);
-  await sessionOf(ana, 'Ana');
-  for (const [at, other] of devices.slice(1).entries()) {
-    await joinThrough(ana, other, NAMES[at + 1] ?? '');
-  }
-  return { world, ana, ben, chloe, dan, devices };
-}
-
-function fail(message: string): never {
-  throw new Error(message);
-}
-
-interface Sent {
-  readonly t: string;
-  readonly from: string;
-  readonly to?: string;
-  readonly body: Record<string, unknown>;
-}
-
-/** The envelopes that the device's transport sends from now on, as JSON. */
-function sentBy(device: TestDevice): () => Sent[] {
-  const sent = vi.spyOn(device.transport, 'send');
-  const from = sent.mock.calls.length;
-  return () =>
-    sent.mock.calls.slice(from).map(([, bytes]): Sent => JSON.parse(decodeUtf8(bytes) ?? ''));
-}
-
-const typesOf = (sent: readonly Sent[]) => sent.flatMap(({ t }) => (t === 'Heartbeat' ? [] : [t]));
-
-const idOf = (device: TestDevice): ParticipantId =>
-  device.logic.replica?.self ?? fail('expected a member');
-
-/** The device's participant identifier, as the envelopes carry it. */
-const encodedId = (device: TestDevice) => toBase64Url(idOf(device).bytes);
-/** An entry epoch as the message protocol writes it. */
-const encodedEntryEpoch = ({ epoch: { number }, leader }: EntryEpoch) => ({
-  epoch: number,
-  leader: toBase64Url(leader.bytes),
-});
-
-/** Whether the device follows the other device as its leader. */
-const follows = (device: TestDevice, leader: TestDevice) =>
-  device.logic.replica?.session.leader.equals(idOf(leader)) === true;
-
-const epochOf = (device: TestDevice) => device.logic.replica?.session.epoch.number;
-
-const epoch = (number: number) => Epoch.of(number) ?? fail('expected an epoch');
-
-/** The entries that the device numbered or applied after this number: an action's payload, or the entry's kind. */
-const entriesAfter = (device: TestDevice, n: number) =>
-  (device.logic.replica?.session.log ?? [])
-    .filter((entry) => entry.n > n)
-    .map((entry) => (entry.kind === 'action' ? entry.action.payload : entry.kind));
-
-let nextId = 1_000_000;
-
-/** A message identifier that no message of the tests used before. */
-function newId(): number {
-  nextId += 1;
-  return nextId;
-}
-
-/**
- * A message from another member arrives at the device, as that member would
- * send it in that epoch; a new message identifier unless given one, which a
- * message that reaches several devices keeps, so that their relays drop the
- * copies (message protocol, Relays).
- */
-function arrives(
-  world: FakeWorld,
-  device: TestDevice,
-  name: string,
-  from: TestDevice,
-  e: Epoch,
-  message: Message,
-  id = newId(),
-): void {
-  const [link] = world.network.openLinks(name);
-  if (link === undefined) throw new Error(`expected a link of ${name}'s`);
-  const envelope = { v: PROTOCOL_VERSION, id, from: idOf(from), e, ...message };
-  device.logic.message(link, encodeMessage(envelope));
-}
-
-/** An EpochStarted from the sender, in that epoch, naming these members, its log as the creator left it. */
-function epochStarted(members: readonly TestDevice[], creator: TestDevice): Message {
-  const { n, entryEpoch } = LogPoint.start(idOf(creator));
-  return {
-    t: 'EpochStarted',
-    body: { members: members.map(idOf), refused: [], lastSequence: n, lastEntryEpoch: entryEpoch },
-  };
-}
+import {
+  arrives,
+  encodedEntryEpoch,
+  encodedId,
+  epochStarted,
+  lastBody,
+  newId,
+  type Sent,
+  sentBy,
+  typesOf,
+} from '../testing/envelopes.ts';
+import { entriesAfter, epoch, epochOf, fail, follows, idOf } from '../testing/session-queries.ts';
+import { carryAgain, comeBack, cutOff, NAMES, sessionWith, split } from '../testing/scenarios.ts';
 
 /**
  * Ana's messages to Ben are lost while Ben's reach her: Ben finds her
@@ -266,7 +170,7 @@ describe('SessionLogic, an election', () => {
   it('SC-19: the kept `EpochStarted` is the one with the highest epoch, then the sender with the higher seniority, and the entries that its sender numbers meanwhile are applied once the device follows it', async () => {
     const { world, ana, ben, chloe, dan } = await sessionWith(4);
     const arrive = (from: TestDevice, e: Epoch, message: Message) =>
-      arrives(world, chloe, 'Chloe', from, e, message);
+      arrives(world, chloe, from, e, message);
     arrive(dan, epoch(2), epochStarted([dan, chloe], ana));
     arrive(ben, epoch(2), epochStarted([ben, chloe], ana));
     const last = chloe.logic.replica?.session.last ?? fail('expected a replica');
@@ -290,8 +194,8 @@ describe('SessionLogic, an election', () => {
 
     // A higher epoch replaces a kept one, whatever its sender's seniority.
     const { world: other, ana: ana2, ben: ben2, chloe: chloe2, dan: dan2 } = await sessionWith(4);
-    arrives(other, chloe2, 'Chloe', ben2, epoch(2), epochStarted([ben2, chloe2], ana2));
-    arrives(other, chloe2, 'Chloe', dan2, epoch(3), epochStarted([dan2, chloe2], ana2));
+    arrives(other, chloe2, ben2, epoch(2), epochStarted([ben2, chloe2], ana2));
+    arrives(other, chloe2, dan2, epoch(3), epochStarted([dan2, chloe2], ana2));
     other.network.silence('Ana');
     await other.pass(SILENCE_TIMEOUT);
     expect(follows(chloe2, dan2)).toBe(true);
@@ -303,7 +207,7 @@ describe('SessionLogic, an election', () => {
     await benLeadsWhileChloeHearsAna(world);
     expect([follows(chloe, ana), epochOf(chloe)]).toEqual([true, 1]);
     const last = chloe.logic.replica?.session.last ?? fail('expected a replica');
-    arrives(world, chloe, 'Chloe', ana, epoch(2), {
+    arrives(world, chloe, ana, epoch(2), {
       t: 'Heartbeat',
       body: { leader: idOf(ben), lastSequence: last.n, lastEntryEpoch: last.entryEpoch },
     });
@@ -316,7 +220,7 @@ describe('SessionLogic, an election', () => {
     world.network.drop('Ana', 'Chloe');
     const last = chloe.logic.replica?.session.last ?? fail('expected a replica');
     const namingBen = (): void =>
-      arrives(world, chloe, 'Chloe', ana, epoch(2), {
+      arrives(world, chloe, ana, epoch(2), {
         t: 'Heartbeat',
         body: { leader: idOf(ben), lastSequence: last.n, lastEntryEpoch: last.entryEpoch },
       });
@@ -567,7 +471,7 @@ describe('SessionLogic, a new leader catching up', () => {
     const sent = sentBy(chloe);
     const last = ben.logic.replica?.session.last ?? fail('expected a replica');
     const ask = (lastSequence: number, lastEntryEpoch: EntryEpoch) =>
-      arrives(world, chloe, 'Chloe', ben, epoch(1), {
+      arrives(world, chloe, ben, epoch(1), {
         t: 'EntriesRequest',
         body: { lastSequence, lastEntryEpoch },
       });
@@ -710,7 +614,7 @@ describe('SessionLogic, a new leader catching up', () => {
     await world.pass(SILENCE_TIMEOUT);
     expect(to(chloe)).toHaveLength(1);
     // A page from Chloe that holds only an entry Ben has: Ben gives her up at once for Dan.
-    arrives(world, ben, 'Ben', chloe, epoch(2), { t: 'Entries', body: { entries: [own] } });
+    arrives(world, ben, chloe, epoch(2), { t: 'Entries', body: { entries: [own] } });
     await world.settle();
     expect(to(dan)).toHaveLength(1);
     expect(ben.logic.replica?.session.last.n).toBe(own.n + 2);
@@ -728,7 +632,7 @@ describe("SessionLogic, a source's `Snapshot`", () => {
     world.network.silence('Ana');
     ben.logic.proposeAction('lost');
     // Ben's log went another way at the next number, with that action of his own.
-    arrives(world, ben, 'Ben', ana, epoch(1), {
+    arrives(world, ben, ana, epoch(1), {
       t: 'Entry',
       body: {
         n: before + 1,
@@ -897,32 +801,13 @@ describe('SessionLogic, leaving', () => {
   });
 });
 
-/** Every link of the device closes, and it leads a group of one once the others are silent. */
-async function cutOff(world: FakeWorld, device: TestDevice, name: string): Promise<void> {
-  for (const link of world.network.openLinks(name)) device.transport.close(link);
-  await world.pass(SILENCE_TIMEOUT + 2 * HEARTBEAT_INTERVAL);
-}
-
-/** The returner comes back through a QR handshake with the participant, reading its code. */
-async function comeBack(world: FakeWorld, returner: TestDevice, participant: TestDevice) {
-  participant.logic.inviteSomeone();
-  await world.settle();
-  returner.logic.readACode();
-  await world.settle();
-  returner.camera.play([{ kind: 'codeRead', text: codeOf(participant) }]);
-  await world.settle();
-  participant.logic.readACode();
-  participant.camera.play([{ kind: 'codeRead', text: codeOf(returner) }]);
-  await world.settle();
-}
-
 /**
  * Ben, cut off, comes back through Ana, his merge Snapshot lost: Ana's
  * link with Ben, the JoinRequest that he sent and the merge's epoch.
  */
 async function returnWithSnapshotLost() {
   const { world, ana, ben } = await sessionWith(3);
-  await cutOff(world, ben, 'Ben');
+  await cutOff(world, ben);
   world.network.drop('Ana', 'Ben', ['Snapshot']);
   const bens = vi.spyOn(ben.transport, 'send');
   await comeBack(world, ben, ana);
@@ -940,9 +825,8 @@ async function returnWithSnapshotLost() {
   /** Ben's JoinRequest reaches Ana again, under a new identifier, with this group's last sequence number. */
   const again = (lastSequence = request.body.group?.lastSequence ?? 0) => {
     const group = request.body.group ?? fail('expected a group');
-    nextId += 1;
     const body = { ...request.body, group: { ...group, lastSequence } };
-    ana.logic.message(link, encodeMessage({ ...request, id: nextId, body }));
+    ana.logic.message(link, encodeMessage({ ...request, id: newId(), body }));
   };
   return { world, ana, ben, again, mergeEpoch };
 }
@@ -987,7 +871,7 @@ describe("SessionLogic, a kept leader's record of a merge", () => {
     await world.pass(HEARTBEAT_INTERVAL);
     const last = ana.logic.replica?.session.log.at(-2) ?? fail('expected entries');
     const resync = sentBy(ana);
-    arrives(world, ana, 'Ana', ben, epoch(mergeEpoch + 1), {
+    arrives(world, ana, ben, epoch(mergeEpoch + 1), {
       t: 'ResyncRequest',
       body: { lastSequence: last.n, lastEntryEpoch: last.entryEpoch },
     });
@@ -1000,7 +884,7 @@ const codesOf = (device: TestDevice) => device.shown()?.messages.map(({ code }) 
 describe('SessionLogic, a merge abandoned', () => {
   it('SC-24: a returner decided against its own branch, its kept leader silent by every route without the merge `EpochStarted` and `Snapshot`, abandons the merge `SILENCE_TIMEOUT` after it last heard it, not before and before any election: `sc-23-disconnected` with `notLinkedAgain`, its own log kept, then an epoch of its own at least two above the higher epoch of the two summaries', async () => {
     const { world, ana, ben } = await sessionWith(3);
-    await cutOff(world, ben, 'Ben');
+    await cutOff(world, ben);
     const own = ben.logic.replica?.session.log.length ?? fail('expected a replica');
     const summaries = Math.max(epochOf(ana) ?? 0, epochOf(ben) ?? 0);
     const lost = ['EpochStarted', 'Snapshot', 'Entry', 'Heartbeat', 'LinkState'] as const;
@@ -1023,7 +907,7 @@ describe('SessionLogic, a merge abandoned', () => {
 
   it("SC-24: a returner that followed the merge's `EpochStarted` but lost its `Snapshot`, having sent `ResyncRequest`, abandons the merge once the kept leader is silent for `SILENCE_TIMEOUT`, before its election, the entries kept aside dropped, and starts an epoch above the merge's", async () => {
     const { world, ana, ben } = await sessionWith(3);
-    await cutOff(world, ben, 'Ben');
+    await cutOff(world, ben);
     world.network.drop('Ana', 'Ben', ['Snapshot']);
     const requests = sentBy(ben);
     await comeBack(world, ben, ana);
@@ -1044,7 +928,7 @@ describe('SessionLogic, a merge abandoned', () => {
 
   it("SC-24: a leader decided against its own branch that still hears a follower of the kept group abandons by the kept leader's silence alone", async () => {
     const { world, ben, chloe } = await sessionWith(3);
-    await cutOff(world, ben, 'Ben');
+    await cutOff(world, ben);
     world.network.drop('Ana', 'Chloe', ['EpochStarted', 'Snapshot', 'Entry']);
     await comeBack(world, ben, chloe);
     expect(ben.shown()?.screen).toBe('linking');
@@ -1058,8 +942,8 @@ describe('SessionLogic, a merge abandoned', () => {
   for (const way of ['Read a code', 'Invite someone', 'an offer opened'] as const) {
     it(`SC-24: a returner decided against its own branch, with no merge \`Snapshot\` and its kept leader still heard, that starts a new QR handshake (${way}) abandons the merge at once and starts an epoch of its own above the merge's, with no \`notLinkedAgain\` and its new handshake's screen kept, then or at the kept leader's silence`, async () => {
       const { world, ana, ben, dan } = await sessionWith(4);
-      await cutOff(world, dan, 'Dan');
-      await cutOff(world, ben, 'Ben');
+      await cutOff(world, dan);
+      await cutOff(world, ben);
       world.network.drop('Ana', 'Ben', ['EpochStarted', 'Snapshot', 'Entry']);
       await comeBack(world, ben, ana);
       const mergeEpoch = epochOf(ana) ?? fail('expected an epoch');
@@ -1071,7 +955,7 @@ describe('SessionLogic, a merge abandoned', () => {
       else {
         dan.logic.inviteSomeone();
         await world.settle();
-        ben.logic.joinFromOffer(codeOf(dan).slice(codeOf(dan).indexOf('#') + 1));
+        ben.logic.joinFromOffer(fragmentOf(codeOf(dan)));
       }
       expect(follows(ben, ben)).toBe(true);
       expect(epochOf(ben)).toBeGreaterThan(mergeEpoch);
@@ -1087,8 +971,8 @@ describe('SessionLogic, a merge abandoned', () => {
 
   it('SC-23, SC-24: a leader whose merge, not decided yet, hears neither its returner nor the other group for `SILENCE_TIMEOUT` drops the merge, and answers the next returner without `busy`', async () => {
     const { world, ana, ben, chloe } = await sessionWith(3);
-    await cutOff(world, chloe, 'Chloe');
-    await cutOff(world, ben, 'Ben');
+    await cutOff(world, chloe);
+    await cutOff(world, ben);
     // Ben's merge never decides: Ana's summary is lost, then her link closes.
     world.network.drop('Ana', 'Ben', ['GroupSummary']);
     await comeBack(world, ben, ana);
@@ -1113,10 +997,10 @@ async function followerWithOneSummary() {
   const { world, ana, ben, chloe } = await sessionWith(3);
   const [follower, returner] = idOf(ben).compare(idOf(chloe)) < 0 ? [ben, chloe] : [chloe, ben];
   const [followerName, returnerName] = follower === ben ? ['Ben', 'Chloe'] : ['Chloe', 'Ben'];
-  await cutOff(world, returner, returnerName);
+  await cutOff(world, returner);
   const summary =
     ana.logic.replica?.session.summary([idOf(ana), idOf(follower)]) ?? fail('replica');
-  arrives(world, follower, followerName, ana, epoch(epochOf(ana) ?? 1), {
+  arrives(world, follower, ana, epoch(epochOf(ana) ?? 1), {
     t: 'GroupSummary',
     body: summary,
   });
@@ -1126,7 +1010,7 @@ async function followerWithOneSummary() {
 describe('SessionLogic, a merge abandoned, its kept leader unknown to the returner', () => {
   it('SC-24: a returner abandons the merge at the silence of a kept leader that joined after it was cut off, heard from its summary alone, never taken for heard while it is silent', async () => {
     const { world, ana, ben, chloe, dan } = await sessionWith(2);
-    await cutOff(world, ben, 'Ben');
+    await cutOff(world, ben);
     await joinThrough(ana, dan, 'Dan');
     await joinThrough(ana, chloe, 'Chloe');
     ana.logic.leave();
@@ -1159,7 +1043,7 @@ describe('SessionLogic, a follower of the kept group', () => {
     await comeBack(world, returner, ana);
     const summaries = epochOf(follower) ?? fail('expected an epoch');
     const heartbeatIn = (e: number) =>
-      arrives(world, follower, followerName, ana, epoch(e), {
+      arrives(world, follower, ana, epoch(e), {
         t: 'Heartbeat',
         body: { leader: idOf(ana), ...lastBody(ana) },
       });
@@ -1174,27 +1058,6 @@ describe('SessionLogic, a follower of the kept group', () => {
   });
 });
 
-/** The device's last entry, as a Heartbeat or an EpochAck carries it. */
-function lastBody(device: TestDevice) {
-  const last = device.logic.replica?.session.last ?? fail('expected a replica');
-  return { lastSequence: last.n, lastEntryEpoch: last.entryEpoch };
-}
-
-/** Nothing passes between the two groups any more, either way; their links stay open (spike H-06). */
-function split(world: FakeWorld, one: readonly string[], other: readonly string[]): void {
-  for (const a of one) {
-    for (const b of other) {
-      world.network.drop(a, b);
-      world.network.drop(b, a);
-    }
-  }
-}
-
-/** Every link between the two groups carries messages again. */
-function carryAgain(world: FakeWorld, one: readonly string[], other: readonly string[]): void {
-  for (const a of one) for (const b of other) world.network.carryAgain(a, b);
-}
-
 /**
  * Ana, Ben, Chloe and Dan in a session of the list app of this maximum,
  * split into Ana and Ben, and Chloe and Dan, who leads epoch 2 with Chloe
@@ -1205,7 +1068,7 @@ function carryAgain(world: FakeWorld, one: readonly string[], other: readonly st
 async function splitWithNewcomers(max: number) {
   const world = new FakeWorld();
   const app = { ...listApp, maxParticipants: max };
-  const [ana, ben, chloe, dan, eve, fay] = [...NAMES, 'Eve', 'Fay'].map((name, at) =>
+  const [ana, ben, chloe, dan, eve, fay] = NAMES.slice(0, 6).map((name, at) =>
     deviceIn(world, name, at + 1, [app], new MemoryStorage()),
   );
   if (!ana || !ben || !chloe || !dan || !eve || !fay) throw new Error('expected six devices');
@@ -1279,7 +1142,7 @@ describe('SessionLogic, members joined or refused in a merge', () => {
     const { world, ana, ben, chloe, eve, fay } = await splitOverMax();
     // An EpochStarted that names Eve in refused, from Chloe, who leads no merge that Eve decided: nothing.
     const chloes = chloe.logic.replica?.session ?? fail('expected a replica');
-    arrives(world, eve, 'Eve', chloe, epoch(chloes.epoch.number + 1), {
+    arrives(world, eve, chloe, epoch(chloes.epoch.number + 1), {
       t: 'EpochStarted',
       body: { members: [idOf(chloe)], refused: [idOf(eve)], ...lastBody(chloe) },
     });
@@ -1386,7 +1249,7 @@ describe('SessionLogic, two groups that meet', () => {
       await danSilent(world);
       const bens = sentBy(ben);
       const members = named ? [dan, ben] : [dan];
-      arrives(world, ben, 'Ben', dan, epoch(1), epochStarted(members, ana));
+      arrives(world, ben, dan, epoch(1), epochStarted(members, ana));
       expect(follows(ben, ana)).toBe(true);
       const seen = bens().filter(({ t }) => t === 'GroupSeen');
       expect(seen.map(({ to, body }) => [to, body])).toEqual([
@@ -1394,8 +1257,8 @@ describe('SessionLogic, two groups that meet', () => {
       ]);
       // Dan's summary names Ana: Ana's group, the larger, is kept, and Ben follows Ana's new epoch.
       const summary = dansSummary(ana, dan, epoch(1), [dan], ana);
-      arrives(world, ana, 'Ana', dan, epoch(1), summary);
-      arrives(world, ben, 'Ben', dan, epoch(1), summary);
+      arrives(world, ana, dan, epoch(1), summary);
+      arrives(world, ben, dan, epoch(1), summary);
       await world.pass(ELECTION_WAIT + HEARTBEAT_INTERVAL);
       expect(follows(ben, ana)).toBe(true);
       expect(epochOf(ben)).toBe(2);
@@ -1452,13 +1315,7 @@ describe('SessionLogic, two groups that meet', () => {
     // Dan's summary of epoch 2 names Ben and Dan, and Ana as its partner: it reaches Ana, Ben and Chloe.
     const summary = dansSummary(ana, dan, epoch(2), [ben, dan], ana);
     const id = newId();
-    for (const [device, name] of [
-      [ana, 'Ana'],
-      [ben, 'Ben'],
-      [chloe, 'Chloe'],
-    ] as const) {
-      arrives(world, device, name, dan, epoch(2), summary, id);
-    }
+    for (const device of [ana, ben, chloe]) arrives(world, device, dan, epoch(2), summary, id);
     await world.settle();
     // Chloe, in neither list, leads an epoch of her own above the merge's at once.
     const merge = epochOf(ana) ?? fail('expected an epoch');
@@ -1520,7 +1377,7 @@ describe('SessionLogic, a kept leader that vanishes while it catches up', () => 
       expect(follows(dan, ben)).toBe(danGetsEpoch);
       const leader = dan.logic.replica?.session.leader;
       // Chloe's EpochStarted naming Dan, while he awaits his merge Snapshot: dropped.
-      arrives(world, dan, 'Dan', chloe, epoch(9), epochStarted([chloe, dan], chloe));
+      arrives(world, dan, chloe, epoch(9), epochStarted([chloe, dan], chloe));
       expect(dan.logic.replica?.session.leader).toEqual(leader);
       const dans = sentBy(dan);
       world.network.silence('Ben');
@@ -1544,7 +1401,7 @@ describe('SessionLogic, a kept leader that vanishes while it catches up', () => 
     while (!follows(chloe, chloe)) await world.pass(100);
     const chloes = sentBy(chloe);
     const longer = { lastSequence: 99, lastEntryEpoch: new EntryEpoch(epoch(2), idOf(dan)) };
-    arrives(world, chloe, 'Chloe', dan, epoch(epochOf(chloe) ?? 1), {
+    arrives(world, chloe, dan, epoch(epochOf(chloe) ?? 1), {
       t: 'EpochAck',
       body: longer,
     });
@@ -1561,7 +1418,7 @@ describe('SessionLogic, a kept leader that vanishes while it catches up', () => 
     caught.world.network.drop('Dan', 'Chloe', ['EpochAck']);
     while (!follows(caught.chloe, caught.chloe)) await caught.world.pass(100);
     const requests = sentBy(caught.chloe);
-    arrives(caught.world, caught.chloe, 'Chloe', caught.dan, epoch(epochOf(caught.chloe) ?? 1), {
+    arrives(caught.world, caught.chloe, caught.dan, epoch(epochOf(caught.chloe) ?? 1), {
       t: 'EpochAck',
       body: { lastSequence: 99, lastEntryEpoch: new EntryEpoch(epoch(3), idOf(caught.ben)) },
     });
@@ -1601,11 +1458,9 @@ describe('SessionLogic, a discarded follower that never followed the merge', () 
     const chloes = sentBy(chloe);
     world.network.silence('Ana');
     await world.pass(SILENCE_TIMEOUT + HEARTBEAT_INTERVAL);
-    const own = (sent: readonly Sent[], device: TestDevice) =>
-      sent.filter(({ t, from }) => t === 'EpochStarted' && from === encodedId(device));
-    expect(own(dans(), dan)).toEqual([]);
+    expect(ownEpochStarted(dans(), dan)).toEqual([]);
     // Chloe names the member whose Heartbeat names it.
-    const [started] = own(chloes(), chloe);
+    const [started] = ownEpochStarted(chloes(), chloe);
     expect(started?.body['members']).toEqual([chloe, dan].map(encodedId));
     expect(follows(dan, chloe)).toBe(true);
     expect(epochOf(dan)).toBe(epochOf(chloe));
@@ -1615,16 +1470,24 @@ describe('SessionLogic, a discarded follower that never followed the merge', () 
     // Its own leader's EpochStarted, before its own abandon: it abandons the merge at it and follows it.
     const again = await danNeverFollowsTheMerge();
     const started9 = epochStarted([again.chloe, again.dan], again.chloe);
-    arrives(again.world, again.dan, 'Dan', again.chloe, epoch(9), started9);
+    arrives(again.world, again.dan, again.chloe, epoch(9), started9);
     expect(follows(again.dan, again.chloe)).toBe(true);
     expect(epochOf(again.dan)).toBe(9);
     // The merge abandoned, the kept leader's silence starts nothing on it.
     const later = sentBy(again.dan);
     again.world.network.silence('Ana');
     await again.world.pass(SILENCE_TIMEOUT + HEARTBEAT_INTERVAL);
-    expect(own(later(), again.dan)).toEqual([]);
+    expect(ownEpochStarted(later(), again.dan)).toEqual([]);
   });
 });
+
+/** The EpochStarted messages that the device itself sent among these. */
+const ownEpochStarted = (sent: readonly Sent[], device: TestDevice) =>
+  sent.filter(({ t, from }) => t === 'EpochStarted' && from === encodedId(device));
+
+/** The summary of the device's group of one, naming that partner in `to`. */
+const groupOf = (device: TestDevice, to?: TestDevice) =>
+  device.logic.replica?.session.summary([idOf(device)], to && idOf(to)) ?? fail('replica');
 
 describe('SessionLogic, no election while decided against its own branch', () => {
   it("SC-28: a device decided against its own branch starts no election, its own leader silent or its `Heartbeat` naming the kept leader, which shows the merge's `EpochStarted` lost and is answered by the `JOIN_RETRY` `ResyncRequest`", async () => {
@@ -1682,16 +1545,14 @@ describe('SessionLogic, a kept leader that catches up from its own follower', ()
       meanwhile = [];
       world.clock.setTimer(0, () => {
         const asked = sentBy(ben);
-        const group = (device: TestDevice, to?: TestDevice) =>
-          device.logic.replica?.session.summary([idOf(device)], to && idOf(to)) ?? fail('replica');
-        arrives(world, ben, 'Ben', dan, epoch(2), {
+        arrives(world, ben, dan, epoch(2), {
           t: 'JoinRequest',
-          body: { participant: idOf(dan), realAddress: false, group: group(dan, ben) },
+          body: { participant: idOf(dan), realAddress: false, group: groupOf(dan, ben) },
         });
-        arrives(world, ben, 'Ben', dan, epoch(2), { t: 'ResyncRequest', body: lastBody(dan) });
-        arrives(world, ben, 'Ben', ana, epoch(1), {
+        arrives(world, ben, dan, epoch(2), { t: 'ResyncRequest', body: lastBody(dan) });
+        arrives(world, ben, ana, epoch(1), {
           t: 'JoinRequest',
-          body: { participant: idOf(ana), realAddress: false, group: group(ana) },
+          body: { participant: idOf(ana), realAddress: false, group: groupOf(ana) },
         });
         meanwhile = asked();
         expect(ben.logic.replica?.session.last.n).toBe(before);
@@ -1769,7 +1630,7 @@ describe("SessionLogic, a device in both summaries without the kept leader's `Ep
     expect(ana.shown()?.screen).toBe('session');
     // Dan, who follows epoch 3, gets no EpochStarted for a ResyncRequest.
     const after = sentBy(ben);
-    arrives(world, ben, 'Ben', dan, epoch(3), { t: 'ResyncRequest', body: lastBody(dan) });
+    arrives(world, ben, dan, epoch(3), { t: 'ResyncRequest', body: lastBody(dan) });
     expect(sentTo(after(), 'EpochStarted')).toEqual([]);
     await world.pass(JOIN_RETRY);
     for (const member of [ana, chloe, dan]) expect(follows(member, ben)).toBe(true);
@@ -1808,11 +1669,10 @@ describe('SessionLogic, GroupSeen', () => {
     const self = leader === ana ? ana : chloe;
     const e = epoch(epochOf(self) ?? 1);
     const from = leader === ana ? ben : dan;
-    const name = leader === ana ? 'Ana' : 'Chloe';
-    arrives(world, self, name, from, e, { t: 'GroupSeen', body: { leader: idOf(self), epoch: e } });
-    arrives(world, self, name, from, e, { t: 'GroupSeen', body: { leader: idOf(from), epoch: e } });
+    arrives(world, self, from, e, { t: 'GroupSeen', body: { leader: idOf(self), epoch: e } });
+    arrives(world, self, from, e, { t: 'GroupSeen', body: { leader: idOf(from), epoch: e } });
     const other = leader === ana ? ana : ben;
-    arrives(world, from, leader === ana ? 'Ben' : 'Dan', other, e, {
+    arrives(world, from, other, e, {
       t: 'GroupSeen',
       body: { leader: idOf(chloe), epoch: epoch(2) },
     });
@@ -1827,7 +1687,7 @@ describe('SessionLogic, GroupSeen', () => {
     await world.pass(SILENCE_TIMEOUT + 2 * HEARTBEAT_INTERVAL);
     expect(follows(dan, ana)).toBe(true);
     const anas = sentBy(ana);
-    arrives(world, ana, 'Ana', ben, epoch(1), {
+    arrives(world, ana, ben, epoch(1), {
       t: 'GroupSeen',
       body: { leader: idOf(dan), epoch: epoch(2) },
     });
@@ -1835,7 +1695,7 @@ describe('SessionLogic, GroupSeen', () => {
     expect(typesOf(anas())).toContain('GroupSummary');
     // During that merge, another GroupSeen is dropped.
     const during = sentBy(ana);
-    arrives(world, ana, 'Ana', ben, epoch(1), {
+    arrives(world, ana, ben, epoch(1), {
       t: 'GroupSeen',
       body: { leader: idOf(chloe), epoch: epoch(2) },
     });
@@ -1852,16 +1712,16 @@ describe('SessionLogic, GroupSeen', () => {
     // A summary of Dan's, the leader of a group of one, reaches Ben first, kept aside, then Ana.
     // Dan's links, told again, name Ana: Ben passes nothing of Dan's on to her.
     await danSilent(world);
-    arrives(world, ben, 'Ben', dan, epoch(2), linksOf([ana, ben]));
+    arrives(world, ben, dan, epoch(2), linksOf([ana, ben]));
     const summary = dansSummary(ana, dan, epoch(2), [dan], ana);
-    arrives(world, ben, 'Ben', dan, epoch(2), summary);
+    arrives(world, ben, dan, epoch(2), summary);
     await world.pass(HEARTBEAT_INTERVAL);
-    arrives(world, ana, 'Ana', dan, epoch(2), summary);
+    arrives(world, ana, dan, epoch(2), summary);
     await world.pass(ELECTION_WAIT + HEARTBEAT_INTERVAL);
     expect([follows(ben, ana), epochOf(ben)]).toEqual([true, 3]);
     // Right after the merge, a GroupSeen naming Dan in epoch 2, a summary merged, is dropped.
     const after = sentBy(ana);
-    arrives(world, ana, 'Ana', ben, epoch(3), {
+    arrives(world, ana, ben, epoch(3), {
       t: 'GroupSeen',
       body: { leader: idOf(dan), epoch: epoch(2) },
     });
@@ -1876,11 +1736,11 @@ describe('SessionLogic, GroupSeen again, while catching up, and the smaller iden
     await danSilent(world);
     // Ben hears Dan lead, every second; Ana never gets Ben's GroupSeen, nor Dan's messages.
     world.network.drop('Ben', 'Ana', ['GroupSeen']);
-    arrives(world, ben, 'Ben', dan, epoch(2), linksOf([ana, ben]));
+    arrives(world, ben, dan, epoch(2), linksOf([ana, ben]));
     const bens = sentBy(ben);
     const seen = () => bens().filter(({ t, from }) => t === 'GroupSeen' && from === encodedId(ben));
     for (let second = 0; second <= SILENCE_TIMEOUT / HEARTBEAT_INTERVAL; second += 1) {
-      arrives(world, ben, 'Ben', dan, epoch(2), leading(dan));
+      arrives(world, ben, dan, epoch(2), leading(dan));
       await world.pass(HEARTBEAT_INTERVAL);
     }
     expect(seen().map(({ to, body }) => [to, body])).toEqual(
@@ -1894,7 +1754,7 @@ describe('SessionLogic, GroupSeen again, while catching up, and the smaller iden
     other.world.network.drop('Dan', 'Chloe', ['EpochAck']);
     while (!follows(other.chloe, other.chloe)) await other.world.pass(100);
     const chloes = sentBy(other.chloe);
-    arrives(other.world, other.chloe, 'Chloe', other.dan, epoch(epochOf(other.chloe) ?? 1), {
+    arrives(other.world, other.chloe, other.dan, epoch(epochOf(other.chloe) ?? 1), {
       t: 'GroupSeen',
       body: { leader: idOf(other.ben), epoch: epoch(1) },
     });
@@ -1908,7 +1768,7 @@ describe('SessionLogic, GroupSeen again, while catching up, and the smaller iden
     split(third.world, ['Ana', 'Ben'], ['Chloe', 'Dan']);
     await third.world.pass(10_000);
     const thirds = sentBy(third.chloe);
-    arrives(third.world, third.chloe, 'Chloe', third.dan, epoch(2), {
+    arrives(third.world, third.chloe, third.dan, epoch(2), {
       t: 'GroupSeen',
       body: { leader: idOf(third.ana), epoch: epoch(1) },
     });
@@ -1944,7 +1804,7 @@ describe('SessionLogic, pairs', () => {
       ).values(),
     ];
     const at = (device: TestDevice, message: Message, e = 2) =>
-      arrives(world, device, device === ana ? 'Ana' : 'Ben', dan, epoch(e), message);
+      arrives(world, device, dan, epoch(e), message);
     // No merge: a summary naming another leader, or a Heartbeat naming another partner, starts none.
     at(ana, dansSummary(ana, dan, epoch(2), [dan], chloe));
     at(ana, leading(dan, chloe));
@@ -1957,7 +1817,7 @@ describe('SessionLogic, pairs', () => {
     await world.pass(HEARTBEAT_INTERVAL);
     expect(mergingOf(anas()).at(-1)).toBe(encodedId(dan));
     // A third leader's summary, Chloe's, naming Ana, is dropped during the merge.
-    arrives(world, ana, 'Ana', chloe, epoch(5), dansSummary(ana, chloe, epoch(5), [chloe], ana));
+    arrives(world, ana, chloe, epoch(5), dansSummary(ana, chloe, epoch(5), [chloe], ana));
     await world.pass(HEARTBEAT_INTERVAL);
     expect(mergingOf(anas()).at(-1)).toBe(encodedId(dan));
     // Dan's Heartbeat names Chloe: Ana is unpaired and drops the merge, then starts again.
@@ -1969,14 +1829,7 @@ describe('SessionLogic, pairs', () => {
     expect(mergingOf(anas()).at(-1)).toBe(encodedId(dan));
     expect(summaries()).toHaveLength(2);
     // Ben, a follower, has Ana's summary; Chloe's, which names Ana and would win, makes no pair.
-    arrives(
-      world,
-      ben,
-      'Ben',
-      chloe,
-      epoch(5),
-      dansSummary(ana, chloe, epoch(5), [chloe, dan], ana),
-    );
+    arrives(world, ben, chloe, epoch(5), dansSummary(ana, chloe, epoch(5), [chloe, dan], ana));
     // Dan's summary names Ana: Ana and Ben decide on that pair, Ana's group kept.
     const summary = dansSummary(ana, dan, epoch(2), [dan], ana);
     at(ana, summary);
@@ -1991,10 +1844,10 @@ describe('SessionLogic, pairs', () => {
     split(world, ['Ana', 'Ben'], ['Chloe', 'Dan']);
     await world.pass(10_000);
     const chloes = sentBy(chloe);
-    arrives(world, chloe, 'Chloe', ana, epoch(1), leading(ana));
+    arrives(world, chloe, ana, epoch(1), leading(ana));
     await world.pass(HEARTBEAT_INTERVAL);
     expect(typesOf(chloes())).not.toContain('GroupSummary');
-    arrives(world, chloe, 'Chloe', ana, epoch(1), {
+    arrives(world, chloe, ana, epoch(1), {
       t: 'GroupSummary',
       body:
         ana.logic.replica?.session.summary([idOf(ana)], idOf(chloe)) ?? fail('expected a replica'),
@@ -2013,7 +1866,7 @@ describe('SessionLogic, an undecided merge', () => {
     await danSilent(world);
     const anas = sentBy(ana);
     const shown = () => mergingOf(anas()).at(-1);
-    const fromDan = (message: Message) => arrives(world, ana, 'Ana', dan, epoch(2), message);
+    const fromDan = (message: Message) => arrives(world, ana, dan, epoch(2), message);
     // Dan leads: Ana starts, and her summary never reaches him.
     fromDan(leading(dan));
     const started = world.clock.now();
@@ -2028,7 +1881,7 @@ describe('SessionLogic, an undecided merge', () => {
     fromDan(leading(dan, ana));
     // Chloe leading and Ben's presence keep nothing.
     await world.pass(2000);
-    arrives(world, ana, 'Ana', chloe, epoch(3), leading(chloe));
+    arrives(world, ana, chloe, epoch(3), leading(chloe));
     await world.pass(SILENCE_TIMEOUT - 2000 - 100);
     expect(shown()).toBe(encodedId(dan));
     await world.pass(100 + HEARTBEAT_INTERVAL);
@@ -2041,14 +1894,14 @@ describe('SessionLogic, an undecided merge', () => {
     world.network.silence('Chloe');
     await danSilent(world);
     // Dan's links, told again, name Ben: Ana passes nothing of Dan's on to him.
-    arrives(world, ana, 'Ana', dan, epoch(2), linksOf([ana, ben]));
+    arrives(world, ana, dan, epoch(2), linksOf([ana, ben]));
     const anas = sentBy(ana);
     const shown = () => mergingOf(anas()).at(-1);
     // Dan leads and names Ana in merging, then follows Chloe: his last evidence frees Ana later.
-    arrives(world, ana, 'Ana', dan, epoch(2), leading(dan));
-    arrives(world, ana, 'Ana', dan, epoch(2), leading(dan, ana));
+    arrives(world, ana, dan, epoch(2), leading(dan));
+    arrives(world, ana, dan, epoch(2), leading(dan, ana));
     await world.pass(1000);
-    arrives(world, ana, 'Ana', dan, epoch(3), {
+    arrives(world, ana, dan, epoch(3), {
       t: 'Heartbeat',
       body: { leader: idOf(chloe), ...lastBody(dan) },
     });
@@ -2059,7 +1912,7 @@ describe('SessionLogic, an undecided merge', () => {
 
     // SC-24: Ana alone; Ben leads Chloe, then goes silent while Chloe, still following him, reads Ana's code.
     const other = await sessionWith(3);
-    await cutOff(other.world, other.ana, 'Ana');
+    await cutOff(other.world, other.ana);
     expect(follows(other.chloe, other.ben)).toBe(true);
     other.world.network.silence('Ben');
     const others = sentBy(other.ana);
@@ -2091,18 +1944,18 @@ describe('SessionLogic, an undecided merge', () => {
     // Ben hears Dan lead, and tells Ana; Ana's GroupSeen is lost.
     // Dan's links, told again, name Ana: Ben passes nothing of Dan's on to her.
     world.network.drop('Ben', 'Ana', ['GroupSeen']);
-    arrives(world, ben, 'Ben', dan, epoch(2), linksOf([ana, ben]));
+    arrives(world, ben, dan, epoch(2), linksOf([ana, ben]));
     const bens = sentBy(ben);
     const seen = () => bens().filter(({ t }) => t === 'GroupSeen');
-    arrives(world, ben, 'Ben', dan, epoch(2), leading(dan));
+    arrives(world, ben, dan, epoch(2), leading(dan));
     expect(seen()).toHaveLength(1);
     // A summary of Ana's naming Dan starts Ben's part; Ana's next Heartbeat names no partner and ends it.
     const own = ana.logic.replica?.session.summary([idOf(ana), idOf(ben)], idOf(dan));
-    arrives(world, ben, 'Ben', ana, epoch(1), {
+    arrives(world, ben, ana, epoch(1), {
       t: 'GroupSummary',
       body: own ?? fail('expected a replica'),
     });
-    arrives(world, ben, 'Ben', dan, epoch(2), leading(dan));
+    arrives(world, ben, dan, epoch(2), leading(dan));
     await world.pass(HEARTBEAT_INTERVAL + 100);
     expect(seen()).toHaveLength(2);
   });
@@ -2113,34 +1966,29 @@ describe('SessionLogic, an undecided merge', () => {
     ana.logic.proposeAction('by Ana');
     await danSilent(world);
     // Dan's links, told again, name Ana and Ben: neither passes anything of Dan's on to the other.
-    for (const [device, name] of [
-      [ana, 'Ana'],
-      [ben, 'Ben'],
-    ] as const) {
-      arrives(world, device, name, dan, epoch(2), linksOf([ana, ben]));
-    }
+    for (const device of [ana, ben]) arrives(world, device, dan, epoch(2), linksOf([ana, ben]));
     // Ana merges with Dan, his Heartbeat naming her every two seconds; her own summaries never reach Ben.
     world.network.drop('Ana', 'Ben', ['GroupSummary']);
-    arrives(world, ana, 'Ana', dan, epoch(2), leading(dan));
+    arrives(world, ana, dan, epoch(2), leading(dan));
     const bens = sentBy(ben);
     const seen = () => bens().filter(({ t, from }) => t === 'GroupSeen' && from === encodedId(ben));
     const summaryOf = (members: readonly TestDevice[]): Message => ({
       t: 'GroupSummary',
       body: ana.logic.replica?.session.summary(members.map(idOf), idOf(dan)) ?? fail('replica'),
     });
-    arrives(world, ben, 'Ben', ana, epoch(1), summaryOf([ana, ben]));
+    arrives(world, ben, ana, epoch(1), summaryOf([ana, ben]));
     for (let at = 0; at < 3; at += 1) {
-      arrives(world, ana, 'Ana', dan, epoch(2), leading(dan, ana));
-      arrives(world, ben, 'Ben', dan, epoch(2), leading(dan));
+      arrives(world, ana, dan, epoch(2), leading(dan, ana));
+      arrives(world, ben, dan, epoch(2), leading(dan));
       await world.pass(2 * HEARTBEAT_INTERVAL);
     }
     // No GroupSeen during its part; one once its part ended, Dan's group still heard.
     expect(seen()).toHaveLength(1);
 
     // A later summary of Ana's, listing Ben too, replaces the one that lists Ana alone: Ana's branch is kept.
-    arrives(world, ben, 'Ben', ana, epoch(1), summaryOf([ana]));
-    arrives(world, ben, 'Ben', ana, epoch(1), summaryOf([ana, ben]));
-    arrives(world, ben, 'Ben', dan, epoch(2), dansSummary(ana, dan, epoch(2), [dan, chloe], ana));
+    arrives(world, ben, ana, epoch(1), summaryOf([ana]));
+    arrives(world, ben, ana, epoch(1), summaryOf([ana, ben]));
+    arrives(world, ben, dan, epoch(2), dansSummary(ana, dan, epoch(2), [dan, chloe], ana));
     ana.logic.proposeAction('after');
     await world.pass(HEARTBEAT_INTERVAL);
     expect(entriesAfter(ben, 1)).toContain('after');
@@ -2148,7 +1996,7 @@ describe('SessionLogic, an undecided merge', () => {
 
   it("SC-24: a participant that still follows its leader reads a code while another participant is disconnected: its `JoinRequest`'s `group`, its view of its leader's group, lists that leader among its `members`, names it in its epoch and passes validation; the leader answers with its own `GroupSummary` alone, numbers nothing, refuses no later returner with `busy`, and the participant ends its merge at that summary, `JOIN_RETRY` stopped and no message shown", async () => {
     const { world, ana, ben, chloe } = await sessionWith(3);
-    await cutOff(world, chloe, 'Chloe');
+    await cutOff(world, chloe);
     const before = ana.logic.replica?.session.last.n ?? fail('expected a replica');
     const codes = codesOf(ben);
     const anas = sentBy(ana);
@@ -2208,7 +2056,7 @@ describe('SessionLogic, a follower whose merge kept its own leader, that stops f
     const { world, ana, ben, chloe } = await keptForBen();
     const messages = codesOf(ben);
     const newer = (epochOf(ana) ?? fail('expected an epoch')) + 1;
-    arrives(world, ben, 'Ben', ana, epoch(newer), {
+    arrives(world, ben, ana, epoch(newer), {
       t: 'Heartbeat',
       body: { leader: idOf(chloe), ...lastBody(ana) },
     });
@@ -2229,9 +2077,9 @@ describe('SessionLogic, a follower whose merge kept its own leader, that stops f
     await world.settle();
     expect(ben.shown()?.screen).toBe('offerShown');
     const e = epoch((epochOf(ana) ?? fail('expected an epoch')) + 3);
-    arrives(world, ben, 'Ben', dan, e, epochStarted([dan, ben], ana));
+    arrives(world, ben, dan, e, epochStarted([dan, ben], ana));
     expect(follows(ben, dan)).toBe(true);
-    arrives(world, ben, 'Ben', dan, e, {
+    arrives(world, ben, dan, e, {
       t: 'Heartbeat',
       body: { leader: idOf(dan), ...lastBody(ben) },
     });

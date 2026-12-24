@@ -1,56 +1,18 @@
 import { HEARTBEAT_INTERVAL, LINK_OPEN_TIMEOUT, SILENCE_TIMEOUT } from '@qrew/core';
-import { FakeWorld } from '@qrew/core/testing';
+import {
+  appliedActions,
+  carryAgain,
+  codes,
+  epochOf,
+  FakeWorld,
+  follows,
+  joinThrough,
+  listed,
+  NAMES,
+  split,
+} from '@qrew/core/testing';
 import { describe, expect, it, vi } from 'vitest';
-import { type Device, device, join, typesReceived } from './devices.ts';
-
-const NAMES = ['Ana', 'Ben', 'Chloe', 'Dan', 'Eve'];
-
-/**
- * The first of the names creates a session of the test app with these
- * limits, and the others join it in that order, each through a QR handshake
- * with the first; the forwarded handshakes then link every pair.
- */
-async function sessionOf(world: FakeWorld, count: number, min = 1, max = 8): Promise<Device[]> {
-  const devices = NAMES.slice(0, count).map((name, at) => device(world, name, at + 1, min, max));
-  const [leader, ...newcomers] = devices;
-  if (leader === undefined) throw new Error('expected a device');
-  leader.logic.createSession('test-app');
-  leader.logic.setDisplayName(NAMES[0] ?? '');
-  await world.settle();
-  for (const [at, newcomer] of newcomers.entries()) {
-    await join(world, leader, newcomer, NAMES[at + 1] ?? '');
-  }
-  await world.pass(HEARTBEAT_INTERVAL);
-  return devices;
-}
-
-/** Nothing passes between the two groups any more, either way; their links stay open (spike H-06). */
-function split(world: FakeWorld, one: readonly string[], other: readonly string[]): void {
-  for (const a of one) {
-    for (const b of other) {
-      world.network.drop(a, b);
-      world.network.drop(b, a);
-    }
-  }
-}
-
-/** Whether the device follows that participant as its leader. */
-function follows(member: Device, leader: Device): boolean {
-  const self = leader.logic.replica?.self;
-  return self !== undefined && member.logic.replica?.session.leader.equals(self) === true;
-}
-
-/** The display names as the device lists them, each with whether it shows it connected. */
-const listed = (member: Device) =>
-  member.shown().participants.map(({ displayName, connected }) => [displayName, connected]);
-
-/** The actions of the app state that the device shows. */
-function appliedActions(member: Device): unknown {
-  const state = member.shown().appState;
-  return typeof state === 'object' && state !== null
-    ? Object.entries(state).find(([key]) => key === 'actions')?.[1]
-    : undefined;
-}
+import { type Device, device, testAppSession, typesReceived } from './devices.ts';
 
 /**
  * The summaries that each device sends as a leader from now on, once each
@@ -90,8 +52,6 @@ function envelopesSentBy(member: Device) {
 /** The kinds of the entries in the device's log. */
 const kinds = (member: Device) => (member.logic.replica?.session.log ?? []).map(({ kind }) => kind);
 
-const epochOf = (member: Device) => member.logic.replica?.session.epoch.number;
-
 function four(devices: readonly Device[]): [Device, Device, Device, Device] {
   const [ana, ben, chloe, dan] = devices;
   if (ana === undefined || ben === undefined || chloe === undefined || dan === undefined) {
@@ -107,15 +67,13 @@ function four(devices: readonly Device[]): [Device, Device, Device, Device] {
  * has decided for his own leader's branch when this returns.
  */
 async function keptForBenWithoutEpochStarted(world: FakeWorld) {
-  const [ana, ben, chloe, dan] = four(await sessionOf(world, 4));
+  const [ana, ben, chloe, dan] = four(await testAppSession(world, 4));
   split(world, ['Ana', 'Ben'], ['Chloe', 'Dan']);
   await world.pass(10_000);
   ben.logic.proposeAction({ by: 'Ben' });
   await world.settle();
   world.network.drop('Ana', 'Ben', ['EpochStarted']);
-  for (const one of ['Ana', 'Ben']) {
-    for (const other of ['Chloe', 'Dan']) world.network.carryAgain(one, other);
-  }
+  carryAgain(world, ['Ana', 'Ben'], ['Chloe', 'Dan']);
   // Both summaries have reached Ben: he decided, before any Heartbeat of Ana's new epoch.
   await world.pass(HEARTBEAT_INTERVAL);
   return { ana, ben, chloe, dan };
@@ -127,13 +85,11 @@ function oneLeader(members: readonly Device[]): boolean {
   return first !== undefined && rest.every((leader) => leader?.equals(first) === true);
 }
 
-const codes = (member: Device) => member.shown().messages.map((message) => message.code);
-
 describe('Network split', () => {
   it('SC-27: Each group of a network split goes on with its own leader', async () => {
     const world = new FakeWorld();
     // Given Ana, Ben, Chloe and Dan joined a session in that order
-    const [ana, ben, chloe, dan] = four(await sessionOf(world, 4));
+    const [ana, ben, chloe, dan] = four(await testAppSession(world, 4));
     // And Ana is the leader
     expect([ana, ben, chloe, dan].every((member) => follows(member, ana))).toBe(true);
 
@@ -173,7 +129,7 @@ describe('Network split', () => {
 
   it("DR-17: in a network split, a group below the app's minimum pauses: its proposals stay pending, applied by no participant, and every device shows the app paused, not disconnected", async () => {
     const world = new FakeWorld();
-    const [ana, ben, chloe, dan] = four(await sessionOf(world, 4, 3));
+    const [ana, ben, chloe, dan] = four(await testAppSession(world, 4, 3));
     split(world, ['Ana', 'Ben'], ['Chloe', 'Dan']);
     await world.pass(10_000);
     ben.logic.proposeAction({ by: 'Ben' });
@@ -188,7 +144,7 @@ describe('Network split', () => {
 
   it('SC-27: a direct link that stops carrying messages both ways without closing (`drop`): its two ends keep hearing each other through a relay, nobody is marked disconnected and no election starts; once it carries messages again, it is used again', async () => {
     const world = new FakeWorld();
-    const devices = await sessionOf(world, 3);
+    const devices = await testAppSession(world, 3);
     const [ana, ben, chloe] = devices;
     if (ana === undefined || ben === undefined || chloe === undefined) {
       throw new Error('expected three devices');
@@ -224,7 +180,7 @@ describe('Network split', () => {
 
   it('SC-28: after a split, the links that stayed open carry messages again: each follower sends its leader `GroupSeen`, the leaders exchange their summaries, one merge keeps one branch and every device follows its leader', async () => {
     const world = new FakeWorld();
-    const [ana, ben, chloe, dan] = four(await sessionOf(world, 4));
+    const [ana, ben, chloe, dan] = four(await testAppSession(world, 4));
     split(world, ['Ana', 'Ben'], ['Chloe', 'Dan']);
     await world.pass(10_000);
     // Ana's group numbers an action during the split: D-15 keeps its branch, both groups of two.
@@ -236,9 +192,7 @@ describe('Network split', () => {
     const fromAna = typesReceived(dan, ana);
 
     // The Wi-Fi is back: every link that stayed open carries messages again.
-    for (const one of ['Ana', 'Ben']) {
-      for (const other of ['Chloe', 'Dan']) world.network.carryAgain(one, other);
-    }
+    carryAgain(world, ['Ana', 'Ben'], ['Chloe', 'Dan']);
     await world.pass(10_000);
     expect(fromBen()).toContain('GroupSeen');
     expect(fromDan()).toContain('GroupSeen');
@@ -255,7 +209,7 @@ describe('Network split', () => {
 
   it('SC-28: after a split, the link between a follower of each group, which stayed open, carries messages again: each follower sends its leader `GroupSeen`, the leaders exchange their summaries, one merge keeps one branch and every device follows its leader', async () => {
     const world = new FakeWorld();
-    const [ana, ben, chloe, dan] = four(await sessionOf(world, 4));
+    const [ana, ben, chloe, dan] = four(await testAppSession(world, 4));
     split(world, ['Ana', 'Ben'], ['Chloe', 'Dan']);
     await world.pass(10_000);
     ben.logic.proposeAction({ by: 'Ben' });
@@ -277,7 +231,7 @@ describe('Network split', () => {
 
   it("SC-28: the leader hidden and visible again before the new leader's `EpochStarted` reaches a waiting candidate, through a relay: the two groups that this makes merge (slice 4's implementation review, F4)", async () => {
     const world = new FakeWorld();
-    const [ana, ben, chloe, dan] = four(await sessionOf(world, 4));
+    const [ana, ben, chloe, dan] = four(await testAppSession(world, 4));
     // Ben's EpochStarted reaches Dan, but neither Ana nor Chloe, who waits for it as a candidate.
     for (const [from, to] of [
       ['Ben', 'Chloe'],
@@ -310,7 +264,7 @@ describe('Network split', () => {
 
   it("SC-28: a participant that still hears its leader `SILENCE_TIMEOUT` after an `EpochStarted` that names it, kept aside, starts the merge of the two groups (`drop`), and before then, with four devices, no `Heartbeat` whose `leader` is that `EpochStarted`'s sender does, neither its own nor those of Dan, who already follows it", async () => {
     const world = new FakeWorld();
-    const devices = await sessionOf(world, 4);
+    const devices = await testAppSession(world, 4);
     const [ana, ben, chloe, dan] = four(devices);
     // Nothing passes between Ana and Ben or Dan: Ben leads a new epoch, which Dan follows; Chloe still hears Ana.
     split(world, ['Ana'], ['Ben', 'Dan']);
@@ -333,8 +287,8 @@ describe('Network split', () => {
     expect(toAna()).toContain('GroupSeen');
     expect(fromAna()).toContain('GroupSummary');
     // Every message passes again: the two groups merge into one.
-    for (const one of ['Ben', 'Chloe', 'Dan']) world.network.carryAgain('Ana', one);
-    for (const one of ['Ben', 'Dan']) world.network.carryAgain(one, 'Chloe');
+    carryAgain(world, ['Ana'], ['Ben', 'Chloe', 'Dan']);
+    carryAgain(world, ['Ben', 'Dan'], ['Chloe']);
     await world.pass(15_000);
     const [leader] = devices.filter((member) => follows(member, member));
     if (leader === undefined) throw new Error('expected a leader');
@@ -351,20 +305,18 @@ describe('Network split', () => {
     ana.logic.createSession('test-app');
     ana.logic.setDisplayName('Ana');
     await world.settle();
-    await join(world, ana, ben, 'Ben');
+    await joinThrough(ana, ben, 'Ben');
     // Ben's forwarded handshake with Chloe never opens its link: it ends relayed (SC-09).
     world.network.holdInChecks('Ben');
-    await join(world, ana, chloe, 'Chloe');
+    await joinThrough(ana, chloe, 'Chloe');
     await world.pass(LINK_OPEN_TIMEOUT);
     world.network.stopHolding('Ben');
-    await join(world, ana, dan, 'Dan');
+    await joinThrough(ana, dan, 'Dan');
     await world.pass(HEARTBEAT_INTERVAL);
     expect(world.network.openLinks('Ben')).toHaveLength(2);
     split(world, ['Ana', 'Ben'], ['Chloe', 'Dan']);
     await world.pass(10_000);
-    for (const one of ['Ana', 'Ben']) {
-      for (const other of ['Chloe', 'Dan']) world.network.carryAgain(one, other);
-    }
+    carryAgain(world, ['Ana', 'Ben'], ['Chloe', 'Dan']);
     await world.pass(15_000);
     const [leader] = devices.filter((member) => follows(member, member));
     if (leader === undefined) throw new Error('expected a leader');
@@ -375,14 +327,14 @@ describe('Network split', () => {
 
   it("SC-28, SC-12: an app of maximum 3, a session of two split, each group admitting a newcomer: once the groups are linked again, the other group's newcomer is refused, shows `fullAfterMerge` and has left, the three others follow one leader and show the kept branch's app state", async () => {
     const world = new FakeWorld();
-    const [ana, ben] = await sessionOf(world, 2, 1, 3);
+    const [ana, ben] = await testAppSession(world, 2, 1, 3);
     if (ana === undefined || ben === undefined) throw new Error('expected two devices');
     split(world, ['Ana'], ['Ben']);
     await world.pass(10_000);
     const chloe = device(world, 'Chloe', 3, 1, 3);
     const dan = device(world, 'Dan', 4, 1, 3);
-    await join(world, ana, chloe, 'Chloe');
-    await join(world, ben, dan, 'Dan');
+    await joinThrough(ana, chloe, 'Chloe');
+    await joinThrough(ben, dan, 'Dan');
     await world.pass(HEARTBEAT_INTERVAL);
     expect([chloe, dan].every((member) => member.logic.replica !== undefined)).toBe(true);
 
@@ -416,16 +368,14 @@ describe('Network split', () => {
     const resent: number[] = [];
     for (const groups of splits) {
       const world = new FakeWorld();
-      const devices = await sessionOf(world, groups.flat().length);
+      const devices = await testAppSession(world, groups.flat().length);
       const pairs = groups.flatMap((one, at) => groups.slice(at + 1).map((other) => [one, other]));
       for (const [one = [], other = []] of pairs) split(world, one, other);
       await world.pass(10_000);
       expect(devices.filter((member) => follows(member, member))).toHaveLength(3);
 
       const summaries = ownSummaries(world, devices);
-      for (const [one = [], other = []] of pairs) {
-        for (const a of one) for (const b of other) world.network.carryAgain(a, b);
-      }
+      for (const [one = [], other = []] of pairs) carryAgain(world, one, other);
       await world.pass(30_000);
       // Every summary names its partner: each merge pairs two leaders.
       expect(summaries().every(({ to }) => typeof to === 'string')).toBe(true);
@@ -455,7 +405,7 @@ describe('Network split', () => {
      * catches up the split ends for his group, which meets Dan's.
      */
     async function keptWhileCatchingUp(world: FakeWorld, chloesEntries: boolean) {
-      const [ana, ben, chloe, dan] = four(await sessionOf(world, 4));
+      const [ana, ben, chloe, dan] = four(await testAppSession(world, 4));
       split(world, ['Ana', 'Ben', 'Chloe'], ['Dan']);
       await world.pass(10_000);
       world.network.drop('Ana', 'Ben', ['Entry']);

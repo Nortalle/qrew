@@ -1,38 +1,10 @@
 import { EntryEpoch } from '../domain/entry-epoch.ts';
 import { describe, expect, it } from 'vitest';
-import type { ParticipantId } from '../domain/participant-id.ts';
-import { encodeMessage, type Message } from '../protocol/codec.ts';
-import { PROTOCOL_VERSION } from '../protocol/constants.ts';
+import type { Message } from '../protocol/codec.ts';
 import { FakeWorld } from '../testing/fake-world.ts';
 import { MemoryStorage } from '../testing/memory-storage.ts';
-import {
-  deviceIn,
-  joinThrough,
-  listApp,
-  sessionOf,
-  type TestDevice,
-} from '../testing/test-device.ts';
-
-let nextId = 10_000;
-
-/** Delivers to the device, on one of its open links, a message that names this sender. */
-function deliver(
-  world: FakeWorld,
-  device: TestDevice,
-  name: string,
-  from: ParticipantId,
-  message: Message,
-) {
-  const [link] = world.network.openLinks(name);
-  const epoch = device.logic.replica?.session.epoch;
-  if (link === undefined || epoch === undefined) throw new Error('expected a member with a link');
-  // Identifiers above those that the devices number, distinct for each message.
-  nextId += 1;
-  device.logic.message(
-    link,
-    encodeMessage({ v: PROTOCOL_VERSION, id: nextId, from, e: epoch, ...message }),
-  );
-}
+import { deviceIn, joinThrough, listApp, sessionOf } from '../testing/test-device.ts';
+import { arrives } from '../testing/envelopes.ts';
 
 describe('SessionLogic, a follower', () => {
   it('SC-04: every participant, not only the leader, sees the newcomer under its display name', async () => {
@@ -65,11 +37,9 @@ describe('SessionLogic, a follower', () => {
     const chloe = deviceIn(world, 'Chloe', 3);
     await joinThrough(ana, ben, 'Ben');
     await joinThrough(ana, chloe, 'Chloe');
-    const leader = ana.logic.replica?.self;
     const other = chloe.logic.replica?.self;
     const session = ben.logic.replica?.session;
-    if (leader === undefined || other === undefined || session === undefined)
-      throw new Error('expected three members');
+    if (other === undefined || session === undefined) throw new Error('expected three members');
 
     // An action entry that comes next in Ben's log, and a refusal of Ben's pending proposal.
     const action = { proposer: other, counter: 1, payload: 'from Chloe' };
@@ -87,13 +57,13 @@ describe('SessionLogic, a follower', () => {
     const refusal: Message = { t: 'ActionRefused', body: { counter: 1, reason: 'rules' } };
 
     // From Chloe, who is not the leader Ben follows: dropped.
-    deliver(world, ben, 'Ben', other, entry);
-    deliver(world, ben, 'Ben', other, refusal);
+    arrives(world, ben, chloe, session.epoch, entry);
+    arrives(world, ben, chloe, session.epoch, refusal);
     expect(ben.logic.replica?.session.last.n).toBe(session.last.n);
     expect(ben.logic.replica?.pending?.counter).toBe(1);
     // The same from Ana, the leader it follows: applied.
-    deliver(world, ben, 'Ben', leader, entry);
-    deliver(world, ben, 'Ben', leader, refusal);
+    arrives(world, ben, ana, session.epoch, entry);
+    arrives(world, ben, ana, session.epoch, refusal);
     expect(ben.logic.replica?.session.last.n).toBe(session.last.n + 1);
     expect(ben.logic.replica?.pending).toBeUndefined();
   });

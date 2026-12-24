@@ -1,0 +1,105 @@
+import { vi } from 'vitest';
+import type { EntryEpoch } from '../domain/entry-epoch.ts';
+import type { Epoch } from '../domain/epoch.ts';
+import { LogPoint } from '../domain/log-point.ts';
+import { toBase64Url } from '../protocol/base64url.ts';
+import { encodeMessage, type Message } from '../protocol/codec.ts';
+import { PROTOCOL_VERSION } from '../protocol/constants.ts';
+import { decodeUtf8 } from '../protocol/utf8.ts';
+import type { FakeWorld } from './fake-world.ts';
+import { fail, idOf, type Queried } from './session-queries.ts';
+import type { TestDevice } from './test-device.ts';
+
+/** An envelope that a device sent, as JSON. */
+export interface Sent {
+  readonly t: string;
+  readonly from: string;
+  readonly to?: string;
+  readonly e: number;
+  readonly body: Record<string, unknown>;
+}
+
+/** The envelopes that the device's transport sends from now on, as JSON; only those of this type if one is given. */
+export function sentBy(device: Pick<TestDevice, 'transport'>, type?: string): () => Sent[] {
+  const sent = vi.spyOn(device.transport, 'send');
+  const from = sent.mock.calls.length;
+  return () =>
+    sent.mock.calls
+      .slice(from)
+      .map(([, bytes]): Sent => JSON.parse(decodeUtf8(bytes) ?? ''))
+      .filter(({ t }) => type === undefined || t === type);
+}
+
+/** The types of the sent envelopes, Heartbeats left out. */
+export const typesOf = (sent: readonly Sent[]): string[] =>
+  sent.flatMap(({ t }) => (t === 'Heartbeat' ? [] : [t]));
+
+/** The device's participant identifier, as the envelopes carry it. */
+export const encodedId = (device: Pick<Queried, 'logic'>): string =>
+  toBase64Url(idOf(device).bytes);
+
+/** An entry epoch as the message protocol writes it. */
+export const encodedEntryEpoch = ({
+  epoch: { number },
+  leader,
+}: EntryEpoch): { epoch: number; leader: string } => ({
+  epoch: number,
+  leader: toBase64Url(leader.bytes),
+});
+
+/**
+ * Above the identifiers that devices draw for their first message (up to
+ * 2^30, mesh runner) and the few thousand that they count on from it, below
+ * the message protocol's largest identifier, 2^31 − 1: a crafted message
+ * never shares its identifier with a device's, which a relay would drop as a
+ * copy.
+ */
+let nextId = 2 ** 31 - 2 ** 24;
+
+/** A message identifier that no message of the tests, nor any device, used before. */
+export function newId(): number {
+  nextId += 1;
+  return nextId;
+}
+
+/**
+ * A message from another member arrives at the device, as that member would
+ * send it in that epoch, on one of the device's links; a new message
+ * identifier unless given one, which a message that reaches several devices
+ * keeps, so that their relays drop the copies (message protocol, Relays).
+ */
+export function arrives(
+  world: FakeWorld,
+  device: Pick<TestDevice, 'logic' | 'transport'>,
+  from: Pick<Queried, 'logic'>,
+  e: Epoch,
+  message: Message,
+  id = newId(),
+): void {
+  const { name } = device.transport;
+  const [link] = world.network.openLinks(name);
+  if (link === undefined) fail(`expected a link of ${name}'s`);
+  const envelope = { v: PROTOCOL_VERSION, id, from: idOf(from), e, ...message };
+  device.logic.message(link, encodeMessage(envelope));
+}
+
+/** An EpochStarted naming these members, its log as the creator left it. */
+export function epochStarted(
+  members: readonly Pick<Queried, 'logic'>[],
+  creator: Pick<Queried, 'logic'>,
+): Message {
+  const { n, entryEpoch } = LogPoint.start(idOf(creator));
+  return {
+    t: 'EpochStarted',
+    body: { members: members.map(idOf), refused: [], lastSequence: n, lastEntryEpoch: entryEpoch },
+  };
+}
+
+/** The device's last entry, as a Heartbeat or an EpochAck carries it. */
+export function lastBody(device: Pick<Queried, 'logic'>): {
+  lastSequence: number;
+  lastEntryEpoch: EntryEpoch;
+} {
+  const last = device.logic.replica?.session.last ?? fail('expected a replica');
+  return { lastSequence: last.n, lastEntryEpoch: last.entryEpoch };
+}
