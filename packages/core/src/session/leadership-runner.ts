@@ -5,12 +5,16 @@ import { Epoch } from '../domain/epoch.ts';
 import type { GroupSummary, MergeAdmission } from '../domain/group-summary.ts';
 import { Leadership } from '../domain/leadership.ts';
 import { LogPoint } from '../domain/log-point.ts';
-import type { ParticipantId } from '../domain/participant-id.ts';
+import {
+  isAmong,
+  type ParticipantId,
+  ParticipantMap,
+  ParticipantSet,
+} from '../domain/participant-id.ts';
 import type { Replica } from '../domain/replica.ts';
 import { ENTRIES_PAGE, Session } from '../domain/session.ts';
 import type { Clock, TimerId } from '../ports/clock.ts';
 import type { LinkId } from '../ports/transport.ts';
-import { toBase64Url } from '../protocol/base64url.ts';
 import {
   type EntriesBody,
   type EpochStartedBody,
@@ -112,12 +116,12 @@ interface Beat {
 /** Whether two summaries have the same epoch, leader and last sequence number: a merge's repeat. */
 const sameGroup = (one: GroupSummary, other: GroupSummary) =>
   one.epoch.number === other.epoch.number &&
-  one.leader.compare(other.leader) === 0 &&
+  one.leader.equals(other.leader) &&
   one.lastSequence === other.lastSequence;
 
 /** Whether the summary lists the participant among its members. */
 const lists = (summary: GroupSummary, member: ParticipantId) =>
-  summary.members.some(({ participant }) => participant.compare(member) === 0);
+  summary.members.some(({ participant }) => participant.equals(member));
 
 /** The higher of two epochs. */
 const higher = (one: Epoch, other: Epoch) => (one.isOlderThan(other) ? other : one);
@@ -145,11 +149,6 @@ interface Ack {
   readonly last: LogPoint;
 }
 
-const key = (member: ParticipantId) => toBase64Url(member.bytes);
-
-const includes = (members: readonly ParticipantId[], member: ParticipantId) =>
-  members.some((one) => one.compare(member) === 0);
-
 /**
  * Elections, epochs and catching up (message protocol, Epochs and leaders,
  * Catching up): when the leader it follows goes silent or away, a
@@ -169,18 +168,18 @@ export class LeadershipRunner {
    */
   private awaited: ParticipantId | undefined;
   /** The participants that this election skipped, as it waited for their epoch in vain. */
-  private readonly skipped = new Set<string>();
+  private readonly skipped = new ParticipantSet();
   /** A leader that no longer leads, its Heartbeat naming a newer leader: this election ranks it not. */
-  private readonly gone = new Set<string>();
+  private readonly gone = new ParticipantSet();
   /** The members that sent Leave: never ranked nor named, and removed by the leader (SC-29). */
-  private readonly leaving = new Set<string>();
+  private readonly leaving = new ParticipantSet();
   /** The highest epoch that this device knows of. */
   private knownEpoch = Epoch.FIRST;
   /** The members that this device's EpochStarted named, itself left out, until the acknowledgements end. */
   private named: readonly ParticipantId[] = [];
-  private readonly acks = new Map<string, Ack>();
+  private readonly acks = new ParticipantMap<Ack>();
   /** The sources that this catching up gave up, as no route reached them or no answer came. */
-  private readonly givenUp = new Set<string>();
+  private readonly givenUp = new ParticipantSet();
   /** The participant whose longer log this device fetches, and that log's last entry. */
   private source: Ack | undefined;
   /** The EpochStarted naming this device that came while its leader was still heard and not away. */
@@ -190,13 +189,13 @@ export class LeadershipRunner {
   /** The merge under way, one at a time (Linking groups again). */
   private merge: Merge | undefined;
   /** As a merge's kept leader, its record of each participant of the other group, until it follows (step 4). */
-  private readonly mergedIn = new Map<string, MergedIn>();
+  private readonly mergedIn = new ParticipantMap<MergedIn>();
   /** As the kept leader of a merge, the EpochStarted that it sent, in that merge's epoch (step 4). */
   private mergeStarted: { readonly body: EpochStartedBody; readonly epoch: Epoch } | undefined;
   /** The returning participants' JoinRequests that reached it while it caught up, in their order. */
   private rejoinsAside: { readonly link: LinkId; readonly body: JoinRequestBody }[] = [];
   /** Each member's last Heartbeat (Two groups meet, pairs). */
-  private readonly beats = new Map<string, Beat>();
+  private readonly beats = new ParticipantMap<Beat>();
   /** As a follower, the other leader that its GroupSeen named, until SILENCE_TIMEOUT later. */
   private seen: { readonly leader: ParticipantId; readonly timer: TimerId } | undefined;
   /** As a follower with no merge under way, another leader's summary, kept aside for SILENCE_TIMEOUT. */
@@ -239,8 +238,7 @@ export class LeadershipRunner {
       // The kept leader vanished before the merge's outcome: the merge is abandoned first, then
       // it leads an epoch of its own, never an election across branches (step 4).
       const { leader } = replica.session;
-      const stays =
-        this.follows(leader) && leader.compare(member) !== 0 && this.mesh.isHeard(leader);
+      const stays = this.follows(leader) && !leader.equals(member) && this.mesh.isHeard(leader);
       this.abandon(true);
       if (!stays) this.lead(replica, true);
       return;
@@ -264,7 +262,7 @@ export class LeadershipRunner {
   leaveOf(member: ParticipantId): void {
     const replica = this.host.replica();
     if (replica === undefined) return;
-    this.leaving.add(key(member));
+    this.leaving.add(member);
     if (this.follows(member)) this.elect();
     else if (this.isLeader(replica.self) && this.role !== 'catchingUp') this.removeLeaving();
   }
@@ -314,31 +312,31 @@ export class LeadershipRunner {
   heartbeat(sender: ParticipantId, body: HeartbeatBody, e: Epoch): void {
     const { leader, lastEntryEpoch, merging } = body;
     if (
-      this.outsiders?.leader.compare(sender) === 0 &&
+      this.outsiders?.leader.equals(sender) === true &&
       this.outsiders.above.isOlderThan(lastEntryEpoch.epoch)
     ) {
       this.outsiders = undefined;
     }
-    const record = this.mergedIn.get(key(sender));
+    const record = this.mergedIn.get(sender);
     if (record !== undefined && lastEntryEpoch.epoch.number >= record.epoch.number) {
-      this.mergedIn.delete(key(sender));
+      this.mergedIn.delete(sender);
     }
-    this.beats.set(key(sender), { leader, merging, e });
+    this.beats.set(sender, { leader, merging, e });
     const replica = this.host.replica();
-    if (replica === undefined || replica.self.compare(sender) === 0) return;
+    if (replica === undefined || replica.self.equals(sender)) return;
     const merge = this.merge;
-    if (merge?.partner?.compare(sender) === 0 && this.undecided(merge) && this.leads()) {
-      if (merging?.compare(replica.self) === 0) this.armEvidence(merge);
+    if (merge?.partner?.equals(sender) === true && this.undecided(merge) && this.leads()) {
+      if (merging?.equals(replica.self) === true) this.armEvidence(merge);
       else if (merging !== undefined) this.endMerge();
     }
     if (!this.isLeader(sender)) {
       this.meets(sender, leader, e);
       return;
     }
-    if (leader.compare(sender) !== 0 && replica.session.epoch.isOlderThan(e)) {
-      this.gone.add(key(sender));
+    if (!leader.equals(sender) && replica.session.epoch.isOlderThan(e)) {
+      this.gone.add(sender);
       this.elect();
-    } else if (leader.compare(sender) === 0) {
+    } else if (leader.equals(sender)) {
       this.backOf(sender);
       if (merge === undefined || merge.keptLeader !== undefined) return;
       if (merge.summaries.every((one) => one.epoch.isOlderThan(e))) {
@@ -365,7 +363,7 @@ export class LeadershipRunner {
     const replica = this.host.replica();
     if (replica === undefined) return;
     const { leader } = replica.session;
-    if (leader.compare(replica.self) === 0 || this.role === 'catchingUp') return;
+    if (leader.equals(replica.self) || this.role === 'catchingUp') return;
     if (this.role === 'candidate' || !this.canLead(leader)) this.elect();
   }
 
@@ -393,7 +391,7 @@ export class LeadershipRunner {
     if (this.knownEpoch.isOlderThan(e)) this.knownEpoch = e;
     const merge = this.merge;
     const awaited = this.awaitsMergeFrom(sender);
-    if (includes(body.refused, replica.self)) {
+    if (isAmong(body.refused, replica.self)) {
       if (awaited && merge?.above?.isOlderThan(e) === true) {
         this.endMerge();
         this.host.refusedInMerge();
@@ -404,11 +402,11 @@ export class LeadershipRunner {
     if (merge?.keptLeader !== undefined && merge.inBoth !== true && !awaited) {
       // Decided against its own branch: it follows no EpochStarted but its kept leader's, and its
       // own leader's, which abandoned the merge, at which it abandons it too (step 4).
-      if (leader.compare(sender) !== 0 || !this.follows(sender) || !epoch.isOlderThan(e)) return;
+      if (!leader.equals(sender) || !this.follows(sender) || !epoch.isOlderThan(e)) return;
       this.abandon(true);
     }
-    const named = includes(body.members, replica.self);
-    const ownLeader = leader.compare(sender) === 0;
+    const named = isAmong(body.members, replica.self);
+    const ownLeader = leader.equals(sender);
     if (!ownLeader && !awaited && (!named || epoch.number === e.number)) {
       this.meets(sender, sender, e);
       return;
@@ -421,8 +419,7 @@ export class LeadershipRunner {
       !this.canLead(leader) ||
       ownLeader;
     if (free && this.follow({ sender, body, e })) {
-      const ends =
-        ownLeader && leader.compare(replica.self) !== 0 && merge?.keptLeader === undefined;
+      const ends = ownLeader && !leader.equals(replica.self) && merge?.keptLeader === undefined;
       if (merge !== undefined && this.merge === merge && (ends || merge.inBoth === true)) {
         this.endMerge();
         this.host.merged(false);
@@ -437,7 +434,7 @@ export class LeadershipRunner {
    * implementation review, F12).
    */
   newerEntry(sender: ParticipantId, entry: Entry, e: Epoch): void {
-    if (this.heldEpoch?.sender.compare(sender) !== 0 || this.heldEntries.length >= ENTRIES_PAGE) {
+    if (this.heldEpoch?.sender.equals(sender) !== true || this.heldEntries.length >= ENTRIES_PAGE) {
       return;
     }
     this.heldEntries.push({ entry, e });
@@ -445,8 +442,8 @@ export class LeadershipRunner {
 
   /** A member named in this device's epoch acknowledged it; once all have, it catches up (Catching up). */
   epochAck(sender: ParticipantId, { lastSequence, lastEntryEpoch }: LastEntryBody): void {
-    if (this.role !== 'catchingUp' || !includes(this.named, sender)) return;
-    this.acks.set(key(sender), {
+    if (this.role !== 'catchingUp' || !isAmong(this.named, sender)) return;
+    this.acks.set(sender, {
       member: sender,
       last: new LogPoint(lastSequence, lastEntryEpoch),
     });
@@ -480,7 +477,7 @@ export class LeadershipRunner {
   snapshot(sender: ParticipantId, body: Snapshot, e: Epoch): void {
     const replica = this.host.replica();
     const app = this.host.app();
-    if (this.role !== 'catchingUp' || this.source?.member.compare(sender) !== 0) return;
+    if (this.role !== 'catchingUp' || this.source?.member.equals(sender) !== true) return;
     if (replica === undefined || app === undefined) return;
     const { epoch, leader } = replica.session;
     const session = Session.restore({
@@ -503,7 +500,7 @@ export class LeadershipRunner {
    */
   entries(sender: ParticipantId, { entries }: EntriesBody, e: Epoch): void {
     const source = this.source;
-    if (this.role !== 'catchingUp' || source?.member.compare(sender) !== 0) return;
+    if (this.role !== 'catchingUp' || source?.member.equals(sender) !== true) return;
     const before = this.host.replica()?.session.last;
     for (const entry of entries) {
       const replica = this.host.replica();
@@ -525,7 +522,7 @@ export class LeadershipRunner {
    * same ENTRIES_WAIT, or given up when no route reaches it (Catching up).
    */
   routeChanged(member: ParticipantId): void {
-    if (this.role !== 'catchingUp' || this.source?.member.compare(member) !== 0) return;
+    if (this.role !== 'catchingUp' || this.source?.member.equals(member) !== true) return;
     if (this.mesh.reaches(member)) this.requestEntries(true);
     else this.giveUp();
   }
@@ -577,7 +574,7 @@ export class LeadershipRunner {
     const { group, participant } = body;
     if (replica === undefined || group === undefined) return;
     const { session, self } = replica;
-    if (group.leader.compare(self) === 0 && group.epoch.number === session.epoch.number) {
+    if (group.leader.equals(self) && group.epoch.number === session.epoch.number) {
       this.mesh.send(
         link,
         { t: 'GroupSummary', body: session.summary(this.ownGroup(replica)) },
@@ -597,7 +594,7 @@ export class LeadershipRunner {
       return;
     }
     if (merge !== undefined) {
-      if (merge.returner?.body.participant.compare(participant) === 0) {
+      if (merge.returner?.body.participant.equals(participant) === true) {
         const own = merge.summaries[0];
         if (own !== undefined) this.mesh.send(link, { t: 'GroupSummary', body: own }, participant);
       } else {
@@ -605,7 +602,7 @@ export class LeadershipRunner {
       }
       return;
     }
-    const record = this.mergedIn.get(key(participant));
+    const record = this.mergedIn.get(participant);
     if (record?.refused !== undefined) {
       this.mesh.send(link, { t: 'EpochStarted', body: record.refused }, participant);
       return;
@@ -616,9 +613,9 @@ export class LeadershipRunner {
       this.mesh.send(link, { t: 'Snapshot', body: session }, participant);
       return;
     }
-    this.mergedIn.delete(key(participant));
-    const followers = this.ownGroup(replica).filter((id) => id.compare(participant) !== 0);
-    if (group.leader.compare(participant) !== 0) {
+    this.mergedIn.delete(participant);
+    const followers = this.ownGroup(replica).filter((id) => !id.equals(participant));
+    if (!group.leader.equals(participant)) {
       // Its view of another leader's group pairs with nothing: that leader answers this summary.
       if (this.namesOtherPartner(group.leader)) return;
       const own = session.summary(followers, group.leader);
@@ -666,11 +663,10 @@ export class LeadershipRunner {
     const { self, session } = replica;
     const merge = this.merge;
     // With no merge under way, only a member makes two groups meet; a returner's merge hears any leader.
-    if (summary.leader.compare(self) === 0 || (merge === undefined && !this.isMember(sender)))
-      return;
+    if (summary.leader.equals(self) || (merge === undefined && !this.isMember(sender))) return;
     if (this.leads()) {
       if (merge === undefined) {
-        if (summary.to?.compare(self) !== 0) return;
+        if (summary.to?.equals(self) !== true) return;
         const followers = this.ownGroup(replica);
         const own = session.summary(followers, summary.leader);
         const started: Merge = { summaries: [own, summary], followers, partner: summary.leader };
@@ -681,12 +677,12 @@ export class LeadershipRunner {
         return;
       }
       if (!this.undecided(merge)) return;
-      if (merge.partner === undefined && summary.to?.compare(self) === 0) {
+      if (merge.partner === undefined && summary.to?.equals(self) === true) {
         // A returner leading its group: the leader whose code it read answers.
         merge.partner = summary.leader;
       }
-      if (merge.partner?.compare(summary.leader) !== 0) return;
-      if (summary.to?.compare(self) !== 0) {
+      if (merge.partner?.equals(summary.leader) !== true) return;
+      if (summary.to?.equals(self) !== true) {
         this.endMerge();
         return;
       }
@@ -695,7 +691,7 @@ export class LeadershipRunner {
       this.decide();
       return;
     }
-    const ownLeader = summary.leader.compare(session.leader) === 0;
+    const ownLeader = summary.leader.equals(session.leader);
     if (ownLeader && summary.to === undefined) {
       if (merge?.view !== undefined && summary.epoch.number === session.epoch.number) {
         // A participant that still follows its leader read a code: nothing to merge.
@@ -716,7 +712,7 @@ export class LeadershipRunner {
     if (ownLeader) {
       part.partner = summary.to;
       const aside = this.summaryAside;
-      if (aside?.summary.leader.compare(summary.to ?? self) === 0) {
+      if (aside?.summary.leader.equals(summary.to ?? self) === true) {
         this.keepLatest(part, aside.summary);
       }
       this.clearAside();
@@ -737,11 +733,11 @@ export class LeadershipRunner {
   groupSeen(sender: ParticipantId, { leader, epoch }: GroupSeenBody): void {
     const replica = this.host.replica();
     if (replica === undefined || !this.leads() || !this.isMember(sender)) return;
-    if (leader.compare(replica.self) === 0 || this.merge !== undefined) return;
+    if (leader.equals(replica.self) || this.merge !== undefined) return;
     if (this.merged(leader, epoch)) return;
-    const beat = this.beats.get(key(leader));
+    const beat = this.beats.get(leader);
     if (
-      beat?.leader.compare(replica.self) === 0 &&
+      beat?.leader.equals(replica.self) === true &&
       beat.e.number === replica.session.epoch.number &&
       this.mesh.isHeard(leader)
     ) {
@@ -792,7 +788,7 @@ export class LeadershipRunner {
 
   /** Whether this device waits for its merge Snapshot from this kept leader (step 4). */
   awaitsMergeFrom(sender: ParticipantId): boolean {
-    return this.merge?.keptLeader?.compare(sender) === 0;
+    return this.merge?.keptLeader?.equals(sender) === true;
   }
 
   /**
@@ -837,14 +833,14 @@ export class LeadershipRunner {
     if (replica === undefined) return false;
     const keeping = this.merge?.keeping;
     if (keeping !== undefined && lists(keeping.other, sender)) return true;
-    const record = this.mergedIn.get(key(sender));
+    const record = this.mergedIn.get(sender);
     const started = this.mergeStarted;
     if (
       record === undefined &&
       started !== undefined &&
       started.epoch.number === replica.session.epoch.number &&
       e.isOlderThan(started.epoch) &&
-      includes(started.body.members, sender)
+      isAmong(started.body.members, sender)
     ) {
       this.mesh.sendTo(sender, { t: 'EpochStarted', body: started.body });
       return true;
@@ -874,16 +870,15 @@ export class LeadershipRunner {
     const merge = this.merge;
     if (replica === undefined || merge === undefined || !this.undecided(merge)) return;
     const { self } = replica;
-    const own = merge.summaries.find((one) => one.leader.compare(replica.session.leader) === 0);
+    const own = merge.summaries.find((one) => one.leader.equals(replica.session.leader));
     if (own === undefined || own === merge.view) return;
-    if (own.to === undefined && own.leader.compare(self) !== 0) return;
+    if (own.to === undefined && !own.leader.equals(self)) return;
     const other = merge.summaries.find(
       (one) =>
         one !== own &&
         (own.to === undefined
-          ? one.to?.compare(own.leader) === 0
-          : one.leader.compare(own.to) === 0 &&
-            (one.to === undefined || one.to.compare(own.leader) === 0)),
+          ? one.to?.equals(own.leader) === true
+          : one.leader.equals(own.to) && (one.to === undefined || one.to.equals(own.leader))),
     );
     if (other === undefined) return;
     const above = higher(own.epoch, other.epoch);
@@ -896,7 +891,7 @@ export class LeadershipRunner {
       return;
     }
     const kept = Branches.chooseKeptBranch(own, other);
-    if (kept.leader.compare(self) === 0) {
+    if (kept.leader.equals(self)) {
       this.keepBranch(replica, merge, own, other);
       return;
     }
@@ -942,7 +937,7 @@ export class LeadershipRunner {
     if (above !== undefined && this.knownEpoch.isOlderThan(above.next())) {
       this.knownEpoch = above.next();
     }
-    if (kept !== undefined && this.heldEpoch?.sender.compare(kept) === 0) this.clearHeld();
+    if (kept !== undefined && this.heldEpoch?.sender.equals(kept) === true) this.clearHeld();
     this.pipeline.mergeAbandoned();
     if (told) this.host.mergeAbandoned();
   }
@@ -995,12 +990,12 @@ export class LeadershipRunner {
     this.mesh.broadcast({ t: 'EpochStarted', body });
     this.mergeStarted = { body, epoch: started.session.epoch };
     for (const id of admission.refused) {
-      this.mergedIn.set(key(id), { other, own, epoch: started.session.epoch, refused: body });
+      this.mergedIn.set(id, { other, own, epoch: started.session.epoch, refused: body });
     }
     merge.keeping = { own, other, admission, epoch: started.session.epoch };
     this.settle('catchingUp');
     this.named = ours.filter(
-      (id) => id.compare(replica.self) !== 0 && !lists(other, id) && this.mesh.isHeard(id),
+      (id) => !id.equals(replica.self) && !lists(other, id) && this.mesh.isHeard(id),
     );
     if (this.named.length === 0) this.acksEnded();
     else this.wait(ELECTION_WAIT, () => this.acksEnded());
@@ -1024,8 +1019,8 @@ export class LeadershipRunner {
     }
     const self = this.host.replica()?.self;
     for (const id of other.left) {
-      const member = this.host.replica()?.session.members.some((one) => one.id.compare(id) === 0);
-      if (member === true && self?.compare(id) !== 0) {
+      const member = this.host.replica()?.session.members.some((one) => one.id.equals(id));
+      if (member === true && self?.equals(id) !== true) {
         this.number((session, app) => session.remove(id, app));
       }
     }
@@ -1035,7 +1030,7 @@ export class LeadershipRunner {
     const snapshot = this.host.replica()?.session;
     if (snapshot !== undefined) {
       for (const id of [...admission.rejoined, ...admission.joined.map((one) => one.participant)]) {
-        this.mergedIn.set(key(id), { other, own, epoch });
+        this.mergedIn.set(id, { other, own, epoch });
         const link = merge?.returner?.link;
         if (!this.mesh.reaches(id) && link !== undefined) {
           this.mesh.send(link, { t: 'Snapshot', body: snapshot }, id);
@@ -1061,9 +1056,7 @@ export class LeadershipRunner {
 
   /** Whether a member of the other summary publishes its real address, as that summary says (DR-02). */
   private realAddressOf(other: GroupSummary, id: ParticipantId): boolean {
-    return (
-      other.members.find(({ participant }) => participant.compare(id) === 0)?.realAddress ?? false
-    );
+    return other.members.find(({ participant }) => participant.equals(id))?.realAddress ?? false;
   }
 
   /**
@@ -1075,10 +1068,9 @@ export class LeadershipRunner {
   private ownGroup(replica: Replica): ParticipantId[] {
     if (!this.isLeader(replica.self)) return [replica.self];
     return replica.session.members.flatMap(({ id, status }) => {
-      if (id.compare(replica.self) === 0) return [id];
-      const leader = this.beats.get(key(id))?.leader;
-      const another =
-        leader !== undefined && leader.compare(replica.self) !== 0 && this.canLead(leader);
+      if (id.equals(replica.self)) return [id];
+      const leader = this.beats.get(id)?.leader;
+      const another = leader !== undefined && !leader.equals(replica.self) && this.canLead(leader);
       return status === 'connected' && this.mesh.isHeard(id) && !another ? [id] : [];
     });
   }
@@ -1091,13 +1083,13 @@ export class LeadershipRunner {
   private viewOf(replica: Replica): ParticipantId[] {
     const { leader, epoch } = replica.session;
     return replica.session.members.flatMap(({ id }) => {
-      const beat = this.beats.get(key(id));
+      const beat = this.beats.get(id);
       const follows =
         beat !== undefined &&
-        beat.leader.compare(leader) === 0 &&
+        beat.leader.equals(leader) &&
         beat.e.number === epoch.number &&
         this.mesh.isHeard(id);
-      return id.compare(leader) === 0 || id.compare(replica.self) === 0 || follows ? [id] : [];
+      return id.equals(leader) || id.equals(replica.self) || follows ? [id] : [];
     });
   }
 
@@ -1139,17 +1131,17 @@ export class LeadershipRunner {
 
   /** Whether the participant is a member of this device's replica: only a member makes two groups meet. */
   private isMember(member: ParticipantId): boolean {
-    return this.host.replica()?.session.members.some(({ id }) => id.compare(member) === 0) === true;
+    return this.host.replica()?.session.members.some(({ id }) => id.equals(member)) === true;
   }
 
   /** Whether the leader's last Heartbeat names a partner other than this device in merging. */
   private namesOtherPartner(leader: ParticipantId): boolean {
-    const merging = this.beats.get(key(leader))?.merging;
+    const merging = this.beats.get(leader)?.merging;
     const self = this.host.replica()?.self;
     return (
       merging !== undefined &&
       self !== undefined &&
-      merging.compare(self) !== 0 &&
+      !merging.equals(self) &&
       this.mesh.isHeard(leader)
     );
   }
@@ -1157,7 +1149,7 @@ export class LeadershipRunner {
   /** Whether a record of a merge holds the other summary of this leader, in this epoch. */
   private merged(leader: ParticipantId, epoch: Epoch): boolean {
     return [...this.mergedIn.values()].some(
-      ({ other }) => other.leader.compare(leader) === 0 && other.epoch.number === epoch.number,
+      ({ other }) => other.leader.equals(leader) && other.epoch.number === epoch.number,
     );
   }
 
@@ -1172,9 +1164,9 @@ export class LeadershipRunner {
   private meets(sender: ParticipantId, other: ParticipantId, e: Epoch, force = false): void {
     const replica = this.host.replica();
     if (replica === undefined || this.role === 'candidate' || !this.isMember(sender)) return;
-    if (other.compare(replica.session.leader) === 0 || other.compare(replica.self) === 0) return;
+    if (other.equals(replica.session.leader) || other.equals(replica.self)) return;
     const held = this.heldEpoch;
-    if (!force && held?.sender.compare(other) === 0 && held.e.number === e.number) return;
+    if (!force && held?.sender.equals(other) === true && held.e.number === e.number) return;
     if (!this.canLead(other)) return;
     if (this.leads()) {
       if (!this.merged(other, e)) this.meetAsLeader(other);
@@ -1207,15 +1199,15 @@ export class LeadershipRunner {
   private tellLeader(other: ParticipantId, e: Epoch): void {
     const replica = this.host.replica();
     if (replica === undefined || this.merge !== undefined) return;
-    if (this.seen?.leader.compare(other) === 0) return;
+    if (this.seen?.leader.equals(other) === true) return;
     this.clearSeen();
     this.mesh.sendTo(replica.session.leader, { t: 'GroupSeen', body: { leader: other, epoch: e } });
     const timer = this.clock.setTimer(SILENCE_TIMEOUT, () => {
       this.seen = undefined;
       const now = this.host.replica();
       if (now === undefined || this.merge !== undefined || this.leads()) return;
-      if (other.compare(now.session.leader) === 0 || !this.canLead(other)) return;
-      this.tellLeader(other, this.beats.get(key(other))?.e ?? e);
+      if (other.equals(now.session.leader) || !this.canLead(other)) return;
+      this.tellLeader(other, this.beats.get(other)?.e ?? e);
     });
     this.seen = { leader: other, timer };
   }
@@ -1242,7 +1234,7 @@ export class LeadershipRunner {
   /** The merge keeps the latest summary of each leader, a later one replacing the earlier. */
   private keepLatest(merge: Merge, summary: GroupSummary): void {
     merge.summaries = [
-      ...merge.summaries.filter((one) => one.leader.compare(summary.leader) !== 0),
+      ...merge.summaries.filter((one) => !one.leader.equals(summary.leader)),
       summary,
     ];
   }
@@ -1274,7 +1266,7 @@ export class LeadershipRunner {
   private endUndecided(merge: Merge): void {
     const { partner } = merge;
     this.endMerge();
-    const epoch = partner === undefined ? undefined : this.beats.get(key(partner))?.e;
+    const epoch = partner === undefined ? undefined : this.beats.get(partner)?.e;
     const self = this.host.replica()?.self;
     if (partner !== undefined && epoch !== undefined && self !== undefined) {
       this.meets(self, partner, epoch);
@@ -1289,12 +1281,12 @@ export class LeadershipRunner {
       this.role !== 'catchingUp' &&
       replica !== undefined &&
       this.isLeader(member) &&
-      replica.self.compare(member) !== 0
+      !replica.self.equals(member)
     );
   }
 
   private isLeader(member: ParticipantId): boolean {
-    return this.host.replica()?.session.leader.compare(member) === 0;
+    return this.host.replica()?.session.leader.equals(member) === true;
   }
 
   /**
@@ -1302,13 +1294,12 @@ export class LeadershipRunner {
    * not gone; this device, if its page is visible.
    */
   private canLead(member: ParticipantId): boolean {
-    if (this.host.replica()?.self.compare(member) === 0) return !this.host.hidden();
-    const known = key(member);
+    if (this.host.replica()?.self.equals(member) === true) return !this.host.hidden();
     return (
       this.mesh.isHeard(member) &&
       !this.mesh.isAway(member) &&
-      !this.gone.has(known) &&
-      !this.leaving.has(known)
+      !this.gone.has(member) &&
+      !this.leaving.has(member)
     );
   }
 
@@ -1320,13 +1311,13 @@ export class LeadershipRunner {
   private hold(started: Started): void {
     const held = this.heldEpoch;
     const members = this.host.replica()?.session.members ?? [];
-    const rank = (member: ParticipantId) => members.findIndex(({ id }) => id.compare(member) === 0);
+    const rank = (member: ParticipantId) => members.findIndex(({ id }) => id.equals(member));
     const replaces =
       held === undefined ||
       held.e.isOlderThan(started.e) ||
       (held.e.number === started.e.number && rank(started.sender) < rank(held.sender));
     if (!replaces) return;
-    if (held?.sender.compare(started.sender) !== 0) this.heldEntries = [];
+    if (held?.sender.equals(started.sender) !== true) this.heldEntries = [];
     this.heldEpoch = started;
     if (this.heldTimer !== undefined) this.clock.cancelTimer(this.heldTimer);
     // Its leader still heard SILENCE_TIMEOUT later, two groups meet (Following a new epoch).
@@ -1354,7 +1345,7 @@ export class LeadershipRunner {
   private follow({ sender, e }: Started): boolean {
     const replica = this.host.replica();
     if (replica === undefined) return false;
-    const another = replica.session.leader.compare(sender) !== 0;
+    const another = !replica.session.leader.equals(sender);
     const followed = replica.session.follow(sender, e, e);
     if (typeof followed === 'string') return false;
     if (another) this.stopsFollowing();
@@ -1366,7 +1357,7 @@ export class LeadershipRunner {
       t: 'EpochAck',
       body: { lastSequence: last.n, lastEntryEpoch: last.entryEpoch },
     });
-    const held = this.heldEpoch?.sender.compare(sender) === 0 ? this.heldEntries : [];
+    const held = this.heldEpoch?.sender.equals(sender) === true ? this.heldEntries : [];
     this.clearHeld();
     this.clearSeen();
     this.clearAside();
@@ -1405,7 +1396,7 @@ export class LeadershipRunner {
       return;
     }
     const present = replica.session.members.filter(
-      ({ id }) => this.canLead(id) && !this.skipped.has(key(id)),
+      ({ id }) => this.canLead(id) && !this.skipped.has(id),
     );
     const [first, ...rest] = present;
     if (first === undefined) {
@@ -1413,16 +1404,16 @@ export class LeadershipRunner {
       return;
     }
     const leader = Leadership.chooseLeader([first, ...rest]);
-    if (leader.compare(replica.self) === 0) {
+    if (leader.equals(replica.self)) {
       this.cancelTimer();
       this.lead(replica);
       return;
     }
     this.awaited = leader;
     // Still the first in rank that it awaits: its ELECTION_WAIT goes on, never restarted (SC-19).
-    if (awaited?.compare(leader) === 0) return;
+    if (awaited?.equals(leader) === true) return;
     this.wait(ELECTION_WAIT, () => {
-      this.skipped.add(key(leader));
+      this.skipped.add(leader);
       this.elect();
     });
   }
@@ -1439,16 +1430,16 @@ export class LeadershipRunner {
     this.host.keep(replica.record(started), started.events);
     this.knownEpoch = started.session.epoch;
     const members = replica.session.members.flatMap(({ id }) =>
-      id.compare(replica.self) === 0 ||
+      id.equals(replica.self) ||
       (this.mesh.isHeard(id) &&
-        !this.skipped.has(key(id)) &&
-        !this.leaving.has(key(id)) &&
-        (!abandoned || this.beats.get(key(id))?.leader.compare(replica.self) === 0))
+        !this.skipped.has(id) &&
+        !this.leaving.has(id) &&
+        (!abandoned || this.beats.get(id)?.leader.equals(replica.self) === true))
         ? [id]
         : [],
     );
     this.settle('catchingUp');
-    this.named = members.filter((member) => member.compare(replica.self) !== 0);
+    this.named = members.filter((member) => !member.equals(replica.self));
     const { last } = started.session;
     this.mesh.broadcast({
       t: 'EpochStarted',
@@ -1475,9 +1466,9 @@ export class LeadershipRunner {
     if (own === undefined) return;
     let longest: Ack | undefined;
     for (const ack of this.acks.values()) {
-      if (this.givenUp.has(key(ack.member)) || !this.mesh.isHeard(ack.member)) continue;
+      if (this.givenUp.has(ack.member) || !this.mesh.isHeard(ack.member)) continue;
       // The other branch of the last merge it followed is never a source (Catching up).
-      if (this.outsiders !== undefined && includes(this.outsiders.members, ack.member)) continue;
+      if (this.outsiders !== undefined && isAmong(this.outsiders.members, ack.member)) continue;
       if (ack.last.isAfter(longest?.last ?? own)) longest = ack;
     }
     this.source = longest;
@@ -1505,7 +1496,7 @@ export class LeadershipRunner {
 
   /** A source that no route reaches, or that does not answer: the next longest log, or its own. */
   private giveUp(): void {
-    if (this.source !== undefined) this.givenUp.add(key(this.source.member));
+    if (this.source !== undefined) this.givenUp.add(this.source.member);
     this.source = undefined;
     this.nextSource();
   }
@@ -1538,12 +1529,12 @@ export class LeadershipRunner {
       const replica = this.host.replica();
       const app = this.host.app();
       if (replica === undefined || app === undefined || status !== 'connected') continue;
-      if (id.compare(replica.self) === 0 || this.leaving.has(key(id)) || this.mesh.isHeard(id)) {
+      if (id.equals(replica.self) || this.leaving.has(id) || this.mesh.isHeard(id)) {
         continue;
       }
       const disconnected = replica.session.disconnect(id, app);
       // A participant merged in and numbered disconnected: a later JoinRequest of it is a new return (step 4).
-      this.mergedIn.delete(key(id));
+      this.mergedIn.delete(id);
       this.host.keep(replica.record(disconnected), disconnected.events);
       if (disconnected.entry !== undefined) {
         this.mesh.broadcast({ t: 'Entry', body: disconnected.entry });
@@ -1556,7 +1547,7 @@ export class LeadershipRunner {
     for (const { id } of this.host.replica()?.session.members ?? []) {
       const replica = this.host.replica();
       const app = this.host.app();
-      if (replica === undefined || app === undefined || !this.leaving.has(key(id))) continue;
+      if (replica === undefined || app === undefined || !this.leaving.has(id)) continue;
       const removed = replica.session.remove(id, app);
       this.host.keep(replica.record(removed), removed.events);
       if (removed.entry !== undefined) this.mesh.broadcast({ t: 'Entry', body: removed.entry });

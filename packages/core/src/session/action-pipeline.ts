@@ -6,11 +6,10 @@ import type { Entry } from '../domain/entry.ts';
 import { EntryEpoch } from '../domain/entry-epoch.ts';
 import type { Epoch } from '../domain/epoch.ts';
 import { LogPoint } from '../domain/log-point.ts';
-import type { ParticipantId } from '../domain/participant-id.ts';
+import { type ParticipantId, ParticipantMap } from '../domain/participant-id.ts';
 import type { Replica } from '../domain/replica.ts';
 import { Session } from '../domain/session.ts';
 import type { LinkId } from '../ports/transport.ts';
-import { toBase64Url } from '../protocol/base64url.ts';
 import {
   type ActionRefusedBody,
   type EntriesBody,
@@ -54,9 +53,9 @@ export interface PipelineHost {
 export class ActionPipeline {
   /**
    * On the leader, the last counter refused to each proposer and its reason,
-   * by the proposer's base64url identifier: a repeat of it gets the same answer (DR-03).
+   * by proposer: a repeat of it gets the same answer (DR-03).
    */
-  private readonly lastRefusals = new Map<string, ActionRefusedBody>();
+  private readonly lastRefusals = new ParticipantMap<ActionRefusedBody>();
   /**
    * On a new leader that has not caught up, the proposals and join requests
    * that reached it, resends included, in their order of arrival (message
@@ -109,14 +108,13 @@ export class ActionPipeline {
    */
   proposal(sender: ParticipantId, proposed: ProposeActionBody): void {
     const replica = this.host.replica();
-    if (replica?.session.leader.compare(replica.self) !== 0) return;
+    if (replica?.session.leader.equals(replica.self) !== true) return;
     if (this.host.catchingUp()) {
       this.keptAside.push({ sender, body: proposed });
       return;
     }
     const { counter, action } = proposed;
-    const proposer = toBase64Url(sender.bytes);
-    const last = this.lastRefusals.get(proposer);
+    const last = this.lastRefusals.get(sender);
     if (last?.counter === counter) {
       this.mesh.sendTo(sender, { t: 'ActionRefused', body: last });
       return;
@@ -125,7 +123,7 @@ export class ActionPipeline {
     if (refusal === 'rules' || refusal === 'paused') {
       const body = { counter, reason: refusal };
       // A proposal refused while paused comes again once the app runs, to be validated then (DR-17).
-      if (refusal === 'rules') this.lastRefusals.set(proposer, body);
+      if (refusal === 'rules') this.lastRefusals.set(sender, body);
       this.mesh.sendTo(sender, { t: 'ActionRefused', body });
     }
   }
@@ -196,7 +194,7 @@ export class ActionPipeline {
     const pending = replica?.pending;
     if (replica === undefined || pending === undefined || this.mergeWait) return;
     const { leader } = replica.session;
-    if (leader.compare(member) === 0 && leader.compare(replica.self) !== 0) {
+    if (leader.equals(member) && !leader.equals(replica.self)) {
       this.send(leader, pending);
     }
   }
@@ -217,7 +215,7 @@ export class ActionPipeline {
     }
     const { participant, displayName, realAddress } = body;
     let welcomed = replica;
-    if (!replica.session.members.some(({ id }) => id.compare(participant) === 0)) {
+    if (!replica.session.members.some(({ id }) => id.equals(participant))) {
       const applied = replica.session.admit(participant, displayName, realAddress, app);
       if (applied === 'full') {
         // The newcomer knows neither the app nor its limits before Welcome (SC-12).
@@ -316,11 +314,11 @@ export class ActionPipeline {
    */
   resyncRequest(sender: ParticipantId, { lastSequence, lastEntryEpoch }: LastEntryBody): void {
     const replica = this.host.replica();
-    if (replica?.session.leader.compare(replica.self) !== 0 || this.host.catchingUp()) return;
+    if (replica?.session.leader.equals(replica.self) !== true || this.host.catchingUp()) return;
     const { session } = replica;
     if (!session.holds(new LogPoint(lastSequence, lastEntryEpoch))) {
       // A member listed disconnected, with no record of a merge (answered before), goes through a merge (G2).
-      const member = session.members.find(({ id }) => id.compare(sender) === 0);
+      const member = session.members.find(({ id }) => id.equals(sender));
       if (member?.status !== 'disconnected')
         this.mesh.sendTo(sender, { t: 'Snapshot', body: session });
       return;
@@ -389,7 +387,7 @@ export class ActionPipeline {
     const replica = this.host.replica();
     if (replica === undefined) return;
     const { leader } = replica.session;
-    if (leader.compare(replica.self) !== 0) {
+    if (!leader.equals(replica.self)) {
       this.keptAside = [];
       this.lastRefusals.clear();
       this.refusedPaused = false;
@@ -440,7 +438,7 @@ export class ActionPipeline {
       const pending = replica?.pending;
       if (replica === undefined || pending === undefined) return;
       const { leader } = replica.session;
-      if (leader.compare(replica.self) !== 0) {
+      if (!leader.equals(replica.self)) {
         this.send(leader, pending);
         return;
       }
@@ -484,7 +482,7 @@ export class ActionPipeline {
     const replica = this.host.replica();
     if (replica === undefined || this.resyncing || this.mergeWait) return;
     const { leader, last } = replica.session;
-    if (leader.compare(replica.self) === 0) return;
+    if (leader.equals(replica.self)) return;
     this.resyncing = true;
     this.mesh.sendTo(leader, {
       t: 'ResyncRequest',

@@ -76,7 +76,7 @@ function readReplica(
   const limits = limitsOf(parts.appId);
   if (limits === undefined) throw new Refused('an app that this device does not have');
   const self = readParticipant(record.self, 'self');
-  const own = parts.members.find(({ id }) => id.compare(self) === 0);
+  const own = parts.members.find(({ id }) => id.equals(self));
   if (own === undefined) throw new Refused('a participant that is not a member');
   const base = readPoint(record.base, 'base', 0);
   const log = readList(record.log, 'log', 0, MAX_INTEGER).map((item) =>

@@ -84,7 +84,7 @@ const encodedEntryEpoch = ({ epoch: { number }, leader }: EntryEpoch) => ({
 
 /** Whether the device follows the other device as its leader. */
 const follows = (device: TestDevice, leader: TestDevice) =>
-  device.logic.replica?.session.leader.compare(idOf(leader)) === 0;
+  device.logic.replica?.session.leader.equals(idOf(leader)) === true;
 
 const epochOf = (device: TestDevice) => device.logic.replica?.session.epoch.number;
 

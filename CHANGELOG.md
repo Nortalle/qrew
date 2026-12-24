@@ -520,6 +520,11 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Session logic: participant identity helpers in the domain
+  (`ParticipantId.equals` and `key`, `isAmong`, `ParticipantSet`,
+  `ParticipantMap`) replace the comparisons to zero, the base64url keys and
+  the three local membership helpers of the runners, with no change of
+  behaviour (to-be design, order of work, step 2).
 - Message protocol: a follower's part of a merge, undecided or decided for
   its own leader's branch, ends as soon as it no longer follows that
   leader, whatever the cause, and nothing is told (P-KEPTFOLLOWER-02,

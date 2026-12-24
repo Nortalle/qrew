@@ -288,7 +288,7 @@ function isLeader(leader: Device, ...followers: Device[]): boolean {
   return (
     self !== undefined &&
     [leader, ...followers].every(
-      (member) => member.logic.replica?.session.leader.compare(self) === 0,
+      (member) => member.logic.replica?.session.leader.equals(self) === true,
     )
   );
 }

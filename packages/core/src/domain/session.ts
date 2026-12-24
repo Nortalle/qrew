@@ -17,12 +17,8 @@ import { Epoch } from './epoch.ts';
 import type { GroupMember, GroupSummary, MergeAdmission } from './group-summary.ts';
 import { LogPoint } from './log-point.ts';
 import { Participant } from './participant.ts';
-import type { ParticipantId } from './participant-id.ts';
+import { isAmong, type ParticipantId } from './participant-id.ts';
 import type { SessionId } from './session-id.ts';
-
-/** Whether the identifiers hold this one. */
-const has = (ids: readonly ParticipantId[], id: ParticipantId) =>
-  ids.some((one) => one.compare(id) === 0);
 
 /** A display name of the default form, "Participant" and a number (SC-05, SC-28). */
 const DEFAULT_NAME = /^Participant [1-9]\d*$/u;
@@ -128,9 +124,7 @@ export class Session {
     const { lastAction } = this;
     return {
       members: this.members.flatMap(({ id, displayName, realAddress }) =>
-        members.some((one) => one.compare(id) === 0)
-          ? [{ participant: id, displayName, realAddress }]
-          : [],
+        isAmong(members, id) ? [{ participant: id, displayName, realAddress }] : [],
       ),
       epoch: this.epoch,
       ...(to === undefined ? {} : { to }),
@@ -156,13 +150,13 @@ export class Session {
   mergeAdmission(own: GroupSummary, other: GroupSummary): MergeAdmission {
     const ours = own.members.map(({ participant }) => participant);
     const held = this.members.map(({ id }) => id);
-    const theirs = other.members.filter(({ participant }) => !has(ours, participant));
+    const theirs = other.members.filter(({ participant }) => !isAmong(ours, participant));
     const rejoined = theirs.flatMap(({ participant }) =>
-      has(held, participant) ? [participant] : [],
+      isAmong(held, participant) ? [participant] : [],
     );
-    const staying = this.members.filter(({ id }) => !has(other.left, id));
+    const staying = this.members.filter(({ id }) => !isAmong(other.left, id));
     const places = Math.max(0, this.limits.max - staying.length);
-    const newcomers = theirs.filter(({ participant }) => !has(held, participant));
+    const newcomers = theirs.filter(({ participant }) => !isAmong(held, participant));
     const merged = [...staying];
     const joined = newcomers.slice(0, places).map((member): GroupMember => {
       const used = merged.some(({ displayName }) => displayName.text === member.displayName.text);
@@ -303,7 +297,7 @@ export class Session {
   number(action: Action, app: AppStep): Applied | Refusal {
     const { members, appState } = this.parts;
     const repeat = members.some(
-      ({ id, lastCounter }) => id.compare(action.proposer) === 0 && action.counter <= lastCounter,
+      ({ id, lastCounter }) => id.equals(action.proposer) && action.counter <= lastCounter,
     );
     if (repeat) return 'repeat';
     if (appState === undefined || this.isPaused()) return 'paused';
@@ -456,7 +450,7 @@ export class Session {
     const { appState } = this.parts;
     const { members } = change.parts;
     if (entry.kind === 'action' || appState === undefined || members === undefined) return change;
-    const subject = [...this.members, ...members].find(({ id }) => id.compare(entry.subject) === 0);
+    const subject = [...this.members, ...members].find(({ id }) => id.equals(entry.subject));
     if (subject === undefined) return change;
     return {
       ...change,
@@ -484,7 +478,7 @@ export class Session {
 
   /** A participant-rejoined entry moves the member to the end of the list, connected (SC-21, SC-24). */
   private withReturn({ subject, realAddress }: ParticipantRejoinedEntry): Change {
-    const isSubject = ({ id }: Participant) => id.compare(subject) === 0;
+    const isSubject = ({ id }: Participant) => id.equals(subject);
     const others = this.members.filter((member) => !isSubject(member));
     const back = this.members
       .filter(isSubject)
@@ -503,7 +497,7 @@ export class Session {
     return {
       parts: {
         members: this.members.map((member) =>
-          member.id.compare(subject) === 0
+          member.id.equals(subject)
             ? new Participant(
                 member.id,
                 member.displayName,
@@ -533,7 +527,7 @@ export class Session {
   /** A participant-left entry removes the member from the list (SC-29). */
   private without(subject: ParticipantId): Change {
     return {
-      parts: { members: this.members.filter(({ id }) => id.compare(subject) !== 0) },
+      parts: { members: this.members.filter(({ id }) => !id.equals(subject)) },
       event: { kind: 'participantLeft', participant: subject },
     };
   }
@@ -546,7 +540,7 @@ export class Session {
   private withAction(action: Action, app: AppStep): Change {
     const { members, appState } = this.parts;
     const counted = members.map((member) =>
-      member.id.compare(action.proposer) === 0
+      member.id.equals(action.proposer)
         ? new Participant(
             member.id,
             member.displayName,

@@ -415,7 +415,7 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
   private hearsNoMember(): boolean {
     const replica = this.current;
     if (replica === undefined) return false;
-    const others = replica.session.members.filter(({ id }) => id.compare(replica.self) !== 0);
+    const others = replica.session.members.filter(({ id }) => !id.equals(replica.self));
     return others.length > 0 && others.every(({ id }) => !this.mesh.isHeard(id));
   }
 
@@ -521,14 +521,14 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
   /** A Heartbeat: to the leadership runner, and from the leader it follows, to the action pipeline. */
   private heartbeat(envelope: Envelope & { readonly t: 'Heartbeat' }): void {
     const { from, e, body } = envelope;
-    const leader = this.fromLeader(envelope) && body.leader.compare(from) === 0;
+    const leader = this.fromLeader(envelope) && body.leader.equals(from);
     this.leadership.heartbeat(from, body, e);
     if (leader && this.fromLeader(envelope)) this.pipeline.leaderHeartbeat(body);
   }
 
   /** Whether a message comes from the leader that this device follows: only its entries and refusals count. */
   private fromLeader({ from }: Envelope): boolean {
-    return this.current?.session.leader.compare(from) === 0;
+    return this.current?.session.leader.equals(from) === true;
   }
 
   /**
@@ -541,8 +541,8 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
     if (replica === undefined) return;
     const { leader, members } = replica.session;
     const { group, participant } = envelope.body;
-    const returns = group !== undefined && members.some(({ id }) => id.compare(participant) === 0);
-    if (leader.compare(replica.self) !== 0) this.mesh.forward(leader, envelope);
+    const returns = group !== undefined && members.some(({ id }) => id.equals(participant));
+    if (!leader.equals(replica.self)) this.mesh.forward(leader, envelope);
     // A member that comes back starts a merge, keeping its place (SC-24, SC-26).
     else if (returns) this.leadership.joinRequest(link, envelope.body);
     else this.pipeline.admit(link, envelope.body);
@@ -571,36 +571,32 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
     }
     const self = replica.self;
     const leads = events.some(
-      ({ kind, participant }) => kind === 'leaderChanged' && participant.compare(self) === 0,
+      ({ kind, participant }) => kind === 'leaderChanged' && participant.equals(self),
     );
     if (this.disconnected && leads) this.ownEpoch = true;
     for (const { kind, participant } of events) {
       if (kind === 'actionsDiscarded' || kind === 'actionsLost') this.tell(kind, {}, true);
       if (kind === 'participantCameBack') {
-        const member = replica.session.members.find(({ id }) => id.compare(participant) === 0);
+        const member = replica.session.members.find(({ id }) => id.equals(participant));
         if (member !== undefined) this.tell('participantBack', { name: member.displayName.text });
         // Its forwarded handshake that ended relayed or refused ends, and the QR one that brought it back (SC-24).
-        this.handshake.forgetUnlinked((peer) => peer.compare(participant) === 0);
+        this.handshake.forgetUnlinked((peer) => peer.equals(participant));
         const link = this.mesh.linkTo(participant);
         if (link !== undefined) this.handshake.admitted(link);
       }
       // The disconnections that its group of one numbers, and its own, tell nothing: no text names the side that lost the network (SC-23).
-      if (
-        kind === 'participantDisconnected' &&
-        !this.disconnected &&
-        participant.compare(self) !== 0
-      ) {
-        const member = replica.session.members.find(({ id }) => id.compare(participant) === 0);
+      if (kind === 'participantDisconnected' && !this.disconnected && !participant.equals(self)) {
+        const member = replica.session.members.find(({ id }) => id.equals(participant));
         if (member !== undefined) {
           this.tell('participantDisconnected', { name: member.displayName.text });
         }
       }
       if (kind === 'participantLeft') {
-        const member = before?.session.members.find(({ id }) => id.compare(participant) === 0);
+        const member = before?.session.members.find(({ id }) => id.equals(participant));
         if (member !== undefined) this.tell('participantLeft', { name: member.displayName.text });
       }
       if (kind !== 'participantJoined') continue;
-      const member = replica.session.members.find(({ id }) => id.compare(participant) === 0);
+      const member = replica.session.members.find(({ id }) => id.equals(participant));
       if (member !== undefined) this.tell('participantJoined', { name: member.displayName.text });
       const link = this.mesh.linkTo(participant);
       if (link !== undefined) this.handshake.admitted(link);
@@ -718,7 +714,7 @@ function participants(
   disconnected: boolean,
 ): ViewState['participants'] {
   return session.members.map((member) => {
-    const isLocal = member.id.compare(self) === 0;
+    const isLocal = member.id.equals(self);
     return {
       id: toBase64Url(member.id.bytes),
       displayName: member.displayName.text,

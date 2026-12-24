@@ -29,7 +29,7 @@ export class AppAdapter implements AppStep {
 
   /** The app's rules, asked with the proposer as the app sees it; an action of no member is refused. */
   validate(state: AppJson, action: Action, members: readonly Participant[]): boolean {
-    const proposer = members.find(({ id }) => id.compare(action.proposer) === 0);
+    const proposer = members.find(({ id }) => id.equals(action.proposer));
     return (
       proposer !== undefined &&
       this.app.validate(state, action.payload, this.toAppParticipant(proposer))

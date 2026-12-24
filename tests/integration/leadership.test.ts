@@ -46,7 +46,7 @@ function leads(leader: Device, devices: readonly Device[]): boolean {
   const self = leader.logic.replica?.self;
   return (
     self !== undefined &&
-    devices.every((member) => member.logic.replica?.session.leader.compare(self) === 0)
+    devices.every((member) => member.logic.replica?.session.leader.equals(self) === true)
   );
 }
 
@@ -542,7 +542,7 @@ describe('Failover', () => {
     // The other candidate adopts the merge Snapshot, whose base holds the entry.
     for (const member of group.filter((one) => one !== other)) {
       const rejoined = (member.logic.replica?.session.log ?? []).filter(
-        (entry) => entry.kind === 'participantRejoined' && entry.subject.compare(otherId) === 0,
+        (entry) => entry.kind === 'participantRejoined' && entry.subject.equals(otherId),
       );
       expect(rejoined).toHaveLength(1);
     }

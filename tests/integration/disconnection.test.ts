@@ -50,7 +50,7 @@ function appliedActions(member: Device): unknown {
 /** Whether the device follows that participant as its leader. */
 function follows(member: Device, leader: Device): boolean {
   const self = leader.logic.replica?.self;
-  return self !== undefined && member.logic.replica?.session.leader.compare(self) === 0;
+  return self !== undefined && member.logic.replica?.session.leader.equals(self) === true;
 }
 
 const codes = (member: Device) => member.shown().messages.map((message) => message.code);

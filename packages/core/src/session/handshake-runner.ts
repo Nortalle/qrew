@@ -2,7 +2,7 @@ import type { DisplayName } from '../domain/display-name.ts';
 import { ForwardedHandshake, type ForwardedHandshakeState } from '../domain/forwarded-handshake.ts';
 import type { GroupSummary } from '../domain/group-summary.ts';
 import type { HandshakeFailure } from '../domain/handshake-failure.ts';
-import type { ParticipantId } from '../domain/participant-id.ts';
+import { isAmong, type ParticipantId } from '../domain/participant-id.ts';
 import type { Replica } from '../domain/replica.ts';
 import type { CameraFailure, CameraListener, Frame, PreviewHandle } from '../ports/camera.ts';
 import type { TimerId } from '../ports/clock.ts';
@@ -131,10 +131,6 @@ interface QrHandshakeFlow {
   /** With sessionFull: the app's maximum (SC-12). */
   max?: number;
 }
-
-/** Whether the participant is among these identifiers. */
-const isAmong = (ids: readonly ParticipantId[], peer: ParticipantId) =>
-  ids.some((id) => id.compare(peer) === 0);
 
 /** This build's versions, which the other end's connection data must be compatible with (SC-13). */
 const OWN_VERSIONS: ProtocolVersions = {
@@ -434,13 +430,13 @@ export class HandshakeRunner implements CameraListener {
     );
     this.members = now;
     for (const forwarded of left) this.drop(forwarded);
-    const self = members.find((member) => member.id.compare(replica.self) === 0);
+    const self = members.find((member) => member.id.equals(replica.self));
     if (self === undefined || this.host.merging()) return;
     for (const member of members) {
       // A member marked disconnected waits for its participant-rejoined entry (SC-24).
       if (member === self || member.status === 'disconnected' || this.busyWith(member.id)) continue;
       const handshake = ForwardedHandshake.between(self, member);
-      if (handshake.offerer.compare(self.id) !== 0 || !this.mesh.reaches(member.id)) continue;
+      if (!handshake.offerer.equals(self.id) || !this.mesh.reaches(member.id)) continue;
       const forwarded: Forwarded = { handshake, peer: member.id };
       this.forwarded.push(forwarded);
       void this.offer(forwarded);
@@ -467,7 +463,7 @@ export class HandshakeRunner implements CameraListener {
     const offer = decodeConnectionData(data);
     if (offer instanceof Invalid || offer.kind !== 'offer') return;
     // Its offer replaces a handshake that ended relayed or refused (DR-02).
-    this.forgetUnlinked((peer) => peer.compare(offerer) === 0);
+    this.forgetUnlinked((peer) => peer.equals(offerer));
     if (this.busyWith(offerer)) return;
     const self = this.host.replica()?.self ?? this.newcomer?.self;
     if (self === undefined) return;
@@ -499,7 +495,7 @@ export class HandshakeRunner implements CameraListener {
   answered(answerer: ParticipantId, data: string): void {
     const answer = decodeConnectionData(data);
     const forwarded = this.forwarded.find(
-      ({ handshake, peer }) => handshake.state === 'offerSent' && peer.compare(answerer) === 0,
+      ({ handshake, peer }) => handshake.state === 'offerSent' && peer.equals(answerer),
     );
     if (answer instanceof Invalid || answer.kind === 'offer' || forwarded?.link === undefined) {
       return;
@@ -605,8 +601,7 @@ export class HandshakeRunner implements CameraListener {
    */
   private busyWith(peer: ParticipantId): boolean {
     return (
-      this.mesh.linkedWith(peer) ||
-      this.forwarded.some((forwarded) => forwarded.peer.compare(peer) === 0)
+      this.mesh.linkedWith(peer) || this.forwarded.some((forwarded) => forwarded.peer.equals(peer))
     );
   }
 
@@ -679,7 +674,7 @@ export class HandshakeRunner implements CameraListener {
     if (link !== undefined) this.ports.transport.close(link);
     // A participant that is not a member keeps no entry, so that its offer is answered again.
     const members = this.host.replica()?.session.members;
-    if (members !== undefined && !members.some(({ id }) => id.compare(forwarded.peer) === 0)) {
+    if (members !== undefined && !members.some(({ id }) => id.equals(forwarded.peer))) {
       this.forwarded.splice(this.forwarded.indexOf(forwarded), 1);
     }
     this.mesh.tellLinks();
@@ -913,7 +908,7 @@ export class HandshakeRunner implements CameraListener {
   private requestToRejoin(flow: QrHandshakeFlow, link: LinkId): void {
     const replica = this.host.replica();
     const group = this.host.returning();
-    const self = replica?.session.members.find(({ id }) => id.compare(replica.self) === 0);
+    const self = replica?.session.members.find(({ id }) => id.equals(replica.self));
     if (replica === undefined || group === undefined || self === undefined) return;
     const { last, id } = replica.session;
     this.mesh.send(link, {

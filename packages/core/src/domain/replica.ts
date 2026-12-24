@@ -58,7 +58,7 @@ export class Replica {
    * when the command refused it (SC-18).
    */
   record(applied: Applied): Replica {
-    const self = applied.session.members.find(({ id }) => id.compare(this.self) === 0);
+    const self = applied.session.members.find(({ id }) => id.equals(this.self));
     const numbered = self?.lastCounter ?? 0;
     // Only refused gives an actionRefused event, and only for the pending proposal.
     const refused = applied.events.some(({ kind }) => kind === 'actionRefused');
@@ -77,7 +77,7 @@ export class Replica {
   adoptAfterResync(snapshot: Session, sender: Epoch, forkPoint: number): Applied | EntryRefusal {
     if (sender.isOlderThan(this.session.epoch)) return 'olderEpoch';
     const own = this.replaced(forkPoint).some(
-      (entry) => entry.kind === 'action' && entry.action.proposer.compare(this.self) === 0,
+      (entry) => entry.kind === 'action' && entry.action.proposer.equals(this.self),
     );
     return {
       session: snapshot,
@@ -101,7 +101,7 @@ export class Replica {
     const actions = this.replaced(forkPoint).flatMap((entry) =>
       entry.kind === 'action' ? [entry.action] : [],
     );
-    const own = actions.some(({ proposer }) => proposer.compare(this.self) === 0);
+    const own = actions.some(({ proposer }) => proposer.equals(this.self));
     if (own || (actions.length > 0 && this.proposals.length > 0)) {
       const events = [{ kind: 'actionsDiscarded', participant: this.self }] as const;
       const replica = new Replica(this.self, snapshot, this.nextCounter, []);

@@ -521,7 +521,7 @@ function readGroupSummary(value: unknown): GroupSummary {
   if (ids.size !== members.length) throw new Refused('a group member twice');
   if (!ids.has(toBase64Url(leader.bytes))) throw new Refused('a group leader that is no member');
   const to = group.to === undefined ? undefined : readParticipant(group.to, 'a group to');
-  if (to?.compare(leader) === 0) throw new Refused('a group to that is its leader');
+  if (to?.equals(leader) === true) throw new Refused('a group to that is its leader');
   return {
     members,
     epoch: readEpoch(group.epoch, 'a group epoch'),

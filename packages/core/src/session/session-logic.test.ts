@@ -248,7 +248,7 @@ async function comeBack(world: FakeWorld, returner: TestDevice, participant: Tes
 }
 
 const leads = (member: TestDevice) =>
-  member.logic.replica?.session.leader.compare(member.logic.replica.self) === 0;
+  member.logic.replica?.session.leader.equals(member.logic.replica.self) === true;
 
 const codes = (member: TestDevice) => member.shown()?.messages.map(({ code }) => code) ?? [];
 

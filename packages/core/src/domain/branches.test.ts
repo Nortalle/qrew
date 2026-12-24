@@ -32,7 +32,7 @@ function summary(
 ): GroupSummary {
   return {
     members: [leader, ana, ben, chloe, id(4), id(5), id(6), id(7)]
-      .filter((one, at, all) => all.findIndex((other) => other.compare(one) === 0) === at)
+      .filter((one, at, all) => all.findIndex((other) => other.equals(one)) === at)
       .slice(0, size)
       .map(member),
     epoch: epoch(number),

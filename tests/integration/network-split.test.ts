@@ -37,7 +37,7 @@ function split(world: FakeWorld, one: readonly string[], other: readonly string[
 /** Whether the device follows that participant as its leader. */
 function follows(member: Device, leader: Device): boolean {
   const self = leader.logic.replica?.self;
-  return self !== undefined && member.logic.replica?.session.leader.compare(self) === 0;
+  return self !== undefined && member.logic.replica?.session.leader.equals(self) === true;
 }
 
 /** The display names as the device lists them, each with whether it shows it connected. */
@@ -124,7 +124,7 @@ async function keptForBenWithoutEpochStarted(world: FakeWorld) {
 /** Whether these devices all follow the same leader. */
 function oneLeader(members: readonly Device[]): boolean {
   const [first, ...rest] = members.map((member) => member.logic.replica?.session.leader);
-  return first !== undefined && rest.every((leader) => leader?.compare(first) === 0);
+  return first !== undefined && rest.every((leader) => leader?.equals(first) === true);
 }
 
 const codes = (member: Device) => member.shown().messages.map((message) => message.code);

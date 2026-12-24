@@ -1,6 +1,11 @@
 import type { Epoch } from '../domain/epoch.ts';
 import { Mesh } from '../domain/mesh.ts';
-import type { ParticipantId } from '../domain/participant-id.ts';
+import {
+  isAmong,
+  type ParticipantId,
+  ParticipantMap,
+  ParticipantSet,
+} from '../domain/participant-id.ts';
 import type { Clock, TimerId } from '../ports/clock.ts';
 import type { Random } from '../ports/random.ts';
 import type { LinkId, Transport } from '../ports/transport.ts';
@@ -94,14 +99,14 @@ export class MeshRunner {
   private readonly links = new Map<number, Link>();
   /** The links that the other participants told. */
   private mesh = Mesh.EMPTY;
-  /** The identifiers of the last messages from each sender, by its base64url identifier. */
-  private readonly seen = new Map<string, readonly number[]>();
-  /** When something last arrived from each member, by any route, by its base64url identifier. */
-  private readonly lastHeard = new Map<string, number>();
-  /** The timer of each member's silence, by its base64url identifier. */
-  private readonly silences = new Map<string, TimerId>();
-  /** The members whose page is hidden, by base64url identifier (DR-07). */
-  private readonly away = new Set<string>();
+  /** The identifiers of the last messages from each sender. */
+  private readonly seen = new ParticipantMap<readonly number[]>();
+  /** When something last arrived from each member, by any route. */
+  private readonly lastHeard = new ParticipantMap<number>();
+  /** The timer of each member's silence. */
+  private readonly silences = new ParticipantMap<TimerId>();
+  /** The members whose page is hidden (DR-07). */
+  private readonly away = new ParticipantSet();
 
   /**
    * The first message identifier is drawn at random, from 1 to 2^30, at each
@@ -127,9 +132,8 @@ export class MeshRunner {
    */
   isHeard(member: ParticipantId): boolean {
     if (this.isSelf(member)) return true;
-    const key = toBase64Url(member.bytes);
-    if (this.away.has(key) && this.reaches(member)) return true;
-    const last = this.lastHeard.get(key);
+    if (this.away.has(member) && this.reaches(member)) return true;
+    const last = this.lastHeard.get(member);
     return last === undefined || this.clock.now() - last < SILENCE_TIMEOUT;
   }
 
@@ -140,14 +144,13 @@ export class MeshRunner {
    */
   resumed(members: readonly ParticipantId[]): void {
     for (const member of members) {
-      if (!this.isSelf(member))
-        this.lastHeard.set(toBase64Url(member.bytes), Number.NEGATIVE_INFINITY);
+      if (!this.isSelf(member)) this.lastHeard.set(member, Number.NEGATIVE_INFINITY);
     }
   }
 
   /** Whether the member's page is hidden: it sent Away, and not Back since (DR-07). */
   isAway(member: ParticipantId): boolean {
-    return this.away.has(toBase64Url(member.bytes));
+    return this.away.has(member);
   }
 
   /** Messages that failed validation and were dropped, for the tests (message protocol). */
@@ -168,7 +171,7 @@ export class MeshRunner {
     const bytes = this.encode(message);
     if (bytes === undefined) return;
     for (const { link, peer } of this.links.values()) {
-      if (peer !== undefined && (except === undefined || peer.compare(except) !== 0)) {
+      if (peer !== undefined && (except === undefined || !peer.equals(except))) {
         this.transport.send(link, bytes);
       }
     }
@@ -282,7 +285,7 @@ export class MeshRunner {
     const self = this.host.self();
     const { to, from } = envelope;
     this.hear(from);
-    if (to !== undefined && (self === undefined || to.compare(self) !== 0)) {
+    if (to !== undefined && (self === undefined || !to.equals(self))) {
       this.forward(to, envelope);
       return;
     }
@@ -291,7 +294,7 @@ export class MeshRunner {
       this.changingRoutes(() => {
         this.mesh = this.mesh.withLinks(from, links);
         // On a QR handshake's link, the newcomer learns its peer from the peer's LinkState.
-        const namesSelf = self !== undefined && links.some((peer) => peer.compare(self) === 0);
+        const namesSelf = self !== undefined && isAmong(links, self);
         if (namesSelf && this.peerOf(link) === undefined) this.name(link, from);
         // A link that its peer names again after leaving it out is a link change: both ends tell it (Relays).
         const told = this.openLinkTo(from);
@@ -301,9 +304,9 @@ export class MeshRunner {
         }
       });
     }
-    if (envelope.t === 'Away') this.away.add(toBase64Url(from.bytes));
+    if (envelope.t === 'Away') this.away.add(from);
     if (envelope.t === 'Back') {
-      this.away.delete(toBase64Url(from.bytes));
+      this.away.delete(from);
       // The count of its link starts again, so that it is not quiet at once (Relays).
       const back = this.openLinkTo(from);
       if (back !== undefined) this.countQuiet(back);
@@ -322,7 +325,7 @@ export class MeshRunner {
     const body = this.host.heartbeat();
     if (body !== undefined) this.broadcast({ t: 'Heartbeat', body });
     for (const member of this.host.seniority()) {
-      if (!this.lastHeard.has(toBase64Url(member.bytes))) this.hear(member);
+      if (!this.lastHeard.has(member)) this.hear(member);
     }
     // A link whose peer became a member, or came back from away, counts its quiet from now.
     for (const open of this.links.values()) {
@@ -345,8 +348,8 @@ export class MeshRunner {
 
   /** Whether the link's peer is a member that is not away, whose link becomes quiet (Relays). */
   private countsQuiet({ peer }: Link): boolean {
-    if (peer === undefined || this.away.has(toBase64Url(peer.bytes))) return false;
-    return this.host.seniority().some((member) => member.compare(peer) === 0);
+    if (peer === undefined || this.away.has(peer)) return false;
+    return isAmong(this.host.seniority(), peer);
   }
 
   /**
@@ -369,7 +372,7 @@ export class MeshRunner {
   /** This device's open link with the participant, quiet or not. */
   private openLinkTo(peer: ParticipantId): Link | undefined {
     for (const open of this.links.values()) {
-      if (open.peer?.compare(peer) === 0) return open;
+      if (open.peer?.equals(peer) === true) return open;
     }
     return undefined;
   }
@@ -380,8 +383,7 @@ export class MeshRunner {
    */
   private hear(sender: ParticipantId): void {
     if (this.isSelf(sender)) return;
-    const key = toBase64Url(sender.bytes);
-    this.lastHeard.set(key, this.clock.now());
+    this.lastHeard.set(sender, this.clock.now());
     this.countSilence(sender, SILENCE_TIMEOUT);
   }
 
@@ -394,11 +396,10 @@ export class MeshRunner {
    * stopped (DR-07).
    */
   private countSilence(member: ParticipantId, delay: number): void {
-    const key = toBase64Url(member.bytes);
-    const before = this.silences.get(key);
+    const before = this.silences.get(member);
     if (before !== undefined) this.clock.cancelTimer(before);
     const timer = this.clock.setTimer(delay, () => {
-      this.silences.delete(key);
+      this.silences.delete(member);
       if (this.isHeard(member)) {
         this.countSilence(member, HEARTBEAT_INTERVAL);
         return;
@@ -408,11 +409,11 @@ export class MeshRunner {
       });
       this.host.silent(member);
     });
-    this.silences.set(key, timer);
+    this.silences.set(member, timer);
   }
 
   private isSelf(member: ParticipantId): boolean {
-    return this.host.self()?.compare(member) === 0;
+    return this.host.self()?.equals(member) === true;
   }
 
   /**
@@ -422,10 +423,10 @@ export class MeshRunner {
    * protocol, Relays).
    */
   private relay(sender: ParticipantId, bytes: Uint8Array): void {
-    const told = this.mesh.lists.find(({ owner }) => owner.compare(sender) === 0)?.peers ?? [];
+    const told = this.mesh.lists.find(({ owner }) => owner.equals(sender))?.peers ?? [];
     for (const { link, peer } of this.links.values()) {
-      if (peer === undefined || peer.compare(sender) === 0) continue;
-      if (!told.some((linked) => linked.compare(peer) === 0)) this.transport.send(link, bytes);
+      if (peer === undefined || peer.equals(sender)) continue;
+      if (!isAmong(told, peer)) this.transport.send(link, bytes);
     }
   }
 
@@ -451,7 +452,7 @@ export class MeshRunner {
   /** The relays of this device's route to the member, as text to compare; none for itself. */
   private route(member: ParticipantId): string | undefined {
     const self = this.host.self();
-    if (self === undefined || self.compare(member) === 0) return undefined;
+    if (self === undefined || self.equals(member)) return undefined;
     const known = this.mesh.withLinks(self, this.peers());
     return known
       .routeTo(self, member, this.host.seniority())
@@ -461,10 +462,9 @@ export class MeshRunner {
 
   /** Whether a message with the same sender and identifier came before, among the sender's last ones. */
   private seenBefore({ from, id }: Envelope): boolean {
-    const sender = toBase64Url(from.bytes);
-    const ids = this.seen.get(sender) ?? [];
+    const ids = this.seen.get(from) ?? [];
     if (ids.includes(id)) return true;
-    this.seen.set(sender, [...ids.slice(1 - SEEN_PER_SENDER), id]);
+    this.seen.set(from, [...ids.slice(1 - SEEN_PER_SENDER), id]);
     return false;
   }
 

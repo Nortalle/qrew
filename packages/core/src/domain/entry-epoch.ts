@@ -14,6 +14,6 @@ export class EntryEpoch {
 
   /** The same entry epoch: both the epoch number and the leader are the same. */
   equals(other: EntryEpoch): boolean {
-    return this.epoch.number === other.epoch.number && this.leader.compare(other.leader) === 0;
+    return this.epoch.number === other.epoch.number && this.leader.equals(other.leader);
   }
 }

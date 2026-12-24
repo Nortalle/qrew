@@ -126,7 +126,7 @@ describe('decodeReplica', () => {
       [2, 'three'],
       [3, 'four'],
     ]);
-    expect(again.proposals.every(({ proposer }) => proposer.compare(self) === 0)).toBe(true);
+    expect(again.proposals.every(({ proposer }) => proposer.equals(self))).toBe(true);
   });
 
   it("DR-15: a replica decoded from the record gives the same `summary`, which a resumed device's merge needs", () => {
