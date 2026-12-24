@@ -1,9 +1,9 @@
 import type { AppContract, Json } from '@qrew/sdk';
 import { describe, expect, it, vi } from 'vitest';
-import { fromBase64Url, toBase64Url } from '../protocol/base64url.ts';
-import { decodeConnectionData, encodeRefusal } from '../protocol/connection-data.ts';
-import type { LinkId } from '../ports/transport.ts';
-import { decodeUtf8 } from '../protocol/utf8.ts';
+import { fromBase64Url, toBase64Url } from '../../protocol/base64url.ts';
+import { decodeConnectionData, encodeRefusal } from '../../protocol/connection-data.ts';
+import type { LinkId } from '../../ports/transport.ts';
+import { decodeUtf8 } from '../../protocol/utf8.ts';
 import {
   HEARTBEAT_INTERVAL,
   JOIN_RETRY,
@@ -12,8 +12,8 @@ import {
   OLDEST_COMPATIBLE,
   PROTOCOL_VERSION,
   SILENCE_TIMEOUT,
-} from '../protocol/constants.ts';
-import { FakeWorld, TEST_OFFER_PREFIX } from '../testing/fake-world.ts';
+} from '../../protocol/constants.ts';
+import { FakeWorld, TEST_OFFER_PREFIX } from '../../testing/fake-world.ts';
 import {
   codeOf,
   deviceIn,
@@ -23,7 +23,7 @@ import {
   read,
   reloadIn,
   type TestDevice,
-} from '../testing/test-device.ts';
+} from '../../testing/test-device.ts';
 
 const screens = (...devices: TestDevice[]) => devices.map((device) => device.shown()?.screen);
 const names = (device: TestDevice) =>

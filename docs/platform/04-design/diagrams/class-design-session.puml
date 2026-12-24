@@ -146,11 +146,12 @@ package "session (application service)" {
     + random : Random
   }
 
-  class HandshakeRunner {
-    - newcomer : Newcomer [0..1] {until Welcome}
-    - realAddress : Promise<boolean> [0..1] {until Welcome}
-    - members : ParticipantId [0..8]
+  class HandshakeRunner <<facade>> {
+    - qr : QrHandshake
+    - forwarded : ForwardedHandshakes
+    + /state : HandshakeState [0..1]
     + /newcomerSelf : ParticipantId [0..1]
+    + /awaitsDisplayName : boolean
     + invite() : void
     + joinFromOffer(fragment : string) : void
     + readACode() : void
@@ -172,10 +173,56 @@ package "session (application service)" {
     + forget() : void
     + offered(offerer : ParticipantId, arrival : LinkId, data : string) : Promise<void>
     + answered(answerer : ParticipantId, data : string) : void
-    + frame(frame : Frame) : void
     + mergeEnded() : void
     + forgetUnlinked(among : ParticipantFilter) : void
   }
+  class QrHandshake {
+    - qr : QrHandshakeFlow [0..1]
+    - newcomer : Newcomer [0..1] {until Welcome}
+    - realAddress : Promise<boolean> [0..1] {until Welcome}
+    - lingering : Map<LinkId, TimerId>
+    - screenKeptOn : boolean
+    + frame(frame : Frame) : void
+  }
+  note right of QrHandshake
+    The QR handshake's part of the facade's
+    operations, the same names: from invite to
+    visible, linkOpen and linkClosed for the flow's
+    link (a closed link also ends a refused
+    newcomer's wait); forget ends the lingering
+    links, then the flow. It hears the camera's
+    frames.
+  end note
+  class ForwardedHandshakes {
+    - forwarded : Forwarded[0..7]
+    - members : ParticipantId[0..8]
+    + linkOpen(link : LinkId) : boolean
+    + linkClosed(link : LinkId) : void
+    + reconcile() : void
+    + offered(offerer : ParticipantId, arrival : LinkId, data : string) : Promise<void>
+    + answered(answerer : ParticipantId, data : string) : void
+    + forgetUnlinked(among : ParticipantFilter) : void
+    + forget() : void
+  }
+  note right of ForwardedHandshakes
+    linkOpen: whether the link was one of its
+    handshakes; the facade then passes it to the
+    QR flow. It answers an offer with the
+    newcomer's identifier before Welcome, which
+    QrHandshake gives.
+  end note
+  class VersionCheck <<utility>> {
+    - {static} OWN_VERSIONS : ProtocolVersions
+    + {static} readCode(text : string) : CodeRead [0..1]
+    + {static} compatible(other : ProtocolVersions) : boolean
+    + {static} mustUpdate(other : ProtocolVersions) : HandshakeFailure
+  }
+  note right of VersionCheck
+    This build's versions and the codes read:
+    their versions first, the data in full only
+    when compatible (SC-13). CodeRead: versions,
+    and data when compatible.
+  end note
   note bottom of HandshakeRunner
     Holds the screen on while a code is shown or read
     (DR-06). Counts LINK_OPEN_TIMEOUT with the Clock
@@ -1319,15 +1366,20 @@ SessionLogic --> "0..1" Replica : replica
 SessionLogic "1" *-- "1" HandshakeRunner
 SessionLogic "1" *-- "1" MessageRouter
 MessageRouter --> "1" RouterHost : host
-HandshakeRunner "1" *-- "0..1" QrHandshakeFlow : qr
+HandshakeRunner "1" *-- "1" QrHandshake
+HandshakeRunner "1" *-- "1" ForwardedHandshakes
+QrHandshake "1" *-- "0..1" QrHandshakeFlow : qr >
+QrHandshake ..> VersionCheck
+ForwardedHandshakes ..> VersionCheck
 SessionLogic "1" *-- "1" MeshRunner
 SessionLogic "1" *-- "1" LeadershipRunner
 SessionLogic "1" *-- "1" ActionPipeline
 SessionLogic "1" *-- "0..1" AppAdapter
-HandshakeRunner "1" *-- "1" ScanGuidance
+QrHandshake "1" *-- "1" ScanGuidance
 MeshRunner "1" *-- "0..7" Link : links >
-HandshakeRunner "1" *-- "0..7" Forwarded : forwarded >
-HandshakeRunner --> "1" HandshakeHost : host
+ForwardedHandshakes "1" *-- "0..7" Forwarded : forwarded >
+QrHandshake --> "1" HandshakeHost : host (all but merging)
+ForwardedHandshakes --> "1" HandshakeHost : host (replica, merging)
 MeshRunner --> "1" MeshHost : host
 ActionPipeline --> "1" PipelineHost : host
 LeadershipRunner --> "1" LeadershipHost : host

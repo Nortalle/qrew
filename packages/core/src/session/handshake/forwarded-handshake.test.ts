@@ -1,30 +1,30 @@
 import { describe, expect, it, type MockInstance, vi } from 'vitest';
-import type { LinkId, Opened } from '../ports/transport.ts';
-import { EntryEpoch } from '../domain/entry-epoch.ts';
-import { Epoch } from '../domain/epoch.ts';
-import { fromBase64Url, toBase64Url } from '../protocol/base64url.ts';
-import { encodeMessage } from '../protocol/codec.ts';
-import { encodeConnectionData, encodeRefusal } from '../protocol/connection-data.ts';
+import type { LinkId, Opened } from '../../ports/transport.ts';
+import { EntryEpoch } from '../../domain/entry-epoch.ts';
+import { Epoch } from '../../domain/epoch.ts';
+import { fromBase64Url, toBase64Url } from '../../protocol/base64url.ts';
+import { encodeMessage } from '../../protocol/codec.ts';
+import { encodeConnectionData, encodeRefusal } from '../../protocol/connection-data.ts';
 import {
   LEAVE_GRACE,
   LINK_OPEN_TIMEOUT,
   OLDEST_COMPATIBLE,
   PROTOCOL_VERSION,
-} from '../protocol/constants.ts';
-import { decodeUtf8, encodeUtf8 } from '../protocol/utf8.ts';
-import type { FakeTransport } from '../testing/fake-network.ts';
-import { FakeWorld } from '../testing/fake-world.ts';
-import { MemoryStorage } from '../testing/memory-storage.ts';
+} from '../../protocol/constants.ts';
+import { decodeUtf8, encodeUtf8 } from '../../protocol/utf8.ts';
+import type { FakeTransport } from '../../testing/fake-network.ts';
+import { FakeWorld } from '../../testing/fake-world.ts';
+import { MemoryStorage } from '../../testing/memory-storage.ts';
 import {
   deviceIn,
   joinThrough,
   listApp,
   sessionOf,
   type TestDevice,
-} from '../testing/test-device.ts';
-import { newId } from '../testing/envelopes.ts';
-import { comeBack, cutOff } from '../testing/scenarios.ts';
-import { isSmaller } from '../testing/session-queries.ts';
+} from '../../testing/test-device.ts';
+import { newId } from '../../testing/envelopes.ts';
+import { comeBack, cutOff } from '../../testing/scenarios.ts';
+import { isSmaller } from '../../testing/session-queries.ts';
 
 /** A device of this world whose offers carry a local address, or only `.local` names (DR-02). */
 function deviceWith(world: FakeWorld, name: string, seed: number, publishes = false): TestDevice {

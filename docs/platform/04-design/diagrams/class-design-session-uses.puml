@@ -12,6 +12,8 @@ package "session" {
   class MessageRouter
   interface RouterHost
   class HandshakeRunner
+  class QrHandshake
+  class ForwardedHandshakes
   class ScanGuidance
   class MeshRunner
   class LeadershipRunner
@@ -54,7 +56,23 @@ package "@qrew/sdk" {
 
 SessionLogic ..|> TransportListener
 SessionLogic ..|> VisibilityListener
-HandshakeRunner ..|> CameraListener
+QrHandshake ..|> CameraListener
+HandshakeRunner "1" *-- "1" QrHandshake
+HandshakeRunner "1" *-- "1" ForwardedHandshakes
+QrHandshake ..> Transport
+QrHandshake ..> Camera
+QrHandshake ..> WakeLock
+QrHandshake ..> Clock
+QrHandshake ..> Codec
+QrHandshake ..> MeshRunner : send
+QrHandshake ..> HandshakeHost : changed, feedbackOn, replica,\nannounce, returning, starting
+QrHandshake ..> ScanGuidance : restart, frame
+ForwardedHandshakes ..> Transport
+ForwardedHandshakes ..> Clock
+ForwardedHandshakes ..> Codec
+ForwardedHandshakes ..> MeshRunner : send, sendTo, identify,\nlinkedWith, reaches, tellLinks
+ForwardedHandshakes ..> ForwardedHandshake : between,\nanswered, on
+ForwardedHandshakes ..> HandshakeHost : replica, merging
 AppAdapter ..|> AppStep
 
 SessionLogic ..> Session : create
@@ -72,14 +90,6 @@ MessageRouter ..> ActionPipeline : proposal, admit, entry,\nrefused, entries, re
 MessageRouter ..> LeadershipRunner : joinRequest, newerEntry, heartbeat,\nawayOf, backOf, leaveOf, epochStarted,\nepochAck, entriesRequest, entries,\nresyncRequest, snapshot, mergeSnapshot,\nawaitsMergeFrom, catchingUp,\ngroupSummary, groupSeen
 MessageRouter ..> RouterHost : replica, welcomed
 MessageRouter ..> Codec : Envelope
-HandshakeRunner ..> Transport
-HandshakeRunner ..> Camera
-HandshakeRunner ..> WakeLock
-HandshakeRunner ..> Clock
-HandshakeRunner ..> Codec
-HandshakeRunner ..> MeshRunner : send, sendTo, identify,\nlinkedWith, reaches, tellLinks
-HandshakeRunner ..> ForwardedHandshake : between,\nanswered, on
-HandshakeRunner ..> HandshakeHost : changed,\nfeedbackOn, replica
 ScanGuidance ..> Feedback
 ScanGuidance ..> Clock
 MeshRunner ..> Transport

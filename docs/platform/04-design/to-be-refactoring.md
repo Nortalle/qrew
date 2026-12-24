@@ -52,6 +52,18 @@ by hand 125 times. The edge cases of slice 5 came from these places.
   entries aside and release them. `MeshRunner` does not change.
 - **Handshake.** `HandshakeRunner` becomes `QrHandshake` (one flow, a state
   machine over its screens), `ForwardedHandshakes` and `VersionCheck`.
+  As built (step 9): `QrHandshake` and `ForwardedHandshakes` in
+  `session/handshake/`, `VersionCheck` a module of functions (this build's
+  versions, `readCode`, `compatible`, `mustUpdate`); the two handshake test
+  files move into the folder. Where it differs from the target above:
+  `HandshakeRunner` stays, as a facade with the same public operations,
+  which the router and the session logic call instead of the two parts; an
+  opened link goes to the forwarded handshakes first, then to the QR flow,
+  and a closed link goes to both. `QrHandshake` is not a state machine over
+  its screens: the flow keeps its `screen` field, and its transitions stay
+  in its operations, since the step moves code and changes no type. That
+  state machine is deferred to the end-of-slice fixes, where the maintainer
+  may also drop it.
 - **Protocol.** `codec.ts` becomes a messages module (types), a JSON readers
   module and one encode and decode pair per message type. The wire format
   stays byte-identical.
