@@ -16,6 +16,11 @@ export class Epoch {
     return new Epoch(this.number + 1);
   }
 
+  /** The higher of two epochs, the first on a tie. */
+  static max(one: Epoch, other: Epoch): Epoch {
+    return one.isOlderThan(other) ? other : one;
+  }
+
   /** Epochs are compared by number (message protocol, Identifiers and values). */
   isOlderThan(other: Epoch): boolean {
     return this.number < other.number;

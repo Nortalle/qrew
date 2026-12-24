@@ -1,5 +1,27 @@
 import type { EpochStart } from './entry.ts';
-import type { GroupSummary } from './group-summary.ts';
+import { Epoch } from './epoch.ts';
+import { type GroupSummary, lists } from './group-summary.ts';
+import type { ParticipantId } from './participant-id.ts';
+
+/**
+ * What a device does once its leader's summary and its partner's decide a
+ * merge (message protocol, Linking groups again, steps 1 to 4), above being
+ * the higher epoch of the two summaries: in neither summary, it leads its
+ * group of one above the merge's epoch (leadAlone); it leads the kept
+ * branch and starts the merge's epoch (keepOwnBranch); its own leader leads
+ * the kept branch, whose epoch it follows as any, outsiders being the other
+ * summary's members that its own does not list (followKeptOwnLeader); of
+ * the other branch only, it follows the kept leader and awaits its merge
+ * Snapshot (decidedAgainst); in both summaries, it counts in the kept
+ * leader's own list and awaits no merge Snapshot (inBoth).
+ */
+export type MergeOutcome = { readonly above: Epoch } & (
+  | { readonly kind: 'leadAlone' }
+  | { readonly kind: 'keepOwnBranch' }
+  | { readonly kind: 'followKeptOwnLeader'; readonly outsiders: readonly ParticipantId[] }
+  | { readonly kind: 'decidedAgainst'; readonly keptLeader: ParticipantId }
+  | { readonly kind: 'inBoth'; readonly keptLeader: ParticipantId }
+);
 
 export const Branches = {
   /**
@@ -21,6 +43,45 @@ export const Branches = {
     }
     if (a.epoch.number !== b.epoch.number) return a.epoch.isOlderThan(b.epoch) ? b : a;
     return a.leader.compare(b.leader) <= 0 ? a : b;
+  },
+
+  /**
+   * The summary that pairs with a leader's own (message protocol, Linking
+   * groups again, pairs): when its own names no partner, one that names
+   * that leader; otherwise the summary of the partner it names, which
+   * names it or none.
+   */
+  partner(own: GroupSummary, summaries: readonly GroupSummary[]): GroupSummary | undefined {
+    return summaries.find(
+      (one) =>
+        one !== own &&
+        (own.to === undefined
+          ? one.to?.equals(own.leader) === true
+          : one.leader.equals(own.to) && (one.to === undefined || one.to.equals(own.leader))),
+    );
+  },
+
+  /**
+   * What this device does once its leader's summary and the partner's pair
+   * (steps 1 to 4): in neither, it leads alone; then the kept branch decides
+   * (chooseKeptBranch) whether it leads it, follows its own leader in it, or
+   * follows the other leader, from the other branch or from both.
+   */
+  decide(own: GroupSummary, other: GroupSummary, self: ParticipantId): MergeOutcome {
+    const above = Epoch.max(own.epoch, other.epoch);
+    if (!lists(own, self) && !lists(other, self)) return { kind: 'leadAlone', above };
+    const kept = Branches.chooseKeptBranch(own, other);
+    if (kept.leader.equals(self)) return { kind: 'keepOwnBranch', above };
+    if (kept === own) {
+      const outsiders = other.members.flatMap(({ participant }) =>
+        lists(own, participant) ? [] : [participant],
+      );
+      return { kind: 'followKeptOwnLeader', above, outsiders };
+    }
+    const keptLeader = other.leader;
+    return lists(other, self)
+      ? { kind: 'inBoth', above, keptLeader }
+      : { kind: 'decidedAgainst', above, keptLeader };
   },
 
   /**

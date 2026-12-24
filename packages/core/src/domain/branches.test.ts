@@ -133,3 +133,135 @@ describe('SC-28, DR-15: Branches.forkPoint', () => {
     expect(Branches.forkPoint([...shared, start(3, chloe, 7)], 8, [...shared], 5)).toBe(5);
   });
 });
+
+/** The summary of a group of these members in that order, led by the first, in that epoch, naming that partner. */
+function group(
+  members: readonly ParticipantId[],
+  number: number,
+  to?: ParticipantId,
+): GroupSummary {
+  const [leader] = members;
+  if (leader === undefined) throw new Error('expected a leader');
+  return {
+    members: members.map(member),
+    epoch: epoch(number),
+    leader,
+    ...(to === undefined ? {} : { to }),
+    lastSequence: 0,
+    history: [],
+    left: [],
+  };
+}
+
+describe('SC-28: Branches.partner', () => {
+  const dan = id(4);
+  const anasNamingNone = group([ana, ben], 2);
+  const anasNamingChloe = group([ana, ben], 2, chloe);
+  const chloesNamingAna = group([chloe], 3, ana);
+  const chloesNamingNone = group([chloe], 3);
+  const chloesNamingDan = group([chloe], 3, dan);
+  const dansNamingAna = group([dan], 4, ana);
+  it.each([
+    [
+      'one that names its leader, its own naming none',
+      anasNamingNone,
+      [anasNamingNone, chloesNamingAna],
+      chloesNamingAna,
+    ],
+    [
+      'none when no other names its leader, its own naming none',
+      anasNamingNone,
+      [anasNamingNone, chloesNamingNone],
+      undefined,
+    ],
+    [
+      'the partner it names, which names it',
+      anasNamingChloe,
+      [dansNamingAna, chloesNamingAna, anasNamingChloe],
+      chloesNamingAna,
+    ],
+    [
+      'the partner it names, which names none',
+      anasNamingChloe,
+      [chloesNamingNone, anasNamingChloe],
+      chloesNamingNone,
+    ],
+    [
+      'none when the partner it names names another',
+      anasNamingChloe,
+      [chloesNamingDan, dansNamingAna],
+      undefined,
+    ],
+    [
+      'the first of two that name its leader',
+      anasNamingNone,
+      [chloesNamingAna, dansNamingAna, anasNamingNone],
+      chloesNamingAna,
+    ],
+    ['none from its own summary alone', anasNamingNone, [anasNamingNone], undefined],
+  ])('pairs %s', (_, own, summaries, paired) => {
+    expect(Branches.partner(own, summaries)).toBe(paired);
+  });
+});
+
+describe('SC-28: Branches.decide', () => {
+  const [dan, eve] = [id(4), id(5)];
+  // Ana's group of three is kept over Dan's group of two.
+  const anas = group([ana, ben, chloe], 2, dan);
+  const dans = group([dan, eve], 4, ana);
+  it.each([
+    ['its own leader, the kept one', ana, anas, dans, { kind: 'keepOwnBranch' }],
+    [
+      'a follower of the kept leader',
+      ben,
+      anas,
+      dans,
+      { kind: 'followKeptOwnLeader', outsiders: [dan, eve] },
+    ],
+    [
+      'a follower of the leader decided against',
+      eve,
+      dans,
+      anas,
+      { kind: 'decidedAgainst', keptLeader: ana },
+    ],
+    ['in neither summary', id(6), dans, anas, { kind: 'leadAlone' }],
+    ['the leader decided against', dan, dans, anas, { kind: 'decidedAgainst', keptLeader: ana }],
+    [
+      'one absent from its own summary, listed in the kept one',
+      chloe,
+      dans,
+      anas,
+      { kind: 'inBoth', keptLeader: ana },
+    ],
+    [
+      'one absent from its own summary, which is kept, listed in the other',
+      eve,
+      anas,
+      dans,
+      { kind: 'followKeptOwnLeader', outsiders: [dan, eve] },
+    ],
+  ])('decides for %s, above the higher epoch of the two', (_, self, own, other, outcome) => {
+    expect(Branches.decide(own, other, self)).toEqual({ above: epoch(4), ...outcome });
+  });
+
+  it('decides in both summaries for a member that the kept summary also lists', () => {
+    const both = group([dan, eve, chloe], 4, ana);
+    const kept = group([ana, ben, chloe, id(6)], 3, dan);
+    expect(Branches.decide(both, kept, chloe)).toEqual({
+      kind: 'inBoth',
+      above: epoch(4),
+      keptLeader: ana,
+    });
+  });
+
+  it('lists as outsiders only the members of the other summary that its own does not list', () => {
+    const own = group([ana, ben, chloe], 2, dan);
+    const other = group([dan, chloe], 5, ana);
+    expect(Branches.decide(own, other, ben)).toEqual({
+      kind: 'followKeptOwnLeader',
+      above: epoch(5),
+      outsiders: [dan],
+    });
+  });
+});

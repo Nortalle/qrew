@@ -520,6 +520,12 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Domain: the pure leadership and merge rules leave the leadership runner,
+  each tested with tables of cases: `Branches.partner` and
+  `Branches.decide`, which gives a `MergeOutcome`; `Leadership.rank`,
+  which replaces `chooseLeader`, `Leadership.prefers` and
+  `Leadership.longestSource`; `Epoch.max`; the group summary's `lists` and
+  `sameGroup` (to-be design, order of work, step 5).
 - Session logic: a message router gives each message to its runner, one
   arm per message type that the compiler checks, with named guards;
   `SessionLogic` keeps the welcome and the end of a disconnection (to-be

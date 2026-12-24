@@ -47,13 +47,13 @@ else Ana leaves
   note over anaLogic : Closes its links after LEAVE_GRACE (1 s).
 end
 
-benLogic -> benDomain : chooseLeader(presentParticipants)
+benLogic -> benDomain : rank(members, eligible)
 note right of benDomain
   Ranks by seniority the members of the replica heard
   within SILENCE_TIMEOUT and not away, itself included
   (a device whose page is hidden ranks nobody): [Ben, Chloe].
 end note
-benDomain --> benLogic : Ben
+benDomain --> benLogic : [Ben, Chloe]: Ben leads
 note over chloeLogic
   Ranks the same way; waits ELECTION_WAIT (2 s) for
   Ben's EpochStarted; if none comes, skips Ben
@@ -61,7 +61,7 @@ note over chloeLogic
 end note
 note over benDomain, chloeLogic
   If Ben came back through a reconnection earlier (SC-21), Ben is at the end
-  of the list: chooseLeader gives Chloe, and Chloe plays Ben's part
+  of the list: rank gives Chloe first, and Chloe plays Ben's part
   below, within the same times.
 end note
 

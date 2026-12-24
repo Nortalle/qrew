@@ -26,22 +26,26 @@ package "domain (pure, no effects)" as domain {
     + lists(member : ParticipantId) : boolean
     + sameGroup(other : GroupSummary) : boolean
   }
+  note bottom of GroupSummary
+    Functions beside the type, the summary first.
+  end note
   class Branches <<module>> {
     + chooseKeptBranch(a, b) : GroupSummary
     + forkPoint(log, snapshot) : number
+    + partner(own, summaries) : GroupSummary [0..1]
     + decide(own, other, self) : MergeOutcome
   }
   class Leadership <<module>> {
     + rank(members, eligible) : ParticipantId [*]
-    + prefers(held, started) : boolean
-    + longestSource(acks, excluded) : ParticipantId [0..1]
+    + prefers(held, started, members) : boolean
+    + longestSource(acks, own, eligible) : Acknowledgement [0..1]
   }
   enum MergeOutcome <<union>> {
-    LeadAlone
-    KeepOwnBranch
-    FollowKeptOwnLeader
-    DecidedAgainst
-    InBoth
+    leadAlone
+    keepOwnBranch
+    followKeptOwnLeader
+    decidedAgainst
+    inBoth
   }
   Session "1" *-- "1" History
   ParticipantSet ..> ParticipantId

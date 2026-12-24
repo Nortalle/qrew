@@ -2,8 +2,13 @@ import type { Applied, DomainEvent, Refusal } from '../domain/applied.ts';
 import { Branches } from '../domain/branches.ts';
 import type { Entry } from '../domain/entry.ts';
 import { Epoch } from '../domain/epoch.ts';
-import type { GroupSummary, MergeAdmission } from '../domain/group-summary.ts';
-import { Leadership } from '../domain/leadership.ts';
+import {
+  type GroupSummary,
+  lists,
+  type MergeAdmission,
+  sameGroup,
+} from '../domain/group-summary.ts';
+import { type Acknowledgement, Leadership } from '../domain/leadership.ts';
 import { LogPoint } from '../domain/log-point.ts';
 import {
   isAmong,
@@ -113,19 +118,6 @@ interface Beat {
   readonly e: Epoch;
 }
 
-/** Whether two summaries have the same epoch, leader and last sequence number: a merge's repeat. */
-const sameGroup = (one: GroupSummary, other: GroupSummary) =>
-  one.epoch.number === other.epoch.number &&
-  one.leader.equals(other.leader) &&
-  one.lastSequence === other.lastSequence;
-
-/** Whether the summary lists the participant among its members. */
-const lists = (summary: GroupSummary, member: ParticipantId) =>
-  summary.members.some(({ participant }) => participant.equals(member));
-
-/** The higher of two epochs. */
-const higher = (one: Epoch, other: Epoch) => (one.isOlderThan(other) ? other : one);
-
 /**
  * Where this device is in the leadership (state-leadership): it follows a
  * leader, or leads one that has caught up; it is a candidate in an
@@ -141,12 +133,6 @@ interface Started {
   readonly sender: ParticipantId;
   readonly body: EpochStartedBody;
   readonly e: Epoch;
-}
-
-/** An acknowledgement of this device's epoch: the last entry of its sender's log. */
-interface Ack {
-  readonly member: ParticipantId;
-  readonly last: LogPoint;
 }
 
 /**
@@ -177,11 +163,11 @@ export class LeadershipRunner {
   private knownEpoch = Epoch.FIRST;
   /** The members that this device's EpochStarted named, itself left out, until the acknowledgements end. */
   private named: readonly ParticipantId[] = [];
-  private readonly acks = new ParticipantMap<Ack>();
+  private readonly acks = new ParticipantMap<Acknowledgement>();
   /** The sources that this catching up gave up, as no route reached them or no answer came. */
   private readonly givenUp = new ParticipantSet();
   /** The participant whose longer log this device fetches, and that log's last entry. */
-  private source: Ack | undefined;
+  private source: Acknowledgement | undefined;
   /** The EpochStarted naming this device that came while its leader was still heard and not away. */
   private heldEpoch: Started | undefined;
   /** The entries that heldEpoch's sender numbered meanwhile, in their order. */
@@ -208,7 +194,11 @@ export class LeadershipRunner {
    * merge's epoch or a later one (Catching up).
    */
   private outsiders:
-    | { readonly leader: ParticipantId; readonly above: Epoch; readonly members: ParticipantId[] }
+    | {
+        readonly leader: ParticipantId;
+        readonly above: Epoch;
+        readonly members: readonly ParticipantId[];
+      }
     | undefined;
 
   constructor(
@@ -873,43 +863,31 @@ export class LeadershipRunner {
     const own = merge.summaries.find((one) => one.leader.equals(replica.session.leader));
     if (own === undefined || own === merge.view) return;
     if (own.to === undefined && !own.leader.equals(self)) return;
-    const other = merge.summaries.find(
-      (one) =>
-        one !== own &&
-        (own.to === undefined
-          ? one.to?.equals(own.leader) === true
-          : one.leader.equals(own.to) && (one.to === undefined || one.to.equals(own.leader))),
-    );
+    const other = Branches.partner(own, merge.summaries);
     if (other === undefined) return;
-    const above = higher(own.epoch, other.epoch);
+    const outcome = Branches.decide(own, other, self);
+    const { above } = outcome;
     this.cancelMergeTimer(merge);
-    if (!lists(own, self) && !lists(other, self)) {
+    if (outcome.kind === 'leadAlone') {
       // In neither summary: disconnected from both, it leads its group of one above the merge's epoch.
       this.endMerge();
       if (this.knownEpoch.isOlderThan(above.next())) this.knownEpoch = above.next();
       this.lead(replica);
       return;
     }
-    const kept = Branches.chooseKeptBranch(own, other);
-    if (kept.leader.equals(self)) {
+    if (outcome.kind === 'keepOwnBranch') {
       this.keepBranch(replica, merge, own, other);
       return;
     }
-    if (kept === own) {
+    if (outcome.kind === 'followKeptOwnLeader') {
       // Its own leader leads the merge's epoch, which it follows as any epoch.
       merge.kept = true;
-      this.outsiders = {
-        leader: own.leader,
-        above,
-        members: other.members.flatMap(({ participant }) =>
-          lists(own, participant) ? [] : [participant],
-        ),
-      };
+      this.outsiders = { leader: own.leader, above, members: outcome.outsiders };
       return;
     }
-    merge.keptLeader = other.leader;
+    merge.keptLeader = outcome.keptLeader;
     merge.above = above;
-    if (lists(other, self)) {
+    if (outcome.kind === 'inBoth') {
       // In both summaries: it counts in the kept leader's own list, and awaits no merge Snapshot,
       // but asks the kept leader for its EpochStarted should it be lost.
       merge.inBoth = true;
@@ -971,8 +949,8 @@ export class LeadershipRunner {
    */
   private keepBranch(replica: Replica, merge: Merge, own: GroupSummary, other: GroupSummary): void {
     const admission = replica.session.mergeAdmission(own, other);
-    const above = higher(own.epoch, other.epoch);
-    const started = replica.session.startEpoch(replica.self, higher(this.knownEpoch, above));
+    const above = Epoch.max(own.epoch, other.epoch);
+    const started = replica.session.startEpoch(replica.self, Epoch.max(this.knownEpoch, above));
     this.host.keep(replica.record(started), started.events);
     this.knownEpoch = started.session.epoch;
     const ours = own.members.map(({ participant }) => participant);
@@ -1311,12 +1289,7 @@ export class LeadershipRunner {
   private hold(started: Started): void {
     const held = this.heldEpoch;
     const members = this.host.replica()?.session.members ?? [];
-    const rank = (member: ParticipantId) => members.findIndex(({ id }) => id.equals(member));
-    const replaces =
-      held === undefined ||
-      held.e.isOlderThan(started.e) ||
-      (held.e.number === started.e.number && rank(started.sender) < rank(held.sender));
-    if (!replaces) return;
+    if (!Leadership.prefers(held, started, members)) return;
     if (held?.sender.equals(started.sender) !== true) this.heldEntries = [];
     this.heldEpoch = started;
     if (this.heldTimer !== undefined) this.clock.cancelTimer(this.heldTimer);
@@ -1395,15 +1368,14 @@ export class LeadershipRunner {
       this.cancelTimer();
       return;
     }
-    const present = replica.session.members.filter(
-      ({ id }) => this.canLead(id) && !this.skipped.has(id),
+    const [leader] = Leadership.rank(
+      replica.session.members,
+      (id) => this.canLead(id) && !this.skipped.has(id),
     );
-    const [first, ...rest] = present;
-    if (first === undefined) {
+    if (leader === undefined) {
       this.cancelTimer();
       return;
     }
-    const leader = Leadership.chooseLeader([first, ...rest]);
     if (leader.equals(replica.self)) {
       this.cancelTimer();
       this.lead(replica);
@@ -1464,13 +1436,15 @@ export class LeadershipRunner {
   private nextSource(): void {
     const own = this.host.replica()?.session.last;
     if (own === undefined) return;
-    let longest: Ack | undefined;
-    for (const ack of this.acks.values()) {
-      if (this.givenUp.has(ack.member) || !this.mesh.isHeard(ack.member)) continue;
-      // The other branch of the last merge it followed is never a source (Catching up).
-      if (this.outsiders !== undefined && isAmong(this.outsiders.members, ack.member)) continue;
-      if (ack.last.isAfter(longest?.last ?? own)) longest = ack;
-    }
+    const longest = Leadership.longestSource(
+      this.acks.values(),
+      own,
+      (member) =>
+        !this.givenUp.has(member) &&
+        this.mesh.isHeard(member) &&
+        // The other branch of the last merge it followed is never a source (Catching up).
+        (this.outsiders === undefined || !isAmong(this.outsiders.members, member)),
+    );
     this.source = longest;
     if (longest === undefined) this.caughtUp();
     else if (this.mesh.reaches(longest.member)) this.requestEntries();

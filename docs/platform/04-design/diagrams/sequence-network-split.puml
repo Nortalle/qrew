@@ -36,8 +36,8 @@ end note
 
 note over anaLogic : Still hears Ben: stays leader of epoch 1.
 note over chloeLogic : Ana silent for SILENCE_TIMEOUT:\nelection among those heard (Chloe, Dan).
-chloeLogic -> chloeDomain : chooseLeader(presentParticipants)
-chloeDomain --> chloeLogic : Chloe
+chloeLogic -> chloeDomain : rank(members, those heard)
+chloeDomain --> chloeLogic : [Chloe, Dan]: Chloe leads
 chloeTr ->> danTr : EpochStarted {members: [Chloe, Dan]} (envelope e: 2)
 danTr ->> chloeTr : EpochAck
 note over chloeLogic : Chloe leads within 10 s (SC-27).

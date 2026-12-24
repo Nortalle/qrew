@@ -35,7 +35,8 @@ by hand 125 times. The edge cases of slice 5 came from these places.
 
 - **Domain, pure.** `ParticipantId.equals` and `key`, `ParticipantSet` and
   `ParticipantMap<V>`. The existing `Branches` module gains `decide`, the
-  pairing and outcome of today's `decide`, returning a `MergeOutcome` union;
+  pairing and outcome of today's `decide` (`partner`, then `decide`, which
+  returns a `MergeOutcome` union);
   the existing `Leadership` module replaces `chooseLeader` with the ranking,
   the choice between held `EpochStarted`s and the longest source. `Session`
   holds a `History` value: the starts of its epochs, the members that left
@@ -125,7 +126,7 @@ Where each field and private method of today's `LeadershipRunner` goes:
 | `summaryAside`                                                    | field    | MergeCoordinator                                                                                       | read by groupSummary only                                              |
 | `outsiders`                                                       | field    | CatchUp, as excluded                                                                                   | outlives the merge; set by decide, cleared by a Heartbeat              |
 | `mesh`, `pipeline`, `clock`, `host`                               | field    | each part receives the ports it uses                                                                   |                                                                        |
-| `decide`                                                          | method   | MergeCoordinator                                                                                       | pairing and outcome move to Branches.decide                            |
+| `decide`                                                          | method   | MergeCoordinator                                                                                       | pairing and outcome move to Branches.partner and Branches.decide       |
 | `abandon`                                                         | method   | MergeCoordinator                                                                                       |                                                                        |
 | `askForMergeSnapshot`                                             | method   | MergeCoordinator                                                                                       |                                                                        |
 | `keepBranch`                                                      | method   | KeptBranch                                                                                             | starts catching up through startCatchingUp                             |
@@ -201,7 +202,8 @@ only show where each will live.
 2. Participant identity helpers.
 3. One test toolkit for the session logic tests.
 4. The message router.
-5. The pure leadership and merge rules in the domain.
+5. The pure leadership and merge rules in the domain. `History` waits for
+   step 5g, whose rules L2 and L3 are its reason.
 6. Explicit states: `Role` and `MergePhase` as unions.
 7. Checkpoint: measure the leadership runner again and decide its split.
 8. The leadership runner split, then its tests split the same way.

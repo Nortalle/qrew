@@ -37,6 +37,16 @@ export interface GroupSummary {
   readonly left: readonly ParticipantId[];
 }
 
+/** Whether the summary lists the participant among its members. */
+export const lists = (summary: GroupSummary, member: ParticipantId): boolean =>
+  summary.members.some(({ participant }) => participant.equals(member));
+
+/** Whether two summaries have the same epoch, leader and last sequence number: a merge's repeat. */
+export const sameGroup = (one: GroupSummary, other: GroupSummary): boolean =>
+  one.epoch.number === other.epoch.number &&
+  one.leader.equals(other.leader) &&
+  one.lastSequence === other.lastSequence;
+
 /**
  * What Session.mergeAdmission gives the kept leader of a merge (message
  * protocol, Linking groups again, step 4): the other summary's members that

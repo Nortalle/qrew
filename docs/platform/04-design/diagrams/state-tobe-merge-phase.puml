@@ -39,11 +39,11 @@ ReturnerAwaits -up-> NoMerge : evidence timer / end;\n[view, same epoch] own lea
 FollowerPart -up-> NoMerge : follower timer, or [no view] own leader's\nHeartbeat naming no partner / end, GroupSeen\nagain if the groups still meet; own leader's\nEpochStarted followed, or its Heartbeat above\nthe summaries / end, merged(false)
 
 Undecided -down-> decide : both summaries / Branches.decide
-decide -up-> NoMerge : [LeadAlone] / lead
-decide -down-> Keeping : [KeepOwnBranch] / keepBranch
-decide -down-> KeptByOwnLeader : [FollowKeptOwnLeader]
-decide -down-> AwaitsSnapshot : [DecidedAgainst]
-decide -down-> InBoth : [InBoth]
+decide -up-> NoMerge : [leadAlone] / lead
+decide -down-> Keeping : [keepOwnBranch] / keepBranch
+decide -down-> KeptByOwnLeader : [followKeptOwnLeader]
+decide -down-> AwaitsSnapshot : [decidedAgainst]
+decide -down-> InBoth : [inBoth]
 
 Keeping -up-> NoMerge : caughtUp / finishKeep, merged(false)
 KeptByOwnLeader -up-> NoMerge : own leader's EpochStarted followed,\nor its Heartbeat above both summaries\n/ end, merged(false)
