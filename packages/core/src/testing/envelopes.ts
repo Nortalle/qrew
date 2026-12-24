@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import type { EntryEpoch } from '../domain/entry-epoch.ts';
+import { EntryEpoch } from '../domain/entry-epoch.ts';
 import type { Epoch } from '../domain/epoch.ts';
 import { LogPoint } from '../domain/log-point.ts';
 import { toBase64Url } from '../protocol/base64url.ts';
@@ -103,3 +103,54 @@ export function lastBody(device: Pick<Queried, 'logic'>): {
   const last = device.logic.replica?.session.last ?? fail('expected a replica');
   return { lastSequence: last.n, lastEntryEpoch: last.entryEpoch };
 }
+
+/**
+ * The summary of a group that Dan would lead in that epoch with these
+ * members, Dan among them, its log as Ana's without its last action,
+ * naming its partner in `to`.
+ */
+export function dansSummary(
+  ana: TestDevice,
+  dan: TestDevice,
+  e: Epoch,
+  members: readonly TestDevice[],
+  to?: TestDevice,
+): Message {
+  const base = ana.logic.replica?.session ?? fail('expected a replica');
+  // Its log as Ana's, without her last action: Dan's group numbered none.
+  const { lastAction: _, ...own } = base.summary(
+    members.map(idOf),
+    to === undefined ? undefined : idOf(to),
+  );
+  const history = [
+    ...base.history,
+    { entryEpoch: new EntryEpoch(e, idOf(dan)), from: base.last.n + 1 },
+  ];
+  return { t: 'GroupSummary', body: { ...own, leader: idOf(dan), epoch: e, history, left: [] } };
+}
+
+/** A LinkState naming these devices: its sender tells its links again, which a silent member's made forgotten (Relays). */
+export const linksOf = (devices: readonly TestDevice[]): Message => ({
+  t: 'LinkState',
+  body: { links: devices.map(idOf) },
+});
+
+/** The participants that the sent messages of this type name in `to`. */
+export const sentTo = (sent: readonly Sent[], type: string) =>
+  sent.flatMap(({ t, to }) => (t === type && to !== undefined ? [to] : []));
+
+/** The partner that each Heartbeat of a leader's own names in `merging`, or none; not those it relays. */
+export const mergingOf = (sent: readonly Sent[]) =>
+  sent.flatMap(({ t, from, body }) =>
+    t === 'Heartbeat' && body['leader'] === from ? [body['merging'] ?? null] : [],
+  );
+
+/** A Heartbeat of this member as the leader of its own group in that epoch, naming a partner in `merging`. */
+export const leading = (member: TestDevice, merging?: TestDevice): Message => ({
+  t: 'Heartbeat',
+  body: {
+    leader: idOf(member),
+    ...lastBody(member),
+    ...(merging === undefined ? {} : { merging: idOf(merging) }),
+  },
+});

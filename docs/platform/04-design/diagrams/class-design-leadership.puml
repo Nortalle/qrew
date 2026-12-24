@@ -1,0 +1,245 @@
+@startuml
+title Design classes: the leadership runner and its five parts (packages/core/src/session/leadership)
+' Traces: SC-08, SC-18, SC-19, SC-20, SC-21, SC-22, SC-23, SC-24, SC-25, SC-27, SC-28, SC-29
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam defaultFontName sans-serif
+hide empty members
+
+package "session" {
+  class LeadershipRunner <<facade>>
+  interface LeadershipHost
+  class Parts {
+    + election : Election {readOnly}
+    + catchUp : CatchUp {readOnly}
+    + meeting : GroupMeeting {readOnly}
+    + merges : MergeCoordinator {readOnly}
+    + kept : KeptBranch {readOnly}
+  }
+  note right of Parts
+    Built by the facade, in leadership-runner.ts,
+    with the ports (LeadershipPorts: mesh, pipeline,
+    clock, host). Each part receives it typed as its
+    own record of links (ElectionLinks, CatchUpLinks,
+    GroupMeetingLinks, MergeCoordinatorLinks,
+    KeptBranchLinks), which names the operations of
+    the others that it may call: the dependencies
+    drawn between the parts, which the compiler
+    holds. One object crosses: the catching up's
+    role, which Election hands to CatchUp, and
+    CatchUp writes its acks, givenUp and source.
+    The behaviour of each operation is in the notes
+    of class-design-session.
+  end note
+}
+
+package "session/leadership" {
+  interface LeadershipView {
+    + leads() : boolean
+    + follows(member : ParticipantId) : boolean
+    + isLeader(member : ParticipantId) : boolean
+    + isMember(member : ParticipantId) : boolean
+    + canLead(member : ParticipantId) : boolean
+    + candidate() : boolean
+    + catchingUp() : boolean
+    + held() : Started [0..1]
+    + known() : Epoch
+  }
+  class Election {
+    - role : Role
+    - timer : TimerId [0..1]
+    - gone : ParticipantId[0..7]
+    - leaving : ParticipantId[0..7]
+    - knownEpoch : Epoch
+    - heldEpoch : Started [0..1]
+    - heldEntries : Envelope[0..16] {ordered}
+    - heldTimer : TimerId [0..1]
+    + catchingUpRole() : CatchingUp [0..1]
+    + silenceOf(member : ParticipantId) : void
+    + awayOf(member : ParticipantId) : void
+    + leaveOf(member : ParticipantId) : void
+    + backOf(member : ParticipantId) : void
+    + leaderGone(leader : ParticipantId) : void
+    + visible() : void
+    + epochNaming(found : Session, started : Started, forced : boolean) : boolean
+    + newerEntry(sender : ParticipantId, entry : Entry, e : Epoch) : void
+    + resume() : void
+    + raiseEpoch(e : Epoch) : void
+    + settleFollower() : void
+    + becomeLeader() : void
+    + leaderUpkeep() : void
+    + startCatchingUp(named : ParticipantId[0..7]) : void
+    - elect() : void
+    + lead(replica : Replica, abandoned : boolean) : void
+    + clearHeld() : void
+    + forget() : void
+  }
+  class CatchUp {
+    - timer : TimerId [0..1]
+    - excluded : Outsiders [0..1]
+    + start(role : CatchingUp) : void
+    + stop() : void
+    + exclude(outsiders : Outsiders) : void
+    + heardFrom(sender : ParticipantId, lastEntryEpoch : EntryEpoch) : void
+    + epochAck(sender : ParticipantId, body : MessageBody) : void
+    + entriesRequest(sender : ParticipantId, body : MessageBody) : void
+    + snapshot(sender : ParticipantId, body : MessageBody, e : Epoch) : void
+    + entries(sender : ParticipantId, body : MessageBody, e : Epoch) : void
+    + routeChanged(member : ParticipantId) : void
+    + forget() : void
+  }
+  interface GroupView {
+    + ownGroup(replica : Replica) : ParticipantId[1..8]
+    + viewOf(replica : Replica) : ParticipantId[1..8]
+    + namesOtherPartner(leader : ParticipantId) : boolean
+    + namesAsLeader(member : ParticipantId, leader : ParticipantId) : boolean
+    + lastEpochOf(member : ParticipantId) : Epoch [0..1]
+  }
+  class GroupMeeting {
+    - beats : Map<ParticipantId, Beat>
+    - seen : GroupSeen [0..1]
+    + heard(sender : ParticipantId, beat : Beat) : void
+    + groupSeen(sender : ParticipantId, body : MessageBody) : void
+    + meets(sender : ParticipantId, other : ParticipantId, e : Epoch, force : boolean) : void
+    + clearSeen() : void
+    + forget() : void
+  }
+  class MergeCoordinator {
+    - merge : Merge [0..1]
+    - rejoinsAside : RejoinAside[*] {ordered}
+    - summaryAside : GroupSummary [0..1]
+    + current() : Merge [0..1]
+    + merging() : boolean
+    + awaitsMergeFrom(sender : ParticipantId) : boolean
+    + awaitsSnapshot() : boolean
+    + keeping() : Keeping [0..1]
+    + returnerLink() : LinkId [0..1]
+    + partnerShown() : ParticipantId [0..1]
+    + returning() : GroupSummary [0..1]
+    + start(own : GroupSummary, partner : ParticipantId) : void
+    + joinRequest(link : LinkId, body : MessageBody) : void
+    + replayAside() : void
+    + groupSummary(sender : ParticipantId, summary : GroupSummary) : void
+    + partnerBeat(sender : ParticipantId, merging : ParticipantId [0..1], self : ParticipantId) : void
+    + leaderBeat(e : Epoch, merging : ParticipantId [0..1]) : void
+    + refusedIn(merge : Merge [0..1], awaited : boolean, e : Epoch) : void
+    + letsFollow(merge : Merge [0..1], awaited : boolean, started : Started, found : Session) : boolean
+    + followed(merge : Merge [0..1], ownLeader : boolean) : void
+    + newHandshake() : void
+    + mergeSnapshot(sender : ParticipantId, body : MessageBody, e : Epoch) : void
+    + abandon(told : boolean) : void
+    + stopsFollowing() : void
+    + end() : void
+    + clearAside() : void
+    + forget() : void
+  }
+  class KeptBranch {
+    - mergedIn : Map<ParticipantId, MergedIn>
+    - mergeStarted : Envelope [0..1]
+    + keepBranch(replica : Replica, own : GroupSummary, other : GroupSummary) : Keeping
+    + catchUpFirst(replica : Replica, own : GroupSummary, other : GroupSummary) : void
+    + finishKeep(keeping : Keeping) : void
+    + resyncRequest(sender : ParticipantId, e : Epoch) : boolean
+    + answersRepeat(link : LinkId, participant : ParticipantId, group : GroupSummary, session : Session) : boolean
+    + merged(leader : ParticipantId, epoch : Epoch) : boolean
+    + heardFrom(sender : ParticipantId, lastEntryEpoch : EntryEpoch) : void
+    + forgetMember(member : ParticipantId) : void
+    + forget() : void
+  }
+  class Role <<union>> {
+    leader
+    follower
+    candidate {skipped : ParticipantId[0..7], awaited : ParticipantId [0..1]}
+    catchingUp {named : ParticipantId[0..7], acks : Map<ParticipantId, LogPoint>, givenUp : ParticipantId[0..7], source : Acknowledgement [0..1]}
+  }
+  note bottom of Role
+    One variant per role, with its own data. candidate:
+    the participants that the election skipped, kept
+    while it goes on, and the first in rank that it
+    awaits while timer is that ELECTION_WAIT.
+    catchingUp: the members its EpochStarted named until
+    the acknowledgements end, their acknowledgements, the
+    sources given up and the source it fetches from;
+    the catching up's operations take this variant.
+  end note
+  class Merge {
+    + summaries : GroupSummary[0..2]
+    + partner : ParticipantId [0..1]
+    + returner : RejoinAside [0..1] {readOnly}
+    + view : GroupSummary [0..1] {readOnly}
+    + returned : GroupSummary [0..1] {readOnly}
+    + phase : MergePhase
+    + timer : TimerId [0..1]
+  }
+  class MergePhase <<union>> {
+    undecided
+    keeping {keeping : Keeping}
+    keptByOwnLeader
+    awaitsSnapshot {keptLeader : ParticipantId, above : Epoch}
+    inBoth {keptLeader : ParticipantId, above : Epoch}
+  }
+  note bottom of Merge
+    A merge under way on this device, one at a time
+    (message protocol, Linking groups again), which the
+    merge coordinator's merging tells. summaries: the
+    latest per leader, a pair once both name each other in to;
+    partner: the other leader of the pair, which its
+    summary's to and, on a leader, its Heartbeat's
+    merging name until the merge ends or is dropped,
+    the decision and the kept leader's catching up
+    included. returner: on the leader that a returning
+    participant's JoinRequest reached, that request and
+    the link it came by. view: on a returner that still
+    follows a leader, its view of that group, which pairs
+    with nothing; returned: on a member that comes back,
+    the summary that its JoinRequest carries, the same
+    for a repeat. phase: undecided; keeping, on the kept
+    leader while it catches up, what it numbers once
+    caught up (own and other summaries, the
+    mergeAdmission, the merge's epoch); keptByOwnLeader,
+    decided for its own leader's branch, its part ending
+    at that leader's EpochStarted; decided against its
+    own group, awaitsSnapshot, or inBoth when in both
+    summaries, no merge Snapshot awaited, each with
+    keptLeader and above, the higher of the two epochs;
+    then timer is JOIN_RETRY, after which it sends the
+    kept leader ResyncRequest, again after each such wait
+    (step 4). RejoinAside and MergedIn: records of
+    two fields. RejoinAside: a JoinRequest's body and
+    the link it came by. Beat, Outsiders and Keeping:
+    records of the fields given above.
+  end note
+}
+
+LeadershipRunner "1" *-- "1" Parts
+LeadershipRunner --> "1" LeadershipHost : host
+Parts "1" *-- "1" Election
+Parts "1" *-- "1" CatchUp
+Parts "1" *-- "1" GroupMeeting
+Parts "1" *-- "1" MergeCoordinator
+Parts "1" *-- "1" KeptBranch
+LeadershipView <|.. Election
+GroupView <|.. GroupMeeting
+Election "1" *-- "1" Role : role >
+MergeCoordinator "1" *-- "0..1" Merge : merge >
+Merge "1" *-- "1" MergePhase : phase >
+
+Election ..> CatchUp : start, stop
+Election ..> GroupMeeting : meets, clearSeen,\nnamesAsLeader
+Election ..> MergeCoordinator : stopsFollowing, awaitsSnapshot,\nclearAside
+Election ..> KeptBranch : forgetMember
+CatchUp ..> Election : catchingUpRole, becomeLeader,\nleaderUpkeep
+CatchUp ..> MergeCoordinator : keeping, replayAside
+CatchUp ..> KeptBranch : finishKeep
+GroupMeeting ..> LeadershipView
+GroupMeeting ..> MergeCoordinator : merging, start
+GroupMeeting ..> KeptBranch : merged
+MergeCoordinator ..> LeadershipView
+MergeCoordinator ..> Election : raiseEpoch, settleFollower,\nlead, clearHeld
+MergeCoordinator ..> CatchUp : exclude
+MergeCoordinator ..> GroupMeeting : meets, clearSeen
+MergeCoordinator ..> GroupView
+MergeCoordinator ..> KeptBranch : keepBranch, catchUpFirst,\nanswersRepeat
+KeptBranch ..> Election : known, raiseEpoch,\nstartCatchingUp
+KeptBranch ..> MergeCoordinator : keeping, returnerLink, end
+@enduml

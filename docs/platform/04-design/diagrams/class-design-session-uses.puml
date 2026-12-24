@@ -96,6 +96,10 @@ LeadershipRunner ..> MeshRunner : broadcast, sendTo,\nisHeard, isAway
 LeadershipRunner ..> LeadershipHost : replica, app,\nkeep, hidden
 LeadershipRunner ..> ActionPipeline : leaderChanged, entry
 LeadershipRunner ..> Replica : adoptAfterMerge,\nadoptAfterResync, record
+note right of LeadershipRunner
+  Through its five parts
+  (class-design-leadership).
+end note
 ActionPipeline ..> Session : admit, number,\napplyEntry, entriesAfter,\nholds
 ActionPipeline ..> MeshRunner : broadcast,\nsendTo, send
 ActionPipeline ..> AppAdapter : passes as AppStep

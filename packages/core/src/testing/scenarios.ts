@@ -95,3 +95,12 @@ export async function comeBackLinked(
   await comeBack(world, returner, participant);
   await world.pass(HEARTBEAT_INTERVAL);
 }
+
+/**
+ * Dan's devices goes silent, numbered disconnected by Ana, so that the
+ * messages of Dan's that a test makes arrive show another leader alone.
+ */
+export async function danSilent(world: FakeWorld): Promise<void> {
+  world.network.silence('Dan');
+  await world.pass(SILENCE_TIMEOUT + 2 * HEARTBEAT_INTERVAL);
+}

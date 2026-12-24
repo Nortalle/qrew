@@ -102,6 +102,40 @@ the order of work come first and do not change the classes; then the
 leadership runner is measured again, and the split is decided on the code:
 this one, a variant, or fewer parts.
 
+**As built (step 8).** The checkpoint kept these five parts. The code is in
+`packages/core/src/session/leadership/`, described by
+[class-design-leadership](diagrams/class-design-leadership.svg); the
+facade stays `LeadershipRunner`. Where it differs from the target above:
+
+- Links: 49 operations cross between parts, over 16 of the 20 ordered pairs,
+  not about twenty; 24 of them are reads. Each part receives the others
+  typed as its own record of links (`ElectionLinks`, `CatchUpLinks`,
+  `GroupMeetingLinks`, `MergeCoordinatorLinks`, `KeptBranchLinks` in
+  `parts.ts`), which names the operations that it may call, so the compiler
+  refuses any other. One object crosses: `Election` hands the catching up's
+  role to `CatchUp`, which writes its acknowledgements, sources given up and
+  source, as the member table foresees. The parts form one knot (7 of the 10
+  pairs call each other both ways).
+- `KeptBranch` calls `MergeCoordinator` (`keeping`, `returnerLink`, `end`),
+  and `CatchUp` calls `KeptBranch` (`finishKeep`) once caught up: the
+  kept leader's numbering ends the merge.
+- No shared `Numbering` class: `KeptBranch` numbers a merge's entries with
+  a private method, and `Election`'s leader upkeep numbers the leaving and
+  silent members inline.
+- `Election` also offers `becomeLeader`, `leaderUpkeep` (leaving members
+  removed, silent ones numbered disconnected) and `epochNaming`, which takes
+  the session's leader and epoch as the `EpochStarted` found them.
+- `epochStarted` keeps the five steps; step 2 is two operations,
+  `refusedIn` then `letsFollow`.
+- The held `EpochStarted` stays three fields of `Election` (the epoch, its
+  entries, its timer), not one `HeldEpoch`; `mergeStarted` is an inline
+  record of `KeptBranch`; `GroupView` offers `namesAsLeader` and
+  `lastEpochOf`, and the live leaders heard stay inside `GroupMeeting`.
+- The merge keeps its summaries, partner and timer on `Merge`, as step 6
+  left them: step 8 moves code and changes no type. The phases that tell a
+  leader's, a returner's and a follower's undecided part apart wait for
+  step 10, whose rules change those parts.
+
 Where each field and private method of today's `LeadershipRunner` goes:
 
 | Member                                                            | Kind     | Place                                                                                                  | Note                                                                   |
@@ -211,7 +245,7 @@ only show where each will live.
    in both); no merge stays `undefined`, and the summaries, the partner and
    the timer stay on the merge. The phases that carry those, and the ones
    that tell a leader's, a returner's and a follower's undecided part
-   apart, come with `MergeCoordinator` at step 8.
+   apart, wait for step 10 (see "As built (step 8)").
 7. Checkpoint: measure the leadership runner again and decide its split.
 8. The leadership runner split, then its tests split the same way.
 9. The handshake runner split; `SessionLogic` wiring and view; the codec.

@@ -520,6 +520,13 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Session logic: the leadership runner becomes a facade over five parts in
+  `session/leadership/`: the election, the catching up, the meeting of
+  groups, the merge coordinator and the kept branch, each with its own
+  state, reaching the others only through the operations that its own
+  record of links names, which the compiler checks; its unit tests
+  split the same way, their shared helpers in the test toolkit; with no
+  change of behaviour (to-be design, order of work, step 8).
 - Session logic: the leadership runner's role and merge phase become
   unions that carry their own data: a candidate's skipped participants and
   awaited leader, a catching up's named members, acknowledgements, sources

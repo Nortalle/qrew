@@ -625,22 +625,12 @@ package "session (application service)" {
     last arrived on it (Clock).
   end note
 
-  class LeadershipRunner {
-    - role : Role
-    - timer : TimerId [0..1]
-    - gone : ParticipantId[0..7]
-    - leaving : ParticipantId[0..7]
-    - knownEpoch : Epoch
-    - heldEpoch : Envelope [0..1]
-    - heldEntries : Envelope[0..16] {ordered}
-    - mergedIn : Map<ParticipantId, MergedIn>
-    - rejoinsAside : RejoinAside[*] {ordered}
-    - seen : GroupSeen [0..1]
-    - summaryAside : GroupSummary [0..1]
-    - mergeStarted : Envelope [0..1]
-    - beats : Map<ParticipantId, Beat>
-    - heldTimer : TimerId [0..1]
-    - outsiders : Outsiders [0..1]
+  class LeadershipRunner <<facade>> {
+    - election : Election
+    - catchUp : CatchUp
+    - meeting : GroupMeeting
+    - merges : MergeCoordinator
+    - kept : KeptBranch
     + catchingUp() : boolean
     + silenceOf(member : ParticipantId) : void
     + awayOf(member : ParticipantId) : void
@@ -669,8 +659,16 @@ package "session (application service)" {
     + forget() : void
   }
   note bottom of LeadershipRunner
-    Elections, epochs and catching up (message
-    protocol, Epochs and leaders, Catching up).
+    Elections, epochs, catching up and merges, behind
+    one facade over five parts (class-design-leadership):
+    an operation that concerns one part goes to it;
+    heartbeat, epochStarted, silenceOf and forget call
+    several parts in one written order.
+  end note
+  note as ElectionAndCatchUp
+    Election and CatchUp: elections, epochs and
+    catching up (message protocol, Epochs and
+    leaders, Catching up).
     resume: after a page reload, with the replica
     from the saved record, it leads its group of
     one: an epoch of its own above the saved one,
@@ -769,8 +767,10 @@ package "session (application service)" {
     election; named: the members its EpochStarted
     named, whose EpochAck it waits for; givenUp:
     the sources given up in this catching up.
-    timer: ELECTION_WAIT, or ENTRIES_WAIT while it
-    fetches entries. leaveOf: the member is kept in
+    Election's timer: ELECTION_WAIT as a candidate;
+    CatchUp's: ELECTION_WAIT for the acknowledgements,
+    or ENTRIES_WAIT while it fetches entries; settle
+    stops both. leaveOf: the member is kept in
     leaving, never ranked nor named; if it is the
     leader it follows, its election starts at once;
     on the leader, Session.remove at once, or for
@@ -790,7 +790,7 @@ package "session (application service)" {
     Beat (leader, merging, e), for the pairs rule and the
     live leaders heard; heldTimer: SILENCE_TIMEOUT after
     heldEpoch arrived, at which two groups meet if its
-    leader is still heard; outsiders: as a follower of a
+    leader is still heard; excluded (CatchUp): as a follower of a
     merge's kept group, the kept leader, the merge's epoch
     and the other branch's members, never a source of its
     catching up until a Heartbeat of the kept leader shows
@@ -799,71 +799,9 @@ package "session (application service)" {
     merging, as a leader with a merge under way, the
     decision and its catching up included (pairs).
   end note
-  class Role <<union>> {
-    leader
-    follower
-    candidate {skipped : ParticipantId[0..7], awaited : ParticipantId [0..1]}
-    catchingUp {named : ParticipantId[0..7], acks : Map<ParticipantId, LogPoint>, givenUp : ParticipantId[0..7], source : Acknowledgement [0..1]}
-  }
-  note bottom of Role
-    One variant per role, with its own data. candidate:
-    the participants that the election skipped, kept
-    while it goes on, and the first in rank that it
-    awaits while timer is that ELECTION_WAIT.
-    catchingUp: the members its EpochStarted named until
-    the acknowledgements end, their acknowledgements, the
-    sources given up and the source it fetches from;
-    the catching up's operations take this variant.
-  end note
-  class Merge {
-    + summaries : GroupSummary[0..2]
-    + partner : ParticipantId [0..1]
-    + returner : RejoinAside [0..1] {readOnly}
-    + view : GroupSummary [0..1] {readOnly}
-    + returned : GroupSummary [0..1] {readOnly}
-    + phase : MergePhase
-    + timer : TimerId [0..1]
-  }
-  class MergePhase <<union>> {
-    undecided
-    keeping {keeping : Keeping}
-    keptByOwnLeader
-    awaitsSnapshot {keptLeader : ParticipantId, above : Epoch}
-    inBoth {keptLeader : ParticipantId, above : Epoch}
-  }
-  note bottom of Merge
-    A merge under way on this device, one at a time
-    (message protocol, Linking groups again), which the
-    leadership runner's merging tells. summaries: the
-    latest per leader, a pair once both name each other in to;
-    partner: the other leader of the pair, which its
-    summary's to and, on a leader, its Heartbeat's
-    merging name until the merge ends or is dropped,
-    the decision and the kept leader's catching up
-    included. returner: on the leader that a returning
-    participant's JoinRequest reached, that request and
-    the link it came by. view: on a returner that still
-    follows a leader, its view of that group, which pairs
-    with nothing; returned: on a member that comes back,
-    the summary that its JoinRequest carries, the same
-    for a repeat. phase: undecided; keeping, on the kept
-    leader while it catches up, what it numbers once
-    caught up (own and other summaries, the
-    mergeAdmission, the merge's epoch); keptByOwnLeader,
-    decided for its own leader's branch, its part ending
-    at that leader's EpochStarted; decided against its
-    own group, awaitsSnapshot, or inBoth when in both
-    summaries, no merge Snapshot awaited, each with
-    keptLeader and above, the higher of the two epochs;
-    then timer is JOIN_RETRY, after which it sends the
-    kept leader ResyncRequest, again after each such wait
-    (step 4). RejoinAside and MergedIn: records of
-    two fields. RejoinAside: a JoinRequest's body and
-    the link it came by. Beat, Outsiders and Keeping:
-    records of the fields given above.
-  end note
   note as MergeRules
-    How the leadership runner merges (message protocol,
+    How GroupMeeting, MergeCoordinator and KeptBranch
+    merge (message protocol,
     Linking groups again). Two groups meet (heartbeat,
     epochStarted, groupSummary: a message from a member
     that shows another live leader): the leader starts
@@ -1044,7 +982,7 @@ package "session (application service)" {
     first, then follows it. A member of the kept
     group in an election takes no source among the
     members that the merge's EpochStarted named and its
-    own leader's summary did not list (outsiders), until
+    own leader's summary did not list (excluded), until
     a Heartbeat of keptLeader shows its last entry in
     the merge's epoch. A returner is back in SC-23's
     state and can read any participant's code again.
@@ -1070,6 +1008,7 @@ package "session (application service)" {
     until the merge's outcome, its next JoinRequest
     carrying its group as it stands.
   end note
+  LeadershipRunner .. ElectionAndCatchUp
   LeadershipRunner .. MergeRules
   class ActionPipeline {
     - keptAside : Envelope[*] {ordered}
@@ -1392,9 +1331,6 @@ HandshakeRunner --> "1" HandshakeHost : host
 MeshRunner --> "1" MeshHost : host
 ActionPipeline --> "1" PipelineHost : host
 LeadershipRunner --> "1" LeadershipHost : host
-LeadershipRunner "1" *-- "0..1" Merge : merge >
-LeadershipRunner "1" *-- "1" Role : role >
-Merge "1" *-- "1" MergePhase : phase >
 StateListener ..> ViewState
 ViewState "1" *-- "0..8" ParticipantView : participants >
 ViewState "1" *-- "0..1" HandshakeView : handshake >

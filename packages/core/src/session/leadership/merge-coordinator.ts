@@ -1,0 +1,672 @@
+import { Branches } from '../../domain/branches.ts';
+import type { Epoch } from '../../domain/epoch.ts';
+import { type GroupSummary, lists } from '../../domain/group-summary.ts';
+import type { ParticipantId } from '../../domain/participant-id.ts';
+import { Session } from '../../domain/session.ts';
+import type { Clock, TimerId } from '../../ports/clock.ts';
+import type { LinkId } from '../../ports/transport.ts';
+import type { JoinRequestBody, Snapshot } from '../../protocol/codec.ts';
+import { JOIN_RETRY, SILENCE_TIMEOUT } from '../../protocol/constants.ts';
+import { type ActionPipeline, forkPointOf } from '../action-pipeline.ts';
+import type { MeshRunner } from '../mesh-runner.ts';
+import type { Keeping } from './kept-branch.ts';
+import type { LeadershipHost, MergeCoordinatorLinks, LeadershipPorts } from './parts.ts';
+
+/**
+ * A merge under way on this device, one at a time (message protocol,
+ * Linking groups again): the latest summary of each leader; the partner,
+ * the other leader of the pair, which its own leader's summary names in
+ * `to`; on the leader that a returning participant's JoinRequest reached,
+ * that request and the link it came by; on a returner that still follows a
+ * leader, its view of that group, which pairs with nothing; on a member
+ * that comes back, the summary that its JoinRequest carries; its phase; and
+ * its timer: before the decision, the one that drops the merge without
+ * evidence of the partner (step 1), after a decision against its own
+ * group, JOIN_RETRY, after which it asks for its merge Snapshot (step 4).
+ */
+export interface Merge {
+  summaries: GroupSummary[];
+  partner?: ParticipantId;
+  readonly returner?: { readonly body: JoinRequestBody; readonly link: LinkId };
+  readonly view?: GroupSummary;
+  /** On a member that comes back, the summary that its JoinRequest carries, the same for a repeat. */
+  readonly returned?: GroupSummary;
+  phase: MergePhase;
+  timer?: TimerId;
+}
+
+/**
+ * Where a merge is on this device (state-tobe-merge-phase): undecided;
+ * decided for its own branch, which it leads and catches up for (keeping),
+ * or which its own leader leads, its part ending at that leader's
+ * EpochStarted (keptByOwnLeader); decided against its own branch, it
+ * follows the kept leader and awaits its merge Snapshot (awaitsSnapshot),
+ * or, in both summaries, awaits none (inBoth); above is the higher of the
+ * two summaries' epochs.
+ */
+type MergePhase =
+  | { readonly kind: 'undecided' }
+  | { readonly kind: 'keeping'; readonly keeping: Keeping }
+  | { readonly kind: 'keptByOwnLeader' }
+  | { readonly kind: 'awaitsSnapshot'; readonly keptLeader: ParticipantId; readonly above: Epoch }
+  | { readonly kind: 'inBoth'; readonly keptLeader: ParticipantId; readonly above: Epoch };
+
+const UNDECIDED: MergePhase = { kind: 'undecided' };
+
+/** Decided against its own branch or in both summaries: the kept leader that it follows, and the higher epoch. */
+function decidedFor(
+  merge: Merge | undefined,
+): { keptLeader: ParticipantId; above: Epoch } | undefined {
+  const phase = merge?.phase;
+  return phase?.kind === 'awaitsSnapshot' || phase?.kind === 'inBoth' ? phase : undefined;
+}
+
+/**
+ * Linking groups again (message protocol, steps 1 to 5): the summaries that
+ * pair, the decision that every device takes the same way, a returner's
+ * JoinRequest, and each device's part until the merge's outcome, its drop
+ * or its abandon.
+ */
+export class MergeCoordinator {
+  /** The merge under way, one at a time (Linking groups again). */
+  private merge: Merge | undefined;
+  /** The returning participants' JoinRequests that reached it while it caught up, in their order. */
+  private rejoinsAside: { readonly link: LinkId; readonly body: JoinRequestBody }[] = [];
+  /** As a follower with no merge under way, another leader's summary, kept aside for SILENCE_TIMEOUT. */
+  private summaryAside: { readonly summary: GroupSummary; readonly timer: TimerId } | undefined;
+  private readonly mesh: MeshRunner;
+  private readonly pipeline: ActionPipeline;
+  private readonly clock: Clock;
+  private readonly host: LeadershipHost;
+
+  constructor(
+    { mesh, pipeline, clock, host }: LeadershipPorts,
+    private readonly parts: MergeCoordinatorLinks,
+  ) {
+    this.mesh = mesh;
+    this.pipeline = pipeline;
+    this.clock = clock;
+    this.host = host;
+  }
+
+  /** The merge under way, which the facade reads once and passes back to the steps of one operation. */
+  current(): Merge | undefined {
+    return this.merge;
+  }
+
+  /** Whether a merge is under way on this device. */
+  merging(): boolean {
+    return this.merge !== undefined;
+  }
+
+  /** Whether this device waits for its merge Snapshot from this kept leader (step 4). */
+  awaitsMergeFrom(sender: ParticipantId): boolean {
+    return decidedFor(this.merge)?.keptLeader.equals(sender) === true;
+  }
+
+  /** Whether the merge was decided against this device's own branch, its merge Snapshot awaited (step 4). */
+  awaitsSnapshot(): boolean {
+    return this.merge?.phase.kind === 'awaitsSnapshot';
+  }
+
+  /** As the kept leader that catches up from its own group first, its merge (step 4). */
+  keeping(): Keeping | undefined {
+    return this.merge?.phase.kind === 'keeping' ? this.merge.phase.keeping : undefined;
+  }
+
+  /** On the leader that a returner's JoinRequest reached, the link it came by. */
+  returnerLink(): LinkId | undefined {
+    return this.merge?.returner?.link;
+  }
+
+  /**
+   * The partner that this device's Heartbeat names in merging: as a leader
+   * with a merge under way, until it ends or is dropped, the decision and
+   * its catching up as kept leader included (step 1, pairs).
+   */
+  partnerShown(): ParticipantId | undefined {
+    return this.parts.election.leads() ? this.merge?.partner : undefined;
+  }
+
+  /**
+   * A member that comes back starts its merge: as a leader, the summary of
+   * its group, a group of one when it hears no other member; as a follower,
+   * its view of its leader's group, which pairs with nothing; the same one
+   * again for a repeat, until the merge's outcome or its drop (Linking
+   * groups again, step 1).
+   */
+  returning(): GroupSummary | undefined {
+    const replica = this.host.replica();
+    if (replica === undefined) return undefined;
+    const mine = this.merge?.returned;
+    if (mine !== undefined) return mine;
+    const leads = this.parts.election.leads();
+    const followers = leads
+      ? this.parts.meeting.ownGroup(replica)
+      : this.parts.meeting.viewOf(replica);
+    const summary = replica.session.summary(followers);
+    this.endMerge();
+    const merge: Merge = {
+      phase: UNDECIDED,
+      summaries: [summary],
+      returned: summary,
+      ...(leads ? {} : { view: summary }),
+    };
+    this.merge = merge;
+    this.armEvidence(merge);
+    return summary;
+  }
+
+  /**
+   * As a leader with no merge under way, it starts step 1 with the other
+   * leader: its own summary, which names that leader, to everyone (pairs).
+   */
+  start(own: GroupSummary, partner: ParticipantId): void {
+    const merge: Merge = { summaries: [own], partner, phase: UNDECIDED };
+    this.merge = merge;
+    this.armEvidence(merge);
+    this.mesh.broadcast({ t: 'GroupSummary', body: own });
+  }
+
+  /**
+   * On the leader, a returning participant's JoinRequest, which carries the
+   * summary of its group. One whose group names this leader in its own
+   * epoch comes from a participant that still follows it: it gets this
+   * leader's summary alone, and no merge starts. While the kept leader of a
+   * merge catches up, one from the other summary is dropped and another
+   * refused with busy; while it catches up after an election, kept aside;
+   * during another merge, refused with busy, the merge's returner answered
+   * with its summary again. The kept branch's records answer a member
+   * refused over the maximum and a repeat of a merge; any other starts a
+   * new merge: with the returner when it leads its group, a pair at once;
+   * with the leader that its view names otherwise (Linking groups again,
+   * steps 1 and 4).
+   */
+  joinRequest(link: LinkId, body: JoinRequestBody): void {
+    const replica = this.host.replica();
+    const { group, participant } = body;
+    if (replica === undefined || group === undefined) return;
+    const { session, self } = replica;
+    if (group.leader.equals(self) && group.epoch.number === session.epoch.number) {
+      this.mesh.send(
+        link,
+        { t: 'GroupSummary', body: session.summary(this.parts.meeting.ownGroup(replica)) },
+        participant,
+      );
+      return;
+    }
+    const merge = this.merge;
+    const keeping = this.keeping();
+    if (keeping !== undefined) {
+      if (!lists(keeping.other, participant)) {
+        this.mesh.send(link, { t: 'JoinRefused', body: { reason: 'busy' } }, participant);
+      }
+      return;
+    }
+    if (this.parts.election.catchingUp()) {
+      this.rejoinsAside.push({ link, body });
+      return;
+    }
+    if (merge !== undefined) {
+      if (merge.returner?.body.participant.equals(participant) === true) {
+        const own = merge.summaries[0];
+        if (own !== undefined) this.mesh.send(link, { t: 'GroupSummary', body: own }, participant);
+      } else {
+        this.mesh.send(link, { t: 'JoinRefused', body: { reason: 'busy' } }, participant);
+      }
+      return;
+    }
+    if (this.parts.kept.answersRepeat(link, participant, group, session)) return;
+    const followers = this.parts.meeting.ownGroup(replica).filter((id) => !id.equals(participant));
+    if (!group.leader.equals(participant)) {
+      // Its view of another leader's group pairs with nothing: that leader answers this summary.
+      if (this.parts.meeting.namesOtherPartner(group.leader)) return;
+      const own = session.summary(followers, group.leader);
+      const started: Merge = {
+        phase: UNDECIDED,
+        summaries: [own],
+        partner: group.leader,
+        returner: { body, link },
+      };
+      this.merge = started;
+      this.armEvidence(started);
+      this.mesh.broadcast({ t: 'GroupSummary', body: own });
+      return;
+    }
+    const own = session.summary(followers, participant);
+    const started: Merge = {
+      phase: UNDECIDED,
+      summaries: [own, group],
+      partner: participant,
+      returner: { body, link },
+    };
+    this.merge = started;
+    this.armEvidence(started);
+    this.mesh.send(link, { t: 'GroupSummary', body: own }, participant);
+    this.mesh.broadcast({ t: 'GroupSummary', body: own }, participant);
+    this.mesh.broadcast({ t: 'GroupSummary', body: group }, participant);
+    this.decide();
+  }
+
+  /** The returners' JoinRequests kept aside while it caught up are answered, in their order. */
+  replayAside(): void {
+    const aside = this.rejoinsAside;
+    this.rejoinsAside = [];
+    for (const { link, body } of aside) this.joinRequest(link, body);
+  }
+
+  /**
+   * A GroupSummary from a member. On a leader: with no merge under way, one
+   * that names it in `to` starts the merge, its sender's leader the
+   * partner, and any other is dropped; during a merge, its partner's summary
+   * naming it is evidence and makes the pair, naming another partner
+   * unpairs it, and a third leader's is dropped. On a follower: its own
+   * leader's summary starts or replaces its part of the merge, one with no
+   * `to` answering its return as a participant that still follows that
+   * leader, nothing to merge; another leader's, the latest kept, is kept
+   * aside for SILENCE_TIMEOUT with no merge under way, its leader told with
+   * GroupSeen. With a pair, every device decides (step 1, pairs).
+   */
+  groupSummary(sender: ParticipantId, summary: GroupSummary): void {
+    const replica = this.host.replica();
+    if (replica === undefined) return;
+    const { self, session } = replica;
+    const merge = this.merge;
+    // With no merge under way, only a member makes two groups meet; a returner's merge hears any leader.
+    if (
+      summary.leader.equals(self) ||
+      (merge === undefined && !this.parts.election.isMember(sender))
+    ) {
+      return;
+    }
+    if (this.parts.election.leads()) {
+      if (merge === undefined) {
+        if (summary.to?.equals(self) !== true) return;
+        const followers = this.parts.meeting.ownGroup(replica);
+        const own = session.summary(followers, summary.leader);
+        const started: Merge = {
+          summaries: [own, summary],
+          partner: summary.leader,
+          phase: UNDECIDED,
+        };
+        this.merge = started;
+        this.armEvidence(started);
+        this.mesh.broadcast({ t: 'GroupSummary', body: own });
+        this.decide();
+        return;
+      }
+      if (!this.undecided(merge)) return;
+      if (merge.partner === undefined && summary.to?.equals(self) === true) {
+        // A returner leading its group: the leader whose code it read answers.
+        merge.partner = summary.leader;
+      }
+      if (merge.partner?.equals(summary.leader) !== true) return;
+      if (summary.to?.equals(self) !== true) {
+        this.endMerge();
+        return;
+      }
+      this.armEvidence(merge);
+      this.keepLatest(merge, summary);
+      this.decide();
+      return;
+    }
+    const ownLeader = summary.leader.equals(session.leader);
+    if (ownLeader && summary.to === undefined) {
+      if (merge?.view !== undefined && summary.epoch.number === session.epoch.number) {
+        // A participant that still follows its leader read a code: nothing to merge.
+        this.endMerge();
+        this.host.merged(false);
+      }
+      return;
+    }
+    if (merge === undefined && !ownLeader) {
+      this.keepAside(summary);
+      this.parts.meeting.meets(sender, summary.leader, summary.epoch);
+      return;
+    }
+    const part: Merge = merge ?? { summaries: [], phase: UNDECIDED };
+    if (!this.undecided(part)) return;
+    this.merge = part;
+    this.keepLatest(part, summary);
+    if (ownLeader) {
+      part.partner = summary.to;
+      const aside = this.summaryAside;
+      if (aside?.summary.leader.equals(summary.to ?? self) === true) {
+        this.keepLatest(part, aside.summary);
+      }
+      this.clearAside();
+      this.parts.meeting.clearSeen();
+      this.armFollower(part);
+    }
+    this.decide();
+  }
+
+  /**
+   * On a leader, a Heartbeat from the partner of its undecided merge:
+   * naming this leader in merging, evidence that keeps the merge; naming
+   * another partner, the leader is unpaired and drops it (step 1, pairs).
+   */
+  partnerBeat(
+    sender: ParticipantId,
+    merging: ParticipantId | undefined,
+    self: ParticipantId,
+  ): void {
+    const merge = this.merge;
+    if (merge?.partner?.equals(sender) !== true || !this.undecided(merge)) return;
+    if (!this.parts.election.leads()) return;
+    if (merging?.equals(self) === true) this.armEvidence(merge);
+    else if (merging !== undefined) this.endMerge();
+  }
+
+  /**
+   * A follower's Heartbeat from the leader it follows: with no partner in
+   * merging, it ends this follower's undecided merge; above the summaries'
+   * epochs, its part of a merge that kept that leader's branch (step 4).
+   */
+  leaderBeat(e: Epoch, merging: ParticipantId | undefined): void {
+    const merge = this.merge;
+    if (merge === undefined || decidedFor(merge) !== undefined) return;
+    if (merge.summaries.every((one) => one.epoch.isOlderThan(e))) {
+      // Its leader's EpochStarted lost, a Heartbeat above the summaries' epochs ends its part (step 4).
+      this.endMerge();
+      this.host.merged(false);
+    } else if (
+      this.undecided(merge) &&
+      merge.partner !== undefined &&
+      merging === undefined &&
+      merge.view === undefined
+    ) {
+      // Its leader dropped the merge: its part ends undecided (A follower's undecided merge).
+      this.endUndecided(merge);
+    }
+  }
+
+  /**
+   * An EpochStarted that names this device in refused: from the kept leader
+   * of the merge that it decided, above both summaries' epochs, it leaves
+   * the session (step 4).
+   */
+  refusedIn(merge: Merge | undefined, awaited: boolean, e: Epoch): void {
+    if (awaited && decidedFor(merge)?.above.isOlderThan(e) === true) {
+      this.endMerge();
+      this.host.refusedInMerge();
+    }
+  }
+
+  /**
+   * Decided against its own branch, it follows no EpochStarted but its kept
+   * leader's and, while it still follows it, its own leader's in a newer
+   * epoch, at which it abandons the merge first (step 4), its session's
+   * leader and epoch as the EpochStarted found them. Whether this
+   * EpochStarted goes on.
+   */
+  letsFollow(
+    merge: Merge | undefined,
+    awaited: boolean,
+    { sender, e }: { readonly sender: ParticipantId; readonly e: Epoch },
+    { leader, epoch }: Session,
+  ): boolean {
+    if (merge?.phase.kind !== 'awaitsSnapshot' || awaited) return true;
+    if (!leader.equals(sender) || !this.parts.election.follows(sender) || !epoch.isOlderThan(e)) {
+      return false;
+    }
+    this.abandon(true);
+    return true;
+  }
+
+  /**
+   * It followed an EpochStarted: a follower whose own leader's branch a
+   * merge kept ends its part at that leader's EpochStarted, even with one
+   * summary of the two, and so does a device in both summaries at the kept
+   * leader's (step 4).
+   */
+  followed(merge: Merge | undefined, ownLeader: boolean): void {
+    const ends = ownLeader && decidedFor(merge) === undefined;
+    if (merge !== undefined && this.merge === merge && (ends || merge.phase.kind === 'inBoth')) {
+      this.endMerge();
+      this.host.merged(false);
+    }
+  }
+
+  /**
+   * This device starts a new QR handshake: decided against its own branch
+   * and still without its merge Snapshot, it abandons the merge first,
+   * before returning takes its new JoinRequest's summary, then starts an
+   * epoch of its own at once, above the merge's, never an election, whether
+   * or not it still hears the kept leader. That abandon says nothing and
+   * ends no screen (Linking groups again, step 4, A new QR handshake).
+   */
+  newHandshake(): void {
+    const replica = this.host.replica();
+    if (replica === undefined || decidedFor(this.merge) === undefined) return;
+    this.abandon(false);
+    this.parts.election.lead(replica);
+  }
+
+  /**
+   * The kept leader's Snapshot in the merge's epoch, the first one being
+   * the merge's: adopted at the fork point (Replica.adoptAfterMerge), its
+   * kept proposals following it unless its log held an action entry after
+   * the fork point; then this device follows the kept leader, and the
+   * merge reaches its outcome (Linking groups again, steps 4 and 5).
+   */
+  mergeSnapshot(sender: ParticipantId, body: Snapshot, e: Epoch): void {
+    const replica = this.host.replica();
+    const app = this.host.app();
+    const above = decidedFor(this.merge)?.above;
+    if (replica === undefined || app === undefined || above === undefined) return;
+    if (!this.awaitsMergeFrom(sender) || !above.isOlderThan(e)) return;
+    const session = Session.restore({
+      ...body,
+      baseLastAction: body.lastAction,
+      limits: app.limits(),
+    });
+    const adopted = replica.adoptAfterMerge(session, e, forkPointOf(replica.session, session));
+    if (typeof adopted === 'string') return;
+    this.host.keep(adopted.replica, adopted.applied.events);
+    this.parts.election.raiseEpoch(e);
+    this.parts.election.settleFollower();
+    this.parts.election.clearHeld();
+    this.endMerge();
+    this.pipeline.merged();
+    this.host.merged(true);
+  }
+
+  /**
+   * Decided against its own branch, with no merge Snapshot and nothing heard
+   * from the kept leader for SILENCE_TIMEOUT: the merge is abandoned, the
+   * kept leader and the decision forgotten, the entries kept aside from it
+   * dropped, its own log kept; any epoch it starts next is above the
+   * merge's, at least two above the higher epoch of the two summaries
+   * (Linking groups again, step 4). Told: the host hears of it, which ends
+   * the QR handshake screens and says that it could not link again; an
+   * abandon at a new QR handshake is not told.
+   */
+  abandon(told: boolean): void {
+    const above = decidedFor(this.merge)?.above;
+    const kept = decidedFor(this.merge)?.keptLeader;
+    this.endMerge();
+    if (above !== undefined) this.parts.election.raiseEpoch(above.next());
+    if (kept !== undefined && this.parts.election.held()?.sender.equals(kept) === true) {
+      this.parts.election.clearHeld();
+    }
+    this.pipeline.mergeAbandoned();
+    if (told) this.host.mergeAbandoned();
+  }
+
+  /**
+   * A follower that no longer follows its leader, by an election or another
+   * leader's EpochStarted: its part of a merge, undecided or decided for its
+   * own leader's branch, ends, with nothing told; a part decided for the
+   * other leader's branch, against its own or in both summaries, ends by the
+   * rules of step 4 (P-KEPTFOLLOWER-02).
+   */
+  stopsFollowing(): void {
+    const merge = this.merge;
+    // As a follower or a candidate: a part decided while its election was under way included.
+    if (this.parts.election.leads() || merge === undefined || decidedFor(merge) !== undefined) {
+      return;
+    }
+    this.endMerge();
+  }
+
+  /** The kept leader numbered what the merge admits: the merge ends (step 4). */
+  end(): void {
+    this.endMerge();
+  }
+
+  clearAside(): void {
+    if (this.summaryAside !== undefined) this.clock.cancelTimer(this.summaryAside.timer);
+    this.summaryAside = undefined;
+  }
+
+  /** This device leaves (SC-29): no merge, no JoinRequest nor summary kept aside. */
+  forget(): void {
+    this.endMerge();
+    this.rejoinsAside = [];
+    this.clearAside();
+  }
+
+  /**
+   * With a pair of summaries, every device decides the same way (D-15): a
+   * leader on its own summary and its partner's, a follower on its own
+   * leader's latest summary and the summary of the leader that it names.
+   * The kept leader starts the merge's epoch; a follower of the kept group
+   * ends its part at that epoch; a device in both summaries applies the
+   * decision as of the kept group, one in neither leads an epoch of its own
+   * above the merge's; a device of the other group follows the kept leader,
+   * keeps its entries aside until its merge Snapshot and asks for it
+   * JOIN_RETRY after the decision, again after each such wait (steps 1 to 4).
+   */
+  private decide(): void {
+    const replica = this.host.replica();
+    const merge = this.merge;
+    if (replica === undefined || merge === undefined || !this.undecided(merge)) return;
+    const { self } = replica;
+    const own = merge.summaries.find((one) => one.leader.equals(replica.session.leader));
+    if (own === undefined || own === merge.view) return;
+    if (own.to === undefined && !own.leader.equals(self)) return;
+    const other = Branches.partner(own, merge.summaries);
+    if (other === undefined) return;
+    const outcome = Branches.decide(own, other, self);
+    const { above } = outcome;
+    this.cancelMergeTimer(merge);
+    if (outcome.kind === 'leadAlone') {
+      // In neither summary: disconnected from both, it leads its group of one above the merge's epoch.
+      this.endMerge();
+      this.parts.election.raiseEpoch(above.next());
+      this.parts.election.lead(replica);
+      return;
+    }
+    if (outcome.kind === 'keepOwnBranch') {
+      merge.phase = { kind: 'keeping', keeping: this.parts.kept.keepBranch(replica, own, other) };
+      this.parts.kept.catchUpFirst(replica, own, other);
+      return;
+    }
+    if (outcome.kind === 'followKeptOwnLeader') {
+      // Its own leader leads the merge's epoch, which it follows as any epoch.
+      merge.phase = { kind: 'keptByOwnLeader' };
+      this.parts.catchUp.exclude({ leader: own.leader, above, members: outcome.outsiders });
+      return;
+    }
+    const { keptLeader } = outcome;
+    merge.phase =
+      outcome.kind === 'inBoth'
+        ? { kind: 'inBoth', keptLeader, above }
+        : { kind: 'awaitsSnapshot', keptLeader, above };
+    if (outcome.kind === 'inBoth') {
+      // In both summaries: it counts in the kept leader's own list, and awaits no merge Snapshot,
+      // but asks the kept leader for its EpochStarted should it be lost.
+      this.askForMergeSnapshot(merge);
+      return;
+    }
+    this.pipeline.awaitMerge();
+    this.askForMergeSnapshot(merge);
+  }
+
+  /**
+   * JOIN_RETRY after the decision, and after each such wait, a ResyncRequest
+   * asks for the merge Snapshot, or, in both summaries, for the merge's
+   * EpochStarted (step 4).
+   */
+  private askForMergeSnapshot(merge: Merge): void {
+    merge.timer = this.clock.setTimer(JOIN_RETRY, () => {
+      const replica = this.host.replica();
+      const kept = decidedFor(merge)?.keptLeader;
+      if (this.merge !== merge || replica === undefined || kept === undefined) return;
+      const { last } = replica.session;
+      this.mesh.sendTo(kept, {
+        t: 'ResyncRequest',
+        body: { lastSequence: last.n, lastEntryEpoch: last.entryEpoch },
+      });
+      this.askForMergeSnapshot(merge);
+    });
+  }
+
+  /** The merge ends: its timer cancelled. */
+  private endMerge(): void {
+    if (this.merge !== undefined) this.cancelMergeTimer(this.merge);
+    this.merge = undefined;
+  }
+
+  private cancelMergeTimer(merge: Merge): void {
+    if (merge.timer !== undefined) this.clock.cancelTimer(merge.timer);
+    merge.timer = undefined;
+  }
+
+  /** Whether the merge has not decided yet. */
+  private undecided(merge: Merge): boolean {
+    return merge.phase.kind === 'undecided';
+  }
+
+  /** Another leader's summary, the latest, kept aside for SILENCE_TIMEOUT for its own leader's merge. */
+  private keepAside(summary: GroupSummary): void {
+    this.clearAside();
+    const timer = this.clock.setTimer(SILENCE_TIMEOUT, () => {
+      this.summaryAside = undefined;
+    });
+    this.summaryAside = { summary, timer };
+  }
+
+  /** The merge keeps the latest summary of each leader, a later one replacing the earlier. */
+  private keepLatest(merge: Merge, summary: GroupSummary): void {
+    merge.summaries = [
+      ...merge.summaries.filter((one) => !one.leader.equals(summary.leader)),
+      summary,
+    ];
+  }
+
+  /**
+   * On a leader, an undecided merge lasts only on evidence of its partner:
+   * it is dropped SILENCE_TIMEOUT after its own summary, or after the last
+   * evidence, which calls this again. A follower's merge with no summary of
+   * its leader, a returner's view, ends the same way (step 1).
+   */
+  private armEvidence(merge: Merge): void {
+    this.cancelMergeTimer(merge);
+    merge.timer = this.clock.setTimer(SILENCE_TIMEOUT, () => {
+      merge.timer = undefined;
+      if (this.merge === merge && this.undecided(merge)) this.endMerge();
+    });
+  }
+
+  /** A follower's part ends undecided SILENCE_TIMEOUT after its leader's latest summary without the partner's. */
+  private armFollower(merge: Merge): void {
+    this.cancelMergeTimer(merge);
+    merge.timer = this.clock.setTimer(SILENCE_TIMEOUT, () => {
+      merge.timer = undefined;
+      if (this.merge === merge && this.undecided(merge)) this.endUndecided(merge);
+    });
+  }
+
+  /** A follower's part ends undecided: it tells its leader again if the groups still meet (step 1). */
+  private endUndecided(merge: Merge): void {
+    const { partner } = merge;
+    this.endMerge();
+    const epoch = partner === undefined ? undefined : this.parts.meeting.lastEpochOf(partner);
+    const self = this.host.replica()?.self;
+    if (partner !== undefined && epoch !== undefined && self !== undefined) {
+      this.parts.meeting.meets(self, partner, epoch);
+    }
+  }
+}
