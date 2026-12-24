@@ -1,6 +1,7 @@
 import type { AppContract, Json } from '@qrew/sdk';
 import { describe, expect, it, vi } from 'vitest';
 import type { Entry } from '../../domain/entry.ts';
+import type { Session } from '../../domain/session.ts';
 import { EntryEpoch } from '../../domain/entry-epoch.ts';
 import { Epoch } from '../../domain/epoch.ts';
 import type { Message } from '../../protocol/messages.ts';
@@ -25,6 +26,7 @@ import {
   encodedEntryEpoch,
   encodedId,
   epochStarted,
+  leading,
   sentBy,
   typesOf,
 } from '../../testing/envelopes.ts';
@@ -36,7 +38,7 @@ import {
   follows,
   idOf,
 } from '../../testing/session-queries.ts';
-import { sessionWith } from '../../testing/scenarios.ts';
+import { danSilent, sessionWith } from '../../testing/scenarios.ts';
 
 /**
  * Ana's messages to Ben are lost while Ben's reach her: Ben finds her
@@ -331,6 +333,165 @@ describe('SessionLogic, disconnections', () => {
       expect(entriesAfter(member, own)).toEqual(['participantDisconnected', 'mine']);
     }
     expect(ben.logic.replica?.proposals).toEqual([]);
+  });
+});
+
+/** The status that the member's replica gives this participant. */
+const status = (member: TestDevice, of: TestDevice) =>
+  member.logic.replica?.session.members.find(({ id }) => id.equals(idOf(of)))?.status;
+
+/** Ben's messages to Ana lost while Ana's reach him: Ana numbers him disconnected, he keeps following her. */
+async function benNumberedDisconnected(lost: readonly Message['t'][] = [], benReal = false) {
+  const world = new FakeWorld();
+  const [ana, ben, chloe] = ['Ana', 'Ben', 'Chloe'].map((name, at) =>
+    deviceIn(world, name, at + 1, [listApp], new MemoryStorage(), name === 'Ben' && benReal),
+  );
+  if (ana === undefined || ben === undefined || chloe === undefined) fail('three devices');
+  await sessionOf(ana, 'Ana');
+  await joinThrough(ana, ben, 'Ben');
+  await joinThrough(ana, chloe, 'Chloe');
+  await world.pass(HEARTBEAT_INTERVAL);
+  world.network.drop('Ben', 'Ana');
+  if (lost.length > 0) {
+    world.network.drop('Ana', 'Ben', lost);
+    world.network.drop('Chloe', 'Ben', lost);
+  }
+  await world.pass(SILENCE_TIMEOUT + HEARTBEAT_INTERVAL);
+  expect(status(ana, ben)).toBe('disconnected');
+  expect(follows(ben, ana)).toBe(true);
+  return { world, ana, ben, chloe, own: ana.logic.replica?.session.last.n ?? fail('a replica') };
+}
+
+/** A Heartbeat of the leader's: naming that leader, with the last entry of the given session. */
+function beatNaming(leader: TestDevice, { last }: { last: Session['last'] }): Message {
+  return {
+    t: 'Heartbeat',
+    body: { leader: idOf(leader), lastSequence: last.n, lastEntryEpoch: last.entryEpoch },
+  };
+}
+
+describe('SessionLogic, a member numbered disconnected that never left', () => {
+  it.each([false, true])(
+    'SC-22, SC-24: a leader caught up hears a `Heartbeat` naming it in its epoch from a member that its replica lists disconnected and numbers `participant-rejoined` once, with the realAddress it kept (%s), sent at once to every member; every device lists it connected again, and the leader says it is back (P-NEVERLEFT-02)',
+    async (benReal) => {
+      const { world, ana, ben, chloe, own } = await benNumberedDisconnected([], benReal);
+      world.network.restore('Ben');
+      for (
+        let waited = 0;
+        entriesAfter(ana, own).length === 0 && waited < 2 * HEARTBEAT_INTERVAL;
+        waited += 50
+      ) {
+        await world.pass(50);
+      }
+      // No Heartbeat of Ana's yet: Chloe has the entry from Ana's broadcast, not from a resync.
+      await world.settle();
+      for (const member of [ana, ben, chloe]) {
+        expect(entriesAfter(member, own)).toEqual(['participantRejoined']);
+        expect(status(member, ben)).toBe('connected');
+      }
+      const entry = ana.logic.replica?.session.log.at(-1);
+      expect(entry?.kind === 'participantRejoined' && entry.realAddress).toBe(benReal);
+      expect(
+        ana.logic.replica?.session.members.find(({ id }) => id.equals(idOf(ben)))?.realAddress,
+      ).toBe(benReal);
+      expect(ana.shown()?.messages.at(-1)).toMatchObject({
+        code: 'participantBack',
+        values: { name: 'Ben' },
+      });
+      await world.pass(3 * HEARTBEAT_INTERVAL);
+      expect(entriesAfter(ana, own)).toEqual(['participantRejoined']);
+    },
+  );
+
+  it('SC-22, SC-24: the member that missed its `participant-disconnected` entry resyncs at the `participant-rejoined` entry, its `ResyncRequest` answered once it is listed connected (P-NEVERLEFT-05)', async () => {
+    const { world, ana, ben, own } = await benNumberedDisconnected(['Entry']);
+    expect(ben.logic.replica?.session.last.n).toBe(own - 1);
+    world.network.restore('Ben');
+    world.network.restore('Ana');
+    await world.pass(2 * HEARTBEAT_INTERVAL);
+    expect(entriesAfter(ben, own - 1)).toEqual(['participantDisconnected', 'participantRejoined']);
+    expect(status(ben, ben)).toBe('connected');
+    expect(ben.logic.replica?.session.last).toEqual(ana.logic.replica?.session.last);
+  });
+
+  it('SC-22: no `participant-rejoined` for a `Heartbeat` of a member listed disconnected naming another leader (P-NEVERLEFT-04)', async () => {
+    const { world, ana, ben, chloe, own } = await benNumberedDisconnected();
+    const session = ana.logic.replica?.session ?? fail('a replica');
+    arrives(world, ana, ben, session.epoch, beatNaming(chloe, session));
+    await world.settle();
+    expect(entriesAfter(ana, own)).toEqual([]);
+    expect(status(ana, ben)).toBe('disconnected');
+  });
+
+  it('SC-22: no `participant-rejoined` for a `Heartbeat` of a member listed disconnected naming this leader in an older epoch (P-NEVERLEFT-04)', async () => {
+    const { world, ana, ben, chloe } = await sessionWith(3);
+    world.network.silence('Ana');
+    await world.pass(SILENCE_TIMEOUT + ELECTION_WAIT + 2 * HEARTBEAT_INTERVAL);
+    expect(follows(chloe, ben)).toBe(true);
+    expect(status(ben, ana)).toBe('disconnected');
+    const own = ben.logic.replica?.session.last.n ?? fail('a replica');
+    const anas = ana.logic.replica?.session ?? fail('a replica');
+    arrives(world, ben, ana, Epoch.FIRST, beatNaming(ben, anas));
+    await world.settle();
+    expect(entriesAfter(ben, own)).toEqual([]);
+    expect(status(ben, ana)).toBe('disconnected');
+  });
+
+  it('SC-22, SC-28: no `participant-rejoined` while a merge is under way on the leader, one once that merge is dropped (P-NEVERLEFT-02)', async () => {
+    const { world, ana, ben, dan } = await sessionWith(4);
+    world.network.drop('Ben', 'Ana');
+    await danSilent(world);
+    expect(status(ana, ben)).toBe('disconnected');
+    const own = ana.logic.replica?.session.last.n ?? fail('a replica');
+    // Dan leads alone: Ana starts a merge, and her summary never reaches him.
+    arrives(world, ana, dan, epoch(2), leading(dan));
+    world.network.restore('Ben');
+    await world.pass(SILENCE_TIMEOUT - HEARTBEAT_INTERVAL);
+    expect(entriesAfter(ana, own)).toEqual([]);
+    await world.pass(3 * HEARTBEAT_INTERVAL);
+    expect(entriesAfter(ana, own)).toEqual(['participantRejoined']);
+  });
+
+  it('SC-22: no `participant-rejoined` for a `Heartbeat` naming this leader in a newer epoch than its own (P-NEVERLEFT-02)', async () => {
+    const { world, ana, ben, own } = await benNumberedDisconnected();
+    const session = ana.logic.replica?.session ?? fail('a replica');
+    arrives(world, ana, ben, epoch(session.epoch.number + 1), beatNaming(ana, session));
+    await world.settle();
+    expect(entriesAfter(ana, own)).toEqual([]);
+  });
+
+  it('SC-22: a device that does not lead numbers nothing for a `Heartbeat` naming it from a member listed disconnected (P-NEVERLEFT-02)', async () => {
+    const { world, ana, ben, dan } = await sessionWith(4);
+    await danSilent(world);
+    expect(status(ben, dan)).toBe('disconnected');
+    const own = ben.logic.replica?.session.last.n ?? fail('a replica');
+    const session = ben.logic.replica?.session ?? fail('a replica');
+    arrives(world, ben, dan, session.epoch, beatNaming(ben, session));
+    await world.settle();
+    expect(entriesAfter(ben, own)).toEqual([]);
+    expect(follows(ben, ana)).toBe(true);
+  });
+
+  it('SC-22, DR-17: a new leader that has not caught up numbers nothing for a `Heartbeat` naming it in its epoch from a member listed disconnected (P-NEVERLEFT-02)', async () => {
+    const { world, ana, ben, chloe, dan } = await sessionWith(4);
+    await danSilent(world);
+    // Chloe's EpochAck is lost: Ben waits ELECTION_WAIT for it before he catches up.
+    world.network.drop('Chloe', 'Ben', ['EpochAck']);
+    world.network.silence('Ana');
+    await world.pass(SILENCE_TIMEOUT);
+    for (let waited = 0; !follows(ben, ben) && waited < 2 * ELECTION_WAIT; waited += 10) {
+      await world.pass(10);
+    }
+    expect(follows(ben, ben)).toBe(true);
+    const own = ben.logic.replica?.session.last.n ?? fail('a replica');
+    const session = ben.logic.replica?.session ?? fail('a replica');
+    arrives(world, ben, dan, session.epoch, beatNaming(ben, session));
+    await world.settle();
+    expect(entriesAfter(ben, own)).toEqual([]);
+    // Caught up, its first entry disconnects the silent Ana (DR-17); Dan's one Heartbeat brought nothing.
+    await world.pass(ELECTION_WAIT);
+    expect(entriesAfter(ben, own)).toEqual(['participantDisconnected']);
+    expect(status(chloe, ana)).toBe('disconnected');
   });
 });
 

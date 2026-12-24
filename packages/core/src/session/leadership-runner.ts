@@ -132,8 +132,10 @@ export class LeadershipRunner {
    * leader it follows: one that names another leader, in a newer epoch,
    * starts its election as if that leader were gone; otherwise it ends an
    * election under way, if that leader is not away (DR-07), then the
-   * merge hears it (step 4). From any other member, a leader other than its
-   * own that is alive means that two groups meet.
+   * merge hears it (step 4). From any other member: on its leader, a member
+   * listed disconnected that names it in its epoch is readmitted
+   * (P-NEVERLEFT-02); a leader other than its own that is alive means that
+   * two groups meet.
    */
   heartbeat(sender: ParticipantId, body: HeartbeatBody, e: Epoch): void {
     const { leader, lastEntryEpoch, merging } = body;
@@ -144,6 +146,7 @@ export class LeadershipRunner {
     if (replica === undefined || replica.self.equals(sender)) return;
     this.merges.partnerBeat(sender, merging, replica.self);
     if (!this.election.isLeader(sender)) {
+      this.election.memberBeat(sender, leader, e);
       this.meeting.meets(sender, leader, e);
       return;
     }

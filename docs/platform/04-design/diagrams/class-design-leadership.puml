@@ -58,6 +58,7 @@ package "session/leadership" {
     + silenceOf(member : ParticipantId) : void
     + awayOf(member : ParticipantId) : void
     + leaveOf(member : ParticipantId) : void
+    + memberBeat(member : ParticipantId, leader : ParticipantId, e : Epoch) : void
     + backOf(member : ParticipantId) : void
     + leaderGone(leader : ParticipantId) : void
     + visible() : void
@@ -269,7 +270,7 @@ CatchUp "1" *-- "0..1" Outsiders : excluded >
 
 Election ..> CatchUp : start, stop
 Election ..> GroupMeeting : meets, clearSeen,\nnamesAsLeader
-Election ..> MergeCoordinator : stopsFollowing, awaitsSnapshot,\nclearAside
+Election ..> MergeCoordinator : stopsFollowing, awaitsSnapshot,\nclearAside, merging
 Election ..> KeptBranch : forgetMember
 CatchUp ..> Election : catchingUpRole, becomeLeader,\nleaderUpkeep
 CatchUp ..> MergeCoordinator : keeping, replayAside

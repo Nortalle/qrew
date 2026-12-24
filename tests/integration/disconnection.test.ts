@@ -315,6 +315,68 @@ describe('Disconnection and return', () => {
   });
 });
 
+describe('A member numbered disconnected that never left', () => {
+  const cases = [2, 3].flatMap((count) =>
+    [100, 500, 1000, 2500].flatMap((extra) =>
+      [0, 370].map((phase) => [count, extra, phase] as const),
+    ),
+  );
+
+  it.each(cases)(
+    'SC-22, SC-23, SC-24: %i devices, minimum 2, a member silent on open links for `SILENCE_TIMEOUT` + %i ms, at heartbeat phase %i ms, is numbered disconnected while it keeps following, then listed connected on every device within 10 s, the app running again (P-NEVERLEFT-02)',
+    async (count, extra, phase) => {
+      const world = new FakeWorld();
+      const devices = await testAppSession(world, count, 2);
+      const [ana, ben] = devices;
+      if (ana === undefined || ben === undefined) throw new Error('devices');
+      await world.pass(phase);
+      for (const other of devices)
+        if (other !== ben) world.network.drop('Ben', other.transport.name);
+      await world.pass(SILENCE_TIMEOUT + extra);
+      world.network.restore('Ben');
+      const status = (member: typeof ana) => listed(member).find(([name]) => name === 'Ben')?.[1];
+      let disconnectedOnce = false;
+      let elapsed = 0;
+      for (; elapsed <= 10_000; elapsed += 100) {
+        if (status(ana) === false) disconnectedOnce = true;
+        if (devices.every((member) => status(member) === true) && elapsed > 0) break;
+        await world.pass(100);
+      }
+      expect(follows(ben, ana)).toBe(true);
+      expect(elapsed).toBeLessThanOrEqual(10_000);
+      for (const member of devices) {
+        expect(status(member)).toBe(true);
+        expect(member.logic.replica?.session.isPaused()).toBe(false);
+        expect(member.logic.replica?.session.leader).toEqual(ana.logic.replica?.self);
+      }
+      expect(disconnectedOnce || codes(ana).includes('participantDisconnected')).toBe(true);
+    },
+  );
+
+  it('SC-22, SC-24: the member readmitted at its `Heartbeat` with a gap in its log, the entries it missed meanwhile actions of the others: its resync repairs it, no `actionsLost` told, and it ends listed connected with the leader`s log (P-NEVERLEFT-05)', async () => {
+    const world = new FakeWorld();
+    const devices = await testAppSession(world, 3, 2);
+    const [ana, ben, chloe] = devices;
+    if (ana === undefined || ben === undefined || chloe === undefined) throw new Error('devices');
+    world.network.drop('Ben', 'Ana');
+    world.network.drop('Ben', 'Chloe');
+    world.network.drop('Ana', 'Ben', ['Entry']);
+    world.network.drop('Chloe', 'Ben', ['Entry']);
+    await world.pass(SILENCE_TIMEOUT + HEARTBEAT_INTERVAL);
+    chloe.logic.proposeAction('meanwhile');
+    await world.settle();
+    world.network.restore('Ben');
+    await world.pass(3 * HEARTBEAT_INTERVAL);
+    for (const member of devices) {
+      expect(listed(member).find(([name]) => name === 'Ben')?.[1]).toBe(true);
+      expect(appliedActions(member)).toEqual(['meanwhile']);
+      expect(member.logic.replica?.session.last).toEqual(ana.logic.replica?.session.last);
+    }
+    expect(follows(ben, ana)).toBe(true);
+    expect(codes(ben)).not.toContain('actionsLost');
+  });
+});
+
 describe('Page reload', () => {
   it('SC-25, K5: two devices, minimum 2, the one that does not lead reloads its page and comes back through a code 40 times, MAX_LOG + 6 actions numbered in one round: each return ends with one session, both connected, the app running, the history at most MAX_HISTORY and the log at most MAX_LOG on both, both bounds reached, the saved record resumable (P-LOG-05, P-LOG-03)', async () => {
     const world = new FakeWorld();

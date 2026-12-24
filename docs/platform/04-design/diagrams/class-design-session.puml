@@ -564,7 +564,9 @@ package "session (application service)" {
     gave becomes this device's and is saved. Of its
     domain events, those that the screens show are
     told there as status messages: participant
-    joined, is disconnected, is back or left, actions
+    joined, is disconnected, is back or left (its own
+    disconnection and return tell nothing: connectedAgain
+    says it, SC-23, SC-24), actions
     discarded after a merge (actionsDiscarded) or lost
     after a resync (actionsLost) (a newcomer's joining also ends the QR
     handshake that brought it). An action numbered

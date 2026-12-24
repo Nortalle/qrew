@@ -385,11 +385,12 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
    * the QR handshake that brought it, on the leader as on any other
    * participant (SC-04, SC-08), and ends this device's disconnection when
    * it hears the newcomer (SC-23); a member disconnected (SC-22), unless
-   * this device is disconnected itself or is that member (SC-23), back
-   * (SC-24) or that left (SC-29) is told, and so are this device's actions
-   * discarded by a merge or
-   * lost in a resync, until dismissed (SC-28, DR-03); an action numbered shows only as the new app state, and
-   * a refused action is not shown (SC-18). Then the state is shown.
+   * this device is disconnected itself or is that member (SC-23), back,
+   * unless it is this device (SC-24), or that left (SC-29) is told, and so
+   * are this device's actions discarded by a merge or lost in a resync,
+   * until dismissed (SC-28, DR-03); an action numbered shows only as the
+   * new app state, and a refused action is not shown (SC-18). Then the
+   * state is shown.
    */
   private keep(replica: Replica, events: readonly DomainEvent[]): void {
     const before = this.current;
@@ -411,7 +412,10 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
       if (kind === 'actionsDiscarded' || kind === 'actionsLost') this.tell(kind, {}, true);
       if (kind === 'participantCameBack') {
         const member = replica.session.members.find(({ id }) => id.equals(participant));
-        if (member !== undefined) this.tell('participantBack', { name: member.displayName.text });
+        // Its own return tells nothing: connectedAgain says it (SC-23, SC-24).
+        if (member !== undefined && !participant.equals(self)) {
+          this.tell('participantBack', { name: member.displayName.text });
+        }
         // Its forwarded handshake that ended relayed or refused ends, and the QR one that brought it back (SC-24).
         this.handshake.forgetUnlinked((peer) => peer.equals(participant));
         const link = this.mesh.linkTo(participant);

@@ -59,7 +59,10 @@ export interface LeadershipParts {
 export interface ElectionLinks {
   readonly catchUp: Pick<CatchUp, 'start' | 'stop'>;
   readonly meeting: Pick<GroupView, 'namesAsLeader'> & Pick<GroupMeeting, 'meets' | 'clearSeen'>;
-  readonly merges: Pick<MergeCoordinator, 'stopsFollowing' | 'awaitsSnapshot' | 'clearAside'>;
+  readonly merges: Pick<
+    MergeCoordinator,
+    'stopsFollowing' | 'awaitsSnapshot' | 'clearAside' | 'merging'
+  >;
   readonly kept: Pick<KeptBranch, 'forgetMember'>;
 }
 

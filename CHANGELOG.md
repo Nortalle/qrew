@@ -520,6 +520,14 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Session: a leader readmits at once, with `participant-rejoined`, a member
+  that it numbered disconnected while that member kept following it, when
+  that member's `Heartbeat` names it in its epoch, so a short loss on an open
+  link no longer leaves a member disconnected for good (step 5g, F3,
+  P-NEVERLEFT-02, P-NEVERLEFT-05).
+- Session: a device no longer shows "⟨its own name⟩ is back" when an entry
+  readmits it, after a merge too; "Connected again" says it, as its own
+  disconnection tells nothing (SC-23, SC-24).
 - Session: the log keeps at most `MAX_LOG` (64) entries after its base and
   the epoch history its latest `MAX_HISTORY` (65) starts, so a long session
   stays bounded in memory, in its messages and in the saved record; the

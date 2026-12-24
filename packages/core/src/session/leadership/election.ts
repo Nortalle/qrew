@@ -174,6 +174,37 @@ export class Election implements LeadershipView {
     else if (this.isLeader(replica.self) && this.role.kind !== 'catchingUp') this.removeLeaving();
   }
 
+  /**
+   * A member's Heartbeat that names this device, leading and caught up with
+   * no merge under way, in its own epoch: a member that its replica lists
+   * disconnected never left, and it numbers participant-rejoined for it at
+   * once, with its kept realAddress (P-NEVERLEFT-02, P-ORDER-36). A member
+   * that sent Leave is no longer listed: a leader caught up removes it at
+   * once (leaveOf). One naming another leader, or this one in an older
+   * epoch, comes back by a merge (P-NEVERLEFT-04).
+   */
+  memberBeat(member: ParticipantId, leader: ParticipantId, e: Epoch): void {
+    const replica = this.host.replica();
+    const app = this.host.app();
+    if (replica === undefined || app === undefined) return;
+    const { session, self } = replica;
+    if (
+      !leader.equals(self) ||
+      !this.isLeader(self) ||
+      this.role.kind === 'catchingUp' ||
+      this.parts.merges.merging() ||
+      e.isOlderThan(session.epoch) ||
+      session.epoch.isOlderThan(e)
+    ) {
+      return;
+    }
+    const listed = session.members.find(({ id }) => id.equals(member));
+    if (listed?.status !== 'disconnected') return;
+    const rejoined = session.readmit(member, listed.realAddress, app);
+    this.host.keep(replica.record(rejoined), rejoined.events);
+    if (rejoined.entry !== undefined) this.mesh.broadcast({ t: 'Entry', body: rejoined.entry });
+  }
+
   /** The member's page is visible again: if it is the leader, heard, an election under way ends (DR-07). */
   backOf(member: ParticipantId): void {
     if (this.role.kind === 'candidate' && this.isLeader(member) && this.canLead(member)) {
