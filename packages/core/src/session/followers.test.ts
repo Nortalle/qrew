@@ -1,6 +1,6 @@
 import { EntryEpoch } from '../domain/entry-epoch.ts';
 import { describe, expect, it } from 'vitest';
-import type { Message } from '../protocol/codec.ts';
+import type { Message } from '../protocol/messages.ts';
 import { FakeWorld } from '../testing/fake-world.ts';
 import { MemoryStorage } from '../testing/memory-storage.ts';
 import { deviceIn, joinThrough, listApp, sessionOf } from '../testing/test-device.ts';

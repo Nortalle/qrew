@@ -12,7 +12,7 @@ import type {
   JoinRequestBody,
   LastEntryBody,
   Snapshot,
-} from '../protocol/codec.ts';
+} from '../protocol/messages.ts';
 import type { ActionPipeline } from './action-pipeline.ts';
 import { CatchUp } from './leadership/catch-up.ts';
 import { Election } from './leadership/election.ts';

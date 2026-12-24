@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Entry } from '../../domain/entry.ts';
 import { EntryEpoch } from '../../domain/entry-epoch.ts';
 import { Epoch } from '../../domain/epoch.ts';
-import type { Message } from '../../protocol/codec.ts';
+import type { Message } from '../../protocol/messages.ts';
 import {
   ELECTION_WAIT,
   HEARTBEAT_INTERVAL,

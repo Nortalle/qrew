@@ -5,25 +5,26 @@ import { LogPoint } from '../domain/log-point.ts';
 import { Replica } from '../domain/replica.ts';
 import { Session } from '../domain/session.ts';
 import { toBase64Url } from './base64url.ts';
+import { Invalid } from './connection-data.ts';
+import { MAX_ACTION_SIZE } from './constants.ts';
+import {
+  MAX_INTEGER,
+  readAppJson,
+  readEntryEpoch,
+  readInteger,
+  readList,
+  readParticipant,
+  readRecord,
+  Refused,
+} from './json-read.ts';
 import {
   encodeEntry,
   encodeEntryEpoch,
   encodeSnapshot,
-  readAppJson,
   readEntry,
-  readEntryEpoch,
-  readInteger,
   readLastAction,
-  readList,
-  readParticipant,
-  readRecord,
   readSnapshot,
-  Refused,
-} from './codec.ts';
-import { Invalid } from './connection-data.ts';
-import { MAX_ACTION_SIZE } from './constants.ts';
-
-const MAX_INTEGER = 2 ** 31 - 1;
+} from './structures.ts';
 
 /** The point as the record keeps it: its sequence number and entry epoch. */
 const encodePoint = ({ n, entryEpoch }: LogPoint) => ({ n, epoch: encodeEntryEpoch(entryEpoch) });

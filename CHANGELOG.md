@@ -520,6 +520,10 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Protocol: the message codec splits into the message types, the JSON
+  readers, the structures that several messages share and one encode and
+  decode pair per message type, with a byte-identical wire format
+  (to-be design, order of work, step 9).
 - Session logic: the session logic's wiring of its runners, its view
   projection and its connectivity (disconnected from the others, an epoch
   of its own) leave it for modules of their own, the connectivity and the

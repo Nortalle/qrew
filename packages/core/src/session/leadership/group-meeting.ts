@@ -2,7 +2,7 @@ import type { Epoch } from '../../domain/epoch.ts';
 import { type ParticipantId, ParticipantMap } from '../../domain/participant-id.ts';
 import type { Replica } from '../../domain/replica.ts';
 import type { Clock, TimerId } from '../../ports/clock.ts';
-import type { GroupSeenBody } from '../../protocol/codec.ts';
+import type { GroupSeenBody } from '../../protocol/messages.ts';
 import { SILENCE_TIMEOUT } from '../../protocol/constants.ts';
 import type { MeshRunner } from '../mesh-runner.ts';
 import type { LeadershipHost, GroupMeetingLinks, LeadershipPorts } from './parts.ts';

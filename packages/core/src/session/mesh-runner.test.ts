@@ -4,7 +4,7 @@ import { DisplayName } from '../domain/display-name.ts';
 import { Epoch } from '../domain/epoch.ts';
 import { ParticipantId } from '../domain/participant-id.ts';
 import { toBase64Url } from '../protocol/base64url.ts';
-import type { Envelope } from '../protocol/codec.ts';
+import type { Envelope } from '../protocol/messages.ts';
 import { encodeMessage } from '../protocol/codec.ts';
 import {
   ELECTION_WAIT,

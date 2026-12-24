@@ -10,16 +10,16 @@ import { type ParticipantId, ParticipantMap } from '../domain/participant-id.ts'
 import type { Replica } from '../domain/replica.ts';
 import { Session } from '../domain/session.ts';
 import type { LinkId } from '../ports/transport.ts';
-import {
-  type ActionRefusedBody,
-  type EntriesBody,
-  fitsInMessage,
-  type HeartbeatBody,
-  type JoinRequestBody,
-  type LastEntryBody,
-  type ProposeActionBody,
-  type Snapshot,
-} from '../protocol/codec.ts';
+import { fitsInMessage } from '../protocol/codec.ts';
+import type {
+  ActionRefusedBody,
+  EntriesBody,
+  HeartbeatBody,
+  JoinRequestBody,
+  LastEntryBody,
+  ProposeActionBody,
+  Snapshot,
+} from '../protocol/messages.ts';
 import type { AppAdapter } from './app-adapter.ts';
 import type { MeshRunner } from './mesh-runner.ts';
 

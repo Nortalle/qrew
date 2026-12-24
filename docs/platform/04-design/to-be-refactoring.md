@@ -79,6 +79,16 @@ by hand 125 times. The edge cases of slice 5 came from these places.
 - **Protocol.** `codec.ts` becomes a messages module (types), a JSON readers
   module and one encode and decode pair per message type. The wire format
   stays byte-identical.
+  As built (step 9): `messages.ts` (the types), `json-read.ts` (the readers
+  and `Refused`) and `codec.ts`, where `encodeMessage` and `decodeMessage`
+  dispatch each type to its `BodyCodec`. Where it differs from the target:
+  a fourth module, `structures.ts`, holds what several messages and the
+  saved replica share (entries, the snapshot, the group summary, entry
+  epochs and last entries), so that `replica-encoding.ts` no longer
+  imports the message codec and shares `MAX_INTEGER` instead of keeping
+  its own copy; types that carry the same body share one
+  pair (16 pairs for 21 types); the dispatch stays two `switch`
+  statements, which narrow each body without a type assertion.
 
 ## The leadership runner
 

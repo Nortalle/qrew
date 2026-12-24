@@ -2,7 +2,7 @@ import type { Replica } from '../domain/replica.ts';
 import type { SessionId } from '../domain/session-id.ts';
 import type { LinkId } from '../ports/transport.ts';
 import { toBase64Url } from '../protocol/base64url.ts';
-import type { Envelope, Snapshot } from '../protocol/codec.ts';
+import type { Envelope, Snapshot } from '../protocol/messages.ts';
 import type { ActionPipeline } from './action-pipeline.ts';
 import type { HandshakeRunner } from './handshake-runner.ts';
 import type { LeadershipRunner } from './leadership-runner.ts';

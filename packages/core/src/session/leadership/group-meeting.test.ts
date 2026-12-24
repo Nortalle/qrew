@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Message } from '../../protocol/codec.ts';
+import type { Message } from '../../protocol/messages.ts';
 import { ELECTION_WAIT, HEARTBEAT_INTERVAL, SILENCE_TIMEOUT } from '../../protocol/constants.ts';
 import type { TestDevice } from '../../testing/test-device.ts';
 import {

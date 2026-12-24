@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { decodeMessage, type Envelope, encodeMessage } from '../../protocol/codec.ts';
+import { decodeMessage, encodeMessage } from '../../protocol/codec.ts';
+import type { Envelope } from '../../protocol/messages.ts';
 import {
   HEARTBEAT_INTERVAL,
   JOIN_RETRY,

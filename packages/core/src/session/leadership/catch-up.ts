@@ -5,12 +5,8 @@ import { LogPoint } from '../../domain/log-point.ts';
 import { isAmong, type ParticipantId } from '../../domain/participant-id.ts';
 import { Session } from '../../domain/session.ts';
 import type { Clock, TimerId } from '../../ports/clock.ts';
-import {
-  type EntriesBody,
-  fitsInMessage,
-  type LastEntryBody,
-  type Snapshot,
-} from '../../protocol/codec.ts';
+import { fitsInMessage } from '../../protocol/codec.ts';
+import type { EntriesBody, LastEntryBody, Snapshot } from '../../protocol/messages.ts';
 import { ELECTION_WAIT, ENTRIES_WAIT } from '../../protocol/constants.ts';
 import { type ActionPipeline, forkPointOf } from '../action-pipeline.ts';
 import type { MeshRunner } from '../mesh-runner.ts';

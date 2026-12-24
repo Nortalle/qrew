@@ -10,13 +10,8 @@ import type { Clock, TimerId } from '../ports/clock.ts';
 import type { Random } from '../ports/random.ts';
 import type { LinkId, Transport } from '../ports/transport.ts';
 import { toBase64Url } from '../protocol/base64url.ts';
-import {
-  decodeMessage,
-  type Envelope,
-  encodeMessage,
-  type HeartbeatBody,
-  type Message,
-} from '../protocol/codec.ts';
+import { decodeMessage, encodeMessage } from '../protocol/codec.ts';
+import type { Envelope, HeartbeatBody, Message } from '../protocol/messages.ts';
 import { Invalid } from '../protocol/connection-data.ts';
 import {
   HEARTBEAT_INTERVAL,

@@ -5,7 +5,7 @@ import type { ParticipantId } from '../../domain/participant-id.ts';
 import { Session } from '../../domain/session.ts';
 import type { Clock, TimerId } from '../../ports/clock.ts';
 import type { LinkId } from '../../ports/transport.ts';
-import type { JoinRequestBody, Snapshot } from '../../protocol/codec.ts';
+import type { JoinRequestBody, Snapshot } from '../../protocol/messages.ts';
 import { JOIN_RETRY, SILENCE_TIMEOUT } from '../../protocol/constants.ts';
 import { type ActionPipeline, forkPointOf } from '../action-pipeline.ts';
 import type { MeshRunner } from '../mesh-runner.ts';

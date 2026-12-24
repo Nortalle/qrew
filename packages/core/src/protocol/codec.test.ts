@@ -9,7 +9,7 @@ import { ParticipantId } from '../domain/participant-id.ts';
 import { Session } from '../domain/session.ts';
 import { SessionId } from '../domain/session-id.ts';
 import { toBase64Url } from './base64url.ts';
-import { decodeMessage, type Envelope, encodeMessage, fitsInMessage } from './codec.ts';
+import { decodeMessage, encodeMessage, fitsInMessage } from './codec.ts';
 import { encodeConnectionData, encodeRefusal, Impossible, Invalid } from './connection-data.ts';
 import {
   MAX_ACTION_SIZE,
@@ -18,6 +18,7 @@ import {
   PROTOCOL_VERSION,
 } from './constants.ts';
 import { CHROMIUM_ANSWER, CHROMIUM_OFFER } from './fixtures/playwright-descriptions.ts';
+import type { Envelope } from './messages.ts';
 import { decodeUtf8, encodeUtf8 } from './utf8.ts';
 
 const ANA = 'AQEBAQEBAQEBAQEBAQEBAQ';

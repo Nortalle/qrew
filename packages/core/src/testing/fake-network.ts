@@ -5,7 +5,7 @@ import type {
   Transport,
   TransportListener,
 } from '../ports/transport.ts';
-import type { Message } from '../protocol/codec.ts';
+import type { Message } from '../protocol/messages.ts';
 import { decodeUtf8 } from '../protocol/utf8.ts';
 import type { FakeClock } from './fake-clock.ts';
 

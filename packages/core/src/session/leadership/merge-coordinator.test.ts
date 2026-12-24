@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { EntryEpoch } from '../../domain/entry-epoch.ts';
-import type { Message } from '../../protocol/codec.ts';
+import type { Message } from '../../protocol/messages.ts';
 import {
   ELECTION_WAIT,
   HEARTBEAT_INTERVAL,

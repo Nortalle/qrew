@@ -3,7 +3,7 @@ import { Epoch } from '../domain/epoch.ts';
 import type { ParticipantId } from '../domain/participant-id.ts';
 import type { Replica } from '../domain/replica.ts';
 import type { LinkId } from '../ports/transport.ts';
-import type { Envelope, Snapshot } from '../protocol/codec.ts';
+import type { Envelope, Snapshot } from '../protocol/messages.ts';
 import { ActionPipeline } from './action-pipeline.ts';
 import type { AppAdapter } from './app-adapter.ts';
 import { HandshakeRunner } from './handshake-runner.ts';

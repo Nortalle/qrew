@@ -58,6 +58,60 @@ package "protocol (depends on domain)" {
     (no limits), or of an older build, is Invalid, which
     counts as no saved session (DR-10).
   end note
+  note top of Codec
+    Codec gathers the protocol's operations by role. Its files:
+    codec.ts (encodeMessage, decodeMessage, fitsInMessage, one
+    BodyCodec per message type), connection-data.ts and
+    replica-encoding.ts; messages.ts holds the types of the
+    messages (Envelope and the bodies).
+  end note
+  interface "BodyCodec<Body>" as BodyCodec {
+    + encode(body : Body) : unknown
+    + decode(body : JsonObject) : Body
+  }
+  note bottom of BodyCodec
+    One per message type, in codec.ts; Welcome and Snapshot share
+    one, so do Away, Back and Leave, and EpochAck, EntriesRequest
+    and ResyncRequest. decode checks every field and limit and
+    throws Refused at the first check that fails; the order of its
+    checks decides the reason.
+  end note
+  class Structures <<utility>> {
+    + {static} encodeEntry(entry : Entry) : unknown
+    + {static} readEntry(body : JsonObject) : Entry
+    + {static} encodeSnapshot(snapshot : Snapshot) : JsonObject
+    + {static} readSnapshot(body : JsonObject) : Snapshot
+    + {static} encodeGroupSummary(group : GroupSummary) : unknown
+    + {static} readGroupSummary(value : unknown) : GroupSummary
+    + {static} encodeEntryEpoch(entryEpoch : EntryEpoch) : EncodedEntryEpoch
+    + {static} encodeLastEntry(body : LastEntryBody) : JsonObject
+    + {static} readLastEntry(body : JsonObject) : LastEntryBody
+    + {static} readLastAction(value : unknown) : LogPoint [0..1]
+  }
+  note bottom of Structures
+    structures.ts: what several messages and the saved replica
+    share, entries, the snapshot, the group summary, entry
+    epochs and last entries.
+  end note
+  class JsonRead <<utility>> {
+    + {static} MAX_INTEGER : number = 2^31 - 1 {readOnly}
+    + {static} readRecord(value : unknown, what : string) : JsonObject
+    + {static} readList(value : unknown, what : string, min : number, max : number) : unknown[*]
+    + {static} readInteger(value : unknown, what : string, min : number, max : number) : number
+    + {static} readBoolean(value : unknown, what : string) : boolean
+    + {static} readIdentifier(value : unknown, what : string) : Uint8Array
+    + {static} readParticipant(value : unknown, what : string) : ParticipantId
+    + {static} readEpoch(value : unknown, what : string) : Epoch
+    + {static} readEntryEpoch(value : unknown, what : string) : EntryEpoch
+    + {static} readDisplayName(value : unknown, what : string) : DisplayName
+    + {static} readAppJson(value : unknown, what : string, max : number) : AppJson
+  }
+  note bottom of JsonRead
+    json-read.ts: each reader gives the value or throws Refused,
+    naming what; decodeMessage and decodeReplica turn Refused
+    into Invalid.
+  end note
+  class Refused <<exception>>
   class Invalid <<value object>>
   class Impossible <<value object>>
   enum UpdateSide {
@@ -198,6 +252,12 @@ EntriesBody -down-> "1..16" Entry : entries\n{ordered}
 GroupSummaryBody -down-> "1" GroupSummary : summary
 
 Codec .down.> Replica : encodes
+Codec "1" *-- "16" BodyCodec : one per message type >
+Codec ..> Structures
+Codec ..> JsonRead
+BodyCodec ..> Structures
+Structures ..> JsonRead
+JsonRead ..> Refused : throws
 ProtocolVersions -[hidden]down- ConnectionData
 Invalid -[hidden]right- Impossible
 Impossible -[hidden]right- UpdateSide

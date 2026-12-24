@@ -13,7 +13,7 @@ import type { TimerId } from '../ports/clock.ts';
 import type { SavedRecord } from '../ports/storage.ts';
 import type { LinkFailure, LinkId, TransportListener } from '../ports/transport.ts';
 import type { VisibilityListener } from '../ports/visibility.ts';
-import type { Envelope, Snapshot } from '../protocol/codec.ts';
+import type { Envelope, Snapshot } from '../protocol/messages.ts';
 import { LEAVE_GRACE } from '../protocol/constants.ts';
 import { Invalid } from '../protocol/connection-data.ts';
 import { decodeReplica, encodeReplica } from '../protocol/replica-encoding.ts';

@@ -11,7 +11,7 @@ import { isAmong, type ParticipantId, ParticipantMap } from '../../domain/partic
 import type { Replica } from '../../domain/replica.ts';
 import type { Session } from '../../domain/session.ts';
 import type { LinkId } from '../../ports/transport.ts';
-import type { EpochStartedBody } from '../../protocol/codec.ts';
+import type { EpochStartedBody } from '../../protocol/messages.ts';
 import type { AppAdapter } from '../app-adapter.ts';
 import type { MeshRunner } from '../mesh-runner.ts';
 import type { LeadershipHost, KeptBranchLinks, LeadershipPorts } from './parts.ts';

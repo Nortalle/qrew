@@ -3,7 +3,7 @@ import type { Epoch } from '../../domain/epoch.ts';
 import type { ParticipantId } from '../../domain/participant-id.ts';
 import type { Replica } from '../../domain/replica.ts';
 import type { Clock } from '../../ports/clock.ts';
-import type { EpochStartedBody } from '../../protocol/codec.ts';
+import type { EpochStartedBody } from '../../protocol/messages.ts';
 import type { ActionPipeline } from '../action-pipeline.ts';
 import type { AppAdapter } from '../app-adapter.ts';
 import type { MeshRunner } from '../mesh-runner.ts';
