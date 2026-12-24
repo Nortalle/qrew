@@ -154,7 +154,7 @@ Merge --> MergePhase
 class "Role" as Role <<union>> {
   Leader
   Follower
-  Candidate {skipped}
+  Candidate {skipped, awaited}
   CatchingUp {named, acks, source, givenUp}
 }
 

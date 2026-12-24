@@ -520,6 +520,13 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Session logic: the leadership runner's role and merge phase become
+  unions that carry their own data: a candidate's skipped participants and
+  awaited leader, a catching up's named members, acknowledgements, sources
+  given up and source; a merge's phase, undecided, keeping, kept by its own
+  leader, awaiting the merge Snapshot or in both summaries, with the kept
+  leader and the higher epoch; the merge's followers field, which no rule read, goes,
+  with no change of behaviour (to-be design, order of work, step 6).
 - Domain: the pure leadership and merge rules leave the leadership runner,
   each tested with tables of cases: `Branches.partner` and
   `Branches.decide`, which gives a `MergeOutcome`; `Leadership.rank`,

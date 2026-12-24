@@ -109,6 +109,7 @@ Where each field and private method of today's `LeadershipRunner` goes:
 | `role`                                                            | field    | Election                                                                                               | the Role union; CatchUp writes only inside CatchingUp                  |
 | `timer`                                                           | field    | Election (ELECTION_WAIT as a candidate) and CatchUp (ELECTION_WAIT for acknowledgements, ENTRIES_WAIT) | today one field with two meanings; leaving catching up stops CatchUp's |
 | `skipped`                                                         | field    | Election, in Role.Candidate                                                                            |                                                                        |
+| `awaited`                                                         | field    | Election, in Role.Candidate                                                                            | the first in rank awaited while the timer is ELECTION_WAIT             |
 | `gone`                                                            | field    | Election                                                                                               |                                                                        |
 | `leaving`                                                         | field    | Election                                                                                               |                                                                        |
 | `knownEpoch`                                                      | field    | Election                                                                                               | others raise it through raiseEpoch                                     |
@@ -204,7 +205,13 @@ only show where each will live.
 4. The message router.
 5. The pure leadership and merge rules in the domain. `History` waits for
    step 5g, whose rules L2 and L3 are its reason.
-6. Explicit states: `Role` and `MergePhase` as unions.
+6. Explicit states: `Role` and `MergePhase` as unions. Step 6 gives each
+   role its data, and gives the merge the phases that today's fields hold
+   (undecided, keeping, kept by its own leader, awaiting the merge Snapshot,
+   in both); no merge stays `undefined`, and the summaries, the partner and
+   the timer stay on the merge. The phases that carry those, and the ones
+   that tell a leader's, a returner's and a follower's undecided part
+   apart, come with `MergeCoordinator` at step 8.
 7. Checkpoint: measure the leadership runner again and decide its split.
 8. The leadership runner split, then its tests split the same way.
 9. The handshake runner split; `SessionLogic` wiring and view; the codec.

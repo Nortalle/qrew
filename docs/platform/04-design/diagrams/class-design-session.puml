@@ -628,14 +628,9 @@ package "session (application service)" {
   class LeadershipRunner {
     - role : Role
     - timer : TimerId [0..1]
-    - acks : Map<ParticipantId, LogPoint>
-    - skipped : ParticipantId[0..7]
     - gone : ParticipantId[0..7]
-    - named : ParticipantId[0..8]
-    - givenUp : ParticipantId[0..7]
     - leaving : ParticipantId[0..7]
     - knownEpoch : Epoch
-    - source : ParticipantId [0..1]
     - heldEpoch : Envelope [0..1]
     - heldEntries : Envelope[0..16] {ordered}
     - mergedIn : Map<ParticipantId, MergedIn>
@@ -804,25 +799,37 @@ package "session (application service)" {
     merging, as a leader with a merge under way, the
     decision and its catching up included (pairs).
   end note
-  enum Role {
+  class Role <<union>> {
     leader
     follower
-    candidate
-    catchingUp
+    candidate {skipped : ParticipantId[0..7], awaited : ParticipantId [0..1]}
+    catchingUp {named : ParticipantId[0..7], acks : Map<ParticipantId, LogPoint>, givenUp : ParticipantId[0..7], source : Acknowledgement [0..1]}
   }
+  note bottom of Role
+    One variant per role, with its own data. candidate:
+    the participants that the election skipped, kept
+    while it goes on, and the first in rank that it
+    awaits while timer is that ELECTION_WAIT.
+    catchingUp: the members its EpochStarted named until
+    the acknowledgements end, their acknowledgements, the
+    sources given up and the source it fetches from;
+    the catching up's operations take this variant.
+  end note
   class Merge {
     + summaries : GroupSummary[0..2]
     + partner : ParticipantId [0..1]
-    + followers : ParticipantId[0..8] {readOnly}
     + returner : RejoinAside [0..1] {readOnly}
     + view : GroupSummary [0..1] {readOnly}
     + returned : GroupSummary [0..1] {readOnly}
-    + keptLeader : ParticipantId [0..1]
-    + above : Epoch [0..1]
-    + inBoth : boolean [0..1]
-    + kept : boolean [0..1]
-    + keeping : Keeping [0..1]
+    + phase : MergePhase
     + timer : TimerId [0..1]
+  }
+  class MergePhase <<union>> {
+    undecided
+    keeping {keeping : Keeping}
+    keptByOwnLeader
+    awaitsSnapshot {keptLeader : ParticipantId, above : Epoch}
+    inBoth {keptLeader : ParticipantId, above : Epoch}
   }
   note bottom of Merge
     A merge under way on this device, one at a time
@@ -833,31 +840,24 @@ package "session (application service)" {
     summary's to and, on a leader, its Heartbeat's
     merging name until the merge ends or is dropped,
     the decision and the kept leader's catching up
-    included. followers: its own summary's members:
-    when it leads its group, itself and the connected
-    members it hears, in seniority order, without those
-    that follow another leader (the returner, a member
-    whose Heartbeat names another leader); as a
-    follower that returns, its view of its leader's
-    group: the members it hears following that leader
-    in its epoch, that leader and itself included.
-    returner: on the leader that a returning
+    included. returner: on the leader that a returning
     participant's JoinRequest reached, that request and
-    the link it came by. Once decided against its own
-    group: keptLeader, above, the higher of the two
-    epochs, and timer, JOIN_RETRY, after which it sends
-    the kept leader ResyncRequest, again after each such
-    wait (step 4). view: on a returner that still
+    the link it came by. view: on a returner that still
     follows a leader, its view of that group, which pairs
     with nothing; returned: on a member that comes back,
     the summary that its JoinRequest carries, the same
-    for a repeat; inBoth: in both summaries, no merge
-    Snapshot awaited; kept: decided for its own leader's
-    branch, its part ending at that leader's
-    EpochStarted; keeping: on the kept leader while it
-    catches up, what it numbers once caught up (own and
-    other summaries, the mergeAdmission, the merge's
-    epoch). RejoinAside and MergedIn: records of
+    for a repeat. phase: undecided; keeping, on the kept
+    leader while it catches up, what it numbers once
+    caught up (own and other summaries, the
+    mergeAdmission, the merge's epoch); keptByOwnLeader,
+    decided for its own leader's branch, its part ending
+    at that leader's EpochStarted; decided against its
+    own group, awaitsSnapshot, or inBoth when in both
+    summaries, no merge Snapshot awaited, each with
+    keptLeader and above, the higher of the two epochs;
+    then timer is JOIN_RETRY, after which it sends the
+    kept leader ResyncRequest, again after each such wait
+    (step 4). RejoinAside and MergedIn: records of
     two fields. RejoinAside: a JoinRequest's body and
     the link it came by. Beat, Outsiders and Keeping:
     records of the fields given above.
@@ -1393,6 +1393,8 @@ MeshRunner --> "1" MeshHost : host
 ActionPipeline --> "1" PipelineHost : host
 LeadershipRunner --> "1" LeadershipHost : host
 LeadershipRunner "1" *-- "0..1" Merge : merge >
+LeadershipRunner "1" *-- "1" Role : role >
+Merge "1" *-- "1" MergePhase : phase >
 StateListener ..> ViewState
 ViewState "1" *-- "0..8" ParticipantView : participants >
 ViewState "1" *-- "0..1" HandshakeView : handshake >
