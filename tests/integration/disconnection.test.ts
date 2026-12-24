@@ -1,4 +1,11 @@
-import { HEARTBEAT_INTERVAL, JOIN_RETRY, LINK_OPEN_TIMEOUT, SILENCE_TIMEOUT } from '@qrew/core';
+import {
+  HEARTBEAT_INTERVAL,
+  JOIN_RETRY,
+  LINK_OPEN_TIMEOUT,
+  MAX_HISTORY,
+  MAX_LOG,
+  SILENCE_TIMEOUT,
+} from '@qrew/core';
 import {
   appliedActions,
   codeOf,
@@ -309,6 +316,63 @@ describe('Disconnection and return', () => {
 });
 
 describe('Page reload', () => {
+  it('SC-25, K5: two devices, minimum 2, the one that does not lead reloads its page and comes back through a code 40 times, MAX_LOG + 6 actions numbered in one round: each return ends with one session, both connected, the app running, the history at most MAX_HISTORY and the log at most MAX_LOG on both, both bounds reached, the saved record resumable (P-LOG-05, P-LOG-03)', async () => {
+    const world = new FakeWorld();
+    const [first, second] = await testAppSession(world, 2, 2);
+    if (first === undefined || second === undefined) throw new Error('devices');
+    let devices = [first, second];
+    let longestLog = 0;
+    let longestHistory = 0;
+    for (let round = 1; round <= 40; round += 1) {
+      const leader = devices.find((member) => follows(member, member));
+      const other = devices.find((member) => member !== leader);
+      if (leader === undefined || other === undefined) throw new Error(`round ${round}: a leader`);
+      const actions = round === 10 ? MAX_LOG + 6 : 5;
+      for (let action = 0; action < actions; action += 1) {
+        leader.logic.proposeAction(`${round}.${action}`);
+      }
+      await world.settle();
+      const self = other.logic.replica?.self;
+      // The one that does not lead reloads: a leader's own reload is F4's (P-RESUME-04).
+      const back = reload(world, other, other.transport.name, 100 + round);
+      await back.logic.resumeAfterReload();
+      expect(back.logic.replica?.self).toEqual(self);
+      await comeBackLinked(world, back, leader);
+      await world.pass(2 * HEARTBEAT_INTERVAL);
+      devices = [leader, back];
+      for (const member of devices) {
+        const session = member.logic.replica?.session;
+        const where = `round ${round}, ${member.transport.name}`;
+        longestLog = Math.max(longestLog, session?.log.length ?? 0);
+        longestHistory = Math.max(longestHistory, session?.history.length ?? 0);
+        const names = listed(member).toSorted((one, two) =>
+          String(one[0]).localeCompare(String(two[0])),
+        );
+        expect({
+          where,
+          leader: session?.leader,
+          epoch: session?.epoch,
+          names,
+          started: session?.started,
+          logWithin: (session?.log.length ?? 0) <= MAX_LOG,
+          historyWithin: (session?.history.length ?? 0) <= MAX_HISTORY,
+        }).toEqual({
+          where,
+          leader: leader.logic.replica?.session.leader,
+          epoch: leader.logic.replica?.session.epoch,
+          names: [
+            ['Ana', true],
+            ['Ben', true],
+          ],
+          started: true,
+          logWithin: true,
+          historyWithin: true,
+        });
+      }
+    }
+    expect([longestLog, longestHistory]).toEqual([MAX_LOG, MAX_HISTORY]);
+  });
+
   it.each([
     ['at most 256', 0],
     ['more than 256', 257],

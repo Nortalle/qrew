@@ -94,14 +94,17 @@ export class Replica {
    * proposed on a state that the merge discards (SC-28). Otherwise, with
    * only membership entries after the fork point, discarded silently, or
    * none, its kept proposals follow the snapshot as after a resync (SC-24,
-   * SC-25, DR-03). The replica given is the one to keep, without record.
+   * SC-25, DR-03). A fork point before its base counts the action kept with
+   * the base after it as its own (P-DISCARD-05). The replica given is the
+   * one to keep, without record.
    */
   adoptAfterMerge(snapshot: Session, sender: Epoch, forkPoint: number): Adopted | EntryRefusal {
     if (sender.isOlderThan(this.session.epoch)) return 'olderEpoch';
     const actions = this.replaced(forkPoint).flatMap((entry) =>
       entry.kind === 'action' ? [entry.action] : [],
     );
-    const own = actions.some(({ proposer }) => proposer.equals(this.self));
+    const own =
+      actions.some(({ proposer }) => proposer.equals(this.self)) || this.droppedAction(forkPoint);
     if (own || (actions.length > 0 && this.proposals.length > 0)) {
       const events = [{ kind: 'actionsDiscarded', participant: this.self }] as const;
       const replica = new Replica(this.self, snapshot, this.nextCounter, []);
@@ -109,6 +112,17 @@ export class Replica {
     }
     const applied = { session: snapshot, events: [] };
     return { replica: this.record(applied), applied };
+  }
+
+  /**
+   * Whether the action kept with its base comes after the fork point, the
+   * fork point then before the base, since that action is never above it:
+   * it counts as a discarded action of its own, since the log no longer
+   * tells whose it was (P-DISCARD-05).
+   */
+  private droppedAction(forkPoint: number): boolean {
+    const { baseLastAction } = this.session;
+    return baseLastAction !== undefined && baseLastAction.n > forkPoint;
   }
 
   /** The entries of its log after the fork point, which a snapshot replaces. */

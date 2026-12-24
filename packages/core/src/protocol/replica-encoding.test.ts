@@ -1,3 +1,4 @@
+import { toBase64Url } from './base64url.ts';
 import { describe, expect, it } from 'vitest';
 import { AppLimits } from '../domain/app-limits.ts';
 import type { AppStep } from '../domain/app-step.ts';
@@ -9,7 +10,7 @@ import { LogPoint } from '../domain/log-point.ts';
 import { Participant } from '../domain/participant.ts';
 import { ParticipantId } from '../domain/participant-id.ts';
 import { Replica } from '../domain/replica.ts';
-import { Session } from '../domain/session.ts';
+import { MAX_HISTORY, MAX_LOG, Session } from '../domain/session.ts';
 import { SessionId } from '../domain/session-id.ts';
 import { Invalid } from './connection-data.ts';
 import { decodeReplica, encodeReplica } from './replica-encoding.ts';
@@ -91,6 +92,7 @@ describe('encodeReplica', () => {
       appState: { actions: [] },
       base: { n: 0, epoch: { epoch: 1, leader: 'AQEBAQEBAQEBAQEBAQEBAQ' } },
       baseLastAction: null,
+      baseLeft: [],
       log: [],
       nextCounter: 1,
       proposals: [],
@@ -203,5 +205,68 @@ describe('decodeReplica', () => {
   ])('DR-10: gives Invalid for a record with %s', (_, change) => {
     const record = { ...JSON.parse(encodeReplica(played().propose('a').propose('b'))), ...change };
     expect(decodeReplica(JSON.stringify(record), limits)).toBeInstanceOf(Invalid);
+  });
+});
+
+/** Ana's replica after `count` actions of hers, a new epoch of hers before each. */
+function long(count: number): Replica {
+  let session = replica(1).session;
+  for (let counter = 1; counter <= count; counter += 1) {
+    session = sessionOf(session.startEpoch(self, session.epoch));
+    session = sessionOf(session.number({ proposer: self, counter, payload: counter }, app));
+  }
+  return Replica.resume(self, session, count + 1, []);
+}
+
+describe('the saved record, bounded as the log and history (P-LOG-03, P-LOG-07)', () => {
+  it('SC-25, DR-03: a record with MAX_LOG entries and MAX_HISTORY starts decodes; one more entry, or one more start, fails', () => {
+    const record = JSON.parse(encodeReplica(long(100)));
+    expect(record.log).toHaveLength(MAX_LOG);
+    expect(record.history).toHaveLength(MAX_HISTORY);
+    expect(decodeReplica(JSON.stringify(record), limits)).not.toBeInstanceOf(Invalid);
+    const [first] = record.log;
+    const longer = {
+      ...record,
+      base: { n: first.n - 2, epoch: first.previous },
+      log: [{ ...first, n: first.n - 1 }, ...record.log],
+    };
+    const refused = decodeReplica(JSON.stringify(longer), limits);
+    expect(refused instanceof Invalid ? refused.reason : 'decoded').toContain(
+      'log: not a list of 0 to 64',
+    );
+    const wider = { ...record, history: [record.history[0], ...record.history] };
+    const cut = decodeReplica(JSON.stringify(wider), limits);
+    expect(cut instanceof Invalid ? cut.reason : 'decoded').toContain(
+      'history: not a list of 0 to 65',
+    );
+  });
+
+  it('SC-28: keeps the members that left kept with the base, which the summary`s `left` gives (P-LOG-07)', () => {
+    let session = replica(1).session;
+    session = sessionOf(session.admit(ben, DisplayName.of('Ben'), false, app));
+    session = sessionOf(session.remove(ben, app));
+    for (let counter = 1; counter <= MAX_LOG; counter += 1) {
+      session = sessionOf(session.number({ proposer: self, counter, payload: counter }, app));
+    }
+    const kept = Replica.resume(self, session, MAX_LOG + 1, []);
+    expect(JSON.parse(encodeReplica(kept)).baseLeft).toEqual(['AwMDAwMDAwMDAwMDAwMDAw']);
+    const again = decoded(encodeReplica(kept));
+    expect(again.session.baseLeft).toEqual([ben]);
+    expect(again.session.summary([self]).left).toEqual([ben]);
+  });
+
+  it('DR-10: refuses a record without `baseLeft`, or with more than MAX_PARTICIPANTS of them, and keeps their order', () => {
+    const record = JSON.parse(encodeReplica(replica(1)));
+    const ids = [4, 5, 6, 7, 8, 9, 10, 11, 12].map((fill) =>
+      toBase64Url(new Uint8Array(16).fill(fill)),
+    );
+    const { baseLeft: _dropped, ...without } = record;
+    expect(decodeReplica(JSON.stringify(without), limits)).toBeInstanceOf(Invalid);
+    const tooMany = decodeReplica(JSON.stringify({ ...record, baseLeft: ids }), limits);
+    expect(tooMany instanceof Invalid ? tooMany.reason : 'decoded').toContain('baseLeft');
+    const eight = ids.slice(0, 8).toReversed();
+    const kept = decodeReplica(JSON.stringify({ ...record, baseLeft: eight }), limits);
+    if (kept instanceof Invalid) throw new Error(kept.reason);
+    expect(JSON.parse(encodeReplica(kept)).baseLeft).toEqual(eight);
   });
 });

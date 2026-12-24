@@ -520,6 +520,19 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Session: the log keeps at most `MAX_LOG` (64) entries after its base and
+  the epoch history its latest `MAX_HISTORY` (65) starts, so a long session
+  stays bounded in memory, in its messages and in the saved record; the
+  departures and the last action dropped from the log stay with the base,
+  for the group summary's `left` and the merge's discarded actions, and the
+  fork point is found on histories that start at different points (step 5g,
+  F1, P-LOG-05 to P-LOG-07, P-FORK-04, P-DISCARD-05).
+- Merge: when the fork point comes before a device's base, the last action
+  kept with its base counts as one of its own discarded actions, so it may be
+  told "actions discarded" when another participant's action was replaced
+  (P-DISCARD-05, an accepted over-count).
+- Saved record: it now holds `baseLeft`; a record saved by an older build is
+  refused and counts as no saved session (DR-10).
 - Message protocol: the step 5g rules from the review of the liveness rules
   (L1 to L9) and of the to-be design (F5, as-is F06 and F07), before their
   code: a summary taken from a leader that a member names (P-PAIR-12,

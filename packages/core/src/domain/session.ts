@@ -1,6 +1,6 @@
 import type { Action } from './action.ts';
 import type { AppJson } from './app-json.ts';
-import type { AppLimits } from './app-limits.ts';
+import { AppLimits } from './app-limits.ts';
 import type { AppStep } from './app-step.ts';
 import type { Applied, DomainEvent, EntryRefusal, Refusal } from './applied.ts';
 import type { DisplayName } from './display-name.ts';
@@ -39,10 +39,22 @@ export interface SessionParts {
    * lastAction; none for a new session (message protocol, Snapshot, DR-15).
    */
   readonly baseLastAction?: LogPoint;
+  /**
+   * The members whose participant-left entry was dropped from the log since
+   * the last snapshot adopted, the latest MAX_PARTICIPANTS at most, oldest
+   * first; none for a session from a snapshot (message protocol, P-LOG-07).
+   */
+  readonly baseLeft?: readonly ParticipantId[];
 }
 
 /** The most entries that one Entries message carries (message protocol, Messages). */
 export const ENTRIES_PAGE = 16;
+
+/** The most entries that a device keeps after its log's base (message protocol, Constants, P-LOG-05). */
+export const MAX_LOG = 64;
+
+/** The most starts that an epoch history keeps, its latest (message protocol, Constants, P-LOG-05). */
+export const MAX_HISTORY = MAX_LOG + 1;
 
 /** The session aggregate. Every command returns a new Session; nothing changes in place. */
 export class Session {
@@ -99,6 +111,11 @@ export class Session {
     return this.parts.baseLastAction;
   }
 
+  /** The members that left whose entries the log no longer holds (P-LOG-07). */
+  get baseLeft(): readonly ParticipantId[] {
+    return this.parts.baseLeft ?? [];
+  }
+
   /**
    * The last action entry of the log, else the base's baseLastAction: the
    * group summary's lastAction (D-15) and the one that a snapshot of this
@@ -115,12 +132,19 @@ export class Session {
    * seniority order, each with its display name and realAddress; the
    * partner of the merge it is sent for, if any; its epoch, leader, last
    * sequence number, epoch history and lastAction, and the members that
-   * left in its log (message protocol, Group summary).
+   * left: the latest MAX_PARTICIPANTS departures, those of its log first,
+   * then those kept with its base, the latest first (message protocol,
+   * Group summary, P-LOG-07).
    */
   summary(members: readonly ParticipantId[], to?: ParticipantId): GroupSummary {
-    const left = this.log.flatMap((entry) =>
+    const logged = this.log.flatMap((entry) =>
       entry.kind === 'participantLeft' ? [entry.subject] : [],
     );
+    // A participant leaves at most once: it joins again with a new identifier (DR-16, SC-29).
+    const left = [
+      ...logged.slice(-AppLimits.MAX_PARTICIPANTS),
+      ...this.baseLeft.toReversed(),
+    ].slice(0, AppLimits.MAX_PARTICIPANTS);
     const { lastAction } = this;
     return {
       members: this.members.flatMap(({ id, displayName, realAddress }) =>
@@ -420,24 +444,46 @@ export class Session {
     );
   }
 
-  /** The session once the entry is applied, the last one of its log. */
+  /**
+   * The session once the entry is applied, the last one of its log. A log
+   * longer than MAX_LOG drops its oldest entry into the base: its point
+   * becomes the base, an action its baseLastAction, a participant-left its
+   * subject kept with the base; the history keeps its latest MAX_HISTORY
+   * starts (message protocol, P-LOG-05, P-LOG-07).
+   */
   private withEntry(entry: Entry, app: AppStep): Applied {
     const { history } = this.parts;
     const { entryEpoch } = entry;
     const applied = this.change(entry, app);
-    const session = new Session(
-      {
-        ...this.parts,
-        ...applied.parts,
-        last: new LogPoint(entry.n, entryEpoch),
-        history: history.some((start) => start.entryEpoch.equals(entryEpoch))
-          ? history
-          : [...history, { entryEpoch, from: entry.n }],
-      },
-      [...this.log, entry],
-      this.base,
-    );
+    const started = history.some((start) => start.entryEpoch.equals(entryEpoch))
+      ? history
+      : [...history, { entryEpoch, from: entry.n }];
+    const parts: SessionParts = {
+      ...this.parts,
+      ...applied.parts,
+      last: new LogPoint(entry.n, entryEpoch),
+      history: started.slice(-MAX_HISTORY),
+    };
+    const log = [...this.log, entry];
+    const [dropped] = log;
+    const session =
+      log.length > MAX_LOG && dropped !== undefined
+        ? new Session(
+            Session.droppedInto(parts, dropped),
+            log.slice(1),
+            new LogPoint(dropped.n, dropped.entryEpoch),
+          )
+        : new Session(parts, log, this.base);
     return { session, entry, events: [applied.event] };
+  }
+
+  /** What the base keeps of an entry dropped from the log (P-LOG-05, P-LOG-07). */
+  private static droppedInto(parts: SessionParts, dropped: Entry): SessionParts {
+    const point = new LogPoint(dropped.n, dropped.entryEpoch);
+    if (dropped.kind === 'action') return { ...parts, baseLastAction: point };
+    if (dropped.kind !== 'participantLeft') return parts;
+    const baseLeft = [...(parts.baseLeft ?? []), dropped.subject];
+    return { ...parts, baseLeft: baseLeft.slice(-AppLimits.MAX_PARTICIPANTS) };
   }
 
   /**

@@ -1,9 +1,9 @@
 import type { Action } from '../domain/action.ts';
-import type { AppLimits } from '../domain/app-limits.ts';
+import { AppLimits } from '../domain/app-limits.ts';
 import type { Entry } from '../domain/entry.ts';
 import { LogPoint } from '../domain/log-point.ts';
 import { Replica } from '../domain/replica.ts';
-import { Session } from '../domain/session.ts';
+import { MAX_LOG, Session } from '../domain/session.ts';
 import { toBase64Url } from './base64url.ts';
 import { Invalid } from './connection-data.ts';
 import { MAX_ACTION_SIZE } from './constants.ts';
@@ -31,8 +31,9 @@ const encodePoint = ({ n, entryEpoch }: LogPoint) => ({ n, epoch: encodeEntryEpo
 
 /**
  * The replica as the Storage port saves it, as JSON: the snapshot's fields
- * (message protocol, Snapshot), its base and the base's last action, the
- * log after the base, the participant's own identifier (DR-16), its next
+ * (message protocol, Snapshot), its base, the base's last action and the
+ * members that left kept with it (P-LOG-07), the log of at most MAX_LOG
+ * entries after the base, the participant's own identifier (DR-16), its next
  * proposal counter and its proposals not numbered yet, in order (DR-03).
  * Identifiers are base64url.
  */
@@ -45,6 +46,8 @@ export function encodeReplica(replica: Replica): string {
     base: encodePoint(base),
     // The last action up to the base, which a log starting at a snapshot base cannot give (DR-15).
     baseLastAction: baseLastAction === undefined ? null : encodePoint(baseLastAction),
+    // The members whose participant-left entries the log dropped (P-LOG-07).
+    baseLeft: session.baseLeft.map((member) => toBase64Url(member.bytes)),
     log: log.map(encodeEntry),
     nextCounter,
     proposals: proposals.map(({ counter, payload }) => ({ counter, action: payload })),
@@ -80,13 +83,21 @@ function readReplica(
   const own = parts.members.find(({ id }) => id.equals(self));
   if (own === undefined) throw new Refused('a participant that is not a member');
   const base = readPoint(record.base, 'base', 0);
-  const log = readList(record.log, 'log', 0, MAX_INTEGER).map((item) =>
+  const log = readList(record.log, 'log', 0, MAX_LOG).map((item) =>
     readEntry(readRecord(item, 'an entry')),
   );
   checkLog(base, log, parts.last);
   const baseLastAction = readLastAction(record.baseLastAction);
+  const baseLeft = readList(record.baseLeft, 'baseLeft', 0, AppLimits.MAX_PARTICIPANTS).map(
+    (member) => readParticipant(member, 'a member that left'),
+  );
   const session = Session.restore(
-    { ...parts, limits, ...(baseLastAction === undefined ? {} : { baseLastAction }) },
+    {
+      ...parts,
+      limits,
+      ...(baseLastAction === undefined ? {} : { baseLastAction }),
+      ...(baseLeft.length === 0 ? {} : { baseLeft }),
+    },
     log,
     base,
   );

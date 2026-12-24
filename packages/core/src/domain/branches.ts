@@ -23,6 +23,10 @@ export type MergeOutcome = { readonly above: Epoch } & (
   | { readonly kind: 'inBoth'; readonly keptLeader: ParticipantId }
 );
 
+/** The entry epoch of entry n that the history gives, none before its first start. */
+const epochAt = (history: readonly EpochStart[], n: number) =>
+  history.findLast(({ from }) => from <= n)?.entryEpoch;
+
 export const Branches = {
   /**
    * The branch that two groups keep when they are linked again (D-15): the
@@ -91,7 +95,10 @@ export const Branches = {
    * is the number before the first entry epoch that the two histories do
    * not share, the earlier one where each starts a different one, and no
    * more than either log's last: the shorter log's last when both end in
-   * the same entry epoch; 0 when they share none.
+   * the same entry epoch; 0 when no number that both cover has the same
+   * entry epoch. Each history keeps its latest MAX_HISTORY starts, so the
+   * two may start at different numbers: a number counts only where both
+   * cover it (P-FORK-04).
    */
   forkPoint(
     a: readonly EpochStart[],
@@ -99,18 +106,14 @@ export const Branches = {
     b: readonly EpochStart[],
     bLast: number,
   ): number {
-    const shared = a.findIndex((start, at) => {
-      const other = b[at];
-      return (
-        other === undefined ||
-        !start.entryEpoch.equals(other.entryEpoch) ||
-        start.from !== other.from
-      );
-    });
-    const common = shared === -1 ? a.length : shared;
-    if (common === 0) return 0;
-    const nextFrom = (history: readonly EpochStart[]) =>
-      history[common]?.from ?? Number.POSITIVE_INFINITY;
-    return Math.min(nextFrom(a) - 1, nextFrom(b) - 1, aLast, bLast);
+    const last = Math.min(aLast, bLast);
+    const shared = (n: number) => {
+      const own = epochAt(a, n);
+      const other = epochAt(b, n);
+      return own !== undefined && other !== undefined && own.equals(other);
+    };
+    // The entry epochs at n change only after a start, so the last shared number is a start's from - 1, or the last.
+    const ends = [...a, ...b].map(({ from }) => from - 1);
+    return Math.max(0, ...[...ends, last].filter((n) => n >= 1 && n <= last && shared(n)));
   },
 };

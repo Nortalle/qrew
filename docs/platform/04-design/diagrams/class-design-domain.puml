@@ -16,6 +16,7 @@ package "domain (depends on nothing)" {
     + leader : ParticipantId {readOnly}
     + base : LogPoint {readOnly}
     + baseLastAction : LogPoint [0..1] {readOnly}
+    + baseLeft : ParticipantId [0..8] {readOnly}
     + /lastAction : LogPoint [0..1]
     + /last : LogPoint
     + appState : AppJson [0..1] {readOnly}
@@ -54,18 +55,21 @@ package "domain (depends on nothing)" {
   note bottom of Session
     log: the entries applied since base, oldest first, at most
     MAX_LOG (64); base is the last entry of the last snapshot (Welcome
-    or Snapshot), or n = 0 for a new session, or the last entry that
-    applyEntry dropped from the log, the oldest, past MAX_LOG (message
-    protocol, Log and history bounds). /last: the last entry of the log, else base.
+    or Snapshot), or n = 0 for a new session, or the last entry dropped
+    from the log, the oldest, past MAX_LOG, whether applied or numbered
+    (P-LOG-05). /last: the last entry of the log, else base.
     baseLastAction: the last action entry up to base, kept from the
     snapshot's lastAction, none for a new session; /lastAction: the
     last action entry of the log, else baseLastAction: summary's
     lastAction (D-15) and the one that a snapshot of it carries.
     history: taken from the snapshot, then one EpochStart for each
-    epoch that numbers an entry; only the starts from base's entry
-    epoch on are kept, at most MAX_HISTORY (MAX_LOG + 1, 65), the
-    older ones dropped as base moves. A dropped action entry becomes
-    baseLastAction. /started: appState is present.
+    epoch that numbers an entry; its latest MAX_HISTORY (MAX_LOG + 1,
+    65) starts are kept, the oldest dropped past that count, so it
+    reaches back before base (P-LOG-05). A dropped action entry becomes
+    baseLastAction; a dropped participant-left entry's subject goes to
+    baseLeft, its latest 8, none from a snapshot (P-LOG-06, P-LOG-07);
+    summary's left: the log's departures, then baseLeft's, latest first,
+    at most 8. /started: appState is present.
     create starts the app when limits.min is 1 (SC-01, SC-02);
     admit, and applyEntry of a participantJoined entry on a
     follower, start it when the minimum is first reached (SC-03).
@@ -146,8 +150,9 @@ package "domain (depends on nothing)" {
     pending's, and refuses an older epoch's (SC-20); with
     the reason paused it keeps pending (DR-17, slice 5).
     adoptAfterMerge gives actionsDiscarded when the log
-    holds an own action after forkPoint, or holds an action
-    entry after it while proposals are kept, and then
+    holds an own action after forkPoint, or the session's
+    baseLastAction is after it (P-DISCARD-05), or the log holds
+    an action entry after it while proposals are kept, and then
     drops them all in the replica that it gives (Adopted:
     that replica and the Applied, its proposals already
     settled, so that the caller keeps it without record)

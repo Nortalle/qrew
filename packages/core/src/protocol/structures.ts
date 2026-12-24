@@ -4,6 +4,7 @@ import { EntryEpoch } from '../domain/entry-epoch.ts';
 import type { GroupMember, GroupSummary } from '../domain/group-summary.ts';
 import { LogPoint } from '../domain/log-point.ts';
 import { Participant } from '../domain/participant.ts';
+import { MAX_HISTORY } from '../domain/session.ts';
 import { SessionId } from '../domain/session-id.ts';
 import { toBase64Url } from './base64url.ts';
 import { MAX_ACTION_SIZE, MAX_APP_STATE_SIZE } from './constants.ts';
@@ -25,7 +26,6 @@ import {
 import type { LastEntryBody, Snapshot } from './messages.ts';
 
 const MAX_APP_ID = 64;
-const MAX_HISTORY = 16;
 
 export function encodeLastEntry({ lastSequence, lastEntryEpoch }: LastEntryBody): {
   lastSequence: number;

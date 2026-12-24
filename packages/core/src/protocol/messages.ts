@@ -10,7 +10,7 @@ import type { SessionParts } from '../domain/session.ts';
 import type { SessionId } from '../domain/session-id.ts';
 
 /** A session as Welcome and Snapshot carry it; the receiver's own app gives the limits. */
-export type Snapshot = Omit<SessionParts, 'limits' | 'baseLastAction'> & {
+export type Snapshot = Omit<SessionParts, 'limits' | 'baseLastAction' | 'baseLeft'> & {
   /** The sender's last action entry up to its last entry, none if it knows of none (DR-15). */
   readonly lastAction?: LogPoint | undefined;
 };

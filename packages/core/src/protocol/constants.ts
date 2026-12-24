@@ -19,3 +19,6 @@ export const LINK_OPEN_TIMEOUT = 15_000;
 export const JOIN_RETRY = 5000;
 /** How long a leaving device keeps its links open after sending Leave (SC-29). */
 export const LEAVE_GRACE = 1000;
+
+/** The log's and the epoch history's bounds, which the domain applies (message protocol, Constants, P-LOG-05). */
+export { MAX_HISTORY, MAX_LOG } from '../domain/session.ts';

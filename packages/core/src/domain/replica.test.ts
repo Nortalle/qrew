@@ -4,6 +4,7 @@ import type { AppStep } from './app-step.ts';
 import type { Applied, Refusal } from './applied.ts';
 import { DisplayName } from './display-name.ts';
 import { Epoch } from './epoch.ts';
+import { LogPoint } from './log-point.ts';
 import { Participant } from './participant.ts';
 import { ParticipantId } from './participant-id.ts';
 import { Replica } from './replica.ts';
@@ -279,6 +280,73 @@ describe('Replica, after a merge', () => {
     const same = nothing.adoptAfterMerge(snapshot, snapshot.epoch, 1);
     if (typeof same === 'string') return fail('a snapshot adopted');
     expect(kept(same.replica)).toEqual([2]);
+    return undefined;
+  });
+});
+
+describe('Replica, after a merge, with a log that keeps its latest entries (P-FORK-04, P-DISCARD-05)', () => {
+  it('SC-28: `adoptAfterMerge` with a fork point of 0 counts every entry of the log as replaced', () => {
+    const { leader } = bensReplica();
+    const snapshot = numbered(leader, ana, 2).session;
+    const own = bensLogWith((session) => numbered(session, ben, 1), []);
+    const adopted = own.adoptAfterMerge(snapshot, snapshot.epoch, 0);
+    if (typeof adopted === 'string') return fail(`a snapshot adopted, not ${adopted}`);
+    expect(adopted.applied.events).toEqual([{ kind: 'actionsDiscarded', participant: ben }]);
+    return undefined;
+  });
+
+  it('SC-28: a log whose own history starts after the fork loses nothing it did not number after it: membership entries only, at a fork point of 0', () => {
+    const { leader } = bensReplica();
+    const snapshot = numbered(leader, ana, 2).session;
+    const membership = bensLogWith((session) => session.disconnect(ana, app), [1]);
+    const adopted = membership.adoptAfterMerge(snapshot, snapshot.epoch, 0);
+    if (typeof adopted === 'string') return fail(`a snapshot adopted, not ${adopted}`);
+    expect(adopted.applied.events).toEqual([]);
+    expect(kept(adopted.replica)).toEqual([1]);
+    return undefined;
+  });
+
+  it.each([
+    ['one below the action kept with the base', 4, true],
+    ['before the action kept with the base', 3, true],
+    ['at the action kept with the base', 5, false],
+    ['at the base', 6, false],
+  ] as const)(
+    'SC-28: a fork point %s: the action kept there counts as a discarded one of its own, %s (P-DISCARD-05)',
+    (_case, forkPoint, discarded) => {
+      const { leader } = bensReplica();
+      let played = leader;
+      for (let counter = 1; counter <= 5; counter += 1)
+        played = numbered(played, ana, counter).session;
+      const { id, appId, limits, epoch, members, last, history, appState } = played;
+      const baseLastAction = new LogPoint(5, last.entryEpoch);
+      const parts = { id, appId, limits, epoch, leader: ana, members, last, history, appState };
+      const restored = Session.restore({ ...parts, baseLastAction });
+      const snapshot = numbered(leader, ana, 1).session;
+      const adopted = Replica.welcome(ben, restored).adoptAfterMerge(
+        snapshot,
+        snapshot.epoch,
+        forkPoint,
+      );
+      if (typeof adopted === 'string') return fail(`a snapshot adopted, not ${adopted}`);
+      expect(adopted.applied.events.length > 0).toBe(discarded);
+      return undefined;
+    },
+  );
+
+  it('SC-28: a fork point before a base that keeps no action counts nothing as discarded, and a proposal kept is kept (P-DISCARD-05)', () => {
+    const { leader } = bensReplica();
+    const { id, appId, limits, epoch, members, last, history, appState } = leader;
+    const parts = { id, appId, limits, epoch, leader: ana, members, last, history, appState };
+    const restored = Session.restore(parts);
+    expect(restored.baseLastAction).toBeUndefined();
+    expect(restored.base.n).toBeGreaterThan(0);
+    const snapshot = numbered(leader, ana, 1).session;
+    const replica = Replica.welcome(ben, restored).propose(7);
+    const adopted = replica.adoptAfterMerge(snapshot, snapshot.epoch, 0);
+    if (typeof adopted === 'string') return fail(`a snapshot adopted, not ${adopted}`);
+    expect(adopted.applied.events).toEqual([]);
+    expect(kept(adopted.replica)).toEqual([1]);
     return undefined;
   });
 });

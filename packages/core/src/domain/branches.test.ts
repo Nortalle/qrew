@@ -265,3 +265,34 @@ describe('SC-28: Branches.decide', () => {
     });
   });
 });
+
+describe('Branches.forkPoint on histories that keep their latest starts (P-FORK-04)', () => {
+  const bens = [start(1, ana, 1), start(2, ben, 4), start(3, ben, 9), start(4, ben, 12)];
+  const chloes = [start(1, ana, 1), start(2, ben, 4), start(3, chloe, 7)];
+
+  it('SC-28, DR-15: finds the fork where both cover it, the same as on whole histories, whatever start each was cut at', () => {
+    expect(Branches.forkPoint(bens, 14, chloes, 8)).toBe(6);
+    expect(Branches.forkPoint(bens.slice(1), 14, chloes, 8)).toBe(6);
+    expect(Branches.forkPoint(bens, 14, chloes.slice(1), 8)).toBe(6);
+    expect(Branches.forkPoint(chloes.slice(1), 8, bens.slice(1), 14)).toBe(6);
+    expect(Branches.forkPoint(bens.slice(1), 14, bens.slice(2), 12)).toBe(12);
+  });
+
+  it('SC-28, DR-15: is 0 when no number that both cover has the same entry epoch', () => {
+    expect(Branches.forkPoint(bens.slice(2), 14, chloes, 8)).toBe(0);
+    expect(Branches.forkPoint(chloes, 8, bens.slice(2), 14)).toBe(0);
+    expect(Branches.forkPoint(bens.slice(3), 14, bens.slice(0, 2), 6)).toBe(0);
+  });
+
+  it('SC-28, DR-15: is 0 when both histories are cut and share no start, and 1 when they part after the first entry', () => {
+    expect(Branches.forkPoint(bens.slice(3), 14, chloes.slice(2), 8)).toBe(0);
+    expect(
+      Branches.forkPoint(
+        [start(1, ana, 1), start(2, ben, 2)],
+        3,
+        [start(1, ana, 1), start(2, chloe, 2)],
+        4,
+      ),
+    ).toBe(1);
+  });
+});

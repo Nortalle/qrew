@@ -49,7 +49,8 @@ package "protocol (depends on domain)" {
     The limits of the domain come from AppLimits.MAX_PARTICIPANTS
     and DisplayName.MAX_LENGTH.
     encodeReplica gives the JSON that the Storage port saves: the
-    snapshot fields, baseLastAction with base, the log, self,
+    snapshot fields, baseLastAction and baseLeft with base, the log
+    (at most MAX_LOG entries), self,
     nextCounter and the proposals
     not numbered yet, in order. decodeReplica checks it as
     decodeMessage does, the session under limitsOf(appId),
@@ -230,6 +231,8 @@ package "protocol (depends on domain)" {
     + {static} MAX_MESSAGE_SIZE = 64 KiB
     + {static} MAX_ACTION_SIZE = 4 KiB
     + {static} MAX_APP_STATE_SIZE = 32 KiB
+    + {static} MAX_LOG = 64 (from the domain)
+    + {static} MAX_HISTORY = 65 (from the domain)
   }
 }
 

@@ -46,6 +46,8 @@ export {
   JOIN_RETRY,
   LEAVE_GRACE,
   LINK_OPEN_TIMEOUT,
+  MAX_HISTORY,
+  MAX_LOG,
   SILENCE_TIMEOUT,
 } from './protocol/constants.ts';
 export type { Ports } from './session/ports.ts';

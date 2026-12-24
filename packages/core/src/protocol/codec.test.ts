@@ -6,7 +6,7 @@ import { EntryEpoch } from '../domain/entry-epoch.ts';
 import { Epoch } from '../domain/epoch.ts';
 import { Participant } from '../domain/participant.ts';
 import { ParticipantId } from '../domain/participant-id.ts';
-import { Session } from '../domain/session.ts';
+import { MAX_HISTORY, Session } from '../domain/session.ts';
 import { SessionId } from '../domain/session-id.ts';
 import { toBase64Url } from './base64url.ts';
 import { decodeMessage, encodeMessage, fitsInMessage } from './codec.ts';
@@ -626,6 +626,16 @@ const members = (count: number) => [
 const history = (count: number) =>
   Array.from({ length: count }, (_, index) => ({ epoch: index + 1, leader: ANA, from: index + 1 }));
 
+/** A group summary of Ana's alone, whose history the limits change. */
+const LIMIT_GROUP = {
+  members: [{ participant: ANA, displayName: 'Ana', realAddress: false }],
+  epoch: 1,
+  leader: ANA,
+  lastSequence: 4,
+  history: [],
+  left: [],
+};
+
 /** What is limited, its limit, and a message that holds the given amount of it. */
 const LIMITS: readonly [string, number, (amount: number) => unknown][] = [
   [
@@ -686,9 +696,18 @@ const LIMITS: readonly [string, number, (amount: number) => unknown][] = [
       ),
   ],
   [
-    'a history of more than 16 epochs',
-    16,
+    'a history of more than MAX_HISTORY epochs (P-LOG-05)',
+    MAX_HISTORY,
     (count) => changed(WELCOME, 'body.history', history(count)),
+  ],
+  [
+    'a group summary history of more than MAX_HISTORY epochs (P-LOG-05)',
+    MAX_HISTORY,
+    (count) => ({
+      ...ENVELOPE,
+      t: 'GroupSummary',
+      body: { ...LIMIT_GROUP, history: history(count) },
+    }),
   ],
   [
     'an app id above 64 characters',

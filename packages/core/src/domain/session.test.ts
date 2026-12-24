@@ -9,7 +9,7 @@ import { Epoch } from './epoch.ts';
 import { LogPoint } from './log-point.ts';
 import { Participant } from './participant.ts';
 import { ParticipantId } from './participant-id.ts';
-import { Session } from './session.ts';
+import { MAX_HISTORY, MAX_LOG, Session } from './session.ts';
 import { SessionId } from './session-id.ts';
 
 const ana = new Participant(
@@ -848,5 +848,113 @@ describe('Session.summary', () => {
     expect(summary.leader.compare(ana.id)).toBe(0);
     expect(summary.history).toEqual(session.history);
     expect(summary.left.map((id) => id.compare(chloe))).toEqual([0]);
+  });
+});
+
+/** Ana's session after `count` actions of hers, a new epoch of hers every `perEpoch` actions. */
+function played(count: number, perEpoch: number): Session {
+  let session = created(1, 8, listApp);
+  for (let counter = 1; counter <= count; counter += 1) {
+    if (counter > 1 && (counter - 1) % perEpoch === 0) {
+      session = session.startEpoch(ana.id, session.epoch).session;
+    }
+    session = numbered(session, action(ana.id, counter, counter)).session;
+  }
+  return session;
+}
+
+const departed = (index: number) => new ParticipantId(new Uint8Array(16).fill(20 + index));
+
+/** Ana's session where `count` members joined and left one after the other, then `after` actions of hers. */
+function leftThenPlayed(count: number, after: number): Session {
+  let session = created(1, 8, listApp);
+  for (let index = 0; index < count; index += 1) {
+    session = admitted(session, departed(index), name(`Member ${index}`), listApp).session;
+    session = session.remove(departed(index), listApp).session;
+  }
+  for (let counter = 1; counter <= after; counter += 1) {
+    session = numbered(session, action(ana.id, counter, counter)).session;
+  }
+  return session;
+}
+
+describe('the bounded log and history (P-LOG-05, P-LOG-07)', () => {
+  it('SC-25, DR-03: an entry that makes the log longer than MAX_LOG drops the oldest into the base, an action becoming `baseLastAction`; the history keeps its latest MAX_HISTORY starts, with 200 entries in 100 epochs (P-LOG-05)', () => {
+    const session = played(200, 2);
+    expect(session.log).toHaveLength(MAX_LOG);
+    expect(session.log[0]?.n).toBe(200 - MAX_LOG + 1);
+    expect(session.base.n).toBe(200 - MAX_LOG);
+    expect(session.baseLastAction).toEqual(session.base);
+    expect(session.history).toHaveLength(MAX_HISTORY);
+    expect(session.history.at(-1)?.entryEpoch.epoch.number).toBe(100);
+    expect(session.history[0]?.from).toBe(2 * (100 - MAX_HISTORY) + 1);
+    expect(session.history[0]?.from).toBeLessThan(session.base.n);
+  });
+
+  it('SC-28: `holds` is false before the base and true at it; `entriesAfter` a point before the base gives none, at it the next page (P-LOG-04)', () => {
+    const session = played(100, 10);
+    const before = session.base.n - 1;
+    const entryEpoch = session.history.findLast(({ from }) => from <= before)?.entryEpoch;
+    expect(session.holds(session.base)).toBe(true);
+    expect(session.holds(new LogPoint(before, entryEpoch ?? fail('an entry epoch')))).toBe(false);
+    expect(session.entriesAfter(before)).toEqual([]);
+    expect(session.entriesAfter(session.base.n)[0]?.n).toBe(session.base.n + 1);
+  });
+
+  it('SC-28, SC-26: a participant-left entry dropped from the log is kept with the base and still in the summary`s `left` (P-LOG-07)', () => {
+    const session = leftThenPlayed(1, MAX_LOG);
+    expect(session.log.some(({ kind }) => kind === 'participantLeft')).toBe(false);
+    expect(session.baseLeft).toEqual([departed(0)]);
+    expect(session.summary([ana.id]).left).toEqual([departed(0)]);
+  });
+
+  it("SC-28: the summary's `left` holds the latest MAX_PARTICIPANTS departures, the log's own first, then those kept with the base, the latest first (P-LOG-07)", () => {
+    // 10 joined and left: 20 entries; 50 actions drop the first 6 entries, the first 3 departures.
+    const session = leftThenPlayed(10, 50);
+    expect(session.baseLeft).toEqual([departed(0), departed(1), departed(2)]);
+    expect(session.summary([ana.id]).left).toEqual([
+      ...[3, 4, 5, 6, 7, 8, 9].map(departed),
+      departed(2),
+    ]);
+    expect(leftThenPlayed(12, MAX_LOG).baseLeft).toEqual(
+      [2, 3, 4, 5, 6, 7, 8, 9, 10, 11].slice(-AppLimits.MAX_PARTICIPANTS).map(departed),
+    );
+  });
+
+  it("SC-28: the summary's `left` holds the log's latest MAX_PARTICIPANTS departures when the log has more, none kept with the base then (P-LOG-07)", () => {
+    const session = leftThenPlayed(10, 0);
+    expect(session.baseLeft).toEqual([]);
+    expect(session.summary([ana.id]).left).toEqual([2, 3, 4, 5, 6, 7, 8, 9].map(departed));
+  });
+
+  it('SC-28: a dropped membership entry keeps the action kept with the base, which the summary gives as its `lastAction` (P-LOG-05, D-15)', () => {
+    let session = created(1, 8, listApp);
+    session = numbered(session, action(ana.id, 1, 1)).session;
+    for (let index = 0; index < MAX_LOG; index += 1) {
+      session = admitted(session, departed(index), name(`Member ${index}`), listApp).session;
+      session = session.remove(departed(index), listApp).session;
+    }
+    expect(session.base.n).toBeGreaterThan(1);
+    expect(session.baseLastAction?.n).toBe(1);
+    expect(session.summary([ana.id]).lastAction?.n).toBe(1);
+  });
+
+  it('a session restored from a snapshot, a Welcome or a merge, keeps no departure with its base (P-LOG-06)', () => {
+    const left = leftThenPlayed(1, MAX_LOG);
+    expect(left.baseLeft).toHaveLength(1);
+    const { id, appId, limits, leader, members, last, history, appState } = left;
+    const parts = {
+      id,
+      appId,
+      limits,
+      epoch: left.epoch,
+      leader,
+      members,
+      last,
+      history,
+      appState,
+    };
+    expect(Session.restore(parts).baseLeft).toEqual([]);
+    expect(Session.restore(parts).summary([ana.id]).left).toEqual([]);
   });
 });
