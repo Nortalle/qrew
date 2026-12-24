@@ -197,7 +197,7 @@ describe('SessionLogic, a follower of the kept group', () => {
     expect(world.network.openLinks(followerName)).toHaveLength(2);
   });
 
-  it("SC-24: a follower of the kept group whose leader's `EpochStarted` is lost ends its merge at its leader's `Heartbeat` in an epoch above the summaries', not at one in the summaries' epoch", async () => {
+  it("SC-24, SC-25: a follower of the kept group whose leader's summary and `EpochStarted` are lost, with no merge under way, does nothing at its leader's `Heartbeat` in its own epoch; at one above it, it sends that leader its one `ResyncRequest` and follows the merge `EpochStarted` that answers it (P-RESUME-04)", async () => {
     const { world, ana, follower, returner, followerName } = await followerWithOneSummary();
     // Its leader's EpochStarted is lost, and its Heartbeats come only as the test sends them.
     world.network.drop('Ana', followerName, ['GroupSummary', 'EpochStarted', 'Heartbeat']);
@@ -212,10 +212,15 @@ describe('SessionLogic, a follower of the kept group', () => {
     ana.logic.proposeAction('one');
     await world.pass(HEARTBEAT_INTERVAL);
     expect(world.network.openLinks(followerName)).toHaveLength(1);
+    // The kept leader's answer to its one ResyncRequest, its merge EpochStarted again, passes (P-RESUME-04).
+    world.network.carryAgain('Ana', followerName);
+    world.network.drop('Ana', followerName, ['GroupSummary', 'Heartbeat']);
     heartbeatIn(epochOf(ana) ?? fail('expected an epoch'));
     ana.logic.proposeAction('two');
     await world.pass(HEARTBEAT_INTERVAL);
     expect(world.network.openLinks(followerName)).toHaveLength(2);
+    expect(follows(follower, ana)).toBe(true);
+    expect(epochOf(follower)).toBe(epochOf(ana));
   });
 });
 

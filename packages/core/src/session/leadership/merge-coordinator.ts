@@ -74,6 +74,12 @@ export class MergeCoordinator {
   private rejoinsAside: { readonly link: LinkId; readonly body: JoinRequestBody }[] = [];
   /** As a follower with no merge under way, another leader's summary, kept aside for SILENCE_TIMEOUT. */
   private summaryAside: { readonly summary: GroupSummary; readonly timer: TimerId } | undefined;
+  /**
+   * JOIN_RETRY from the leader's Heartbeat that ended this follower's part
+   * of a merge that kept that leader's branch: the rule of a leader that
+   * resumed does not apply meanwhile (P-KEPTFOLLOWER-03).
+   */
+  private keptPartEnded: TimerId | undefined;
   private readonly mesh: MeshRunner;
   private readonly pipeline: ActionPipeline;
   private readonly clock: Clock;
@@ -97,6 +103,20 @@ export class MergeCoordinator {
   /** Whether a merge is under way on this device. */
   merging(): boolean {
     return this.merge !== undefined;
+  }
+
+  /**
+   * Whether the rule of a leader that resumed applies to this follower:
+   * no merge under way, a returner's own view of its leader's group aside,
+   * which pairs with nothing, and no part ended at its leader's Heartbeat
+   * within JOIN_RETRY (P-RESUME-03, P-RESUME-04, P-KEPTFOLLOWER-03).
+   */
+  resumedLeaderApplies(): boolean {
+    const merge = this.merge;
+    return (
+      this.keptPartEnded === undefined &&
+      (merge === undefined || (merge.view !== undefined && merge.partner === undefined))
+    );
   }
 
   /** Whether this device waits for its merge Snapshot from this kept leader (step 4). */
@@ -187,6 +207,8 @@ export class MergeCoordinator {
     const { group, participant } = body;
     if (replica === undefined || group === undefined) return;
     const { session, self } = replica;
+    // A follower of its saved epoch read its code: it ends this leadership at its messages (P-RESUME-03).
+    if (group.leader.equals(self) && group.epoch.isOlderThan(session.epoch)) return;
     if (group.leader.equals(self) && group.epoch.number === session.epoch.number) {
       this.mesh.send(
         link,
@@ -311,6 +333,11 @@ export class MergeCoordinator {
       return;
     }
     const ownLeader = summary.leader.equals(session.leader);
+    if (ownLeader && session.epoch.isOlderThan(summary.epoch) && this.resumedLeaderApplies()) {
+      // Its leader leads an epoch above its own: the rule of a leader that resumed (P-RESUME-04).
+      this.parts.election.leaderAbove(sender, summary.epoch);
+      return;
+    }
     if (ownLeader && summary.to === undefined) {
       if (merge?.view !== undefined && summary.epoch.number === session.epoch.number) {
         // A participant that still follows its leader read a code: nothing to merge.
@@ -369,6 +396,7 @@ export class MergeCoordinator {
     if (merge.summaries.every((one) => one.epoch.isOlderThan(e))) {
       // Its leader's EpochStarted lost, a Heartbeat above the summaries' epochs ends its part (step 4).
       this.endMerge();
+      this.armKeptPartEnded();
       this.host.merged(false);
     } else if (
       this.undecided(merge) &&
@@ -525,6 +553,21 @@ export class MergeCoordinator {
     this.endMerge();
     this.rejoinsAside = [];
     this.clearAside();
+    this.clearKeptPartEnded();
+  }
+
+  /** It follows an EpochStarted: a part ended at its leader's Heartbeat no longer holds the rule of a leader that resumed back. */
+  clearKeptPartEnded(): void {
+    if (this.keptPartEnded !== undefined) this.clock.cancelTimer(this.keptPartEnded);
+    this.keptPartEnded = undefined;
+  }
+
+  /** JOIN_RETRY from the Heartbeat that ended its part (P-KEPTFOLLOWER-03). */
+  private armKeptPartEnded(): void {
+    this.clearKeptPartEnded();
+    this.keptPartEnded = this.clock.setTimer(JOIN_RETRY, () => {
+      this.keptPartEnded = undefined;
+    });
   }
 
   /**

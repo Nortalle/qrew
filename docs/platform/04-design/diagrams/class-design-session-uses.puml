@@ -87,7 +87,7 @@ SessionLogic ..> Replica : welcome
 MessageRouter ..> MeshRunner : send, identify,\npeerOf, forward
 MessageRouter ..> HandshakeRunner : refused, refusedOtherSession,\noffered, answered, reconcile
 MessageRouter ..> ActionPipeline : proposal, admit, entry,\nrefused, entries, resync,\nresyncRequest, leaderHeartbeat
-MessageRouter ..> LeadershipRunner : joinRequest, newerEntry, heartbeat,\nawayOf, backOf, leaveOf, epochStarted,\nepochAck, entriesRequest, entries,\nresyncRequest, snapshot, mergeSnapshot,\nawaitsMergeFrom, catchingUp,\ngroupSummary, groupSeen
+MessageRouter ..> LeadershipRunner : joinRequest, newerEntry, heartbeat,\nawayOf, backOf, leaveOf, epochStarted,\nepochAck, entriesRequest, entries,\nresyncRequest, snapshot, mergeSnapshot,\nawaitsMergeFrom, catchingUp,\ngroupSummary, groupSeen,\nleaderAbove, ended, resumedLeaderApplies
 MessageRouter ..> RouterHost : replica, welcomed
 MessageRouter ..> Codec : Envelope
 ScanGuidance ..> Feedback

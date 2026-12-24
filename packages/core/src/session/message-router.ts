@@ -121,7 +121,7 @@ export class MessageRouter {
       case 'ResyncRequest':
         // A participant of a merge's other group may ask for its merge Snapshot again.
         if (!this.leadership.resyncRequest(from, e))
-          this.pipeline.resyncRequest(from, envelope.body);
+          this.pipeline.resyncRequest(from, envelope.body, e);
         return;
       case 'Snapshot':
         this.snapshot(envelope);
@@ -140,9 +140,12 @@ export class MessageRouter {
   /**
    * Any participant takes a newcomer's request: the leader admits it, and
    * another participant forwards it to the leader it follows, `to` naming
-   * that leader, so that the relays on its route pass it on (SC-08). The
-   * newcomer's first message names the participant at the other end of
-   * its QR handshake's link.
+   * that leader, so that the relays on its route pass it on (SC-08). A
+   * request whose group shows that leader leading an epoch above this
+   * device's is the rule of a leader that resumed, and goes nowhere, nor
+   * does any while that leadership has ended for its election
+   * (P-RESUME-04). The newcomer's first message names the participant at
+   * the other end of its QR handshake's link.
    */
   private joinRequest(link: LinkId, envelope: Of<'JoinRequest'>): void {
     if (this.mesh.peerOf(link) === undefined) this.mesh.identify(link, envelope.from);
@@ -151,7 +154,11 @@ export class MessageRouter {
     const { leader, members } = replica.session;
     const { group, participant } = envelope.body;
     const returns = group !== undefined && members.some(({ id }) => id.equals(participant));
-    if (!leader.equals(replica.self)) this.mesh.forward(leader, envelope);
+    if (!leader.equals(replica.self)) {
+      if (group?.leader.equals(leader) === true && replica.session.epoch.isOlderThan(group.epoch)) {
+        this.leadership.leaderAbove(leader, group.epoch);
+      } else if (!this.leadership.ended(leader)) this.mesh.forward(leader, envelope);
+    }
     // A member that comes back starts a merge, keeping its place (SC-24, SC-26).
     else if (returns) this.leadership.joinRequest(link, envelope.body);
     else this.pipeline.admit(link, envelope.body);
@@ -164,8 +171,10 @@ export class MessageRouter {
    */
   private entry(envelope: Of<'Entry'>): void {
     const epoch = this.host.replica()?.session.epoch;
-    if (this.fromLeader(envelope)) this.pipeline.entry(envelope.body, envelope.e);
-    else if (epoch?.isOlderThan(envelope.e) === true) {
+    const newer = epoch?.isOlderThan(envelope.e) === true;
+    // From its own leader in an epoch above its own, not followed yet: as from any newer leader (P-ORDER-08).
+    if (this.fromLeader(envelope) && !newer) this.pipeline.entry(envelope.body, envelope.e);
+    else if (newer) {
       this.leadership.newerEntry(envelope.from, envelope.body, envelope.e);
     }
   }
@@ -173,8 +182,11 @@ export class MessageRouter {
   /** A Heartbeat: to the leadership runner, and from the leader it follows, to the action pipeline. */
   private heartbeat(envelope: Of<'Heartbeat'>): void {
     const { from, e, body } = envelope;
+    const above = this.host.replica()?.session.epoch.isOlderThan(e) === true;
     const leader = this.fromLeader(envelope) && body.leader.equals(from);
     this.leadership.heartbeat(from, body, e);
+    // Its leader in an epoch above its own, under the rule of a leader that resumed, repairs no log (P-RESUME-04).
+    if (above && this.leadership.resumedLeaderApplies()) return;
     if (leader && this.fromLeader(envelope)) this.pipeline.leaderHeartbeat(body);
   }
 

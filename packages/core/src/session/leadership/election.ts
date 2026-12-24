@@ -5,7 +5,7 @@ import { type ParticipantId, ParticipantMap, ParticipantSet } from '../../domain
 import type { Replica } from '../../domain/replica.ts';
 import { ENTRIES_PAGE, type Session } from '../../domain/session.ts';
 import type { Clock, TimerId } from '../../ports/clock.ts';
-import { ELECTION_WAIT, SILENCE_TIMEOUT } from '../../protocol/constants.ts';
+import { ELECTION_WAIT, HEARTBEAT_INTERVAL, SILENCE_TIMEOUT } from '../../protocol/constants.ts';
 import type { ActionPipeline } from '../action-pipeline.ts';
 import type { MeshRunner } from '../mesh-runner.ts';
 import type { LeadershipHost, ElectionLinks, LeadershipPorts, Started } from './parts.ts';
@@ -103,6 +103,12 @@ export class Election implements LeadershipView {
   private heldEntries: { readonly entry: Entry; readonly e: Epoch }[] = [];
   /** SILENCE_TIMEOUT after heldEpoch arrived: if its leader is still heard, two groups meet. */
   private heldTimer: TimerId | undefined;
+  /**
+   * The HEARTBEAT_INTERVAL that it waits, after its one ResyncRequest to the
+   * leader it follows, seen leading an epoch above its own, for an
+   * EpochStarted of it naming this device (P-RESUME-04).
+   */
+  private resumeWait: TimerId | undefined;
   private readonly mesh: MeshRunner;
   private readonly pipeline: ActionPipeline;
   private readonly clock: Clock;
@@ -212,6 +218,48 @@ export class Election implements LeadershipView {
     }
   }
 
+  /**
+   * A message from the leader it follows that shows it leading epoch e,
+   * above this device's own, with no merge under way, a returner's own view
+   * of its group aside: the known epoch rises to e, and it sends that leader
+   * one ResyncRequest. That view ends as any follower's part does, at the
+   * EpochStarted that it follows or at its election (P-RESUME-03).
+   * Unless an EpochStarted of it naming this device answers within
+   * HEARTBEAT_INTERVAL, which it follows, that leadership has ended: its
+   * election starts, that leader not ranked (P-RESUME-04, P-ORDER-48).
+   */
+  leaderAbove(leader: ParticipantId, e: Epoch): void {
+    // Its own leader never: a device takes no message of its own, nor catches up but as the leader.
+    const replica = this.host.replica();
+    if (
+      replica === undefined ||
+      !this.isLeader(leader) ||
+      !replica.session.epoch.isOlderThan(e) ||
+      this.gone.has(leader) ||
+      this.resumeWait !== undefined ||
+      !this.parts.merges.resumedLeaderApplies()
+    ) {
+      return;
+    }
+    // Its election, should it come, starts an epoch above that leader's (P-RESUME-04).
+    this.raiseEpoch(e);
+    const { last } = replica.session;
+    this.mesh.sendTo(leader, {
+      t: 'ResyncRequest',
+      body: { lastSequence: last.n, lastEntryEpoch: last.entryEpoch },
+    });
+    // An EpochStarted followed meanwhile, or any role settled, cancels the wait (settle).
+    this.resumeWait = this.clock.setTimer(HEARTBEAT_INTERVAL, () => {
+      this.resumeWait = undefined;
+      this.leaderGone(leader);
+    });
+  }
+
+  /** Whether the leadership of the member has ended for this election: gone, or resumed with no answer (P-ELECT-04, P-RESUME-04). */
+  ended(member: ParticipantId): boolean {
+    return this.gone.has(member);
+  }
+
   /** The leader it follows names another leader in a newer epoch: gone for this election, which starts. */
   leaderGone(leader: ParticipantId): void {
     this.gone.add(leader);
@@ -309,6 +357,12 @@ export class Election implements LeadershipView {
     this.leaving.clear();
     this.knownEpoch = Epoch.FIRST;
     this.clearHeld();
+  }
+
+  /** Its one ResyncRequest's wait to a leader that resumed is cancelled: no election from it. */
+  private clearResumeWait(): void {
+    if (this.resumeWait !== undefined) this.clock.cancelTimer(this.resumeWait);
+    this.resumeWait = undefined;
   }
 
   leads(): boolean {
@@ -472,6 +526,7 @@ export class Election implements LeadershipView {
     const followed = replica.session.follow(sender, e, e);
     if (typeof followed === 'string') return false;
     if (another) this.parts.merges.stopsFollowing();
+    this.parts.merges.clearKeptPartEnded();
     const following = replica.record(followed);
     this.host.keep(following, followed.events);
     this.settle(FOLLOWER);
@@ -526,11 +581,12 @@ export class Election implements LeadershipView {
 
   /**
    * An election ends, or a new leader starts catching up: what the election
-   * kept is forgotten, and both the election's timer and the catching up's
-   * are stopped.
+   * kept is forgotten, and the election's timer, the catching up's and the
+   * wait of its one ResyncRequest to a leader that resumed are stopped.
    */
   private settle(role: Role): void {
     this.cancelTimer();
+    this.clearResumeWait();
     this.parts.catchUp.stop();
     this.role = role;
     this.gone.clear();

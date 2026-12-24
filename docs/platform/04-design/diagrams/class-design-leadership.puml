@@ -54,6 +54,7 @@ package "session/leadership" {
     - heldEpoch : Started [0..1]
     - heldEntries : Envelope[0..16] {ordered}
     - heldTimer : TimerId [0..1]
+    - resumeWait : TimerId [0..1]
     + catchingUpRole() : CatchingUp [0..1]
     + silenceOf(member : ParticipantId) : void
     + awayOf(member : ParticipantId) : void
@@ -61,6 +62,8 @@ package "session/leadership" {
     + memberBeat(member : ParticipantId, leader : ParticipantId, e : Epoch) : void
     + backOf(member : ParticipantId) : void
     + leaderGone(leader : ParticipantId) : void
+    + leaderAbove(leader : ParticipantId, e : Epoch) : void
+    + ended(member : ParticipantId) : boolean
     + visible() : void
     + epochNaming(found : Session, started : Started, forced : boolean) : boolean
     + newerEntry(sender : ParticipantId, entry : Entry, e : Epoch) : void
@@ -109,8 +112,10 @@ package "session/leadership" {
     - merge : Merge [0..1]
     - rejoinsAside : RejoinAside[*] {ordered}
     - summaryAside : GroupSummary [0..1]
+    - keptPartEnded : TimerId [0..1]
     + current() : Merge [0..1]
     + merging() : boolean
+    + resumedLeaderApplies() : boolean
     + awaitsMergeFrom(sender : ParticipantId) : boolean
     + awaitsSnapshot() : boolean
     + keeping() : Keeping [0..1]
@@ -132,6 +137,7 @@ package "session/leadership" {
     + stopsFollowing() : void
     + end() : void
     + clearAside() : void
+    + clearKeptPartEnded() : void
     + forget() : void
   }
   class KeptBranch {
@@ -233,6 +239,17 @@ package "session/leadership" {
     + merging : ParticipantId [0..1]
     + e : Epoch
   }
+  note bottom of Election
+    leaderAbove (P-RESUME-04): the leader it follows, seen
+    leading an epoch above its own (its Heartbeat naming
+    itself, its summary, its JoinRequest's group, or its
+    EpochStarted not naming it), gets one ResyncRequest;
+    with no EpochStarted of it naming this device within
+    HEARTBEAT_INTERVAL (resumeWait, cancelled by settle),
+    its election starts without ranking it. Not with a
+    merge under way, nor within JOIN_RETRY of the Heartbeat
+    that ended its part (MergeCoordinator.keptPartEnded).
+  end note
   class Outsiders <<record>> {
     + leader : ParticipantId
     + above : Epoch
@@ -270,7 +287,7 @@ CatchUp "1" *-- "0..1" Outsiders : excluded >
 
 Election ..> CatchUp : start, stop
 Election ..> GroupMeeting : meets, clearSeen,\nnamesAsLeader
-Election ..> MergeCoordinator : stopsFollowing, awaitsSnapshot,\nclearAside, merging
+Election ..> MergeCoordinator : stopsFollowing, awaitsSnapshot,\nclearAside, merging, resumedLeaderApplies,\nclearKeptPartEnded
 Election ..> KeptBranch : forgetMember
 CatchUp ..> Election : catchingUpRole, becomeLeader,\nleaderUpkeep
 CatchUp ..> MergeCoordinator : keeping, replayAside
@@ -279,7 +296,7 @@ GroupMeeting ..> LeadershipView
 GroupMeeting ..> MergeCoordinator : merging, start
 GroupMeeting ..> KeptBranch : merged
 MergeCoordinator ..> LeadershipView
-MergeCoordinator ..> Election : raiseEpoch, settleFollower,\nlead, clearHeld
+MergeCoordinator ..> Election : raiseEpoch, settleFollower,\nlead, clearHeld, leaderAbove
 MergeCoordinator ..> CatchUp : exclude
 MergeCoordinator ..> GroupMeeting : meets, clearSeen
 MergeCoordinator ..> GroupView

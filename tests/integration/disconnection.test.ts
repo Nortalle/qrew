@@ -10,6 +10,7 @@ import {
   appliedActions,
   codeOf,
   codes,
+  comeBack,
   comeBackLinked,
   cutOff,
   FakeWorld,
@@ -377,6 +378,66 @@ describe('A member numbered disconnected that never left', () => {
   });
 });
 
+describe('A leader that reloads its page', () => {
+  const cases = [2, 3].flatMap((count) =>
+    [500, 2000, 3500].flatMap((delay) =>
+      (['reloaded', 'other'] as const).map((reader) => [count, delay, reader] as const),
+    ),
+  );
+
+  it.each(cases)(
+    'SC-25, K5: %i devices, minimum 2, the leader reloads its page and a code is read %i ms later by the %s device: within 11 s of the code read, one session, every device connected and showing the app state of the group that stayed (P-RESUME-04)',
+    async (count, delay, reader) => {
+      const world = new FakeWorld();
+      const devices = await testAppSession(world, count, 2);
+      const [ana, ben] = devices;
+      if (ana === undefined || ben === undefined) throw new Error('devices');
+      ana.logic.proposeAction('before');
+      ben.logic.proposeAction('also');
+      await world.settle();
+      const back = reload(world, ana, 'Ana', 31);
+      await back.logic.resumeAfterReload();
+      await world.pass(delay);
+      if (reader === 'reloaded') await comeBack(world, back, ben);
+      else await comeBack(world, ben, back);
+      const all = [back, ...devices.slice(1)];
+      const state = (member: typeof ana) => {
+        const session = member.logic.replica?.session;
+        return {
+          leader: all.find((one) => {
+            const self = one.logic.replica?.self;
+            return self !== undefined && session?.leader.equals(self) === true;
+          })?.transport.name,
+          epoch: session?.epoch.number,
+          connected: listed(member).filter(([, on]) => on === true).length,
+          screen: member.shown().screen,
+        };
+      };
+      const converged = () =>
+        all.every((member) => {
+          const one = state(member);
+          const first = state(back);
+          return (
+            one.leader === first.leader &&
+            one.epoch === first.epoch &&
+            one.connected === count &&
+            one.screen === 'session'
+          );
+        });
+      let elapsed = 0;
+      for (; elapsed <= 11_000 && !converged(); elapsed += 100) await world.pass(100);
+      expect({ elapsed: elapsed <= 11_000, states: all.map(state) }).toEqual({
+        elapsed: true,
+        states: all.map(() => ({ ...state(back), connected: count, screen: 'session' })),
+      });
+      for (const member of all) {
+        expect(listed(member)).toHaveLength(count);
+        expect(appliedActions(member)).toEqual(['before', 'also']);
+      }
+    },
+  );
+});
+
 describe('Page reload', () => {
   it('SC-25, K5: two devices, minimum 2, the one that does not lead reloads its page and comes back through a code 40 times, MAX_LOG + 6 actions numbered in one round: each return ends with one session, both connected, the app running, the history at most MAX_HISTORY and the log at most MAX_LOG on both, both bounds reached, the saved record resumable (P-LOG-05, P-LOG-03)', async () => {
     const world = new FakeWorld();
@@ -395,7 +456,7 @@ describe('Page reload', () => {
       }
       await world.settle();
       const self = other.logic.replica?.self;
-      // The one that does not lead reloads: a leader's own reload is F4's (P-RESUME-04).
+      // The one that does not lead reloads; a leader's own reload: A leader that reloads its page.
       const back = reload(world, other, other.transport.name, 100 + round);
       await back.logic.resumeAfterReload();
       expect(back.logic.replica?.self).toEqual(self);

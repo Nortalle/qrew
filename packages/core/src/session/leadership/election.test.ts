@@ -8,6 +8,7 @@ import type { Message } from '../../protocol/messages.ts';
 import {
   ELECTION_WAIT,
   HEARTBEAT_INTERVAL,
+  JOIN_RETRY,
   LEAVE_GRACE,
   SILENCE_TIMEOUT,
 } from '../../protocol/constants.ts';
@@ -15,18 +16,24 @@ import { decodeUtf8 } from '../../protocol/utf8.ts';
 import { FakeWorld } from '../../testing/fake-world.ts';
 import { MemoryStorage } from '../../testing/memory-storage.ts';
 import {
+  codeOf,
   deviceIn,
   joinThrough,
   listApp,
+  read,
+  reloadIn,
   sessionOf,
   type TestDevice,
 } from '../../testing/test-device.ts';
 import {
   arrives,
+  dansSummary,
   encodedEntryEpoch,
   encodedId,
   epochStarted,
+  lastBody,
   leading,
+  type Sent,
   sentBy,
   typesOf,
 } from '../../testing/envelopes.ts';
@@ -38,7 +45,7 @@ import {
   follows,
   idOf,
 } from '../../testing/session-queries.ts';
-import { danSilent, sessionWith } from '../../testing/scenarios.ts';
+import { comeBack, danSilent, sessionWith } from '../../testing/scenarios.ts';
 
 /**
  * Ana's messages to Ben are lost while Ben's reach her: Ben finds her
@@ -687,5 +694,345 @@ describe('SessionLogic, leaving', () => {
     expect([follows(ben, ben), epochOf(ben)]).toEqual([true, 2]);
     expect(ben.logic.replica?.session.log.filter(({ kind }) => kind === 'action')).toEqual([]);
     expect(ben.logic.replica?.proposals).toEqual([]);
+  });
+});
+
+/**
+ * Ana leads Ben and Chloe, then her page reloads: she resumes leading an
+ * epoch of her own, above the saved one, while Ben and Chloe still follow
+ * her in the saved epoch, their links to her closed.
+ */
+async function anaResumed() {
+  const session = await sessionWith(3);
+  const { world, ana } = session;
+  const back = reloadIn(world, ana, 31);
+  await back.logic.resumeAfterReload();
+  return { ...session, back, saved: epochOf(session.ben) ?? fail('expected an epoch') };
+}
+
+/** The messages of the resumed leader that show it leading its epoch above the saved one. */
+const resumedSays: readonly [string, (back: TestDevice) => Message][] = [
+  ['its `Heartbeat` naming itself', (back) => leading(back)],
+  [
+    'its `GroupSummary`',
+    (back) => ({
+      t: 'GroupSummary',
+      body: back.logic.replica?.session.summary([idOf(back)]) ?? fail('replica'),
+    }),
+  ],
+  ['its `EpochStarted` that does not name the follower', (back) => epochStarted([back], back)],
+];
+
+/**
+ * Ana leads Ben and Chloe, Dan a session of his own. Ana's summary, naming
+ * Dan as her partner in the saved epoch, reaches Ben: his part of her merge
+ * is under way. When decided, Dan's summary reaches him too, and his part is
+ * decided for Ana's branch, the larger group's.
+ */
+async function benInAnasMerge(decided = false) {
+  const session = await sessionWith(3);
+  const { world, ana, ben, chloe, dan } = session;
+  await sessionOf(dan, 'Dan');
+  const saved = epochOf(ben) ?? fail('expected an epoch');
+  const summary =
+    ana.logic.replica?.session.summary([idOf(ana), idOf(ben), idOf(chloe)], idOf(dan)) ??
+    fail('replica');
+  arrives(world, ben, ana, epoch(saved), { t: 'GroupSummary', body: summary });
+  if (decided)
+    arrives(world, ben, dan, epoch(saved), dansSummary(ana, dan, epoch(saved), [dan], ana));
+  return { ...session, saved };
+}
+
+/** Ana's Heartbeat naming herself, with Ben's last entry, or one beyond it. */
+const anaBeat = (ana: TestDevice, ben: TestDevice, beyond = 0): Message => {
+  const { lastSequence, lastEntryEpoch } = lastBody(ben);
+  return {
+    t: 'Heartbeat',
+    body: { leader: idOf(ana), lastSequence: lastSequence + beyond, lastEntryEpoch },
+  };
+};
+
+const resyncsFrom = (sent: readonly Sent[], device: TestDevice) =>
+  sent.filter(({ t, from }) => t === 'ResyncRequest' && from === encodedId(device));
+
+describe('SessionLogic, a leader that resumed', () => {
+  it.each(resumedSays)(
+    'SC-25: a follower that receives %s, in an epoch above its own, sends that leader one `ResyncRequest`, and with no `EpochStarted` of it naming the follower within `HEARTBEAT_INTERVAL` starts its election without ranking it, in an epoch above that leader`s (P-RESUME-04, P-ORDER-48)',
+    async (_, says) => {
+      const { world, ben, back } = await anaResumed();
+      const above = epochOf(back) ?? fail('expected an epoch');
+      const sent = sentBy(ben);
+      arrives(world, ben, back, epoch(above), says(back));
+      await world.pass(HEARTBEAT_INTERVAL - 1);
+      const last = ben.logic.replica?.session.last ?? fail('replica');
+      expect(
+        sent()
+          .filter(({ t }) => t === 'ResyncRequest')
+          .map(({ to, body }) => ({ to, body })),
+      ).toEqual([
+        {
+          to: encodedId(back),
+          body: { lastSequence: last.n, lastEntryEpoch: encodedEntryEpoch(last.entryEpoch) },
+        },
+      ]);
+      expect(follows(ben, back)).toBe(true);
+      expect(sent().some(({ t, from }) => t === 'EpochStarted' && from === encodedId(ben))).toBe(
+        false,
+      );
+      await world.pass(1);
+      // Ana, first in seniority, is not ranked: Ben leads at once, above her epoch.
+      expect(follows(ben, ben)).toBe(true);
+      expect(epochOf(ben)).toBe(above + 1);
+    },
+  );
+
+  it('SC-25: a follower sends its resumed leader one `ResyncRequest` only, though that leader`s `Heartbeat` above its epoch comes each `HEARTBEAT_INTERVAL` on a link between them, during the wait and during the election that follows (P-RESUME-04)', async () => {
+    const { world, chloe, back } = await anaResumed();
+    // Ben's EpochStarted is lost on its way to Chloe: she stays a candidate, awaiting him.
+    world.network.drop('Ben', 'Chloe', ['EpochStarted']);
+    const sent = sentBy(chloe);
+    await comeBack(world, back, chloe);
+    // Her JoinRequest started the wait; her Heartbeat comes during it.
+    arrives(world, chloe, back, epoch(epochOf(back) ?? 0), leading(back));
+    await world.pass(ELECTION_WAIT);
+    expect(follows(chloe, back)).toBe(true);
+    expect(
+      sent()
+        .filter(({ t, from }) => t === 'ResyncRequest' && from === encodedId(chloe))
+        .map(({ to }) => to),
+    ).toEqual([encodedId(back)]);
+  });
+
+  it('SC-25: an `EpochStarted` of the leader it follows that does not name it, in its own epoch, starts nothing (P-RESUME-04)', async () => {
+    const { world, ana, ben } = await sessionWith(3);
+    const sent = sentBy(ben);
+    arrives(world, ben, ana, epoch(epochOf(ben) ?? 1), epochStarted([ana], ana));
+    await world.pass(2 * HEARTBEAT_INTERVAL);
+    expect(sent().some(({ t, from }) => t === 'ResyncRequest' && from === encodedId(ben))).toBe(
+      false,
+    );
+    expect(follows(ben, ana)).toBe(true);
+  });
+
+  it('SC-25: a follower that reads its resumed leader`s code: that leader drops its `JoinRequest`, whose group names it in the saved epoch; its `Heartbeat` on the new link ends the follower`s own view of its group and starts the rule, and the follower`s next `JoinRequest` carries its group as it stands then (P-RESUME-03, P-RESUME-04)', async () => {
+    const { world, ben, back } = await anaResumed();
+    const benSent = sentBy(ben);
+    const backSent = sentBy(back);
+    await comeBack(world, ben, back);
+    const joins = () =>
+      benSent().filter(({ t, from }) => t === 'JoinRequest' && from === encodedId(ben));
+    expect(joins()).toHaveLength(1);
+    expect(
+      backSent().filter(({ t }) => ['GroupSummary', 'JoinRefused', 'Welcome'].includes(t)),
+    ).toEqual([]);
+    await world.pass(HEARTBEAT_INTERVAL);
+    expect(
+      benSent().filter(({ t, from }) => t === 'ResyncRequest' && from === encodedId(ben)),
+    ).toHaveLength(1);
+    await world.pass(HEARTBEAT_INTERVAL);
+    expect(follows(ben, back)).toBe(false);
+    for (let waited = 0; joins().length < 2 && waited < JOIN_RETRY; waited += 100) {
+      await world.pass(100);
+    }
+    expect(joins().at(-1)?.body).toMatchObject({
+      group: { leader: expect.not.stringContaining(encodedId(back)) },
+    });
+  });
+
+  it('SC-25: a follower whose resumed leader answers its `ResyncRequest` within `HEARTBEAT_INTERVAL` with an `EpochStarted` naming it follows it with its `EpochAck`, and starts no election (P-RESUME-04)', async () => {
+    const { world, ben, back } = await anaResumed();
+    const above = epochOf(back) ?? fail('expected an epoch');
+    const sent = sentBy(ben);
+    // Ana reads Ben's code: her JoinRequest, its group above Ben's epoch, starts the rule on a link to her.
+    await comeBack(world, back, ben);
+    expect(sent().filter(({ t }) => t === 'ResyncRequest')).toHaveLength(1);
+    arrives(world, ben, back, epoch(above), epochStarted([back, ben], back));
+    await world.pass(2 * HEARTBEAT_INTERVAL);
+    expect(follows(ben, back)).toBe(true);
+    expect(epochOf(ben)).toBe(above);
+    expect(
+      sent()
+        .filter(({ t }) => t === 'EpochAck')
+        .map(({ to }) => to),
+    ).toEqual([encodedId(back)]);
+    expect(sent().some(({ t, from }) => t === 'EpochStarted' && from === encodedId(ben))).toBe(
+      false,
+    );
+  });
+
+  it('SC-25: a follower with a merge under way, its leader`s summary naming a partner, does not apply the rule to that leader`s `EpochStarted` that does not name it, in an epoch above its own (P-RESUME-04)', async () => {
+    const { world, ana, ben, saved } = await benInAnasMerge();
+    const sent = sentBy(ben);
+    arrives(world, ben, ana, epoch(saved + 1), epochStarted([ana], ana));
+    await world.pass(2 * HEARTBEAT_INTERVAL);
+    expect(sent().some(({ t }) => t === 'ResyncRequest' || t === 'EpochStarted')).toBe(false);
+    expect(follows(ben, ana)).toBe(true);
+  });
+
+  it('SC-25: a returner whose own view of its group became a part of its leader`s merge, that leader`s summary naming a partner, does not apply the rule (P-RESUME-04)', async () => {
+    const { world, ana, ben, chloe, dan } = await sessionWith(3);
+    await sessionOf(dan, 'Dan');
+    // Ben reads Chloe's code while he still follows Ana: his own view, Ana's answer lost.
+    world.network.drop('Ana', 'Ben', ['GroupSummary']);
+    world.network.drop('Chloe', 'Ben', ['GroupSummary']);
+    await comeBack(world, ben, chloe);
+    expect(ben.shown()?.screen).toBe('linking');
+    const saved = epochOf(ben) ?? fail('expected an epoch');
+    const summary =
+      ana.logic.replica?.session.summary([idOf(ana), idOf(ben), idOf(chloe)], idOf(dan)) ??
+      fail('replica');
+    arrives(world, ben, ana, epoch(saved), { t: 'GroupSummary', body: summary });
+    const sent = sentBy(ben);
+    arrives(world, ben, ana, epoch(saved + 1), epochStarted([ana], ana));
+    await world.pass(2 * HEARTBEAT_INTERVAL);
+    expect(sent().some(({ t, from }) => t === 'ResyncRequest' && from === encodedId(ben))).toBe(
+      false,
+    );
+    expect(follows(ben, ana)).toBe(true);
+  });
+
+  it('SC-25: a follower whose part is decided for its own leader`s branch ends it at that leader`s `Heartbeat` above the summaries` epoch, sends it a `ResyncRequest` when that `Heartbeat` shows an entry beyond its own, and with no answer elects only once `JOIN_RETRY` has passed (P-KEPTFOLLOWER-01, P-KEPTFOLLOWER-03, P-RESUME-04)', async () => {
+    const { world, ana, ben, saved } = await benInAnasMerge(true);
+    world.network.drop('Ana', 'Ben', ['Heartbeat', 'EpochStarted', 'Entry']);
+    const sent = sentBy(ben);
+    const beat = anaBeat(ana, ben, 1);
+    arrives(world, ben, ana, epoch(saved + 1), beat);
+    expect(resyncsFrom(sent(), ben).map(({ to }) => to)).toEqual([encodedId(ana)]);
+    for (let waited = 0; waited < JOIN_RETRY - HEARTBEAT_INTERVAL; waited += HEARTBEAT_INTERVAL) {
+      await world.pass(HEARTBEAT_INTERVAL);
+      arrives(world, ben, ana, epoch(saved + 1), beat);
+    }
+    await world.pass(HEARTBEAT_INTERVAL / 2);
+    expect(follows(ben, ana)).toBe(true);
+    await world.pass(HEARTBEAT_INTERVAL);
+    arrives(world, ben, ana, epoch(saved + 1), beat);
+    await world.pass(HEARTBEAT_INTERVAL);
+    expect(follows(ben, ana)).toBe(false);
+  });
+
+  it('SC-25, SC-29: a device that leaves within `JOIN_RETRY` of the `Heartbeat` that ended its part and joins another session applies the rule there at once (P-RESUME-04)', async () => {
+    const { world, ana, ben, saved } = await benInAnasMerge(true);
+    arrives(world, ben, ana, epoch(saved + 1), anaBeat(ana, ben));
+    ben.logic.leave();
+    await world.pass(LEAVE_GRACE);
+    const eve = deviceIn(world, 'Eve', 5, [listApp], new MemoryStorage());
+    await sessionOf(eve, 'Eve');
+    await joinThrough(eve, ben, 'Ben');
+    const back = reloadIn(world, eve, 41);
+    await back.logic.resumeAfterReload();
+    const sent = sentBy(ben);
+    arrives(world, ben, back, epoch(epochOf(back) ?? 0), leading(back));
+    expect(resyncsFrom(sent(), ben).map(({ to }) => to)).toEqual([encodedId(back)]);
+    await world.pass(HEARTBEAT_INTERVAL);
+    expect(follows(ben, ben)).toBe(true);
+  });
+
+  it('SC-25: a follower whose merge part ended at its leader`s `Heartbeat` in a higher epoch, while it asks for the merge`s `EpochStarted` again, does not elect within `JOIN_RETRY` of that `Heartbeat`; after it, the rule applies (P-RESUME-04, P-KEPTFOLLOWER-03)', async () => {
+    const { world, ana, ben, saved } = await benInAnasMerge();
+    world.network.drop('Ana', 'Ben', ['Heartbeat', 'EpochStarted', 'Entry']);
+    const beat = anaBeat(ana, ben);
+    arrives(world, ben, ana, epoch(saved + 2), beat);
+    const sent = sentBy(ben);
+    for (let waited = 0; waited < JOIN_RETRY - HEARTBEAT_INTERVAL; waited += HEARTBEAT_INTERVAL) {
+      arrives(world, ben, ana, epoch(saved + 2), beat);
+      await world.pass(HEARTBEAT_INTERVAL);
+    }
+    expect(sent().some(({ t }) => t === 'EpochStarted')).toBe(false);
+    expect(follows(ben, ana)).toBe(true);
+    // One more inside the window, just before its end.
+    await world.pass(HEARTBEAT_INTERVAL - 100);
+    arrives(world, ben, ana, epoch(saved + 2), beat);
+    await world.pass(HEARTBEAT_INTERVAL);
+    expect(follows(ben, ana)).toBe(true);
+    arrives(world, ben, ana, epoch(saved + 2), beat);
+    await world.pass(HEARTBEAT_INTERVAL);
+    expect(follows(ben, ana)).toBe(false);
+  });
+
+  it('SC-25: a follower whose merge part ended at its leader`s `Heartbeat` in a higher epoch and that then follows that leader`s `EpochStarted` applies the rule again at once, within `JOIN_RETRY` of that `Heartbeat` (P-RESUME-04, P-KEPTFOLLOWER-03)', async () => {
+    const { world, ana, ben, chloe, saved } = await benInAnasMerge();
+    world.network.drop('Ana', 'Ben', ['Heartbeat', 'EpochStarted', 'Entry']);
+    const beatIn = (e: number) => arrives(world, ben, ana, epoch(e), anaBeat(ana, ben));
+    beatIn(saved + 2);
+    arrives(world, ben, ana, epoch(saved + 2), epochStarted([ana, ben, chloe], ana));
+    expect(epochOf(ben)).toBe(saved + 2);
+    beatIn(saved + 3);
+    await world.pass(HEARTBEAT_INTERVAL);
+    expect(follows(ben, ana)).toBe(false);
+  });
+
+  it('SC-25: the resumed leader`s `JoinRequest`, its group in an epoch above the follower`s, ends that leadership as its `Heartbeat` does and goes to no one; the resumed leader drops a `JoinRequest` whose group names it in an older epoch (P-RESUME-03, P-RESUME-04)', async () => {
+    const { world, chloe, back } = await anaResumed();
+    const chloeSent = sentBy(chloe);
+    const backSent = sentBy(back);
+    chloe.logic.inviteSomeone();
+    await world.settle();
+    back.logic.readACode();
+    await world.settle();
+    await read(world, back, codeOf(chloe));
+    chloe.logic.readACode();
+    await read(world, chloe, codeOf(back));
+    const types = chloeSent().map(({ t }) => t);
+    expect(types).toContain('ResyncRequest');
+    expect(types).not.toContain('JoinRequest');
+    expect(
+      backSent().filter(({ t }) => ['GroupSummary', 'JoinRefused', 'Welcome'].includes(t)),
+    ).toEqual([]);
+    // Her election: Ben leads, or, still following Ana, is skipped after ELECTION_WAIT.
+    await world.pass(HEARTBEAT_INTERVAL + ELECTION_WAIT);
+    expect(follows(chloe, back)).toBe(false);
+  });
+
+  it('SC-25: a QR handshake participant in an election that the rule started forwards a newcomer`s `JoinRequest` to no one, though a route to that leader exists (P-RESUME-04)', async () => {
+    const { world, ben, chloe, back } = await anaResumed();
+    const eve = deviceIn(world, 'Eve', 5, [listApp], new MemoryStorage());
+    await sessionOf(eve, 'Eve');
+    // Ana reads Ben's code: a route from Chloe to her goes through Ben; Ben's EpochStarted is lost on its way to Chloe.
+    world.network.drop('Ben', 'Chloe', ['EpochStarted']);
+    await comeBack(world, back, ben);
+    const above = epochOf(back) ?? fail('expected an epoch');
+    arrives(world, chloe, back, epoch(above), leading(back));
+    await world.pass(HEARTBEAT_INTERVAL);
+    expect(follows(chloe, back)).toBe(true);
+    const sent = sentBy(chloe);
+    arrives(world, chloe, eve, epoch(1), {
+      t: 'JoinRequest',
+      body: { participant: idOf(eve), realAddress: false },
+    });
+    await world.settle();
+    expect(sent().filter(({ t }) => t === 'JoinRequest')).toEqual([]);
+  });
+
+  it('SC-25: the resumed leader answers a `ResyncRequest` sent from its saved epoch by a follower behind it with neither `Entries` nor a `Snapshot` (P-RESUME-04)', async () => {
+    const session = await sessionWith(3);
+    const { world, ana, ben } = session;
+    world.network.drop('Ana', 'Ben', ['Entry']);
+    ana.logic.proposeAction('missed');
+    await world.settle();
+    const saved = epochOf(ben) ?? fail('expected an epoch');
+    const back = reloadIn(world, ana, 31);
+    await back.logic.resumeAfterReload();
+    world.network.carryAgain('Ana', 'Ben');
+    world.network.drop('Ana', 'Ben', ['Heartbeat']);
+    const backSent = sentBy(back);
+    // Ben's own request, at Ana's JoinRequest, gets nothing either.
+    await comeBack(world, back, ben);
+    arrives(world, back, ben, epoch(saved), { t: 'ResyncRequest', body: lastBody(ben) });
+    await world.settle();
+    expect(backSent().filter(({ t }) => t === 'Entries' || t === 'Snapshot')).toEqual([]);
+  });
+
+  it('SC-25: a follower applies none of the entries that its resumed leader numbers in its epoch above the follower`s (P-ORDER-08)', async () => {
+    const { world, ben, back } = await anaResumed();
+    const before = ben.logic.replica?.session.last;
+    back.logic.proposeAction('after the reload');
+    await world.settle();
+    // Its first entry after the follower's last, numbered in its epoch above.
+    const entry =
+      back.logic.replica?.session.log.find(({ n }) => n === (before?.n ?? 0) + 1) ??
+      fail('expected an entry');
+    arrives(world, ben, back, epoch(epochOf(back) ?? 0), { t: 'Entry', body: entry });
+    await world.settle();
+    expect(ben.logic.replica?.session.last).toEqual(before);
   });
 });

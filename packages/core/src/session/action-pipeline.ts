@@ -311,11 +311,19 @@ export class ActionPipeline {
    * as disconnected, of which it has no record of a merge, gets no
    * Snapshot, which a device waiting for its merge Snapshot from this
    * leader would take as the merge's (Epochs and leaders, Former leader).
+   * Nor does one sent from an epoch below its own get anything: a leader
+   * repairs only the log of a participant that follows it in its epoch,
+   * and a follower of a leader that resumed elects (P-RESUME-04).
    */
-  resyncRequest(sender: ParticipantId, { lastSequence, lastEntryEpoch }: LastEntryBody): void {
+  resyncRequest(
+    sender: ParticipantId,
+    { lastSequence, lastEntryEpoch }: LastEntryBody,
+    e: Epoch,
+  ): void {
     const replica = this.host.replica();
     if (replica?.session.leader.equals(replica.self) !== true || this.host.catchingUp()) return;
     const { session } = replica;
+    if (e.isOlderThan(session.epoch)) return;
     if (!session.holds(new LogPoint(lastSequence, lastEntryEpoch))) {
       // A member listed disconnected, with no record of a merge (answered before), goes through a merge (G2).
       const member = session.members.find(({ id }) => id.equals(sender));

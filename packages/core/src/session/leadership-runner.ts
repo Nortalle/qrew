@@ -130,7 +130,9 @@ export class LeadershipRunner {
    * last entry, the meeting keeps it; then, on a leader, from the partner of
    * its undecided merge, evidence or an unpairing (step 1, pairs). From the
    * leader it follows: one that names another leader, in a newer epoch,
-   * starts its election as if that leader were gone; otherwise it ends an
+   * starts its election as if that leader were gone; one that names
+   * itself in an epoch above this device's, where the rule of a leader
+   * that resumed applies, goes to it (P-RESUME-04); otherwise it ends an
    * election under way, if that leader is not away (DR-07), then the
    * merge hears it (step 4). From any other member: on its leader, a member
    * listed disconnected that names it in its epoch is readmitted
@@ -150,8 +152,11 @@ export class LeadershipRunner {
       this.meeting.meets(sender, leader, e);
       return;
     }
-    if (!leader.equals(sender) && replica.session.epoch.isOlderThan(e)) {
+    const above = replica.session.epoch.isOlderThan(e);
+    if (!leader.equals(sender) && above) {
       this.election.leaderGone(sender);
+    } else if (leader.equals(sender) && above && this.merges.resumedLeaderApplies()) {
+      this.election.leaderAbove(sender, e);
     } else if (leader.equals(sender)) {
       this.election.backOf(sender);
       this.merges.leaderBeat(e, merging);
@@ -172,6 +177,8 @@ export class LeadershipRunner {
    *    its kept leader's and its own leader's, at which it abandons first;
    * 3. the meeting: from another leader, one that does not name it, or one
    *    with the epoch number of the leader it follows, two groups meet;
+   *    from its own leader, one above its epoch that does not name it is
+   *    the rule of a leader that resumed (P-RESUME-04);
    * 4. the election follows it or keeps it aside;
    * 5. the merge, if it followed: a part that ends at that EpochStarted ends
    *    (Linking groups again, step 4).
@@ -195,7 +202,11 @@ export class LeadershipRunner {
       this.meeting.meets(sender, sender, e);
       return;
     }
-    if (!named) return;
+    if (!named) {
+      // From its own leader above its epoch only, which the election checks (P-RESUME-04).
+      this.election.leaderAbove(sender, e);
+      return;
+    }
     if (this.election.epochNaming(found, { sender, body, e }, awaited || ownLeader)) {
       this.merges.followed(merge, ownLeader && !leader.equals(replica.self));
     }
@@ -264,6 +275,24 @@ export class LeadershipRunner {
   /** The session resumes from the saved record after a page reload (SC-25). */
   resume(): void {
     this.election.resume();
+  }
+
+  /**
+   * The leader it follows shows it leading epoch e, above this device's, in
+   * its JoinRequest's group (P-RESUME-04).
+   */
+  leaderAbove(leader: ParticipantId, e: Epoch): void {
+    this.election.leaderAbove(leader, e);
+  }
+
+  /** Whether the rule of a leader that resumed applies to this follower (P-RESUME-04). */
+  resumedLeaderApplies(): boolean {
+    return this.merges.resumedLeaderApplies();
+  }
+
+  /** Whether the leadership of the member has ended for this device's election (P-ELECT-04, P-RESUME-04). */
+  ended(member: ParticipantId): boolean {
+    return this.election.ended(member);
   }
 
   /** Whether a merge is under way on this device. */

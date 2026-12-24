@@ -164,13 +164,17 @@ package "session (application service)" {
     A JoinRequest tells the mesh runner who is at the other end of
     its link (identify). A participant that is not the leader
     forwards it to the leader it follows, the envelope's to naming
-    that leader (SC-08). On the leader, one without group goes to
+    that leader (SC-08), but not one whose group shows that
+    leader in an epoch above its own (to the leadership runner's
+    leaderAbove), nor any while that leadership has ended for its
+    election (ended; P-RESUME-04). On the leader, one without group goes to
     the action pipeline (admit); one with group, from a returning
     participant, goes to the leadership runner's joinRequest, which
     starts the merge (SC-24, SC-25, SC-28). A Welcome goes to the
     session logic (welcomed). It passes an Entry or an ActionRefused
     to the action pipeline only from the leader that this device
-    follows. The leadership runner
+    follows, an Entry not sent in an epoch above its own
+    (P-ORDER-08). The leadership runner
     receives Away (awayOf), Back (backOf), Leave (leaveOf),
     Heartbeat, EpochStarted, EpochAck, EntriesRequest and,
     on the leader, GroupSeen;
@@ -178,7 +182,9 @@ package "session (application service)" {
     an Entry from a leader of a newer epoch that this device does
     not follow yet (newerEntry). From the leader it follows, each
     entry of an Entries goes to the pipeline's entry, a Heartbeat
-    also to leaderHeartbeat, and a Snapshot to resync. A Snapshot
+    also to leaderHeartbeat, unless it is above its epoch while
+    the rule of a leader that resumed applies
+    (resumedLeaderApplies), and a Snapshot to resync. A Snapshot
     from the kept leader that this device awaits its merge
     Snapshot from (awaitsMergeFrom) goes to the leadership
     runner's mergeSnapshot (Replica.adoptAfterMerge). A
@@ -771,6 +777,9 @@ package "session (application service)" {
     + returning() : GroupSummary [0..1]
     + newHandshake() : void
     + merging() : boolean
+    + leaderAbove(leader : ParticipantId, e : Epoch) : void
+    + ended(member : ParticipantId) : boolean
+    + resumedLeaderApplies() : boolean
     + awaitsMergeFrom(sender : ParticipantId) : boolean
     + mergeSnapshot(sender : ParticipantId, body : MessageBody, e : Epoch) : void
     + resyncRequest(sender : ParticipantId, e : Epoch) : boolean
@@ -870,7 +879,7 @@ package "session (application service)" {
     + entries(body : MessageBody, e : Epoch) : void
     + refused(body : MessageBody, e : Epoch) : void
     + leaderHeartbeat(body : MessageBody) : void
-    + resyncRequest(sender : ParticipantId, body : MessageBody) : void
+    + resyncRequest(sender : ParticipantId, body : MessageBody, e : Epoch) : void
     + resync(body : MessageBody, e : Epoch) : void
     + leaderChanged() : void
     + forget() : void
@@ -964,7 +973,9 @@ package "session (application service)" {
     kept aside until the Snapshot, or until Entries,
     which clear it. refusedPaused: its pending
     proposal was refused with paused (DR-17).
-    resyncRequest: the leader answers with Entries,
+    resyncRequest: a request sent from an epoch
+    below the leader's gets nothing (P-RESUME-04);
+    otherwise the leader answers with Entries,
     the next page (Session.entriesAfter, with
     Codec.fitsInMessage), when
     Session.holds the participant's last entry,

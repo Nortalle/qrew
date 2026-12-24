@@ -1399,6 +1399,20 @@ epoch}`, again after `SILENCE_TIMEOUT` until a merge starts; the leader
 
 ### Fixed
 
+- Session logic: a leader that reloads its page and comes back through a
+  code before its followers' `SILENCE_TIMEOUT` no longer leaves the session
+  apart for good. A follower that sees the leader it follows lead an epoch
+  above its own, by its `Heartbeat` naming itself, its summary, its
+  `JoinRequest`'s group or an `EpochStarted` not naming it, with no merge
+  under way, sends it one `ResyncRequest`; with no `EpochStarted` of it
+  naming the follower within `HEARTBEAT_INTERVAL`, its election starts
+  without ranking it, and the groups merge as for any return. The resumed
+  leader drops a `JoinRequest` whose group names it in an older epoch and
+  answers a `ResyncRequest` from an older epoch with nothing; a follower
+  applies no entry of its leader sent in an epoch above its own, and a QR
+  handshake participant in that election forwards a `JoinRequest` to no one
+  (P-RESUME-03, P-RESUME-04, P-ORDER-08, P-ORDER-48; SC-25, step 5g, F4).
+
 - Session logic: a follower's part of a merge, undecided or decided for its
   own leader's branch, ends with nothing told as soon as it no longer
   follows that leader, by an election or another leader's `EpochStarted`

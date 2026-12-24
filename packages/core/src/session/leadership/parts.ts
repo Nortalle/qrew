@@ -61,7 +61,12 @@ export interface ElectionLinks {
   readonly meeting: Pick<GroupView, 'namesAsLeader'> & Pick<GroupMeeting, 'meets' | 'clearSeen'>;
   readonly merges: Pick<
     MergeCoordinator,
-    'stopsFollowing' | 'awaitsSnapshot' | 'clearAside' | 'merging'
+    | 'stopsFollowing'
+    | 'awaitsSnapshot'
+    | 'clearAside'
+    | 'merging'
+    | 'resumedLeaderApplies'
+    | 'clearKeptPartEnded'
   >;
   readonly kept: Pick<KeptBranch, 'forgetMember'>;
 }
@@ -83,7 +88,7 @@ export interface GroupMeetingLinks {
 /** What the merge coordinator may call on the other parts. */
 export interface MergeCoordinatorLinks {
   readonly election: LeadershipView &
-    Pick<Election, 'raiseEpoch' | 'settleFollower' | 'lead' | 'clearHeld'>;
+    Pick<Election, 'raiseEpoch' | 'settleFollower' | 'lead' | 'clearHeld' | 'leaderAbove'>;
   readonly catchUp: Pick<CatchUp, 'exclude'>;
   readonly meeting: GroupView & Pick<GroupMeeting, 'meets' | 'clearSeen'>;
   readonly kept: Pick<KeptBranch, 'keepBranch' | 'catchUpFirst' | 'answersRepeat'>;
