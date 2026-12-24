@@ -44,6 +44,7 @@ export type Refusal = 'full' | 'repeat' | 'paused' | 'rules';
  * Why a replica refuses an entry, an epoch or a snapshot: an entry whose
  * number is already applied with the same entry epoch (duplicate) or with
  * another (diverged), or that comes after a gap; or a sender of an older
- * epoch than its own (SC-20).
+ * epoch than its own (SC-20); or, for a refusal, a sender of an epoch above
+ * its own (newerEpoch, P-FILTER-03).
  */
-export type EntryRefusal = 'duplicate' | 'diverged' | 'gap' | 'olderEpoch';
+export type EntryRefusal = 'duplicate' | 'diverged' | 'gap' | 'olderEpoch' | 'newerEpoch';

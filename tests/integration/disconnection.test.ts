@@ -386,7 +386,7 @@ describe('A leader that reloads its page', () => {
   );
 
   it.each(cases)(
-    'SC-25, K5: %i devices, minimum 2, the leader reloads its page and a code is read %i ms later by the %s device: within 11 s of the code read, one session, every device connected and showing the app state of the group that stayed (P-RESUME-04)',
+    'SC-25, K5: %i devices, minimum 2, the leader reloads its page and a code is read %i ms later by the %s device: within 11 s of the code read, one session, every device connected and showing the app state of the group that stayed, with the action proposed after the reload (P-RESUME-04, P-FILTER-03)',
     async (count, delay, reader) => {
       const world = new FakeWorld();
       const devices = await testAppSession(world, count, 2);
@@ -397,6 +397,8 @@ describe('A leader that reloads its page', () => {
       await world.settle();
       const back = reload(world, ana, 'Ana', 31);
       await back.logic.resumeAfterReload();
+      // Proposed while Ana's links are closed: her refusal, from her epoch above Ben's, keeps it pending.
+      ben.logic.proposeAction('stayed');
       await world.pass(delay);
       if (reader === 'reloaded') await comeBack(world, back, ben);
       else await comeBack(world, ben, back);
@@ -432,7 +434,7 @@ describe('A leader that reloads its page', () => {
       });
       for (const member of all) {
         expect(listed(member)).toHaveLength(count);
-        expect(appliedActions(member)).toEqual(['before', 'also']);
+        expect(appliedActions(member)).toEqual(['before', 'also', 'stayed']);
       }
     },
   );

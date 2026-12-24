@@ -182,6 +182,13 @@ describe('Replica, with failover', () => {
     expect(kept(following)).toEqual([1]);
   });
 
+  it('SC-25: a refusal from a newer epoch is dropped, the proposal kept pending (P-FILTER-03)', () => {
+    const { replica } = bensReplica();
+    const proposed = replica.propose('first');
+    expect(proposed.refused(1, 'rules', proposed.session.epoch.next())).toBe('newerEpoch');
+    expect(kept(proposed)).toEqual([1]);
+  });
+
   it('DR-03: a snapshot (adopt) that shows a kept proposal numbered drops it', () => {
     const { leader, replica } = bensReplica();
     const proposed = replica.propose(1).propose(2);

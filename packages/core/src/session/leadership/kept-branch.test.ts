@@ -21,6 +21,7 @@ import {
   arrives,
   encodedId,
   lastBody,
+  membershipNumbered,
   newId,
   type Sent,
   sentBy,
@@ -263,6 +264,37 @@ describe('SessionLogic, members joined or refused in a merge', () => {
     expect(eve.shown()?.screen).toBe('session');
     expect(follows(eve, ana)).toBe(false);
     expect(follows(chloe, ana)).toBe(false);
+  });
+});
+
+describe('SessionLogic, a kept leader whose own replica lists it disconnected', () => {
+  it("SC-22, SC-28: a new leader that catches up from its follower's log, which lists it disconnected, and is then a merge's kept leader numbers the merge's `participant-rejoined`, then its own, then the upkeep's `participant-disconnected`, and every device lists it connected (P-NEVERLEFT-06, P-CATCH-07)", async () => {
+    const { world, ana, ben, chloe, dan } = await sessionWith(4);
+    split(world, ['Ana', 'Ben', 'Chloe'], ['Dan']);
+    await world.pass(10_000);
+    // Ben's messages stop reaching Ana: she numbers him disconnected, on every device of her group.
+    world.network.drop('Ben', 'Ana');
+    await world.pass(SILENCE_TIMEOUT + HEARTBEAT_INTERVAL);
+    // Ana goes silent; Chloe's EpochAck lost, Ben leads and catches up as the groups meet.
+    world.network.silence('Ana');
+    world.network.drop('Chloe', 'Ben', ['EpochAck']);
+    while (!follows(ben, ben)) await world.pass(100);
+    world.network.carryAgain('Chloe', 'Ben');
+    const bens = sentBy(ben);
+    world.network.carryAgain('Ben', 'Dan');
+    world.network.carryAgain('Chloe', 'Dan');
+    await world.pass(8000);
+    expect([follows(ben, ben), follows(chloe, ben), follows(dan, ben)]).toEqual([true, true, true]);
+    expect(membershipNumbered(bens())).toEqual([
+      { kind: 'participant-rejoined', subject: encodedId(dan), realAddress: false },
+      { kind: 'participant-rejoined', subject: encodedId(ben), realAddress: false },
+      { kind: 'participant-disconnected', subject: encodedId(ana) },
+    ]);
+    for (const device of [ben, chloe, dan]) {
+      expect(
+        device.logic.replica?.session.members.find(({ id }) => id.equals(idOf(ben)))?.status,
+      ).toBe('connected');
+    }
   });
 });
 

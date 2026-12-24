@@ -135,10 +135,14 @@ export class Replica {
    * pending one (SC-18), unless the reason is paused while the app is
    * paused: the proposal then stays pending, to be sent again once the app
    * runs (DR-17, D-16). A refusal whose sender's epoch is older than the
-   * session's is itself refused (SC-20).
+   * session's is itself refused (SC-20), and so is one whose sender's epoch
+   * is above it: a leader that resumed refuses in an epoch that this device
+   * does not follow, and its proposal stays pending for the leader it
+   * follows next (P-FILTER-03).
    */
   refused(counter: number, reason: Refusal, sender: Epoch): Applied | EntryRefusal {
     if (sender.isOlderThan(this.session.epoch)) return 'olderEpoch';
+    if (this.session.epoch.isOlderThan(sender)) return 'newerEpoch';
     const kept = reason === 'paused' && this.session.isPaused();
     const pending = !kept && this.pending?.counter === counter;
     return {

@@ -191,8 +191,7 @@ export class Election implements LeadershipView {
    */
   memberBeat(member: ParticipantId, leader: ParticipantId, e: Epoch): void {
     const replica = this.host.replica();
-    const app = this.host.app();
-    if (replica === undefined || app === undefined) return;
+    if (replica === undefined) return;
     const { session, self } = replica;
     if (
       !leader.equals(self) ||
@@ -204,11 +203,7 @@ export class Election implements LeadershipView {
     ) {
       return;
     }
-    const listed = session.members.find(({ id }) => id.equals(member));
-    if (listed?.status !== 'disconnected') return;
-    const rejoined = session.readmit(member, listed.realAddress, app);
-    this.host.keep(replica.record(rejoined), rejoined.events);
-    if (rejoined.entry !== undefined) this.mesh.broadcast({ t: 'Entry', body: rejoined.entry });
+    this.readmit(member);
   }
 
   /** The member's page is visible again: if it is the leader, heard, an election under way ends (DR-07). */
@@ -333,10 +328,43 @@ export class Election implements LeadershipView {
     this.settle(LEADER);
   }
 
-  /** As the new leader, it removes the members that left, then disconnects those already silent. */
+  /**
+   * As the new leader, caught up: it numbers participant-rejoined for itself
+   * if its replica lists it disconnected (P-NEVERLEFT-06), removes the
+   * members that left, then disconnects those already silent.
+   */
   leaderUpkeep(): void {
+    this.readmitSelf();
     this.removeLeaving();
     this.disconnectSilent();
+  }
+
+  /**
+   * Its replica lists it disconnected: numbered so while it kept following
+   * and then leading, after a reload, or in the log of another branch that
+   * it caught up from, a merge's kept leader included. As the leader, it
+   * numbers participant-rejoined for itself, as for a member that never left
+   * (P-NEVERLEFT-06).
+   */
+  private readmitSelf(): void {
+    const self = this.host.replica()?.self;
+    if (self !== undefined) this.readmit(self);
+  }
+
+  /**
+   * As the leader, it numbers participant-rejoined for the member that its
+   * replica lists disconnected, with its kept realAddress, and sends it to
+   * everyone (P-NEVERLEFT-02, P-NEVERLEFT-06).
+   */
+  private readmit(member: ParticipantId): void {
+    const replica = this.host.replica();
+    const app = this.host.app();
+    if (replica === undefined || app === undefined) return;
+    const listed = replica.session.members.find(({ id }) => id.equals(member));
+    if (listed?.status !== 'disconnected') return;
+    const rejoined = replica.session.readmit(member, listed.realAddress, app);
+    this.host.keep(replica.record(rejoined), rejoined.events);
+    if (rejoined.entry !== undefined) this.mesh.broadcast({ t: 'Entry', body: rejoined.entry });
   }
 
   /** It leads the epoch that it started and catches up, awaiting these members' acknowledgements. */

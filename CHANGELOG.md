@@ -1399,6 +1399,19 @@ epoch}`, again after `SILENCE_TIMEOUT` until a merge starts; the leader
 
 ### Fixed
 
+- Session logic: a leader whose own replica lists it disconnected no longer
+  stays so in its group for good: a member numbered disconnected while it
+  kept following that then leads or resumes after a reload, or a new leader,
+  a merge's kept leader included, that caught up from a log listing it
+  disconnected. Once caught up, it numbers `participant-rejoined` for
+  itself, first in its upkeep and after a merge's own entries, and takes the
+  lowest seniority (P-NEVERLEFT-06, P-CATCH-07; SC-22, step 5g, rule A).
+
+- Session logic: a proposal refused by a leader that resumed after a reload,
+  in an epoch above the proposer's, is no longer lost on every device: the
+  refusal is dropped and the proposal stays pending for the leader that the
+  proposer follows next (P-FILTER-03; SC-25, step 5g, F4 review F3).
+
 - Session logic: a leader that reloads its page and comes back through a
   code before its followers' `SILENCE_TIMEOUT` no longer leaves the session
   apart for good. A follower that sees the leader it follows lead an epoch

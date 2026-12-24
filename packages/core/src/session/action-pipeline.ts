@@ -372,7 +372,8 @@ export class ActionPipeline {
    * The leader refused this device's pending proposal, in epoch e: forgotten
    * when the refusal names its counter, applied by no participant, and the
    * app is not told (SC-18); the next one goes. A refusal sent in an older
-   * epoch than its own is dropped (SC-20).
+   * epoch than its own is dropped (SC-20), and so is one sent in an epoch
+   * above it (P-FILTER-03).
    */
   refused({ counter, reason }: ActionRefusedBody, e: Epoch): void {
     const replica = this.host.replica();

@@ -35,6 +35,21 @@ export function sentBy(device: Pick<TestDevice, 'transport'>, type?: string): ()
 export const typesOf = (sent: readonly Sent[]): string[] =>
   sent.flatMap(({ t }) => (t === 'Heartbeat' ? [] : [t]));
 
+/**
+ * The membership entries in the sent `Entry` envelopes, once each in the
+ * order of their n, a broadcast giving one envelope per link: kind and
+ * subject, with realAddress when the entry has one.
+ */
+export const membershipNumbered = (sent: readonly Sent[]): Record<string, unknown>[] => {
+  const seen = new Set<unknown>();
+  return sent.flatMap(({ t, body }) => {
+    const { n, kind, subject, realAddress } = body;
+    if (t !== 'Entry' || kind === 'action' || seen.has(n)) return [];
+    seen.add(n);
+    return [realAddress === undefined ? { kind, subject } : { kind, subject, realAddress }];
+  });
+};
+
 /** The device's participant identifier, as the envelopes carry it. */
 export const encodedId = (device: Pick<Queried, 'logic'>): string =>
   toBase64Url(idOf(device).bytes);

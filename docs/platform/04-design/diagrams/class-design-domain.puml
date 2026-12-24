@@ -47,7 +47,8 @@ package "domain (depends on nothing)" {
     {each entry follows its previous: applyEntry refuses diverged
      an entry n whose previous is not /last's entry epoch}
     {an entry, an epoch or a snapshot from an older epoch is refused:
-     olderEpoch (SC-20)}
+     olderEpoch (SC-20); a refusal from a newer epoch too:
+     newerEpoch (P-FILTER-03)}
     {an action is numbered at most once: number refuses repeat (DR-03)}
     The leader's commands number the entry (n and epoch) themselves.
     Every command returns a new Session in Applied; nothing changes in place.
@@ -147,7 +148,8 @@ package "domain (depends on nothing)" {
     snapshot as after any command; adoptAfterMerge drops
     them itself.
     refused gives actionRefused only when counter is
-    pending's, and refuses an older epoch's (SC-20); with
+    pending's, and refuses an older epoch's (SC-20) and a
+    newer epoch's, pending kept (P-FILTER-03); with
     the reason paused it keeps pending (DR-17, slice 5).
     adoptAfterMerge gives actionsDiscarded when the log
     holds an own action after forkPoint, or the session's

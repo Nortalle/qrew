@@ -240,6 +240,12 @@ package "session/leadership" {
     + e : Epoch
   }
   note bottom of Election
+    leaderUpkeep, once caught up, a merge's kept leader
+    after the merge's entries: participant-rejoined for
+    itself if its replica lists it disconnected, after an
+    election, a reload or a catching up from another
+    branch's log (P-NEVERLEFT-06), then participant-left,
+    then participant-disconnected (P-CATCH-07).
     leaderAbove (P-RESUME-04): the leader it follows, seen
     leading an epoch above its own (its Heartbeat naming
     itself, its summary, its JoinRequest's group, or its

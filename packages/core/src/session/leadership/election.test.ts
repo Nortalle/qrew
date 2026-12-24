@@ -33,6 +33,7 @@ import {
   epochStarted,
   lastBody,
   leading,
+  membershipNumbered,
   type Sent,
   sentBy,
   typesOf,
@@ -697,6 +698,56 @@ describe('SessionLogic, leaving', () => {
   });
 });
 
+describe('SessionLogic, a leader whose own replica lists it disconnected', () => {
+  it('SC-22, SC-24: a follower that its leader numbered disconnected while it kept following, and that then leads, numbers `participant-rejoined` for itself once caught up, with its kept `realAddress`, before the upkeep`s `participant-left` and `participant-disconnected`, and its group lists it connected (P-NEVERLEFT-06, P-CATCH-07)', async () => {
+    const { world, ana, ben, chloe } = await sessionWith(3);
+    // Ben's messages stop reaching Ana: she numbers him disconnected, and he applies it.
+    world.network.drop('Ben', 'Ana');
+    await world.pass(SILENCE_TIMEOUT + HEARTBEAT_INTERVAL);
+    expect([follows(ben, ana), status(ben, ben)]).toEqual([true, 'disconnected']);
+    const kept = ben.logic.replica?.session.members.find(({ id }) => id.equals(idOf(ben)));
+    const sent = sentBy(ben);
+    const leaver = encodedId(chloe);
+    world.network.silence('Ana');
+    chloe.logic.leave();
+    await world.pass(SILENCE_TIMEOUT + ELECTION_WAIT + HEARTBEAT_INTERVAL);
+    expect(follows(ben, ben)).toBe(true);
+    expect(status(ben, ben)).toBe('connected');
+    expect(membershipNumbered(sent())).toEqual([
+      {
+        kind: 'participant-rejoined',
+        subject: encodedId(ben),
+        realAddress: kept?.realAddress ?? fail('expected Ben listed'),
+      },
+      { kind: 'participant-left', subject: leaver },
+      { kind: 'participant-disconnected', subject: encodedId(ana) },
+    ]);
+  });
+
+  it('SC-22, SC-25: a follower numbered disconnected whose page reloads, leading its own epoch, numbers `participant-rejoined` for itself once caught up (P-NEVERLEFT-06)', async () => {
+    const { world, ben } = await sessionWith(2);
+    world.network.drop('Ben', 'Ana');
+    await world.pass(SILENCE_TIMEOUT + HEARTBEAT_INTERVAL);
+    expect(status(ben, ben)).toBe('disconnected');
+    const back = reloadIn(world, ben, 41);
+    await back.logic.resumeAfterReload();
+    await world.settle();
+    expect(follows(back, back)).toBe(true);
+    expect(status(back, back)).toBe('connected');
+  });
+
+  it('SC-22: a leader caught up that its replica lists connected numbers no `participant-rejoined` for itself (P-NEVERLEFT-06)', async () => {
+    const { world, ana, ben } = await sessionWith(2);
+    const sent = sentBy(ben);
+    world.network.silence('Ana');
+    await world.pass(SILENCE_TIMEOUT + ELECTION_WAIT + HEARTBEAT_INTERVAL);
+    expect(follows(ben, ben)).toBe(true);
+    expect(membershipNumbered(sent())).toEqual([
+      { kind: 'participant-disconnected', subject: encodedId(ana) },
+    ]);
+  });
+});
+
 /**
  * Ana leads Ben and Chloe, then her page reloads: she resumes leading an
  * epoch of her own, above the saved one, while Ben and Chloe still follow
@@ -1021,6 +1072,35 @@ describe('SessionLogic, a leader that resumed', () => {
     await world.settle();
     expect(backSent().filter(({ t }) => t === 'Entries' || t === 'Snapshot')).toEqual([]);
   });
+
+  it.each(['paused', 'rules'] as const)(
+    'SC-25: a follower keeps its pending proposal at an `ActionRefused` %s of its resumed leader, sent in that leader`s epoch above its own, sends it again to the leader it follows next, which numbers it (P-FILTER-03)',
+    async (reason) => {
+      const { world, ben, chloe, back } = await anaResumed();
+      chloe.logic.proposeAction('late');
+      await world.settle();
+      const counter = chloe.logic.replica?.pending?.counter ?? fail('expected a pending proposal');
+      arrives(world, chloe, back, epoch(epochOf(back) ?? 0), {
+        t: 'ActionRefused',
+        body: { counter, reason },
+      });
+      await world.settle();
+      expect(chloe.logic.replica?.pending?.counter).toBe(counter);
+      const sent = sentBy(chloe);
+      await world.pass(SILENCE_TIMEOUT + ELECTION_WAIT);
+      expect(follows(chloe, ben)).toBe(true);
+      expect(
+        sent()
+          .filter(({ t }) => t === 'ProposeAction')
+          .map(({ to, body }) => [to, body['counter']]),
+      ).toEqual([[encodedId(ben), counter]]);
+      for (const device of [ben, chloe]) {
+        expect(
+          device.logic.replica?.session.log.filter(({ kind }) => kind === 'action'),
+        ).toHaveLength(1);
+      }
+    },
+  );
 
   it('SC-25: a follower applies none of the entries that its resumed leader numbers in its epoch above the follower`s (P-ORDER-08)', async () => {
     const { world, ben, back } = await anaResumed();

@@ -231,8 +231,10 @@ export class CatchUp {
 
   /**
    * This device has the longest log of its group: it leads; as a merge's
-   * kept leader, it numbers what the merge admits; then it removes the
-   * members that left, a leader that left included, numbers
+   * kept leader, it numbers what the merge admits; then it numbers
+   * participant-rejoined for itself if its replica lists it disconnected
+   * (P-NEVERLEFT-06), removes the members that left, a leader that left
+   * included, numbers
    * participant-disconnected for the members already silent, then numbers
    * what it kept aside, its own kept proposals first, and answers the
    * returners' JoinRequests kept aside (SC-19, SC-22, SC-29, DR-03, DR-17).
