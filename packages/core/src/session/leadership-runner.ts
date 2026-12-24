@@ -1101,6 +1101,20 @@ export class LeadershipRunner {
     });
   }
 
+  /**
+   * A follower that no longer follows its leader, by an election or another
+   * leader's EpochStarted: its part of a merge, undecided or decided for its
+   * own leader's branch, ends, with nothing told; a part decided for the
+   * other leader's branch, against its own or in both summaries, ends by the
+   * rules of step 4 (P-KEPTFOLLOWER-02).
+   */
+  private stopsFollowing(): void {
+    const merge = this.merge;
+    // As a follower or a candidate: a part decided while its election was under way included.
+    if (this.leads() || merge === undefined || merge.keptLeader !== undefined) return;
+    this.endMerge();
+  }
+
   /** The merge ends: its timer cancelled. */
   private endMerge(): void {
     if (this.merge !== undefined) this.cancelMergeTimer(this.merge);
@@ -1340,8 +1354,10 @@ export class LeadershipRunner {
   private follow({ sender, e }: Started): boolean {
     const replica = this.host.replica();
     if (replica === undefined) return false;
+    const another = replica.session.leader.compare(sender) !== 0;
     const followed = replica.session.follow(sender, e, e);
     if (typeof followed === 'string') return false;
+    if (another) this.stopsFollowing();
     const following = replica.record(followed);
     this.host.keep(following, followed.events);
     this.settle('follower');
@@ -1373,6 +1389,7 @@ export class LeadershipRunner {
   private elect(): void {
     const replica = this.host.replica();
     if (replica === undefined) return;
+    this.stopsFollowing();
     // Decided against its own branch: no election until the merge's outcome or abandon (step 4);
     // the JOIN_RETRY ResyncRequest gets a lost merge EpochStarted or Snapshot again.
     if (this.merge?.keptLeader !== undefined && this.merge.inBoth !== true) return;

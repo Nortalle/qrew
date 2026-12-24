@@ -1291,6 +1291,12 @@ epoch}`, again after `SILENCE_TIMEOUT` until a merge starts; the leader
 
 ### Fixed
 
+- Session logic: a follower's part of a merge, undecided or decided for its
+  own leader's branch, ends with nothing told as soon as it no longer
+  follows that leader, by an election or another leader's `EpochStarted`
+  (P-KEPTFOLLOWER-02), so that a follower whose kept leader fell silent
+  before its merge `EpochStarted` reached it no longer keeps the merge for
+  good and the groups merge.
 - Session logic: a candidate no longer restarts its `ELECTION_WAIT` when a
   `Heartbeat` from its former leader naming another leader starts its
   election again, so that it skips a first in rank that sends no

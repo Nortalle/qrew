@@ -2179,3 +2179,134 @@ describe('SessionLogic, an undecided merge', () => {
     for (const member of [ben, chloe]) expect(follows(member, ana)).toBe(true);
   });
 });
+
+// Proposed tests of the review platform-06-kept-follower-fix: append to packages/core/src/session/leadership.test.ts.
+/**
+ * Ana and Ben split from Chloe and Dan; Ben numbers an action, so that the
+ * merge keeps Ana's branch (D-15); the links carry messages again with
+ * Ana's merge `EpochStarted` to Ben lost: Ben has decided for his own
+ * leader's branch, before any Heartbeat of Ana's new epoch.
+ */
+async function keptForBen() {
+  const { world, ana, ben, chloe, dan } = await sessionWith(4);
+  split(world, ['Ana', 'Ben'], ['Chloe', 'Dan']);
+  await world.pass(10_000);
+  ben.logic.proposeAction('by Ben');
+  await world.settle();
+  world.network.drop('Ana', 'Ben', ['EpochStarted']);
+  carryAgain(world, ['Ana', 'Ben'], ['Chloe', 'Dan']);
+  await world.pass(HEARTBEAT_INTERVAL);
+  return { world, ana, ben, chloe, dan };
+}
+
+/** The Heartbeats that the device sends itself among the sent envelopes. */
+const beatsOf = (sent: () => Sent[], d: TestDevice) =>
+  sent().filter(({ t, from }) => t === 'Heartbeat' && from === encodedId(d));
+
+describe('SessionLogic, a follower whose merge kept its own leader, that stops following it', () => {
+  it("SC-28: a follower decided for its own leader's branch, that leader's merge `EpochStarted` lost, ends its part with nothing told when that leader's `Heartbeat` names another leader in a newer epoch and its election starts: leading, its `Heartbeat`s name no partner in `merging` (P-KEPTFOLLOWER-02)", async () => {
+    const { world, ana, ben, chloe } = await keptForBen();
+    const messages = codesOf(ben);
+    const newer = (epochOf(ana) ?? fail('expected an epoch')) + 1;
+    arrives(world, ben, 'Ben', ana, epoch(newer), {
+      t: 'Heartbeat',
+      body: { leader: idOf(chloe), ...lastBody(ana) },
+    });
+    world.network.silence('Ana');
+    await world.pass(SILENCE_TIMEOUT * 4);
+    const sent = sentBy(ben);
+    await world.pass(SILENCE_TIMEOUT * 4);
+    const beats = sent().filter(({ t, from }) => t === 'Heartbeat' && from === encodedId(ben));
+    expect(beats.length).toBeGreaterThan(0);
+    expect(beats.every(({ body }) => body['merging'] === undefined)).toBe(true);
+    expect(codesOf(ben).filter((code) => !messages.includes(code))).not.toContain('connectedAgain');
+  });
+
+  it("SC-28: a follower decided for its own leader's branch, its page hidden, that follows the `EpochStarted` of another leader ends its part with nothing told: that leader's `Heartbeat` above the summaries' epochs ends no QR handshake screen (P-KEPTFOLLOWER-02)", async () => {
+    const { world, ana, ben, dan } = await keptForBen();
+    ben.visibility.hide();
+    ben.logic.inviteSomeone();
+    await world.settle();
+    expect(ben.shown()?.screen).toBe('offerShown');
+    const e = epoch((epochOf(ana) ?? fail('expected an epoch')) + 3);
+    arrives(world, ben, 'Ben', dan, e, epochStarted([dan, ben], ana));
+    expect(follows(ben, dan)).toBe(true);
+    arrives(world, ben, 'Ben', dan, e, {
+      t: 'Heartbeat',
+      body: { leader: idOf(dan), ...lastBody(ben) },
+    });
+    expect(ben.shown()?.screen).toBe('offerShown');
+    expect(codesOf(ben)).not.toContain('connectedAgain');
+  });
+
+  it("SC-28: a follower decided for its own leader's branch, showing its code, keeps that screen when its leader leaves and its part ends (P-KEPTFOLLOWER-02)", async () => {
+    const { world, ana, ben } = await keptForBen();
+    ben.logic.inviteSomeone();
+    await world.settle();
+    ana.logic.leave();
+    await world.settle();
+    expect(follows(ben, ben)).toBe(true);
+    expect(ben.shown()?.screen).toBe('offerShown');
+  });
+
+  for (const how of ['leaves', 'hides its page'] as const) {
+    it(`SC-28: a follower with its leader's summary alone, its part undecided, ends it when that leader ${how}: leading, its \`Heartbeat\`s name no partner in \`merging\` (P-KEPTFOLLOWER-02)`, async () => {
+      const { world, ana, ben } = await sessionWith(4);
+      split(world, ['Ana', 'Ben'], ['Chloe', 'Dan']);
+      await world.pass(10_000);
+      ben.logic.proposeAction('by Ben');
+      await world.settle();
+      carryAgain(world, ['Ana', 'Ben'], ['Chloe', 'Dan']);
+      for (const from of ['Chloe', 'Dan'])
+        for (const to of ['Ana', 'Ben']) world.network.drop(from, to, ['GroupSummary']);
+      await world.pass(HEARTBEAT_INTERVAL);
+      const sent = sentBy(ben);
+      if (how === 'leaves') ana.logic.leave();
+      else ana.visibility.hide();
+      await world.pass(HEARTBEAT_INTERVAL * 2);
+      expect(beatsOf(sent, ben).length).toBeGreaterThan(0);
+      expect(beatsOf(sent, ben).every(({ body }) => body['merging'] === undefined)).toBe(true);
+    });
+  }
+
+  it("SC-24: a follower of the kept group that shows its code ends that screen at its own leader's merge `EpochStarted`", async () => {
+    const { world, ana, ben } = await sessionWith(4);
+    split(world, ['Ana', 'Ben'], ['Chloe', 'Dan']);
+    await world.pass(10_000);
+    ben.logic.proposeAction('by Ben');
+    await world.settle();
+    ben.logic.inviteSomeone();
+    await world.settle();
+    expect(ben.shown()?.screen).toBe('offerShown');
+    carryAgain(world, ['Ana', 'Ben'], ['Chloe', 'Dan']);
+    await world.pass(HEARTBEAT_INTERVAL + ELECTION_WAIT);
+    expect(follows(ben, ana)).toBe(true);
+    expect(ben.shown()?.screen).toBe('session');
+  });
+
+  it("SC-28: a part decided for its own leader's branch during its election, both pages hidden, ends when its page is visible again with that leader silent: leading, its `Heartbeat`s name no partner in `merging`, and the three others end with one leader (P-KEPTFOLLOWER-02)", async () => {
+    const { world, ana, ben, chloe, dan } = await sessionWith(4);
+    split(world, ['Ana', 'Ben'], ['Chloe', 'Dan']);
+    await world.pass(10_000);
+    ben.logic.proposeAction('by Ben');
+    await world.settle();
+    ben.visibility.hide();
+    await world.settle();
+    ana.visibility.hide();
+    await world.settle();
+    world.network.drop('Ana', 'Ben', ['EpochStarted']);
+    carryAgain(world, ['Ana', 'Ben'], ['Chloe', 'Dan']);
+    await world.pass(HEARTBEAT_INTERVAL);
+    world.network.silence('Ana');
+    ben.visibility.show();
+    await world.pass(SILENCE_TIMEOUT * 4);
+    const sent = sentBy(ben);
+    await world.pass(SILENCE_TIMEOUT * 10);
+    expect(beatsOf(sent, ben).length).toBeGreaterThan(0);
+    expect(beatsOf(sent, ben).every(({ body }) => body['merging'] === undefined)).toBe(true);
+    const leaders = [ben, chloe, dan].map((d) =>
+      [ana, ben, chloe, dan].findIndex((o) => follows(d, o)),
+    );
+    expect(new Set(leaders).size).toBe(1);
+  });
+});

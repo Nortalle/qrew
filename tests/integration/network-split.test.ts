@@ -100,6 +100,35 @@ function four(devices: readonly Device[]): [Device, Device, Device, Device] {
   return [ana, ben, chloe, dan];
 }
 
+/**
+ * Ana's group numbers an action during a split of Ana and Ben from Chloe and
+ * Dan, so that the merge keeps Ana's branch (D-15); once the links carry
+ * messages again, the merge's `EpochStarted` from Ana never reaches Ben, who
+ * has decided for his own leader's branch when this returns.
+ */
+async function keptForBenWithoutEpochStarted(world: FakeWorld) {
+  const [ana, ben, chloe, dan] = four(await sessionOf(world, 4));
+  split(world, ['Ana', 'Ben'], ['Chloe', 'Dan']);
+  await world.pass(10_000);
+  ben.logic.proposeAction({ by: 'Ben' });
+  await world.settle();
+  world.network.drop('Ana', 'Ben', ['EpochStarted']);
+  for (const one of ['Ana', 'Ben']) {
+    for (const other of ['Chloe', 'Dan']) world.network.carryAgain(one, other);
+  }
+  // Both summaries have reached Ben: he decided, before any Heartbeat of Ana's new epoch.
+  await world.pass(HEARTBEAT_INTERVAL);
+  return { ana, ben, chloe, dan };
+}
+
+/** Whether these devices all follow the same leader. */
+function oneLeader(members: readonly Device[]): boolean {
+  const [first, ...rest] = members.map((member) => member.logic.replica?.session.leader);
+  return first !== undefined && rest.every((leader) => leader?.compare(first) === 0);
+}
+
+const codes = (member: Device) => member.shown().messages.map((message) => message.code);
+
 describe('Network split', () => {
   it('SC-27: Each group of a network split goes on with its own leader', async () => {
     const world = new FakeWorld();
@@ -490,5 +519,33 @@ describe('Network split', () => {
       expect(follows(member, leader)).toBe(true);
       expect(appliedActions(member)).toEqual([{ by: 'Ana' }]);
     }
+  });
+  for (const [how, vanish] of [
+    ['falls silent', (world: FakeWorld, _ana: Device) => world.network.silence('Ana')],
+    ['hides its page (`Away`)', (_world: FakeWorld, ana: Device) => ana.visibility.hide()],
+    ['leaves (`Leave`)', (_world: FakeWorld, ana: Device) => ana.logic.leave()],
+  ] as const) {
+    it(`SC-28: a follower whose part of a merge kept its own leader's branch, its leader's merge \`EpochStarted\` lost, ends its part when that leader ${how} and it no longer follows it: its \`Heartbeat\`s name no partner in \`merging\`, and the three others end with one leader (P-KEPTFOLLOWER-02)`, async () => {
+      const world = new FakeWorld();
+      const { ana, ben, chloe, dan } = await keptForBenWithoutEpochStarted(world);
+      vanish(world, ana);
+      await world.pass(SILENCE_TIMEOUT * 4);
+      const sent = envelopesSentBy(ben);
+      await world.pass(SILENCE_TIMEOUT * 10);
+      const beats = sent().filter(({ t, from, self }) => t === 'Heartbeat' && from === self);
+      expect(beats.length).toBeGreaterThan(0);
+      expect(beats.every(({ body }) => body['merging'] === undefined)).toBe(true);
+      expect(oneLeader([ben, chloe, dan])).toBe(true);
+    });
+  }
+
+  it("SC-28: a follower whose part of a merge kept its own leader's branch, cut off from every other device at once, is told neither that it is connected again nor that it could not link again (P-KEPTFOLLOWER-02)", async () => {
+    const world = new FakeWorld();
+    const { ben } = await keptForBenWithoutEpochStarted(world);
+    world.network.silence('Ana');
+    split(world, ['Ben'], ['Chloe', 'Dan']);
+    await world.pass(SILENCE_TIMEOUT * 4);
+    expect(codes(ben)).not.toContain('connectedAgain');
+    expect(codes(ben)).not.toContain('notLinkedAgain');
   });
 });
