@@ -236,23 +236,34 @@ a message that a live device must send. A timer that only sends a request
 again (`JOIN_RETRY`) is no end. The coloured exits are rule changes that today's
 code lacks:
 
-| Exit                                                                                                                                   | Source              | When                                   |
-| -------------------------------------------------------------------------------------------------------------------------------------- | ------------------- | -------------------------------------- |
-| `KeptByOwnLeader` ends as soon as the device stops following its own leader, whatever the cause                                        | confirmed bug, F4   | before the refactoring, as its own fix |
-| `AwaitsSnapshot` and `InBoth` abandon when the kept leader's `Heartbeat` names another leader, or itself in a merge decided against it | L5                  | step 5g                                |
-| `Keeping` ends with an abandon when the device follows another `EpochStarted`                                                          | as-is F07           | step 5g                                |
-| `returning()` during `Keeping` gives nothing; `QrHandshake` sends its `JoinRequest` again at `JOIN_RETRY`                              | as-is F06, option A | step 5g                                |
+| Exit                                                                                                                                                                                                              | Source                                             | When                                   |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- | -------------------------------------- |
+| `KeptByOwnLeader` ends as soon as the device stops following its own leader, whatever the cause                                                                                                                   | confirmed bug, F4                                  | before the refactoring, as its own fix |
+| `AwaitsSnapshot` and `InBoth` abandon when the kept leader's `Heartbeat` names another leader, in an epoch not below its summary's                                                                                | L5, 5g review G8                                   | step 5g                                |
+| `Keeping` ends with an abandon when the device follows another `EpochStarted`                                                                                                                                     | as-is F07                                          | step 5g                                |
+| `returning()` during `Keeping` gives nothing; `QrHandshake` sends its `JoinRequest` again at `JOIN_RETRY`                                                                                                         | as-is F06, option A                                | step 5g                                |
+| `AwaitsSnapshot` and `InBoth` abandon when, `JOIN_RETRY` + `HEARTBEAT_INTERVAL` after the decision, the kept leader's `Heartbeat` is still in an epoch not above `above` and no merge `EpochStarted` was followed | to-be review F5, maintainer's choice; 5g review G7 | step 5g                                |
+| `KeptByOwnLeader` ends when its own leader's `Heartbeat` names no partner, or another, in `merging`, in an epoch not above the summaries'                                                                         | 5g review G3                                       | step 5g                                |
 
-One case still breaks the invariant, found by the review of this design and
-not yet run: with one summary lost, one leader can stay in `LeaderAwaits` and
-the other in `AwaitsSnapshot` for good, since each `Heartbeat` re-arms the
-evidence timer. Its rule is to choose in the protocol, in step 5g.
+One case broke the invariant, found by the review of this design and not
+run: with one summary lost, one leader could stay in `LeaderAwaits` and the
+other in `AwaitsSnapshot` for good, since each `Heartbeat` re-arms the
+evidence timer. The maintainer chose its rule on 2026-12-24 (last row of the
+table but one): `AwaitsSnapshot` and `InBoth` end `JOIN_RETRY` +
+`HEARTBEAT_INTERVAL` after the decision when the kept leader's `Heartbeat`
+is still in an epoch not above the summaries', so that the other leader's
+evidence stops and `LeaderAwaits` ends on its own timer; the review of the
+step 5g rules added the last row, so that `KeptByOwnLeader` on that
+leader's followers ends at its next `Heartbeat`. The protocol states each
+exit with its rule ID (P-VANISH-10, P-KEPTLEADER-07, P-KEPTLEADER-08,
+P-VANISH-11, P-KEPTFOLLOWER-04).
 
 ## The other step 5g rules
 
 | Rule                                                                  | Place                                                    |
 | --------------------------------------------------------------------- | -------------------------------------------------------- |
 | L1: a summary from a leader that a heard member's `Heartbeat` names   | `MergeCoordinator.groupSummary`, reading `GroupView`     |
+| G2: a follower keeps aside a summary naming its own leader            | `MergeCoordinator.groupSummary`, the follower's part     |
 | L2: the history bounded by its count                                  | `History`, held by `Session`                             |
 | L3: `left` and the base's last action kept when entries are cut       | `History`, read by `Session.summary`                     |
 | L4: one definition of the live leaders heard                          | `GroupView.liveLeaders`, reading the mesh and `Election` |

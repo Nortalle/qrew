@@ -165,7 +165,8 @@ package "domain (depends on nothing)" {
     epoch, number and leader: when both end in
     the same entry epoch, the shorter log's last;
     0 when no number that both cover matches,
-    the histories being cut at their base.
+    the histories keeping their latest
+    MAX_HISTORY starts (P-FORK-04).
   end note
   class DisplayNames <<domain service>> {
     + {static} defaultDisplayName(members : Participant[0..8]) : DisplayName

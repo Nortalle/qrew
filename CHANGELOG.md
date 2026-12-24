@@ -520,6 +520,45 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Message protocol: the step 5g rules from the review of the liveness rules
+  (L1 to L9) and of the to-be design (F5, as-is F06 and F07), before their
+  code: a summary taken from a leader that a member names (P-PAIR-12,
+  P-MEET-06) and one definition of the live leaders heard (P-PAIR-10,
+  P-PAIR-11), the conditions of the argument for merges one pair after
+  another; the epoch history bounded by its count (P-LOG-05, P-LOG-06,
+  P-FORK-04) and the departures and last action kept with the base
+  (P-LOG-07, P-DISCARD-05); the abandons of a device decided against its own
+  branch at its kept leader's `Heartbeat` (P-VANISH-10) and, the
+  maintainer's choice for a lost summary, `JOIN_RETRY` +
+  `HEARTBEAT_INTERVAL` after its decision when that leader has shown no
+  decision (P-VANISH-11); a kept leader that follows
+  another leader while it catches up (P-KEPTLEADER-07) or reads a code
+  (P-KEPTLEADER-08); one `ResyncRequest` before a resumed leader's
+  leadership ends (P-RESUME-04, P-KEPTFOLLOWER-03); the claim about a
+  readmitted member's log corrected (P-NEVERLEFT-05); each with its Choices
+  entry and receiver rules P-ORDER-43 to P-ORDER-51. The 5g test rows of
+  the slice plan, the merge records drawn as classes, shorter notes in the
+  session design diagram, and the timers that end a merge phase marked on
+  the to-be diagram.
+- Message protocol, after the two rounds of review of the step 5g rules
+  (G1 to G11, H1 to H5):
+  `left` holds the latest `MAX_PARTICIPANTS` departures in all, the log's
+  first, and the departures lost through an adopted `Snapshot` stated as a
+  cost (P-LOG-07); a follower keeps aside a summary that names its own
+  leader, whatever its sender (P-MEET-07, P-ORDER-50); a follower's part
+  decided for its own leader's branch ends when that leader drops the merge
+  undecided (P-KEPTFOLLOWER-04, P-ORDER-51); each source of the live leaders
+  heard has its end (P-PAIR-10); the lost-summary abandon counted from
+  `JOIN_RETRY` + `HEARTBEAT_INTERVAL` (P-VANISH-11), the merge's
+  `EpochStarted` followed counting as the decision shown, its uncovered
+  case stated, and the Constants rows of `JOIN_RETRY` and
+  `HEARTBEAT_INTERVAL` after it; the stricter source of P-PAIR-10 told
+  apart from today's code, with its cost; P-VANISH-10 with an epoch guard and without its second case;
+  P-ELECT-07 and P-ORDER-13 naming both abandons. The 5g rows of the slice
+  plan: the seeded convergence run made passable, with its derived bound
+  and baseline, the F4 rows after P-RESUME-04, rows for G1 to G3 and G6,
+  and the end-of-slice findings F7 and F8 placed in step 5g. The note of
+  `Branches` and the to-be diagram's open exit corrected.
 - Protocol: the message codec splits into the message types, the JSON
   readers, the structures that several messages share and one encode and
   decode pair per message type, with a byte-identical wire format

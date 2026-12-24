@@ -784,347 +784,72 @@ package "session (application service)" {
     several parts in one written order.
   end note
   note as ElectionAndCatchUp
-    Election and CatchUp: elections, epochs and
-    catching up (message protocol, Epochs and
-    leaders, Catching up).
-    resume: after a page reload, with the replica
-    from the saved record, it leads its group of
-    one: an epoch of its own above the saved one,
-    before it numbers anything or sends a summary
-    (Linking groups again, step 1; SC-25).
-    silenceOf, awayOf and leaveOf: if the member
-    is the leader it follows, its election starts;
-    silenceOf of a merge's keptLeader abandons the
-    merge first (MergeRules).
-    It follows heldEpoch if its sender is heard,
-    then passes heldEntries to the pipeline's
-    entry. If not, with its page hidden (its
-    host's hidden), it ranks nobody and waits;
-    otherwise it ranks the members heard and not
-    away (MeshRunner.isHeard, isAway), itself
-    included, without those skipped or leaving.
-    First in rank: Session.startEpoch above
-    knownEpoch, then EpochStarted naming every
-    member heard, itself and away ones included,
-    without those skipped or leaving; it waits
-    ELECTION_WAIT at most for their EpochAck
-    (catchingUp from then on). Not first
-    (candidate): it waits ELECTION_WAIT for the
-    EpochStarted of the first in rank, then adds
-    it to skipped and ranks again. backOf and
-    heartbeat: the leader it follows, heard again
-    and not away, ends an election under way; it
-    keeps following it. heartbeat, on a leader caught
-    up with no merge under way: a member listed
-    disconnected whose Heartbeat names it in its epoch
-    gets participant-rejoined (Session.readmit, the entry
-    sent to everyone), no merge; its own ResyncRequest,
-    answered as any member's, fills a gap first.
-    heartbeat, epochStarted, groupSummary, joinRequest:
-    the leader it follows shown leading an epoch above
-    its own (its Heartbeat naming itself, its summary or
-    its JoinRequest's group, its EpochStarted not naming
-    this device), with no merge under way here: it
-    resumed after a reload, its leadership ends at once,
-    as at its silence, and it is put in gone (message
-    protocol, A leader that resumed); a leader drops a
-    JoinRequest whose group names it in an older epoch.
-    heartbeat: a Heartbeat
-    from the leader it follows that names another
-    leader, in a newer epoch, starts its election
-    as if that leader were gone, heldEpoch first
-    (DR-07). visible: its election starts,
-    heldEpoch first, if the leader it follows is
-    still silent, away or leaving. Hidden, it
-    follows at once heldEpoch if its sender is
-    heard, and any EpochStarted that names it.
-    epochStarted: Session.follow if the epoch
-    rules let it (named, and its leader silent,
-    away, leaving or the sender, or its own page
-    hidden, or the merge kept the sender's branch:
-    awaitsMergeFrom), then EpochAck and the pipeline's
-    leaderChanged. Named while its leader is heard
-    and not away, it is kept as heldEpoch: the
-    highest epoch, then the sender with the higher
-    seniority; newerEntry keeps that sender's
-    entries in heldEntries meanwhile, 16 at most
-    (one Entries page): it drops later ones, and
-    resync fills their gap once it follows. An
-    EpochStarted with the epoch number of the
-    leader it follows, from another leader, named
-    or not, means that two groups meet (Session.
-    follow takes no second leader of one number;
-    the merge decides). If that
-    leader is still heard SILENCE_TIMEOUT after it
-    arrived, two groups meet; a Heartbeat whose
-    leader is heldEpoch's sender, in its epoch,
-    does not make them meet, whoever sends it
-    (heartbeat). epochAck: once
-    every member named has acknowledged, or after
-    ELECTION_WAIT, its source is the member still
-    heard with the longest log acknowledged, if
-    after its own. It sends the source
-    EntriesRequest with its last entry, again when
-    routeChanged names the source, ENTRIES_WAIT
-    counting from the first request for each page,
-    so that route changes do not extend it (K4:
-    9 s at worst). entries applies
-    a page (Session.applyEntry), sends each entry
-    as Entry to everyone and asks for the next
-    one; snapshot adopts the source's Snapshot
-    (Replica.adoptAfterResync). With no
-    answer within ENTRIES_WAIT, it takes the next
-    source, or goes on with its own log when none
-    is left; then leaderChanged. entriesRequest:
-    as a source, it answers with Entries after the
-    new leader's last entry when Session.holds it
-    (Session.entriesAfter, with Codec.fitsInMessage),
-    otherwise with Snapshot.
-    gone: leaders that a Heartbeat showed
-    following a newer one, not ranked in this
-    election; named: the members its EpochStarted
-    named, whose EpochAck it waits for; givenUp:
-    the sources given up in this catching up.
-    Election's timer: ELECTION_WAIT as a candidate;
-    CatchUp's: ELECTION_WAIT for the acknowledgements,
-    or ENTRIES_WAIT while it fetches entries; settle
-    stops both. leaveOf: the member is kept in
-    leaving, never ranked nor named; if it is the
-    leader it follows, its election starts at once;
-    on the leader, Session.remove at once, or for
-    every member of leaving once caught up, each
-    participant-left entry sent to everyone (SC-29).
-    forget, when this device leaves (SC-29): back to
-    follower, its timer cancelled, so that no
-    ELECTION_WAIT or ENTRIES_WAIT fires afterwards;
-    skipped, gone, leaving, named, acks, givenUp,
-    source, heldEpoch and heldEntries dropped, and
-    knownEpoch back to the first epoch.
-    merge: the merge under way, one at a time (Merge);
-    mergeStarted: as a merge's kept leader, the
-    EpochStarted that it sent, with its epoch, sent again
-    to a member that it names on its ResyncRequest from a
-    lower epoch; beats: each member's last Heartbeat, a
-    Beat (leader, merging, e), for the pairs rule and the
-    live leaders heard; heldTimer: SILENCE_TIMEOUT after
-    heldEpoch arrived, at which two groups meet if its
-    leader is still heard; excluded (CatchUp): as a follower of a
-    merge's kept group, the kept leader, the merge's epoch
-    and the other branch's members, never a source of its
-    catching up until a Heartbeat of the kept leader shows
-    its last entry in that epoch or a later one.
-    partnerShown: the partner that its Heartbeat names in
-    merging, as a leader with a merge under way, the
-    decision and its catching up included (pairs).
+    Election and CatchUp, one line or two per operation;
+    the rules are in the message protocol (Epochs and
+    leaders, Catching up), cited by their IDs.
+    resume: leads its group of one, an epoch above the
+    saved one, before anything else (P-SUMMARY-07).
+    silenceOf, awayOf, leaveOf: the leader it follows
+    unable to lead, its election starts (P-ELECT-01); a
+    merge's keptLeader silent, the merge is abandoned
+    first (P-VANISH-01). leaveOf also keeps the member in
+    leaving; the leader numbers participant-left (SC-29).
+    backOf, visible: an election ends, or starts if its
+    leader still cannot lead (P-ELECT-03, P-ELECT-05).
+    heartbeat: the sender heard, its Beat kept; an
+    election ended or started by what the leader it
+    follows shows (P-ELECT-03, P-ELECT-04); a member
+    listed disconnected readmitted (Session.readmit,
+    P-NEVERLEFT-02); a leader shown in a higher epoch
+    (A leader that resumed).
+    epochStarted, newerEntry: Session.follow when the
+    epoch rules let it, then EpochAck; otherwise kept as
+    heldEpoch with heldEntries, 16 at most (P-FOLLOW-01
+    to P-FOLLOW-04).
+    epochAck, entriesRequest, entries, snapshot,
+    routeChanged: the catching up, page by page from the
+    source with the longest log acknowledged, within
+    ELECTION_WAIT and ENTRIES_WAIT (Catching up, K4).
+    forget: back to follower, its timers cancelled and
+    its fields dropped, when this device leaves (SC-29).
+    partnerShown: the partner that its Heartbeat names
+    in merging. merge, mergeStarted: see MergeRules.
   end note
   note as MergeRules
-    How GroupMeeting, MergeCoordinator and KeptBranch
-    merge (message protocol,
-    Linking groups again). Two groups meet (heartbeat,
-    epochStarted, groupSummary: a message from a member
-    that shows another live leader): the leader starts
-    step 1, its summary to everyone; a follower with no
-    merge under way sends its leader GroupSeen, the other
-    leader and its epoch, kept in seen with a
-    SILENCE_TIMEOUT timer, after which it sends it again
-    while it still hears that group, that leader's latest
-    Heartbeat (beats) still naming itself, and no merge
-    has started. groupSeen, on the leader: step 1 as if it
-    had heard that leader, at once even while it catches
-    up, the pairs rule included (meetAsLeader: only the
-    smallest live leader starts, with the next smallest); dropped when it names itself, during another
-    merge, when it names the leader and epoch of a
-    summary in mergedIn, or when that leader's last
-    Heartbeat (beats) names another leader than itself,
-    this one or any other; a device
-    that does not lead drops every GroupSeen.
-    Over the app's maximum: at the
-    decision, the kept leader asks Session.mergeAdmission
-    which members to be joined do not fit (counted after
-    the other summary's left, the newest first), names
-    them in EpochStarted's refused, neither in members
-    nor in an entry, keeps them in mergedIn until their
-    Leave or silence, and sends that EpochStarted again,
-    to one of them, on its ResyncRequest or JoinRequest.
-    epochStarted receives refused: only from keptLeader,
-    above above; a device that sees itself there sends
-    Leave to everyone, then the host's refusedInMerge;
-    before that it waits, and abandons, as any device
-    decided against its own group. With no merge under way,
-    another leader's summary starts step 1 on the
-    leader, and a follower keeps it in summaryAside for
-    SILENCE_TIMEOUT, so that its own leader's summary
-    finds it. returning, on a member that
-    comes back, gives the summary of its group, a group
-    of one when it hears no other member, its view of
-    its leader's group when it still follows one (that
-    leader among its members), and the same one for a
-    repeat; it starts the merge. A merge that such a
-    view started on the leader it reached, partner the
-    leader that the view names, has the merge timer
-    of any undecided merge from its own summary:
-    dropped SILENCE_TIMEOUT later without evidence of
-    that partner, the returner's presence being none.
-    joinRequest, on the leader, from a returning
-    participant: kept in rejoinsAside while it catches
-    up, handled once it has; refused with busy during
-    another merge, the returner of the merge under way
-    answered with its summary again; one whose group
-    names this leader in its own epoch, from a member
-    that still follows it, starts no merge: it gets the
-    leader's own summary alone; otherwise it sends
-    its own summary to the returner and both to its
-    group, then decides. A returner whose merge holds
-    only its own summary ends it when a summary with no
-    to names its own leader in its epoch: nothing to
-    merge (mergeEnded, no message shown); its leader's
-    summary with a to starts its part as a follower.
-    groupSummary: kept, the latest per leader, a later
-    one replacing the earlier until the decision; with no merge
-    under way, only its own leader's summary of its
-    current epoch starts one, or, on a leader, one that
-    names it in to (its sender the partner); a leader
-    drops one naming another leader in to, and a third
-    leader's during a merge. Pairs: a merge joins two
-    groups, one pair after another; without a
-    JoinRequest a leader starts one only when its
-    identifier is smaller than that of every live leader
-    it hears (beats within SILENCE_TIMEOUT naming
-    themselves, an EpochStarted, a GroupSummary or a
-    GroupSeen showing one leading, not a leader in
-    mergedIn), with the smallest of them, once that
-    leader's Heartbeat names no partner in merging; every
-    other leader waits to be named in to; a leader whose partner's
-    summary or Heartbeat names another partner drops its
-    merge (unpaired) and starts again while the groups
-    meet. With a pair (each to naming the other's
-    leader, or a returner's own summary and the one
-    naming it), it decides (D-15,
-    Branches.chooseKeptBranch). A follower's merge
-    not decided yet ends when its leader's Heartbeat
-    names no partner in merging (heartbeat), or on the
-    merge's timer, SILENCE_TIMEOUT after its leader's
-    latest summary without the partner's; it then sends
-    GroupSeen again while the groups meet. Its
-    branch kept, the leader starts an epoch one above
-    knownEpoch, not more,
-    sends EpochStarted naming both summaries' members,
-    each once, and catches up from its own group first
-    (role catchingUp, named: its own summary's members),
-    the merge still under way: meanwhile it drops a
-    JoinRequest or a ResyncRequest from a member of the
-    other summary, whose JOIN_RETRY or resync timer sends
-    it again, and refuses another returner with busy.
-    A participant in both summaries counts in its own
-    only: taken out of the other's before it numbers,
-    sends and records, and never its source. A device
-    in both applies the decision as of the kept group,
-    and without its EpochStarted JOIN_RETRY after the
-    decision sends the kept leader ResyncRequest, again
-    after each such wait; the kept leader, its merge
-    EpochStarted kept for its epoch, answers a member
-    that it names, from an epoch below it and with no
-    record in mergedIn, with that EpochStarted again,
-    to set; one in neither treats itself as disconnected: no
-    merge Snapshot awaited, an epoch of its own above
-    the merge's at once, back by the return path.
-    Once caught up, it numbers participant-rejoined for
-    each of the other summary's members that its replica
-    holds, in its order, then participant-left for
-    the other summary's left, then participant-joined
-    for each it does not hold (Session.admit, with the
-    summary's display name, or the new default that
-    mergeAdmission gave, and realAddress), so that
-    admit counts the places after the departures, as
-    mergeAdmission does; it sends each of
-    those members its merge Snapshot (by the returner's
-    link when no route reaches it), keeps each in
-    mergedIn, and is leader (host's merged).
-    MergedIn: the other group's summary that it merged
-    and its own that it sent, kept per participant. A
-    later joinRequest of a participant in mergedIn is a
-    repeat only when its group has the epoch, leader and
-    lastSequence of the summary merged: its own summary
-    and its Snapshot go again; any other starts a new
-    merge. The record goes once that participant adopted
-    its merge Snapshot (its Heartbeat's last entry in
-    the merge's entry epoch or a later one; naming this
-    device is not enough) or is numbered disconnected
-    (step 4).
-    Its own leader's branch kept, the merge ends and it
-    follows that leader's EpochStarted as any. A
-    follower of the kept group ends its merge at the
-    EpochStarted it follows (epochStarted), even with
-    one summary of the two, so that merging no longer
-    stops its forwarded handshakes, or, that
-    EpochStarted lost, at its leader's Heartbeat in an
-    epoch above the summaries' (heartbeat), decided or not,
-    merging named or not; it then sends ResyncRequest,
-    again at each such Heartbeat, which the kept leader
-    answers with its merge EpochStarted again, to set
-    (step 4).
-    The other's kept: the pipeline's awaitMerge, and
-    ResyncRequest every JOIN_RETRY. awaitsMergeFrom: it
-    waits for its merge Snapshot from this kept leader;
-    mergeSnapshot: the first Snapshot from it above the
-    two epochs, adopted (Replica.adoptAfterMerge), then
-    it follows the kept leader, the pipeline's merged
-    and the host's merged. resyncRequest: as the kept
-    leader, a ResyncRequest of a participant in mergedIn
-    gets its Snapshot again; whether it answered.
-    No exit through the kept leader: decided against its
-    own group, with no merge Snapshot and nothing heard
-    from keptLeader for SILENCE_TIMEOUT
-    (MeshRunner.isHeard), ResyncRequest sent or not, the
-    merge ends before any election (silenceOf abandons
-    first): the kept leader and the decision forgotten,
-    the pipeline's and the host's mergeAbandoned, its
-    own log kept. Then a leader, or a device that
-    followed the merge's epoch, leads an epoch of its own
-    at once, never an election, above the merge's (one
-    above knownEpoch, at least two above above), naming
-    itself and the members heard whose latest Heartbeat
-    (beats) names it, none for a device that followed
-    another leader before the merge. A follower that still follows and hears
-    its own leader keeps following it, starts nothing and
-    follows that leader's EpochStarted; one whose leader
-    is silent too leads alone. Until then it starts no
-    election (elect suppressed while decided: silenceOf,
-    awayOf, leaveOf, visible, a Heartbeat of its leader
-    naming another leader); its leader's Heartbeat
-    naming keptLeader shows the merge's EpochStarted
-    lost, which the JOIN_RETRY ResyncRequest gets again
-    (or the merge Snapshot). It also drops any
-    EpochStarted but keptLeader's and, while it follows
-    it, its own leader's, at which it abandons the merge
-    first, then follows it. A member of the kept
-    group in an election takes no source among the
-    members that the merge's EpochStarted named and its
-    own leader's summary did not list (excluded), until
-    a Heartbeat of keptLeader shows its last entry in
-    the merge's epoch. A returner is back in SC-23's
-    state and can read any participant's code again.
-    newHandshake (the handshake host's starting): a new
-    QR handshake that this device starts ("Read a code", "Invite someone", an offer
-    opened; not a later step of one on screen), decided
-    against its own group and with no merge Snapshot,
-    abandons the merge first, before returning takes the
-    new JoinRequest's summary; then it starts an epoch
-    of its own at once, above the merge's, never an
-    election, keptLeader heard or not; the pipeline's
-    mergeAbandoned, not the host's: it says nothing and
-    ends no screen (step 4). On
-    the leader, a merge not decided yet ends on the
-    merge's timer, so that it answers busy no longer and
-    starts again while the groups meet (step 1):
-    SILENCE_TIMEOUT after its own summary without
-    evidence of its partner, then after the last: the
-    partner's summary naming it in to, or the partner's
-    Heartbeat naming it in merging. Never mere presence
-    (MeshRunner.isHeard), another leader's Heartbeat, or
-    the returner of a view. A returner keeps JOIN_RETRY
-    until the merge's outcome, its next JoinRequest
-    carrying its group as it stands.
+    GroupMeeting, MergeCoordinator and KeptBranch, one
+    line or two per operation; the rules are in the
+    message protocol (Linking groups again, by step).
+    heartbeat, epochStarted, groupSummary: two groups
+    meet; a leader starts step 1 under the rule of pairs,
+    a follower sends GroupSeen (seen, again each
+    SILENCE_TIMEOUT) and keeps the other summary in
+    summaryAside (Two groups meet, Pairs).
+    groupSeen: step 1 on the leader as if it heard that
+    leader, or dropped (P-SUMMARY-11).
+    joinRequest: a returner's request starts a merge;
+    kept in rejoinsAside while catching up, refused busy
+    during another merge, a repeat answered again from
+    mergedIn (step 1, step 4).
+    returning: the summary of its group, its view, or the
+    same one again. newHandshake: abandons a merge decided
+    against its own group, untold (P-NEWQR-01).
+    groupSummary: kept, the latest per leader; a pair
+    decides (Branches.decide, D-15) into a MergePhase.
+    keepBranch, catchUpFirst, finishKeep: the kept
+    leader's epoch and EpochStarted (mergeStarted), its
+    catching up from its own group first (Keeping), then
+    the merge's entries, Snapshots and records (MergedIn).
+    mergeSnapshot: the first Snapshot of keptLeader above
+    both epochs, adopted (Replica.adoptAfterMerge).
+    resyncRequest: a record's merge Snapshot again, or
+    the merge's EpochStarted again to a member it names.
+    abandon(told): the decision forgotten, its own log
+    kept; told at keptLeader's silence only.
+    stopsFollowing: a follower's part ends, untold
+    (P-KEPTFOLLOWER-02).
+    Timers of a merge: SILENCE_TIMEOUT for an undecided
+    one without evidence of its partner (P-SUMMARY-08);
+    JOIN_RETRY, a ResyncRequest again (P-KEPTLEADER-05).
   end note
   LeadershipRunner .. ElectionAndCatchUp
   LeadershipRunner .. MergeRules

@@ -19,13 +19,13 @@ state Undecided {
 state decide <<choice>>
 
 state DecidedFor {
-  state Keeping : keeping, partner\n(catching up: the timers of CatchUp)
+  state Keeping : keeping, partner\ntimers of CatchUp (ELECTION_WAIT, ENTRIES_WAIT):\nend the catching up, so the phase
   state KeptByOwnLeader : summaries, partner\nno timer of its own
 }
 
 state DecidedAgainst {
-  state AwaitsSnapshot : keptLeader, above, partner\nJOIN_RETRY: ResyncRequest again (a retry, no end)
-  state InBoth : keptLeader, above, partner\nJOIN_RETRY: a retry, no end
+  state AwaitsSnapshot : keptLeader, above, partner\nJOIN_RETRY: ResyncRequest again (a retry)\n[keptLeader's Heartbeat above above, or its\nmerge EpochStarted followed], else\nHEARTBEAT_INTERVAL more, then ends the phase
+  state InBoth : keptLeader, above, partner\nJOIN_RETRY: as AwaitsSnapshot
 }
 
 state Left <<end>>
@@ -53,9 +53,11 @@ DecidedAgainst -up-> NoMerge : the kept leader's Snapshot [epoch above]\n/ adopt
 DecidedAgainst -down-> Left : the kept leader's EpochStarted\nnaming it in refused / it leaves
 
 KeptByOwnLeader -[#B07800,bold]up-> NoMerge : <color:#B07800>FIX FIRST: it stops following\n<color:#B07800>its own leader (an election, or it leads)\n<color:#B07800>/ end (action set by the protocol rule)
-DecidedAgainst -[#B07800,bold]up-> NoMerge : <color:#B07800>5g L5: keptLeader's Heartbeat names another\n<color:#B07800>leader, or itself in a merge decided against it\n<color:#B07800>/ abandon
-Keeping -[#B07800,bold]up-> NoMerge : <color:#B07800>5g F07: it leaves catching up\n<color:#B07800>(follows another EpochStarted) / abandon
-Keeping -[#B07800,bold]-> Keeping : <color:#B07800>5g option A: returning()\n<color:#B07800>/ nothing; QrHandshake arms JOIN_RETRY
+DecidedAgainst -[#B07800,bold]up-> NoMerge : <color:#B07800>5g L5 (P-VANISH-10): keptLeader's Heartbeat names\n<color:#B07800>another leader [epoch not below its summary's]\n<color:#B07800>/ abandon
+Keeping -[#B07800,bold]up-> NoMerge : <color:#B07800>5g F07 (P-KEPTLEADER-07): it follows\n<color:#B07800>another EpochStarted / abandon, untold
+DecidedAgainst -[#B07800,bold]up-> NoMerge : <color:#B07800>5g lost summary (P-VANISH-11): JOIN_RETRY\n<color:#B07800>+ HEARTBEAT_INTERVAL [keptLeader's Heartbeat\n<color:#B07800>not above above, no merge EpochStarted\n<color:#B07800>followed] / abandon
+KeptByOwnLeader -[#B07800,bold]up-> NoMerge : <color:#B07800>5g G3 (P-KEPTFOLLOWER-04): own leader's Heartbeat\n<color:#B07800>naming no partner or another [not above the summaries]\n<color:#B07800>/ end, GroupSeen again if the groups still meet
+Keeping -[#B07800,bold]-> Keeping : <color:#B07800>5g option A (P-KEPTLEADER-08): returning()\n<color:#B07800>/ nothing; QrHandshake arms JOIN_RETRY
 
 note right of NoMerge
   returned, view and returner belong to the merge,
@@ -69,12 +71,16 @@ note right of NoMerge
 end note
 
 note bottom of DecidedAgainst
-  5g candidate (not run): with one summary lost, LeaderAwaits
-  on one leader, AwaitsSnapshot or InBoth on the other, and
-  KeptByOwnLeader on the first leader's followers can last
-  for good: each Heartbeat re-arms the evidence timer, and
-  JOIN_RETRY only retries. A rule is to choose in the protocol.
+  Timers: "ends the phase" marks a timer that is an exit;
+  a timer that only sends a request again is a retry, no end.
+  With one summary lost, LeaderAwaits on one leader and
+  AwaitsSnapshot or InBoth on the other: the lost-summary
+  exit ends the second, whose Heartbeat then names no partner
+  in merging, so the first ends on its evidence timer, and
+  KeptByOwnLeader on the first leader's followers ends at
+  that leader's next Heartbeat (P-KEPTFOLLOWER-04).
+
   Orange: rule changes that today's code lacks, never part
-  of the refactoring.
+  of the refactoring; their IDs are the message protocol's.
 end note
 @enduml

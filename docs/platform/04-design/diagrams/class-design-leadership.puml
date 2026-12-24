@@ -135,7 +135,7 @@ package "session/leadership" {
   }
   class KeptBranch {
     - mergedIn : Map<ParticipantId, MergedIn>
-    - mergeStarted : Envelope [0..1]
+    - mergeStarted : MergeStarted [0..1]
     + keepBranch(replica : Replica, own : GroupSummary, other : GroupSummary) : Keeping
     + catchUpFirst(replica : Replica, own : GroupSummary, other : GroupSummary) : void
     + finishKeep(keeping : Keeping) : void
@@ -204,10 +204,46 @@ package "session/leadership" {
     keptLeader and above, the higher of the two epochs;
     then timer is JOIN_RETRY, after which it sends the
     kept leader ResyncRequest, again after each such wait
-    (step 4). RejoinAside and MergedIn: records of
-    two fields. RejoinAside: a JoinRequest's body and
-    the link it came by. Beat, Outsiders and Keeping:
-    records of the fields given above.
+        (step 4). The records beside it hold the fields
+    that their names give.
+  end note
+  class Keeping <<record>> {
+    + own : GroupSummary
+    + other : GroupSummary
+    + admission : MergeAdmission
+    + epoch : Epoch
+  }
+  class RejoinAside <<record>> {
+    + link : LinkId
+    + body : JoinRequestBody
+  }
+  class MergeStarted <<record>> {
+    + body : EpochStartedBody
+    + epoch : Epoch
+  }
+  class MergedIn <<record>> {
+    + other : GroupSummary
+    + own : GroupSummary
+    + epoch : Epoch
+    + refused : EpochStartedBody [0..1]
+  }
+  class Beat <<record>> {
+    + leader : ParticipantId
+    + merging : ParticipantId [0..1]
+    + e : Epoch
+  }
+  class Outsiders <<record>> {
+    + leader : ParticipantId
+    + above : Epoch
+    + members : ParticipantId[0..8]
+  }
+  note bottom of MergedIn
+    The kept leader's record of a participant of the
+    other group that it merged in, or refused over the
+    maximum (with the EpochStarted that names it in
+    refused). MergeStarted: the merge's EpochStarted
+    that it sent, with its epoch, sent again to a member
+    that it names (message protocol, step 4).
   end note
 }
 
@@ -223,6 +259,13 @@ GroupView <|.. GroupMeeting
 Election "1" *-- "1" Role : role >
 MergeCoordinator "1" *-- "0..1" Merge : merge >
 Merge "1" *-- "1" MergePhase : phase >
+MergePhase ..> Keeping
+MergeCoordinator "1" *-- "0..*" RejoinAside : rejoinsAside >
+Merge --> "0..1" RejoinAside : returner
+KeptBranch "1" *-- "0..*" MergedIn : mergedIn >
+KeptBranch "1" *-- "0..1" MergeStarted : mergeStarted >
+GroupMeeting "1" *-- "0..*" Beat : beats >
+CatchUp "1" *-- "0..1" Outsiders : excluded >
 
 Election ..> CatchUp : start, stop
 Election ..> GroupMeeting : meets, clearSeen,\nnamesAsLeader
