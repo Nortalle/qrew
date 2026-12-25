@@ -10,6 +10,8 @@ import {
   encodedId,
   epochStarted,
   following,
+  outsidersSnapshot,
+  outsidersSummary,
   lastBody,
   leading,
   linksOf,
@@ -24,6 +26,7 @@ import {
   epoch,
   epochOf,
   fail,
+  codes,
   follows,
   idOf,
 } from '../../testing/session-queries.ts';
@@ -658,4 +661,128 @@ describe('SessionLogic, groups that meet at once, one pair after another', () =>
     expect(started).toBe(SILENCE_TIMEOUT + HEARTBEAT_INTERVAL);
     expect(named()).toEqual([encodedId(ben)]);
   });
+});
+
+/** A leader that no replica holds, admitted in the other group during the split: its identifier sorts first. */
+const outsider = new ParticipantId(new Uint8Array(16).fill(0x00));
+
+describe('SessionLogic, the summary of a leader that a member names', () => {
+  it.each<[string, string]>([
+    [
+      'starts its part of the merge on it',
+      'a member heard within `SILENCE_TIMEOUT` whose latest `Heartbeat` names its sender as leader',
+    ],
+    ['drops it', 'no `Heartbeat` naming its sender'],
+    [
+      'drops it',
+      'a member whose `Heartbeat` naming its sender came `SILENCE_TIMEOUT` ago, unheard since',
+    ],
+    ['drops it', 'a `Heartbeat` naming its sender from a device that is no member'],
+    [
+      'drops it',
+      'a member heard within `SILENCE_TIMEOUT` whose latest `Heartbeat` names another leader',
+    ],
+  ])(
+    'SC-28: a leader with no merge under way, given a summary naming it in `to` from a sender that is no member of its replica, %s with %s (P-PAIR-12, P-MEET-06)',
+    async (outcome, evidence) => {
+      const { world, ana, ben, chloe, dan } = await groupsOfOne();
+      const e = epoch(epochOf(dan) ?? fail('expected an epoch'));
+      const named = namedBy(ben);
+      const toBen = (from: TestDevice | ParticipantId, message: Message) =>
+        arrives(world, ben, from, e, message);
+      const leader = evidence.includes('another leader') ? idOf(dan) : outsider;
+      const naming = { t: 'Heartbeat' as const, body: { leader, ...lastBody(dan) } };
+      if (evidence.startsWith('a member')) toBen(dan, naming);
+      if (evidence.includes('ago')) await world.pass(SILENCE_TIMEOUT);
+      if (evidence.includes('no member')) {
+        toBen(new ParticipantId(new Uint8Array(16).fill(0x01)), naming);
+      }
+      toBen(outsider, outsidersSummary(ana, outsider, e, [chloe, dan], ben));
+      await world.pass(HEARTBEAT_INTERVAL);
+      expect(named()).toEqual(outcome === 'drops it' ? [] : [toBase64Url(outsider.bytes)]);
+    },
+  );
+
+  /**
+   * What reaches Dan, following Chloe, in order: the outsider's summary
+   * naming Chloe or Ben (`outsider:Chloe`, `outsider:Ben`; `outsider2:Chloe`
+   * with two members, not three), Ben's naming Chloe (`ben:Chloe`), Chloe's
+   * naming the outsider (`chloe`, last when not listed), a wait in ms.
+   */
+  type Step =
+    'outsider:Chloe' | 'outsider2:Chloe' | 'outsider:Ben' | 'ben:Chloe' | 'chloe' | number;
+
+  it.each<[string, string, Step[]]>([
+    ['decides on it', 'its summary naming Chloe', ['outsider:Chloe']],
+    ['decides on none', 'its summary naming Ben', ['outsider:Ben']],
+    [
+      'decides on it',
+      "its summary naming Chloe, then Ben's naming Chloe",
+      ['outsider:Chloe', 'ben:Chloe'],
+    ],
+    [
+      'decides on it',
+      "Ben's summary naming Chloe, then its summary naming Chloe",
+      ['ben:Chloe', 'outsider:Chloe'],
+    ],
+    [
+      'decides on none',
+      'its summary naming Chloe, then a later one of its naming Ben',
+      ['outsider:Chloe', 'outsider:Ben'],
+    ],
+    [
+      'decides on it',
+      'its summary of two members naming Chloe, then one of three, the latest',
+      ['outsider2:Chloe', 'outsider:Chloe'],
+    ],
+    [
+      'decides on none',
+      "its summary naming Chloe, Chloe's coming `SILENCE_TIMEOUT` after it",
+      ['outsider:Chloe', SILENCE_TIMEOUT],
+    ],
+    [
+      'decides on it',
+      "its summary naming Chloe, again 3 s later, Chloe's coming 3 s after the latest",
+      ['outsider:Chloe', 3000, 'outsider:Chloe', 3000],
+    ],
+    [
+      'decides on it',
+      "Chloe's summary, then its summary naming Chloe",
+      ['chloe', 'outsider:Chloe'],
+    ],
+  ])(
+    "SC-28: a follower given summaries from a sender that is no member of its replica keeps aside the latest one per leader, each for `SILENCE_TIMEOUT`, when it names its own leader, forgets it when that leader's later one names another, sends no `GroupSeen` on them, and decides on such a summary only as a pair with its own leader's summary naming that sender: it %s after %s (P-MEET-07)",
+    async (outcome, _story, steps) => {
+      const { world, ana, ben, chloe, dan } = await chloeBetween();
+      dan.logic.proposeAction('by Dan');
+      await world.settle();
+      const e = epoch(epochOf(dan) ?? fail('expected an epoch'));
+      const dans = sentBy(dan);
+      const seen = () => typesOf(dans()).filter((t) => t === 'GroupSeen').length;
+      const seenOnOutsider: number[] = [];
+      const toDan = (from: TestDevice | ParticipantId, message: Message) =>
+        arrives(world, dan, from, e, message);
+      const own = chloe.logic.replica?.session ?? fail('expected a replica');
+      const chloes = {
+        t: 'GroupSummary' as const,
+        body: own.summary([idOf(chloe), idOf(dan)], outsider),
+      };
+      for (const step of steps.includes('chloe') ? steps : [...steps, 'chloe' as const]) {
+        if (typeof step === 'number') await world.pass(step);
+        else if (step === 'chloe') toDan(chloe, chloes);
+        else if (step === 'ben:Chloe') toDan(ben, dansSummary(ana, ben, e, [ana, ben], chloe));
+        else {
+          const before = seen();
+          const members = step.startsWith('outsider2') ? [ana] : [ana, ben];
+          const to = step.endsWith('Ben') ? ben : chloe;
+          toDan(outsider, outsidersSummary(ana, outsider, e, members, to));
+          seenOnOutsider.push(seen() - before);
+        }
+      }
+      arrives(world, dan, outsider, epoch(e.number + 1), outsidersSnapshot(ana, outsider, e));
+      await world.settle();
+      expect(seenOnOutsider.every((sent) => sent === 0)).toBe(true);
+      expect(codes(dan).includes('actionsDiscarded')).toBe(outcome === 'decides on it');
+    },
+  );
 });

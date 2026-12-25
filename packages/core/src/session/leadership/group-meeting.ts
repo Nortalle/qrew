@@ -31,6 +31,11 @@ export interface GroupView {
   viewOf(replica: Replica): ParticipantId[];
   /** Whether the leader's last Heartbeat names a partner other than this device in merging. */
   namesOtherPartner(leader: ParticipantId): boolean;
+  /**
+   * Whether the latest Heartbeat of a member heard within SILENCE_TIMEOUT
+   * names that device as its leader (P-PAIR-12).
+   */
+  namedAsLeader(leader: ParticipantId): boolean;
   /** Whether the member's last Heartbeat names this leader. */
   namesAsLeader(member: ParticipantId, leader: ParticipantId): boolean;
   /** The epoch of the member's last Heartbeat. */
@@ -208,6 +213,14 @@ export class GroupMeeting implements GroupView {
       self !== undefined &&
       !merging.equals(self) &&
       this.mesh.isHeard(leader)
+    );
+  }
+
+  namedAsLeader(leader: ParticipantId): boolean {
+    const election = this.parts.election;
+    return [...this.beats.entries()].some(
+      ([member, beat]) =>
+        beat.leader.equals(leader) && election.isMember(member) && this.mesh.heardRecently(member),
     );
   }
 

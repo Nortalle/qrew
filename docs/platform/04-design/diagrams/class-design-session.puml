@@ -839,8 +839,13 @@ package "session (application service)" {
     heartbeat, epochStarted, groupSummary: two groups
     meet; a leader starts step 1 under the rule of pairs,
     a follower sends GroupSeen (seen, again each
-    SILENCE_TIMEOUT) and keeps the other summary in
-    summaryAside (Two groups meet, Pairs).
+    SILENCE_TIMEOUT) and keeps the other summaries in
+    summariesAside, the latest per leader (Two groups
+    meet, Pairs); from a sender that is no member, a
+    leader starts on a summary naming it only when a
+    member's Heartbeat names that sender (P-PAIR-12),
+    a follower keeps aside one naming its own leader
+    and sends no GroupSeen on it (P-MEET-07).
     groupSeen: step 1 on the leader as if it heard that
     leader, or dropped (P-SUMMARY-11).
     joinRequest: a returner's request starts a merge;

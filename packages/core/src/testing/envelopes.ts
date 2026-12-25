@@ -1,6 +1,7 @@
 import { vi } from 'vitest';
 import { EntryEpoch } from '../domain/entry-epoch.ts';
 import type { Epoch } from '../domain/epoch.ts';
+import type { AppStep } from '../domain/app-step.ts';
 import { LogPoint } from '../domain/log-point.ts';
 import { ParticipantId } from '../domain/participant-id.ts';
 import { toBase64Url } from '../protocol/base64url.ts';
@@ -179,3 +180,56 @@ export const following = (member: TestDevice, leader: TestDevice): Message => ({
   t: 'Heartbeat',
   body: { leader: idOf(leader), ...lastBody(member) },
 });
+
+/**
+ * The summary of a leader that Ana's replica does not hold, admitted in the
+ * other group during a split: its group the given members and itself, last,
+ * under the first member's display name, its log as Ana's without her last
+ * action, naming its partner in `to`.
+ */
+export function outsidersSummary(
+  ana: TestDevice,
+  outsider: ParticipantId,
+  e: Epoch,
+  members: readonly TestDevice[],
+  to: TestDevice,
+): Message {
+  const base = ana.logic.replica?.session ?? fail('expected a replica');
+  const { lastAction: _, ...own } = base.summary(members.map(idOf), idOf(to));
+  const [first] = own.members;
+  if (first === undefined) fail('expected a member');
+  const history = [
+    ...base.history,
+    { entryEpoch: new EntryEpoch(e, outsider), from: base.last.n + 1 },
+  ];
+  const body = {
+    ...own,
+    members: [...own.members, { ...first, participant: outsider, realAddress: false }],
+    leader: outsider,
+    epoch: e,
+    history,
+    left: [],
+  };
+  return { t: 'GroupSummary', body };
+}
+
+/** An app that changes nothing, for a session built outside any device. */
+const unchanged: AppStep = {
+  initialState: () => null,
+  validate: () => true,
+  apply: (state) => state,
+  participantsChanged: (state) => state,
+};
+
+/**
+ * The merge Snapshot of the leader of outsidersSummary, kept: Ana's session
+ * led by that leader in an epoch above the one given, with that leader
+ * admitted as its last member.
+ */
+export function outsidersSnapshot(ana: TestDevice, outsider: ParticipantId, above: Epoch): Message {
+  const base = ana.logic.replica?.session ?? fail('expected a replica');
+  const led = base.startEpoch(outsider, above).session;
+  const admitted = led.admit(outsider, undefined, false, unchanged);
+  if (typeof admitted === 'string') fail('expected room for the leader');
+  return { t: 'Snapshot', body: admitted.session };
+}

@@ -516,8 +516,9 @@ session's on a QR link before its refusal, never does.
 **P-MEET-07.** A follower with no merge under way keeps aside, for
 `SILENCE_TIMEOUT`, a `GroupSummary` that names its own leader in `to`,
 whatever its sender, a member of its replica or not, the latest one per
-leader, as P-MEET-03 does for a member's summary. It decides on it only as
-a pair with its own leader's latest summary, which names that summary's
+leader, as P-MEET-03 does for a member's summary: a later summary of that
+leader that names another leader in `to`, or none, takes it out. It decides
+on it only as a pair with its own leader's latest summary, which names that summary's
 leader in `to` (P-PAIR-04), so a summary from a device that its leader did
 not take as partner gains nothing. Keeping it aside makes no two groups
 meet: from a sender that is no member, the follower sends no `GroupSeen` on
@@ -1868,7 +1869,9 @@ check (P-DISCARD-05).
 from a sender that is not a member of its replica, with no merge under way:
 the follower keeps it aside for `SILENCE_TIMEOUT`, the latest one per
 leader, sends no `GroupSeen` on it, and decides on it only as a pair with
-its own leader's latest summary (P-MEET-07).
+its own leader's latest summary; a later summary of that leader, from such
+a sender, that names another leader in `to`, or none, takes it out
+(P-MEET-07).
 
 **P-ORDER-51.** A `Heartbeat` of its own leader naming no partner in
 `merging`, or another partner than the one its summary names, in an epoch

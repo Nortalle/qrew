@@ -1399,6 +1399,16 @@ epoch}`, again after `SILENCE_TIMEOUT` until a merge starts; the leader
 
 ### Fixed
 
+- Session logic: a leader admitted in the other group during a network split
+  can now start the merge. A leader with no merge under way starts its part
+  on a summary naming it from a sender that its replica does not hold when a
+  member heard within `SILENCE_TIMEOUT` names that sender as its leader in
+  its latest `Heartbeat`, and drops it otherwise (P-PAIR-12, P-MEET-06). A
+  follower keeps aside such a summary naming its own leader, the latest one
+  per leader, a later one of that leader naming another taking it out,
+  sends no `GroupSeen` on it, and decides on it with its own leader's
+  summary, so that its actions discarded are told as `actionsDiscarded`
+  (P-MEET-07; step 5g, L1).
 - Session logic: groups that meet at once now merge one pair after another.
   A leader starts a merge only when its identifier is smaller than that of
   every live leader that it hears, and then with the smallest of them, once

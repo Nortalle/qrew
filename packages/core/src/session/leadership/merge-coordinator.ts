@@ -1,7 +1,7 @@
 import { Branches } from '../../domain/branches.ts';
 import type { Epoch } from '../../domain/epoch.ts';
 import { type GroupSummary, lists } from '../../domain/group-summary.ts';
-import type { ParticipantId } from '../../domain/participant-id.ts';
+import { type ParticipantId, ParticipantMap } from '../../domain/participant-id.ts';
 import { Session } from '../../domain/session.ts';
 import type { Clock, TimerId } from '../../ports/clock.ts';
 import type { LinkId } from '../../ports/transport.ts';
@@ -72,8 +72,15 @@ export class MergeCoordinator {
   private merge: Merge | undefined;
   /** The returning participants' JoinRequests that reached it while it caught up, in their order. */
   private rejoinsAside: { readonly link: LinkId; readonly body: JoinRequestBody }[] = [];
-  /** As a follower with no merge under way, another leader's summary, kept aside for SILENCE_TIMEOUT. */
-  private summaryAside: { readonly summary: GroupSummary; readonly timer: TimerId } | undefined;
+  /**
+   * As a follower with no merge under way, other leaders' summaries, the
+   * latest of each leader, each kept aside for SILENCE_TIMEOUT (P-MEET-03,
+   * P-MEET-07).
+   */
+  private readonly summariesAside = new ParticipantMap<{
+    readonly summary: GroupSummary;
+    readonly timer: TimerId;
+  }>();
   /**
    * JOIN_RETRY from the leader's Heartbeat that ended this follower's part
    * of a merge that kept that leader's branch: the rule of a leader that
@@ -288,28 +295,37 @@ export class MergeCoordinator {
   }
 
   /**
-   * A GroupSummary from a member. On a leader: with no merge under way, one
-   * that names it in `to` starts the merge, its sender's leader the
-   * partner, and any other is dropped; during a merge, its partner's summary
-   * naming it is evidence and makes the pair, naming another partner
-   * unpairs it, and a third leader's is dropped. On a follower: its own
-   * leader's summary starts or replaces its part of the merge, one with no
-   * `to` answering its return as a participant that still follows that
-   * leader, nothing to merge; another leader's, the latest kept, is kept
-   * aside for SILENCE_TIMEOUT with no merge under way, its leader told with
-   * GroupSeen. With a pair, every device decides (step 1, pairs).
+   * A GroupSummary. With no merge under way, only a member's makes two groups
+   * meet, but for the two of a sender that is no member (P-MEET-06): on a
+   * leader, one naming it from a leader that a member's Heartbeat names
+   * (P-PAIR-12); on a follower, one naming its own leader, kept aside, a
+   * later one of that leader naming another taking it out (P-MEET-07). On a
+   * leader: with no merge under way, one that names it in `to` starts the
+   * merge, its sender's leader the partner, and any other shows its leader
+   * leading (P-PAIR-10); during a merge, its partner's summary naming it is
+   * evidence and makes the pair, naming another partner unpairs it, and a
+   * third leader's is dropped. On a follower: its own leader's summary starts
+   * or replaces its part of the merge, one with no `to` answering its return
+   * as a participant that still follows that leader, nothing to merge;
+   * another leader's, the latest of each leader, is kept aside for
+   * SILENCE_TIMEOUT with no merge under way, its leader told with GroupSeen
+   * when the sender is a member. With a pair, every device decides (step 1,
+   * pairs).
    */
   groupSummary(sender: ParticipantId, summary: GroupSummary): void {
     const replica = this.host.replica();
     if (replica === undefined) return;
     const { self, session } = replica;
     const merge = this.merge;
-    // With no merge under way, only a member makes two groups meet; a returner's merge hears any leader.
-    if (
-      summary.leader.equals(self) ||
-      (merge === undefined && !this.parts.election.isMember(sender))
-    ) {
-      return;
+    if (summary.leader.equals(self)) return;
+    // With no merge under way, only a member makes two groups meet, but for a summary naming this
+    // leader from a leader that a member names (P-MEET-06, P-PAIR-12); a returner's merge hears any
+    // leader. A follower keeps a summary from a sender that is no member aside, the latest of each
+    // leader, with no GroupSeen: one that does not name its own leader never pairs, and replaces
+    // the one kept, as P-MEET-07 takes it out.
+    const outsider = merge === undefined && !this.parts.election.isMember(sender);
+    if (outsider && this.parts.election.leads()) {
+      if (summary.to?.equals(self) !== true || !this.parts.meeting.namedAsLeader(sender)) return;
     }
     if (this.parts.election.leads()) {
       if (merge === undefined) {
@@ -361,6 +377,7 @@ export class MergeCoordinator {
     }
     if (merge === undefined && !ownLeader) {
       this.keepAside(summary);
+      // From a sender that is no member, meets sends no GroupSeen: its leader received the same summary (P-MEET-07).
       this.parts.meeting.meets(sender, summary.leader, summary.epoch);
       return;
     }
@@ -370,10 +387,8 @@ export class MergeCoordinator {
     this.keepLatest(part, summary);
     if (ownLeader) {
       part.partner = summary.to;
-      const aside = this.summaryAside;
-      if (aside?.summary.leader.equals(summary.to ?? self) === true) {
-        this.keepLatest(part, aside.summary);
-      }
+      const aside = this.summariesAside.get(summary.to ?? self);
+      if (aside !== undefined) this.keepLatest(part, aside.summary);
       this.clearAside();
       this.parts.meeting.clearSeen();
       this.armFollower(part);
@@ -557,8 +572,8 @@ export class MergeCoordinator {
   }
 
   clearAside(): void {
-    if (this.summaryAside !== undefined) this.clock.cancelTimer(this.summaryAside.timer);
-    this.summaryAside = undefined;
+    for (const { timer } of this.summariesAside.values()) this.clock.cancelTimer(timer);
+    this.summariesAside.clear();
   }
 
   /** This device leaves (SC-29): no merge, no JoinRequest nor summary kept aside. */
@@ -675,13 +690,14 @@ export class MergeCoordinator {
     return merge.phase.kind === 'undecided';
   }
 
-  /** Another leader's summary, the latest, kept aside for SILENCE_TIMEOUT for its own leader's merge. */
+  /** Another leader's summary, the latest of that leader, kept aside for SILENCE_TIMEOUT for its own leader's merge. */
   private keepAside(summary: GroupSummary): void {
-    this.clearAside();
+    const earlier = this.summariesAside.get(summary.leader);
+    if (earlier !== undefined) this.clock.cancelTimer(earlier.timer);
     const timer = this.clock.setTimer(SILENCE_TIMEOUT, () => {
-      this.summaryAside = undefined;
+      this.summariesAside.delete(summary.leader);
     });
-    this.summaryAside = { summary, timer };
+    this.summariesAside.set(summary.leader, { summary, timer });
   }
 
   /** The merge keeps the latest summary of each leader, a later one replacing the earlier. */

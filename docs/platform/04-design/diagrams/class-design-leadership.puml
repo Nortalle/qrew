@@ -97,6 +97,7 @@ package "session/leadership" {
     + ownGroup(replica : Replica) : ParticipantId[1..8]
     + viewOf(replica : Replica) : ParticipantId[1..8]
     + namesOtherPartner(leader : ParticipantId) : boolean
+    + namedAsLeader(leader : ParticipantId) : boolean
     + namesAsLeader(member : ParticipantId, leader : ParticipantId) : boolean
     + lastEpochOf(member : ParticipantId) : Epoch [0..1]
   }
@@ -117,7 +118,7 @@ package "session/leadership" {
   class MergeCoordinator {
     - merge : Merge [0..1]
     - rejoinsAside : RejoinAside[*] {ordered}
-    - summaryAside : GroupSummary [0..1]
+    - summariesAside : Map<ParticipantId, GroupSummary>
     - keptPartEnded : TimerId [0..1]
     + current() : Merge [0..1]
     + merging() : boolean
