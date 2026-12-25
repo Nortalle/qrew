@@ -12,6 +12,12 @@ import type { MeshRunner } from '../mesh-runner.ts';
 import type { Keeping } from './kept-branch.ts';
 import type { LeadershipHost, MergeCoordinatorLinks, LeadershipPorts } from './parts.ts';
 
+/** A returning member's JoinRequest and the link it came by, kept aside or answered as a merge's returner. */
+export interface RejoinAside {
+  readonly link: LinkId;
+  readonly body: JoinRequestBody;
+}
+
 /**
  * A merge under way on this device, one at a time (message protocol,
  * Linking groups again): the latest summary of each leader; the partner,
@@ -29,7 +35,7 @@ import type { LeadershipHost, MergeCoordinatorLinks, LeadershipPorts } from './p
 export interface Merge {
   summaries: GroupSummary[];
   partner?: ParticipantId;
-  readonly returner?: { readonly body: JoinRequestBody; readonly link: LinkId };
+  readonly returner?: RejoinAside;
   readonly view?: GroupSummary;
   /** On a member that comes back, the summary that its JoinRequest carries, the same for a repeat. */
   readonly returned?: GroupSummary;
@@ -76,7 +82,7 @@ export class MergeCoordinator {
   /** The merge under way, one at a time (Linking groups again). */
   private merge: Merge | undefined;
   /** The returning participants' JoinRequests that reached it while it caught up, in their order. */
-  private rejoinsAside: { readonly link: LinkId; readonly body: JoinRequestBody }[] = [];
+  private rejoinsAside: RejoinAside[] = [];
   /**
    * As a follower with no merge under way, other leaders' summaries, the
    * latest of each leader, each kept aside for SILENCE_TIMEOUT (P-MEET-03,

@@ -260,17 +260,17 @@ P-VANISH-11, P-KEPTFOLLOWER-04).
 
 ## The other step 5g rules
 
-| Rule                                                                  | Place                                                    |
-| --------------------------------------------------------------------- | -------------------------------------------------------- |
-| L1: a summary from a leader that a heard member's `Heartbeat` names   | `MergeCoordinator.groupSummary`, reading `GroupView`     |
-| G2: a follower keeps aside a summary naming its own leader            | `MergeCoordinator.groupSummary`, the follower's part     |
-| L2: the history bounded by its count                                  | `History`, held by `Session`                             |
-| L3: `left` and the base's last action kept when entries are cut       | `History`, read by `Session.summary`                     |
-| L4: one definition of the live leaders heard                          | `GroupView.liveLeaders`, reading the mesh and `Election` |
-| L6: the resumed-leader rule only after one unanswered `ResyncRequest` | `Election`, which reads the merge phase and waits        |
-| L7: one sentence of the protocol                                      | `message-protocol.md` only                               |
-| L8: a seeded convergence run, with message loss                       | the shared test toolkit                                  |
-| L9: the merge records typed                                           | `MergeStarted`, `MergedIn` in `KeptBranch`; `MergePhase` |
+| Rule                                                                  | Place                                                                                                   |
+| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| L1: a summary from a leader that a heard member's `Heartbeat` names   | `MergeCoordinator.groupSummary`, reading `GroupView`                                                    |
+| G2: a follower keeps aside a summary naming its own leader            | `MergeCoordinator.groupSummary`, the follower's part                                                    |
+| L2: the history bounded by its count                                  | `History`, held by `Session`                                                                            |
+| L3: `left` and the base's last action kept when entries are cut       | `History`, read by `Session.summary`                                                                    |
+| L4: one definition of the live leaders heard                          | `GroupView.liveLeaders`, reading the mesh and `Election`                                                |
+| L6: the resumed-leader rule only after one unanswered `ResyncRequest` | `Election`, which reads the merge phase and waits                                                       |
+| L7: one sentence of the protocol                                      | `message-protocol.md` only                                                                              |
+| L8: a seeded convergence run, with message loss                       | the shared test toolkit                                                                                 |
+| L9: the merge records typed                                           | `MergeStarted`, `MergedIn` in `KeptBranch`; `RejoinAside`, `MergePhase`, `Keeping`, `Beat`, `Outsiders` |
 
 The rules themselves stay in the protocol, their one source; the diagrams
 only show where each will live.

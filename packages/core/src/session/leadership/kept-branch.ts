@@ -40,6 +40,16 @@ interface MergedIn {
 }
 
 /**
+ * As the kept leader of a merge, the EpochStarted that it sent and that
+ * merge's epoch: sent again to a member of the other group whose
+ * ResyncRequest is still below that epoch (step 4).
+ */
+interface MergeStarted {
+  readonly body: EpochStartedBody;
+  readonly epoch: Epoch;
+}
+
+/**
  * The leader whose branch a merge kept (Linking groups again, steps 4 and
  * 6): the merge's epoch, then, once caught up, the other group's members
  * numbered in and sent its Snapshot; its records of them, which answer a
@@ -49,7 +59,7 @@ export class KeptBranch {
   /** As a merge's kept leader, its record of each participant of the other group, until it follows (step 4). */
   private readonly mergedIn = new ParticipantMap<MergedIn>();
   /** As the kept leader of a merge, the EpochStarted that it sent, in that merge's epoch (step 4). */
-  private mergeStarted: { readonly body: EpochStartedBody; readonly epoch: Epoch } | undefined;
+  private mergeStarted: MergeStarted | undefined;
   private readonly mesh: MeshRunner;
   private readonly host: LeadershipHost;
 

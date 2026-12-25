@@ -520,6 +520,9 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Session logic: the kept leader's `MergeStarted` and a returning member's
+  `RejoinAside` are named records in the code, as the leadership class
+  diagram draws them (L9; step 5g).
 - Session: a leader readmits at once, with `participant-rejoined`, a member
   that it numbered disconnected while that member kept following it, when
   that member's `Heartbeat` names it in its epoch, so a short loss on an open
