@@ -101,6 +101,7 @@ package "session/leadership" {
   }
   class GroupMeeting {
     - beats : Map<ParticipantId, Beat>
+    - ledIn : Map<ParticipantId, Epoch>
     - seen : GroupSeen [0..1]
     + heard(sender : ParticipantId, beat : Beat) : void
     + groupSeen(sender : ParticipantId, body : MessageBody) : void
@@ -255,6 +256,20 @@ package "session/leadership" {
     its election starts without ranking it. Not with a
     merge under way, nor within JOIN_RETRY of the Heartbeat
     that ended its part (MergeCoordinator.keptPartEnded).
+  end note
+  note bottom of GroupMeeting
+    ledIn: the latest epoch in which a message that makes
+    two groups meet showed each device leading (its own
+    Heartbeat, a member's naming it, its EpochStarted, its
+    summary, or a follower's merge part ended undecided).
+    No such message counts for a device whose last
+    Heartbeat names another leader in an epoch not below
+    it: two groups do not meet on it. A follower names in
+    GroupSeen, and repeats it, the latest such epoch. A
+    leader drops a GroupSeen naming a device whose last
+    Heartbeat names another leader in an epoch not below
+    the GroupSeen's, heard or not (P-MEET-01, P-MEET-02,
+    P-ORDER-19).
   end note
   class Outsiders <<record>> {
     + leader : ParticipantId

@@ -1399,6 +1399,16 @@ epoch}`, again after `SILENCE_TIMEOUT` until a merge starts; the leader
 
 ### Fixed
 
+- Session logic: a `GroupSeen` out of date no longer holds a leader in a
+  merge with a device that no longer leads. A follower names, and repeats
+  every `SILENCE_TIMEOUT`, only a device whose latest `Heartbeat` names no
+  other leader in an epoch not below the latest in which a message showed it
+  leading, and the repeat names that epoch; a leader drops a `GroupSeen`
+  naming a device whose last `Heartbeat` names another leader in an epoch not
+  below the `GroupSeen`'s, and no message that shows it such a device leading
+  makes two groups meet (P-MEET-01, P-MEET-02, P-ORDER-19; SC-28, step 5g,
+  F5).
+
 - Session logic: a leader whose own replica lists it disconnected no longer
   stays so in its group for good: a member numbered disconnected while it
   kept following that then leads or resumes after a reload, or a new leader,

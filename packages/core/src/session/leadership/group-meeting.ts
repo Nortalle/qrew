@@ -45,6 +45,14 @@ export interface GroupView {
 export class GroupMeeting implements GroupView {
   /** Each member's last Heartbeat (Two groups meet, pairs). */
   private readonly beats = new ParticipantMap<Beat>();
+  /**
+   * The latest epoch in which a message that makes two groups meet showed
+   * each device leading: its own Heartbeat, a member's naming it, its
+   * EpochStarted or its summary, or a follower's part of a merge that ended
+   * undecided with that device as partner; never one that the device's
+   * last Heartbeat contradicts (F5).
+   */
+  private readonly ledIn = new ParticipantMap<Epoch>();
   /** As a follower, the other leader that its GroupSeen named, until SILENCE_TIMEOUT later. */
   private seen: { readonly leader: ParticipantId; readonly timer: TimerId } | undefined;
   private readonly mesh: MeshRunner;
@@ -68,6 +76,7 @@ export class GroupMeeting implements GroupView {
   /** This device leaves (SC-29): it keeps no Heartbeat and tells its leader nothing more. */
   forget(): void {
     this.beats.clear();
+    this.ledIn.clear();
     this.clearSeen();
   }
 
@@ -76,29 +85,23 @@ export class GroupMeeting implements GroupView {
    * it had heard that leader itself, even while it catches up. Dropped when
    * it names this leader, during another merge, when it names the leader
    * and epoch of a summary in its records of a merge, or when the named
-   * leader's last Heartbeat names this leader in its epoch; a device that
-   * does not lead drops it (Two groups meet).
+   * device no longer leads in that epoch, its last Heartbeat naming
+   * another leader in an epoch not below (F5); a device that does not lead
+   * drops it (Two groups meet).
    */
   groupSeen(sender: ParticipantId, { leader, epoch }: GroupSeenBody): void {
     const replica = this.host.replica();
     const election = this.parts.election;
     if (replica === undefined || !election.leads() || !election.isMember(sender)) return;
     if (leader.equals(replica.self) || this.parts.merges.merging()) return;
-    if (this.parts.kept.merged(leader, epoch)) return;
-    const beat = this.beats.get(leader);
-    if (
-      beat?.leader.equals(replica.self) === true &&
-      beat.e.number === replica.session.epoch.number &&
-      this.mesh.isHeard(leader)
-    ) {
-      return;
-    }
+    if (this.parts.kept.merged(leader, epoch) || this.followsSince(leader, epoch)) return;
     this.meetAsLeader(leader);
   }
 
   /**
    * A message from a member shows another leader, in that epoch: if that
-   * leader is alive (heard, not away, not gone), and is neither this
+   * leader is alive (heard, not away, not gone), its own last Heartbeat
+   * naming no other leader in an epoch not below (F5), and is neither this
    * device's leader nor the sender of the EpochStarted kept aside in that
    * epoch (unless forced, its leader still heard SILENCE_TIMEOUT after it),
    * two groups meet. A leader starts the merge or waits for the other's
@@ -111,7 +114,8 @@ export class GroupMeeting implements GroupView {
     if (other.equals(replica.session.leader) || other.equals(replica.self)) return;
     const held = election.held();
     if (!force && held?.sender.equals(other) === true && held.e.number === e.number) return;
-    if (!election.canLead(other)) return;
+    if (!election.canLead(other) || this.followsSince(other, e)) return;
+    this.shownLeading(other, e);
     if (election.leads()) {
       if (!this.parts.kept.merged(other, e)) this.meetAsLeader(other);
     } else this.tellLeader(other, e);
@@ -166,6 +170,21 @@ export class GroupMeeting implements GroupView {
     return this.beats.get(member)?.e;
   }
 
+  /** A message shows that device leading epoch e: the latest such epoch is kept (F5). */
+  private shownLeading(leader: ParticipantId, e: Epoch): void {
+    const known = this.ledIn.get(leader);
+    if (known === undefined || known.isOlderThan(e)) this.ledIn.set(leader, e);
+  }
+
+  /**
+   * Whether that device's last Heartbeat names another leader in an epoch
+   * not below e: it does not lead in e, or no longer (F5).
+   */
+  private followsSince(device: ParticipantId, e: Epoch): boolean {
+    const beat = this.beats.get(device);
+    return beat !== undefined && !beat.leader.equals(device) && beat.e.number >= e.number;
+  }
+
   /**
    * As a leader with no merge under way, it starts step 1 with that leader
    * when the other has a larger identifier and its last Heartbeat names no
@@ -184,12 +203,15 @@ export class GroupMeeting implements GroupView {
    * As a follower with no merge under way, it tells its leader that two
    * groups meet, GroupSeen naming the other leader and its epoch, and again
    * SILENCE_TIMEOUT later while it still hears that group and no merge has
-   * started (Two groups meet).
+   * started, each naming the latest epoch in which a message showed it
+   * leading; never for a device whose last Heartbeat names another leader
+   * in an epoch not below that one (F5).
    */
-  private tellLeader(other: ParticipantId, e: Epoch): void {
+  private tellLeader(other: ParticipantId, shown: Epoch): void {
     const replica = this.host.replica();
     if (replica === undefined || this.parts.merges.merging()) return;
-    if (this.seen?.leader.equals(other) === true) return;
+    const e = this.ledIn.get(other) ?? shown;
+    if (this.seen?.leader.equals(other) === true || this.followsSince(other, e)) return;
     this.clearSeen();
     this.mesh.sendTo(replica.session.leader, { t: 'GroupSeen', body: { leader: other, epoch: e } });
     const timer = this.clock.setTimer(SILENCE_TIMEOUT, () => {
@@ -197,7 +219,7 @@ export class GroupMeeting implements GroupView {
       const now = this.host.replica();
       if (now === undefined || this.parts.merges.merging() || this.parts.election.leads()) return;
       if (other.equals(now.session.leader) || !this.parts.election.canLead(other)) return;
-      this.tellLeader(other, this.beats.get(other)?.e ?? e);
+      this.tellLeader(other, e);
     });
     this.seen = { leader: other, timer };
   }

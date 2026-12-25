@@ -7,6 +7,7 @@ import {
   dansSummary,
   encodedId,
   epochStarted,
+  following,
   leading,
   linksOf,
   mergingOf,
@@ -257,6 +258,93 @@ describe('SessionLogic, GroupSeen again, while catching up, and the smaller iden
     expect(
       thirds().filter(({ t, from }) => t === 'GroupSummary' && from === encodedId(third.chloe)),
     ).toEqual([]);
+  });
+});
+
+/** Ben hears Dan lead a group of its own, Chloe silent; Ana never gets Ben's `GroupSeen`. */
+async function benHearsDan() {
+  const devices = await sessionWith(4);
+  const { world, ana, ben, dan } = devices;
+  world.network.silence('Chloe');
+  await danSilent(world);
+  world.network.drop('Ben', 'Ana', ['GroupSeen']);
+  arrives(world, ben, dan, epoch(2), linksOf([ana, ben]));
+  const bens = sentBy(ben);
+  const seen = () =>
+    bens()
+      .filter(({ t, from }) => t === 'GroupSeen' && from === encodedId(ben))
+      .map(({ body }) => body);
+  return { ...devices, seen };
+}
+
+describe('SessionLogic, GroupSeen only for a device that still leads', () => {
+  it("SC-28: a follower repeats `GroupSeen` `SILENCE_TIMEOUT` later only while the named device's latest `Heartbeat` names itself as leader, not once it names another in an epoch not below, and tells its leader again once that device leads again, the repeat naming the latest epoch in which it was shown leading (P-MEET-02)", async () => {
+    const { world, ben, chloe, dan, seen } = await benHearsDan();
+    arrives(world, ben, dan, epoch(2), leading(dan));
+    await world.pass(HEARTBEAT_INTERVAL);
+    expect(seen()).toEqual([{ leader: encodedId(dan), epoch: 2 }]);
+    // Dan now follows Chloe in epoch 3, heard every second: no repeat, nor a GroupSeen naming Chloe.
+    for (let second = 0; second <= SILENCE_TIMEOUT / HEARTBEAT_INTERVAL; second += 1) {
+      arrives(world, ben, dan, epoch(3), following(dan, chloe));
+      await world.pass(HEARTBEAT_INTERVAL);
+    }
+    expect(seen()).toHaveLength(1);
+    // Dan leads again, in epoch 4: Ben tells Ana again, naming that epoch.
+    arrives(world, ben, dan, epoch(4), leading(dan));
+    await world.pass(HEARTBEAT_INTERVAL);
+    expect(seen()).toEqual([2, 4].map((e) => ({ leader: encodedId(dan), epoch: e })));
+    // Dan leads epoch 5 before the repeat, Chloe still following it in epoch 4: the repeat names
+    // epoch 5, the epoch Dan leads now.
+    for (let second = 0; second < SILENCE_TIMEOUT / HEARTBEAT_INTERVAL; second += 1) {
+      arrives(world, ben, dan, epoch(5), leading(dan));
+      arrives(world, ben, chloe, epoch(4), following(chloe, dan));
+      await world.pass(HEARTBEAT_INTERVAL);
+    }
+    expect(seen()).toEqual([2, 4, 5].map((e) => ({ leader: encodedId(dan), epoch: e })));
+  });
+
+  it("SC-28: a follower sends no `GroupSeen` for a leader that a member names when that leader's own latest `Heartbeat` names another leader in an epoch not below, and sends it, naming the member's epoch, once a member's `Heartbeat` names that leader in an epoch above (P-MEET-02)", async () => {
+    const { world, ben, chloe, dan, seen } = await benHearsDan();
+    // Dan's own last Heartbeat names Chloe in epoch 3; Chloe's, heard by Ben, names Dan in epoch 3.
+    arrives(world, ben, dan, epoch(3), following(dan, chloe));
+    arrives(world, ben, chloe, epoch(3), following(chloe, dan));
+    await world.pass(HEARTBEAT_INTERVAL);
+    expect(seen()).toEqual([]);
+    // Dan leads epoch 4, which Chloe's Heartbeat names first: Ben tells Ana, and again, with epoch 4.
+    for (let second = 0; second <= SILENCE_TIMEOUT / HEARTBEAT_INTERVAL; second += 1) {
+      arrives(world, ben, chloe, epoch(4), following(chloe, dan));
+      arrives(world, ben, dan, epoch(4), leading(dan));
+      await world.pass(HEARTBEAT_INTERVAL);
+    }
+    expect(seen()).toEqual([4, 4].map((e) => ({ leader: encodedId(dan), epoch: e })));
+  });
+
+  it("SC-28: a leader drops a `GroupSeen` naming a device whose last `Heartbeat` names another leader, not this one, in an epoch not below the `GroupSeen`'s, whether it still hears that device or not, starts no merge when a member's `Heartbeat` names that device as leader in such an epoch, and starts step 1 on a `GroupSeen` naming it in an epoch above (P-ORDER-19, P-MEET-02)", async () => {
+    const { world, ana, ben, chloe, dan } = await sessionWith(4);
+    split(world, ['Ana', 'Ben'], ['Chloe', 'Dan']);
+    await world.pass(10_000);
+    expect([follows(dan, chloe), epochOf(chloe)]).toEqual([true, 2]);
+    // Ana hears Chloe, now following Dan in epoch 3, then Dan's stale Heartbeat naming Chloe.
+    arrives(world, ana, chloe, epoch(3), following(chloe, dan));
+    const anas = sentBy(ana);
+    const own = () =>
+      anas().filter(({ t, from }) => t === 'GroupSummary' && from === encodedId(ana));
+    arrives(world, ana, dan, epoch(3), following(dan, chloe));
+    const naming = (e: number): Message => ({
+      t: 'GroupSeen',
+      body: { leader: idOf(chloe), epoch: epoch(e) },
+    });
+    for (const e of [2, 3]) arrives(world, ana, ben, epoch(1), naming(e));
+    await world.settle();
+    expect(own()).toEqual([]);
+    // Chloe no longer heard: still dropped.
+    await world.pass(SILENCE_TIMEOUT + HEARTBEAT_INTERVAL);
+    arrives(world, ana, ben, epoch(1), naming(3));
+    await world.settle();
+    expect(own()).toEqual([]);
+    arrives(world, ana, ben, epoch(1), naming(4));
+    await world.settle();
+    expect([...new Set(own().map(({ body }) => body['to']))]).toEqual([encodedId(chloe)]);
   });
 });
 

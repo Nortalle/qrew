@@ -170,3 +170,9 @@ export const leading = (member: TestDevice, merging?: TestDevice): Message => ({
     ...(merging === undefined ? {} : { merging: idOf(merging) }),
   },
 });
+
+/** A Heartbeat of this member following that leader. */
+export const following = (member: TestDevice, leader: TestDevice): Message => ({
+  t: 'Heartbeat',
+  body: { leader: idOf(leader), ...lastBody(member) },
+});
