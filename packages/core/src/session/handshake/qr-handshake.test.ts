@@ -5,6 +5,7 @@ import { decodeConnectionData, encodeRefusal } from '../../protocol/connection-d
 import type { LinkId } from '../../ports/transport.ts';
 import { decodeUtf8 } from '../../protocol/utf8.ts';
 import {
+  ELECTION_WAIT,
   HEARTBEAT_INTERVAL,
   JOIN_RETRY,
   LEAVE_GRACE,
@@ -24,6 +25,10 @@ import {
   reloadIn,
   type TestDevice,
 } from '../../testing/test-device.ts';
+
+import { encodedId, sentBy, sentTo, typesOf } from '../../testing/envelopes.ts';
+import { epochOf, fail, follows } from '../../testing/session-queries.ts';
+import { carryAgain, comeBack, cutOff, sessionWith, split } from '../../testing/scenarios.ts';
 
 const screens = (...devices: TestDevice[]) => devices.map((device) => device.shown()?.screen);
 const names = (device: TestDevice) =>
@@ -1177,5 +1182,121 @@ describe('SC-25: SessionLogic, an offer opened by a device with a saved session'
     expect(names(ben)).toEqual(['Dan', 'Ben']);
     expect(await savedSession(ben)).toBe(await savedSession(dan));
     expect(await savedSession(ben)).not.toBe(own);
+  });
+});
+
+/**
+ * Dan cut off; Ana and Ben split from Chloe; Ben numbers an action, so that
+ * the merge keeps Ana's branch (D-15); the links carry messages again with
+ * Ben's EpochAck to Ana lost: Ana, the kept leader, has started the merge's
+ * epoch and still catches up, waiting `ELECTION_WAIT` for Ben's EpochAck.
+ */
+async function anaKeptCatchingUp() {
+  const devices = await sessionWith(4);
+  const { world, ana, ben, dan } = devices;
+  await cutOff(world, dan);
+  split(world, ['Ana', 'Ben'], ['Chloe']);
+  await world.pass(10_000);
+  ben.logic.proposeAction('by Ben');
+  await world.settle();
+  const summaries = epochOf(ana) ?? fail('expected an epoch');
+  world.network.drop('Ben', 'Ana', ['EpochAck']);
+  carryAgain(world, ['Ana', 'Ben'], ['Chloe']);
+  while ((epochOf(ana) ?? 0) <= summaries) await world.pass(50);
+  const anas = sentBy(ana);
+  const requests = () =>
+    anas().filter(({ t, from }) => t === 'JoinRequest' && from === encodedId(ana));
+  return { ...devices, anas, requests, mergeEpoch: epochOf(ana) ?? fail('expected an epoch') };
+}
+
+describe('SessionLogic, a kept leader still catching up that reads a code as a returner', () => {
+  it("SC-24, SC-28: a kept leader whose merge is still under way, its catching up waiting for an `EpochAck`, that reads the code of a member cut off as a returner, sends no `JoinRequest` and keeps its merge, which goes on to its merge `Snapshot`; its first `JoinRequest`, at `JOIN_RETRY`, carries its group's summary as it stands after the merge, and the outcome of the merge that it starts ends the handshake's screens (P-KEPTLEADER-08)", async () => {
+    const { world, ana, ben, chloe, dan, anas, requests, mergeEpoch } = await anaKeptCatchingUp();
+    await comeBack(world, ana, dan);
+    expect(requests()).toEqual([]);
+    await world.pass(ELECTION_WAIT + HEARTBEAT_INTERVAL);
+    expect(requests()).toEqual([]);
+    expect(sentTo(anas(), 'Snapshot')).toContain(encodedId(chloe));
+    await world.pass(JOIN_RETRY - ELECTION_WAIT - HEARTBEAT_INTERVAL);
+    const [request] = requests();
+    // Its group as it stands after the merge: Chloe a follower, the merge's epoch, no partner.
+    const group: unknown = request?.body['group'];
+    expect(group).toMatchObject({
+      members: [ana, ben, chloe].map((d) => ({ participant: encodedId(d) })),
+      epoch: mergeEpoch,
+    });
+    expect(group).not.toHaveProperty('to');
+    // That return's merge, once it reaches its outcome, ends the handshake's screens (SC-24).
+    await world.pass(10_000);
+    expect(screens(ana, dan)).toEqual(['session', 'session']);
+  });
+
+  it("SC-24, SC-28: a kept leader whose merge is still under way that reads the code of a member of that merge's other group sends its `JoinRequest` once the merge has ended; that member, now its follower, answers with its leader's summary, which ends the leader's handshake screens on both devices, with no other `JoinRequest` (P-KEPTLEADER-08, P-SUMMARY-14)", async () => {
+    const { world, ana, chloe, requests } = await anaKeptCatchingUp();
+    await comeBack(world, ana, chloe);
+    expect(requests()).toEqual([]);
+    // Dan, cut off, may start another merge meanwhile: the JoinRequest waits for its end too.
+    for (let wait = 0; wait < 4 && requests().length === 0; wait++) await world.pass(JOIN_RETRY);
+    await world.pass(HEARTBEAT_INTERVAL);
+    expect(screens(ana, chloe)).toEqual(['session', 'session']);
+    await world.pass(2 * JOIN_RETRY);
+    expect(requests()).toHaveLength(1);
+  });
+});
+
+describe("SessionLogic, a leader that reads its own follower's code", () => {
+  it("SC-24: a leader with no merge under way that reads the code of a participant that follows it gets that follower's answer on their link, a summary of the leader and that follower with no `to`, and its `JoinRequest` is not forwarded back: no merge, the handshake screens end on both devices with nothing announced, and a returner right after starts a merge with no `busy` (P-SUMMARY-14, P-ORDER-53)", async () => {
+    const { world, ana, ben, chloe } = await sessionWith(3);
+    await cutOff(world, chloe);
+    const anas = sentBy(ana);
+    const bens = sentBy(ben);
+    const told = ana.shown()?.messages.length;
+    await comeBack(world, ana, ben);
+    await world.pass(HEARTBEAT_INTERVAL);
+    expect(screens(ana, ben)).toEqual(['session', 'session']);
+    expect(typesOf(anas())).not.toContain('EpochStarted');
+    expect(
+      anas().filter(({ t, from }) => t === 'JoinRequest' && from === encodedId(ana)),
+    ).toHaveLength(1);
+    expect(sentTo(bens(), 'JoinRequest')).toEqual([]);
+    const answers = bens().filter(({ t, from }) => t === 'GroupSummary' && from === encodedId(ben));
+    expect(answers.map(({ to, body }) => [to, body['to'], body['leader']])).toEqual([
+      [encodedId(ana), undefined, encodedId(ana)],
+    ]);
+    expect(answers[0]?.body).toMatchObject({
+      members: [ana, ben].map((d) => ({ participant: encodedId(d) })),
+    });
+    expect(ana.shown()?.messages.length).toBe(told);
+    // Ana's merge for that read has ended: Chloe's return is not refused busy.
+    await comeBack(world, chloe, ana);
+    await world.pass(ELECTION_WAIT + HEARTBEAT_INTERVAL);
+    expect(typesOf(anas())).not.toContain('JoinRefused');
+    expect(follows(chloe, ana)).toBe(true);
+  });
+
+  it("SC-24, SC-22: a leader that lists its follower disconnected, the follower still following it, reads that follower's code: the follower's first answer ends the handshake (P-SUMMARY-14)", async () => {
+    const { world, ana, ben } = await sessionWith(2);
+    // Ben's Heartbeats no longer reach Ana: she numbers him disconnected, he keeps following her.
+    world.network.drop('Ben', 'Ana', ['Heartbeat']);
+    await world.pass(SILENCE_TIMEOUT + 2 * HEARTBEAT_INTERVAL);
+    expect(follows(ben, ana)).toBe(true);
+    const anas = sentBy(ana);
+    await comeBack(world, ana, ben);
+    expect(screens(ana, ben)).toEqual(['session', 'session']);
+    expect(
+      anas().filter(({ t, from }) => t === 'JoinRequest' && from === encodedId(ana)),
+    ).toHaveLength(1);
+  });
+
+  it('SC-24: a follower that reads the code of another follower of the same leader gets no answer from it: that follower forwards its `JoinRequest` to their leader, which answers (P-SUMMARY-14, SC-08)', async () => {
+    const { world, ben, chloe, dan, ana } = await sessionWith(4);
+    await cutOff(world, dan);
+    const chloes = sentBy(chloe);
+    await comeBack(world, ben, chloe);
+    expect(sentTo(chloes(), 'JoinRequest')).toContain(encodedId(ana));
+    // Ana's answer, which Chloe relays, is the only GroupSummary that reaches Ben.
+    const own = chloes().filter(({ t, from }) => t === 'GroupSummary' && from === encodedId(chloe));
+    expect(own).toEqual([]);
+    expect(ben.shown()?.screen).toBe('session');
   });
 });

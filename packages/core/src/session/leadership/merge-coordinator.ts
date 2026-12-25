@@ -175,11 +175,12 @@ export class MergeCoordinator {
    * its group, a group of one when it hears no other member; as a follower,
    * its view of its leader's group, which pairs with nothing; the same one
    * again for a repeat, until the merge's outcome or its drop (Linking
-   * groups again, step 1).
+   * groups again, step 1). As a kept leader whose merge is still under way,
+   * none: its JoinRequest waits for the end of that merge (P-KEPTLEADER-08).
    */
   returning(): GroupSummary | undefined {
     const replica = this.host.replica();
-    if (replica === undefined) return undefined;
+    if (replica === undefined || this.keeping() !== undefined) return undefined;
     const mine = this.merge?.returned;
     if (mine !== undefined) return mine;
     const leads = this.parts.election.leads();
@@ -322,7 +323,24 @@ export class MergeCoordinator {
     if (replica === undefined) return;
     const { self, session } = replica;
     const merge = this.merge;
-    if (summary.leader.equals(self)) return;
+    if (summary.leader.equals(self)) {
+      const answered =
+        merge?.returned !== undefined &&
+        merge.view === undefined &&
+        merge.partner === undefined &&
+        merge.phase.kind === 'undecided' &&
+        summary.to === undefined &&
+        summary.epoch.number === session.epoch.number &&
+        !sender.equals(self) &&
+        this.parts.election.isMember(sender) &&
+        summary.members.some(({ participant }) => participant.equals(sender));
+      if (answered) {
+        // It read the code of a participant that follows it: nothing to merge (P-SUMMARY-14).
+        this.endMerge();
+        this.host.merged(false);
+      }
+      return;
+    }
     // With no merge under way, only a member makes two groups meet, but for a summary naming this
     // leader from a leader that a member names (P-MEET-06, P-PAIR-12); a returner's merge hears any
     // leader. A follower keeps a summary from a sender that is no member aside, the latest of each
@@ -496,9 +514,17 @@ export class MergeCoordinator {
    * It followed an EpochStarted: a follower whose own leader's branch a
    * merge kept ends its part at that leader's EpochStarted, even with one
    * summary of the two, and so does a device in both summaries at the kept
-   * leader's (step 4).
+   * leader's (step 4). A kept leader still catching up that follows
+   * another's abandons its merge, told nothing: no record of it is kept and
+   * nothing is numbered for it (P-KEPTLEADER-07).
    */
   followed(merge: Merge | undefined, ownLeader: boolean): void {
+    // Called once the device follows another leader: a keeping phase is its own, as a kept leader.
+    if (merge?.phase.kind === 'keeping') {
+      this.parts.kept.dropKeep(merge.phase.keeping);
+      this.endMerge();
+      return;
+    }
     const ends = ownLeader && decidedFor(merge) === undefined;
     if (merge !== undefined && this.merge === merge && (ends || merge.phase.kind === 'inBoth')) {
       this.endMerge();

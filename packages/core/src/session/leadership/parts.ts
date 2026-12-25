@@ -91,7 +91,7 @@ export interface MergeCoordinatorLinks {
     Pick<Election, 'raiseEpoch' | 'settleFollower' | 'lead' | 'clearHeld' | 'leaderAbove'>;
   readonly catchUp: Pick<CatchUp, 'exclude'>;
   readonly meeting: GroupView & Pick<GroupMeeting, 'meets' | 'clearSeen' | 'summaryHeard'>;
-  readonly kept: Pick<KeptBranch, 'keepBranch' | 'catchUpFirst' | 'answersRepeat'>;
+  readonly kept: Pick<KeptBranch, 'keepBranch' | 'catchUpFirst' | 'answersRepeat' | 'dropKeep'>;
 }
 
 /** What the kept branch may call on the other parts. */

@@ -163,7 +163,10 @@ package "session (application service)" {
     sees it. route is false for these two, true otherwise.
     A JoinRequest tells the mesh runner who is at the other end of
     its link (identify). A participant that is not the leader
-    forwards it to the leader it follows, the envelope's to naming
+    answers one from the leader it follows, whose group names
+    that leader in its epoch, with that leader's summary, and
+    its handshake ends (P-SUMMARY-14); it
+    forwards any other to the leader it follows, the envelope's to naming
     that leader (SC-08), but not one whose group shows that
     leader in an epoch above its own (to the leadership runner's
     leaderAbove), nor any while that leadership has ended for its
@@ -356,7 +359,8 @@ package "session (application service)" {
     JoinRefused or GroupSummary.
     answerAs: once it has read the offer. welcomed:
     the handshake ends and gives who joined; admitted:
-    the participant's newcomer was admitted, the
+    the participant's newcomer was admitted, or its
+    leader read its code (P-SUMMARY-14), the
     handshake ends; refused, on JoinRefused full: the
     flow goes to explained with sessionFull and max,
     the JOIN_RETRY timer stops, the link is closed;
@@ -406,7 +410,10 @@ package "session (application service)" {
     gives the summary of its group) answers a read
     offer at once, under its own name, and sends
     JoinRequest with rejoin and group, again after
-    JOIN_RETRY until the merge's outcome (mergeEnded).
+    JOIN_RETRY until the merge's outcome (mergeEnded);
+    as a kept leader whose merge is under way, it has no
+    summary yet and waits JOIN_RETRY again, that merge's
+    end ending none of its screens (P-KEPTLEADER-08).
     mergeEnded: the merge reached its outcome; the QR
     handshake screens end, on the returner as on the
     participant whose code it read, the link kept as
@@ -593,6 +600,8 @@ package "session (application service)" {
     + guidance : GuidanceMessage [0..1]
     + offer : ConnectionData [0..1]
     + checking : boolean
+    + opened : boolean [0..1]
+    + rejoinWaits : boolean [0..1]
     + timer : TimerId [0..1]
     + failure : HandshakeFailure [0..1]
     + max : number [0..1] {1 to MAX_PARTICIPANTS; present iff failure = sessionFull}
@@ -854,14 +863,17 @@ package "session (application service)" {
     during another merge, a repeat answered again from
     mergedIn (step 1, step 4).
     returning: the summary of its group, its view, or the
-    same one again. newHandshake: abandons a merge decided
+    same one again; none while it keeps its branch
+    (P-KEPTLEADER-08). newHandshake: abandons a merge decided
     against its own group, untold (P-NEWQR-01).
     groupSummary: kept, the latest per leader; a pair
     decides (Branches.decide, D-15) into a MergePhase.
     keepBranch, catchUpFirst, finishKeep: the kept
     leader's epoch and EpochStarted (mergeStarted), its
     catching up from its own group first (Keeping), then
-    the merge's entries, Snapshots and records (MergedIn).
+    the merge's entries, Snapshots and records (MergedIn);
+    dropKeep when it follows another EpochStarted while it
+    catches up: the merge abandoned untold (P-KEPTLEADER-07).
     mergeSnapshot: the first Snapshot of keptLeader above
     both epochs, adopted (Replica.adoptAfterMerge).
     resyncRequest: a record's merge Snapshot again, or

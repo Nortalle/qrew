@@ -236,6 +236,17 @@ export class KeptBranch {
     this.mergedIn.delete(member);
   }
 
+  /**
+   * As a kept leader still catching up, it followed another leader's
+   * EpochStarted: the merge is abandoned, its EpochStarted and its records
+   * of the members it refused forgotten (P-KEPTLEADER-07).
+   */
+  dropKeep(keeping: Keeping): void {
+    // The keep's EpochStarted is the latest merge this device started, and the refused members' records are its own.
+    this.mergeStarted = undefined;
+    for (const id of keeping.admission.refused) this.mergedIn.delete(id);
+  }
+
   /** This device leaves (SC-29): it keeps no record of a merge. */
   forget(): void {
     this.mergedIn.clear();

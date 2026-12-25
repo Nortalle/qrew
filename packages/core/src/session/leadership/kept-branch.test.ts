@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { decodeMessage, encodeMessage } from '../../protocol/codec.ts';
 import type { Envelope } from '../../protocol/messages.ts';
 import {
+  ELECTION_WAIT,
   HEARTBEAT_INTERVAL,
   JOIN_RETRY,
   LEAVE_GRACE,
@@ -413,5 +414,95 @@ describe("SessionLogic, a device in both summaries without the kept leader's `Ep
     expect(sentTo(after(), 'EpochStarted')).toEqual([]);
     await world.pass(JOIN_RETRY);
     for (const member of [ana, chloe, dan]) expect(follows(member, ben)).toBe(true);
+  });
+});
+
+/** The codes of the messages the device shows. */
+const codesOf = (device: TestDevice) => device.shown()?.messages.map(({ code }) => code) ?? [];
+
+/**
+ * Ana and Ben split from Chloe and Dan; Ben numbers an action, so that the
+ * merge keeps Ana's branch (D-15); the links carry messages again with
+ * Ben's EpochAck to Ana lost: Ana, the kept leader, has started the merge's
+ * epoch and still catches up, waiting `ELECTION_WAIT` for Ben's EpochAck.
+ */
+async function anaKeptCatchingUp() {
+  const devices = await sessionWith(4);
+  const { world, ana, ben } = devices;
+  split(world, ['Ana', 'Ben'], ['Chloe', 'Dan']);
+  await world.pass(10_000);
+  expect(follows(ben, ana)).toBe(true);
+  ben.logic.proposeAction('by Ben');
+  await world.settle();
+  const summaries = epochOf(ana) ?? fail('expected an epoch');
+  world.network.drop('Ben', 'Ana', ['EpochAck']);
+  carryAgain(world, ['Ana', 'Ben'], ['Chloe', 'Dan']);
+  while ((epochOf(ana) ?? 0) <= summaries) await world.pass(50);
+  return { ...devices, mergeEpoch: epochOf(ana) ?? fail('expected an epoch') };
+}
+
+describe('SessionLogic, a kept leader still catching up that follows another leader', () => {
+  it("SC-28: a kept leader still catching up, its page hidden, that follows another participant's `EpochStarted` naming it abandons the merge, told nothing, and follows that participant as any follower: another leader's `Heartbeat` makes two groups meet, with `GroupSeen`; leading again after that participant's silence, it numbers nothing for the merge and sends no merge `Snapshot` (P-KEPTLEADER-07)", async () => {
+    const { world, ana, ben, chloe, mergeEpoch } = await anaKeptCatchingUp();
+    // Only Ana and Ben from now on; Ben's own messages no longer reach Ana.
+    world.network.silence('Chloe');
+    world.network.silence('Dan');
+    world.network.drop('Ben', 'Ana');
+    const messages = codesOf(ana);
+    const anas = sentBy(ana);
+    ana.visibility.hide();
+    const e = epoch(mergeEpoch + 1);
+    arrives(world, ana, ben, e, {
+      t: 'EpochStarted',
+      body: { members: [idOf(ben), idOf(ana)], refused: [], ...lastBody(ben) },
+    });
+    expect(follows(ana, ben)).toBe(true);
+    // Told nothing: no message comes with the abandon (P-KEPTLEADER-07).
+    expect(codesOf(ana)).toEqual(messages);
+    ana.visibility.show();
+    arrives(world, ana, chloe, e, {
+      t: 'Heartbeat',
+      body: { leader: idOf(chloe), ...lastBody(chloe) },
+    });
+    expect(typesOf(anas())).toContain('GroupSeen');
+    await world.pass(SILENCE_TIMEOUT + 2 * ELECTION_WAIT + HEARTBEAT_INTERVAL);
+    expect(follows(ana, ana)).toBe(true);
+    const numbered = anas().flatMap(({ t, from, body }) =>
+      t === 'Entry' && from === encodedId(ana) ? [body['kind']] : [],
+    );
+    expect(numbered).not.toContain('participant-rejoined');
+    expect(numbered).not.toContain('participant-joined');
+    expect(typesOf(anas())).not.toContain('Snapshot');
+    // Told nothing of the merge: no outcome shown.
+    const told = codesOf(ana).filter((code) => !messages.includes(code));
+    expect(told.filter((code) => ['connectedAgain', 'notLinkedAgain'].includes(code))).toEqual([]);
+  });
+
+  it("SC-28: a kept leader still catching up that follows another participant's `EpochStarted` keeps no record of the members its `EpochStarted` refused: leading again, it answers a refused member's `ResyncRequest` with no `EpochStarted` of that merge, which would make it leave (P-KEPTLEADER-07)", async () => {
+    const { world, ana, ben, eve } = await splitOverMax();
+    const summaries = epochOf(ana) ?? fail('expected an epoch');
+    world.network.drop('Ben', 'Ana', ['EpochAck']);
+    world.network.drop('Fay', 'Ana', ['EpochAck']);
+    carryAgain(world, ['Ana', 'Ben'], ['Chloe']);
+    while ((epochOf(ana) ?? 0) <= summaries) await world.pass(50);
+    world.network.silence('Chloe');
+    for (const other of ['Ben', 'Fay', 'Eve']) world.network.drop(other, 'Ana');
+    ana.visibility.hide();
+    const e = epoch((epochOf(ana) ?? fail('expected an epoch')) + 1);
+    arrives(world, ana, ben, e, {
+      t: 'EpochStarted',
+      body: { members: [idOf(ben), idOf(ana)], refused: [], ...lastBody(ben) },
+    });
+    expect(follows(ana, ben)).toBe(true);
+    ana.visibility.show();
+    await world.pass(SILENCE_TIMEOUT + 2 * ELECTION_WAIT + HEARTBEAT_INTERVAL);
+    expect(follows(ana, ana)).toBe(true);
+    const anas = sentBy(ana);
+    // Ben reaches Eve: Ana's answer has a route.
+    const now = epoch(epochOf(ana) ?? fail('expected an epoch'));
+    arrives(world, ana, ben, now, { t: 'LinkState', body: { links: [idOf(ana), idOf(eve)] } });
+    arrives(world, ana, eve, epoch(summaries), { t: 'ResyncRequest', body: lastBody(eve) });
+    const toEve = anas().filter(({ to }) => to === encodedId(eve));
+    expect(typesOf(toEve)).not.toContain('EpochStarted');
   });
 });

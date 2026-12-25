@@ -294,7 +294,12 @@ only show where each will live.
 7. Checkpoint: measure the leadership runner again and decide its split.
 8. The leadership runner split, then its tests split the same way.
 9. The handshake runner split; `SessionLogic` wiring and view; the codec.
-10. Step 5g.
+10. Step 5g. With the undecided phases of step 6, it also settles what a
+    leader does when it reads a code during a merge that is neither its
+    keep nor its own return (decided against its own branch, or started by
+    another leader): today it drops that merge for the return, a case that
+    no rule states (`docs/reviews/platform-06-5g-kept-leader-follows.md`,
+    F5).
 
 The black-box `SessionLogic` tests are the safety net throughout: no test
 reaches into a runner's internals.

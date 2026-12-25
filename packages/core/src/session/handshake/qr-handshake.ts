@@ -70,6 +70,8 @@ interface QrHandshakeFlow {
   checking: boolean;
   /** The flow's link opened: on the participant's side, its close before admission ends the flow (step 5a). */
   opened?: boolean;
+  /** As a kept leader whose merge was under way, it waits to send its first JoinRequest (P-KEPTLEADER-08). */
+  rejoinWaits?: boolean;
   /** LINK_OPEN_TIMEOUT, from the answer shown or the checks started, then JOIN_RETRY. */
   timer?: TimerId;
   /** What the explained screen tells (SC-12 to SC-16). */
@@ -380,17 +382,24 @@ export class QrHandshake implements CameraListener {
   /**
    * A merge reached its outcome: the QR handshake screens end, on the
    * member that came back as on the participant whose code it read; the
-   * link stays, as the session's (SC-24).
+   * link stays, as the session's (SC-24). A returner's handshake that
+   * waits to send its first JoinRequest stays: that merge was not its own
+   * (P-KEPTLEADER-08).
    */
   mergeEnded(): void {
-    if (this.qr === undefined) return;
+    if (this.qr === undefined || this.qr.rejoinWaits === true) return;
     this.end(false);
     this.changed();
   }
 
-  /** The participant's newcomer on this link was admitted: the handshake ends. */
+  /**
+   * The participant's newcomer on this link was admitted, or the leader that
+   * this participant follows read its code (P-SUMMARY-14): the handshake ends.
+   */
   admitted(link: LinkId): void {
-    if (this.flowOf(link)?.side === 'participant') this.end(false);
+    if (this.flowOf(link)?.side !== 'participant') return;
+    this.end(false);
+    this.changed();
   }
 
   /** The page is visible again: the browser released the screen lock when it was hidden (DR-06). */
@@ -625,12 +634,21 @@ export class QrHandshake implements CameraListener {
     flow.timer = this.ports.clock.setTimer(JOIN_RETRY, () => void this.requestToJoin(flow, link));
   }
 
-  /** A member that comes back sends its JoinRequest, again after JOIN_RETRY until the merge's outcome. */
+  /**
+   * A member that comes back sends its JoinRequest, again after JOIN_RETRY
+   * until the merge's outcome; as a kept leader whose merge is still under
+   * way, it has no summary yet and waits JOIN_RETRY again (P-KEPTLEADER-08).
+   */
   private requestToRejoin(flow: QrHandshakeFlow, link: LinkId): void {
     const replica = this.host.replica();
-    const group = this.host.returning();
     const self = replica?.session.members.find(({ id }) => id.equals(replica.self));
-    if (replica === undefined || group === undefined || self === undefined) return;
+    if (replica === undefined || self === undefined) return;
+    const group = this.host.returning();
+    flow.rejoinWaits = group === undefined;
+    if (group === undefined) {
+      flow.timer = this.ports.clock.setTimer(JOIN_RETRY, () => this.requestToRejoin(flow, link));
+      return;
+    }
     const { last, id } = replica.session;
     this.mesh.send(link, {
       t: 'JoinRequest',

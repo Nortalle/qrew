@@ -156,6 +156,7 @@ package "session/leadership" {
     + keepBranch(replica : Replica, own : GroupSummary, other : GroupSummary) : Keeping
     + catchUpFirst(replica : Replica, own : GroupSummary, other : GroupSummary) : void
     + finishKeep(keeping : Keeping) : void
+    + dropKeep(keeping : Keeping) : void
     + resyncRequest(sender : ParticipantId, e : Epoch) : boolean
     + answersRepeat(link : LinkId, participant : ParticipantId, group : GroupSummary, session : Session) : boolean
     + merged(leader : ParticipantId, epoch : Epoch) : boolean
@@ -351,7 +352,7 @@ MergeCoordinator ..> Election : raiseEpoch, settleFollower,\nlead, clearHeld, le
 MergeCoordinator ..> CatchUp : exclude
 MergeCoordinator ..> GroupMeeting : meets, clearSeen,\nsummaryHeard
 MergeCoordinator ..> GroupView
-MergeCoordinator ..> KeptBranch : keepBranch, catchUpFirst,\nanswersRepeat
+MergeCoordinator ..> KeptBranch : keepBranch, catchUpFirst,\nanswersRepeat, dropKeep
 KeptBranch ..> Election : known, raiseEpoch,\nstartCatchingUp
 KeptBranch ..> MergeCoordinator : keeping, returnerLink, end
 @enduml

@@ -1399,6 +1399,20 @@ epoch}`, again after `SILENCE_TIMEOUT` until a merge starts; the leader
 
 ### Fixed
 
+- Session logic: a kept leader still catching up that follows another
+  participant's `EpochStarted` abandons its merge, told nothing: it forgets
+  the merge's `EpochStarted` and the members it refused, and follows that
+  participant as any follower, where it held the merge until it led again
+  (P-KEPTLEADER-07; step 5g).
+- Session logic: a kept leader still catching up that reads a code as a
+  returner keeps its merge, where the handshake replaced it; its first
+  `JoinRequest`, at `JOIN_RETRY` after that merge has ended, carries its
+  group's summary as it stands then (P-KEPTLEADER-08; step 5g).
+- Session logic: a leader that reads the code of a participant that follows
+  it ends its QR handshake at that follower's answer, a summary of its own
+  group, with nothing announced and no merge, where the follower forwarded
+  its `JoinRequest` back and the handshake stayed on its screens
+  (P-SUMMARY-14; step 5g).
 - Session logic: a follower decided for its own leader's branch takes part
   in its leader's next merge: that leader's later `GroupSummary` naming
   another leader replaces its part, where it was dropped; the new part

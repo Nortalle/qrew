@@ -155,7 +155,19 @@ export class MessageRouter {
     const { group, participant } = envelope.body;
     const returns = group !== undefined && members.some(({ id }) => id.equals(participant));
     if (!leader.equals(replica.self)) {
-      if (group?.leader.equals(leader) === true && replica.session.epoch.isOlderThan(group.epoch)) {
+      const ownLeaderRead =
+        participant.equals(leader) &&
+        group?.leader.equals(leader) === true &&
+        group.epoch.number === replica.session.epoch.number;
+      if (ownLeaderRead) {
+        // The leader it follows read its code: nothing to merge, nothing forwarded (P-SUMMARY-14).
+        const body = replica.session.summary([leader, replica.self]);
+        this.mesh.send(link, { t: 'GroupSummary', body }, participant);
+        this.handshake.admitted(link);
+      } else if (
+        group?.leader.equals(leader) === true &&
+        replica.session.epoch.isOlderThan(group.epoch)
+      ) {
         this.leadership.leaderAbove(leader, group.epoch);
       } else if (!this.leadership.ended(leader)) this.mesh.forward(leader, envelope);
     }
