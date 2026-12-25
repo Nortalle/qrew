@@ -142,6 +142,8 @@ package "session/leadership" {
     + newHandshake() : void
     + mergeSnapshot(sender : ParticipantId, body : MessageBody, e : Epoch) : void
     + abandon(told : boolean) : void
+    + keptLeaderGone(sender : ParticipantId, leader : ParticipantId, e : Epoch) : boolean
+    + vanished(kept : ParticipantId) : void
     + stopsFollowing() : void
     + end() : void
     + clearAside() : void
@@ -219,7 +221,13 @@ package "session/leadership" {
     keptLeader and above, the higher of the two epochs;
     then timer is JOIN_RETRY, after which it sends the
     kept leader ResyncRequest, again after each such wait
-        (step 4). The records beside it hold the fields
+    (step 4); at the first, with no decision of the kept
+    leader shown (its Heartbeat above both summaries' or
+    its EpochStarted followed), HEARTBEAT_INTERVAL more,
+    then vanished as at its silence (P-VANISH-11); its
+    Heartbeat naming another leader, not below its
+    summary's epoch, vanished too (keptLeaderGone,
+    P-VANISH-10). The records beside it hold the fields
     that their names give.
   end note
   class Keeping <<record>> {

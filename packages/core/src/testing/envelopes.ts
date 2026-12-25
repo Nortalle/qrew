@@ -181,6 +181,9 @@ export const following = (member: TestDevice, leader: TestDevice): Message => ({
   body: { leader: idOf(leader), ...lastBody(member) },
 });
 
+/** A leader that no replica holds, admitted in the other group during a split: its identifier sorts first. */
+export const outsider = new ParticipantId(new Uint8Array(16).fill(0x00));
+
 /**
  * The summary of a leader that Ana's replica does not hold, admitted in the
  * other group during a split: its group the given members and itself, last,
@@ -189,7 +192,7 @@ export const following = (member: TestDevice, leader: TestDevice): Message => ({
  */
 export function outsidersSummary(
   ana: TestDevice,
-  outsider: ParticipantId,
+  leader: ParticipantId,
   e: Epoch,
   members: readonly TestDevice[],
   to: TestDevice,
@@ -200,12 +203,12 @@ export function outsidersSummary(
   if (first === undefined) fail('expected a member');
   const history = [
     ...base.history,
-    { entryEpoch: new EntryEpoch(e, outsider), from: base.last.n + 1 },
+    { entryEpoch: new EntryEpoch(e, leader), from: base.last.n + 1 },
   ];
   const body = {
     ...own,
-    members: [...own.members, { ...first, participant: outsider, realAddress: false }],
-    leader: outsider,
+    members: [...own.members, { ...first, participant: leader, realAddress: false }],
+    leader,
     epoch: e,
     history,
     left: [],
@@ -226,10 +229,10 @@ const unchanged: AppStep = {
  * led by that leader in an epoch above the one given, with that leader
  * admitted as its last member.
  */
-export function outsidersSnapshot(ana: TestDevice, outsider: ParticipantId, above: Epoch): Message {
+export function outsidersSnapshot(ana: TestDevice, leader: ParticipantId, above: Epoch): Message {
   const base = ana.logic.replica?.session ?? fail('expected a replica');
-  const led = base.startEpoch(outsider, above).session;
-  const admitted = led.admit(outsider, undefined, false, unchanged);
+  const led = base.startEpoch(leader, above).session;
+  const admitted = led.admit(leader, undefined, false, unchanged);
   if (typeof admitted === 'string') fail('expected room for the leader');
   return { t: 'Snapshot', body: admitted.session };
 }

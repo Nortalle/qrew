@@ -818,7 +818,8 @@ package "session (application service)" {
     follows shows (P-ELECT-03, P-ELECT-04); a member
     listed disconnected readmitted (Session.readmit,
     P-NEVERLEFT-02); a leader shown in a higher epoch
-    (A leader that resumed).
+    (A leader that resumed); its kept leader naming
+    another leader, the merge abandoned (P-VANISH-10).
     epochStarted, newerEntry: Session.follow when the
     epoch rules let it, then EpochAck; otherwise kept as
     heldEpoch with heldEntries, 16 at most (P-FOLLOW-01
@@ -866,12 +867,19 @@ package "session (application service)" {
     resyncRequest: a record's merge Snapshot again, or
     the merge's EpochStarted again to a member it names.
     abandon(told): the decision forgotten, its own log
-    kept; told at keptLeader's silence only.
+    kept; told when keptLeader vanished (vanished: its
+    silence, its Heartbeat naming another leader not
+    below its summary's epoch, P-VANISH-10, or no
+    decision shown at JOIN_RETRY + HEARTBEAT_INTERVAL,
+    P-VANISH-11), not at a new QR handshake.
     stopsFollowing: a follower's part ends, untold
     (P-KEPTFOLLOWER-02).
     Timers of a merge: SILENCE_TIMEOUT for an undecided
     one without evidence of its partner (P-SUMMARY-08);
-    JOIN_RETRY, a ResyncRequest again (P-KEPTLEADER-05).
+    JOIN_RETRY, a ResyncRequest again (P-KEPTLEADER-05),
+    the first only once keptLeader showed its decision,
+    else HEARTBEAT_INTERVAL more, then vanished
+    (P-VANISH-11).
   end note
   LeadershipRunner .. ElectionAndCatchUp
   LeadershipRunner .. MergeRules

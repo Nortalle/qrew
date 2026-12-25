@@ -1399,6 +1399,15 @@ epoch}`, again after `SILENCE_TIMEOUT` until a merge starts; the leader
 
 ### Fixed
 
+- Session logic: a device decided for the other leader's branch no longer
+  waits for good on a kept leader that will never send the merge. It
+  abandons the merge, as at the kept leader's silence, when that leader's
+  `Heartbeat` names another leader in an epoch not below its summary's
+  (P-VANISH-10, L5), or when `JOIN_RETRY` + `HEARTBEAT_INTERVAL` after the
+  decision the kept leader has shown no decision of the merge, neither a
+  `Heartbeat` above both summaries' epochs nor its `EpochStarted` followed;
+  at `JOIN_RETRY` it then sends no `ResyncRequest` yet (P-VANISH-11; step
+  5g).
 - Session logic: a leader admitted in the other group during a network split
   can now start the merge. A leader with no merge under way starts its part
   on a summary naming it from a sender that its replica does not hold when a

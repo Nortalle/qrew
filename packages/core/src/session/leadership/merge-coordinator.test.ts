@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { EntryEpoch } from '../../domain/entry-epoch.ts';
+import { ParticipantId } from '../../domain/participant-id.ts';
 import type { Message } from '../../protocol/messages.ts';
 import {
   ELECTION_WAIT,
@@ -18,6 +19,8 @@ import {
   leading,
   linksOf,
   mergingOf,
+  outsider,
+  outsidersSummary,
   type Sent,
   sentBy,
   sentTo,
@@ -696,4 +699,284 @@ describe('SessionLogic, a follower whose merge kept its own leader, that stops f
     );
     expect(new Set(leaders).size).toBe(1);
   });
+});
+
+/**
+ * Ana alone, Ben alone, Chloe leading Dan, Dan with an action of his own;
+ * then Dan decides on the outsider's summary naming Chloe, its group Ana,
+ * Ben, the outsider and, in both summaries, Dan, with Chloe's naming the
+ * outsider: the outsider's branch is kept, which Dan awaits a merge
+ * `Snapshot` of, or, in both summaries, follows as of the kept group. The
+ * outsider's `Heartbeat` naming `leader` in epoch number `n` reaches Dan
+ * with `beat`; `heard` sends one in the summaries' epoch, which shows no
+ * decision, each `HEARTBEAT_INTERVAL` for that long, so that the outsider
+ * never falls silent.
+ */
+async function danDecidedForTheOutsider(inBoth: boolean, outsiderAbove = 0) {
+  const devices = await sessionWith(4);
+  const { world, ana, ben, chloe, dan } = devices;
+  split(world, ['Ana'], ['Ben', 'Chloe', 'Dan']);
+  split(world, ['Ben'], ['Chloe', 'Dan']);
+  await world.pass(10_000);
+  expect([follows(dan, chloe), follows(ben, ben)]).toEqual([true, true]);
+  dan.logic.proposeAction('by Dan');
+  await world.settle();
+  const e = epoch(epochOf(dan) ?? fail('expected an epoch'));
+  const members = inBoth ? [ana, ben, dan] : [ana, ben];
+  const theirs = epoch(e.number + outsiderAbove);
+  arrives(world, dan, outsider, theirs, outsidersSummary(ana, outsider, theirs, members, chloe));
+  const own = chloe.logic.replica?.session ?? fail('expected a replica');
+  const chloes = own.summary([idOf(chloe), idOf(dan)], outsider);
+  arrives(world, dan, chloe, e, { t: 'GroupSummary', body: chloes });
+  // Chloe reaches the outsider: Dan's ResyncRequest has a route to it.
+  arrives(world, dan, chloe, e, { t: 'LinkState', body: { links: [idOf(dan), outsider] } });
+  arrives(world, dan, outsider, e, { t: 'LinkState', body: { links: [idOf(chloe)] } });
+  let current = e.number;
+  const beat = (leader: ParticipantId, n: number) => {
+    if (leader.equals(outsider)) current = n;
+    arrives(world, dan, outsider, epoch(n), {
+      t: 'Heartbeat',
+      body: { leader, ...lastBody(ana) },
+    });
+  };
+  const heard = async (span: number) => {
+    for (let waited = 0; waited < span; waited += HEARTBEAT_INTERVAL) {
+      beat(outsider, current);
+      await world.pass(Math.min(HEARTBEAT_INTERVAL, span - waited));
+    }
+  };
+  return { ...devices, e, beat, heard };
+}
+
+/** The outsider's `EpochStarted` of the merge naming these members and itself, its log as Ana's. */
+const mergeStarted = (members: readonly TestDevice[], ana: TestDevice): Message => ({
+  t: 'EpochStarted',
+  body: {
+    members: [...members.map(idOf), outsider],
+    refused: [],
+    ...lastBody(ana),
+  },
+});
+
+describe('SessionLogic, a kept leader that follows another leader or shows no decision', () => {
+  it.each<[string, string, string, boolean]>([
+    [
+      'decided against its own branch',
+      'names another leader in the epoch of its summary',
+      'abandons the merge',
+      false,
+    ],
+    [
+      'decided against its own branch',
+      "names another leader in an epoch above its summary's",
+      'abandons the merge',
+      false,
+    ],
+    [
+      'decided against its own branch',
+      'names another leader in an older epoch, late by another route',
+      'keeps the merge',
+      false,
+    ],
+    ['decided against its own branch', 'names itself', 'keeps the merge', false],
+    [
+      'in both summaries',
+      'names another leader in the epoch of its summary',
+      'abandons the merge',
+      true,
+    ],
+    [
+      'in both summaries',
+      "names another leader in an epoch above its summary's",
+      'abandons the merge',
+      true,
+    ],
+    [
+      'in both summaries',
+      'names another leader in an older epoch, late by another route',
+      'keeps the merge',
+      true,
+    ],
+    ['in both summaries', 'names itself', 'keeps the merge', true],
+  ])(
+    "SC-28: a device %s, its merge's outcome not reached, still following and hearing its own leader, abandons the merge as at its kept leader's silence, told `notLinkedAgain` and still following its own leader in its epoch, when a `Heartbeat` of its kept leader names another leader in an epoch not below its summary's; the kept leader's `Heartbeat` %s: it %s (P-VANISH-10, L5)",
+    async (_device, heartbeat, outcome, inBoth) => {
+      const { world, ana, chloe, dan, e, beat } = await danDecidedForTheOutsider(inBoth);
+      const n = heartbeat.includes('older')
+        ? e.number - 1
+        : e.number + (heartbeat.includes('above') ? 1 : 0);
+      beat(heartbeat === 'names itself' ? outsider : idOf(ana), n);
+      await world.settle();
+      expect(codesOf(dan).includes('notLinkedAgain')).toBe(outcome === 'abandons the merge');
+      expect([follows(dan, chloe), epochOf(dan)]).toEqual([true, e.number]);
+    },
+  );
+
+  it("SC-28: a device decided against its own branch that followed its kept leader's `EpochStarted` of the merge, its `Snapshot` lost, abandons the merge at that leader's `Heartbeat` naming another leader and leads an epoch of its own above the merge's, not following the kept leader any more (P-VANISH-10, P-VANISH-01, P-VANISH-06)", async () => {
+    const { world, ana, ben, chloe, dan, e, beat } = await danDecidedForTheOutsider(false);
+    arrives(world, dan, outsider, epoch(e.number + 1), mergeStarted([ana, ben, chloe, dan], ana));
+    expect(follows(dan, chloe)).toBe(false);
+    beat(idOf(ana), e.number + 1);
+    await world.settle();
+    expect(codesOf(dan)).toContain('notLinkedAgain');
+    // It led an epoch of its own, and its group may meet Chloe's again at once (P-VANISH-06).
+    expect(dan.logic.replica?.session.leader.equals(outsider)).toBe(false);
+    expect(epochOf(dan)).toBeGreaterThanOrEqual(e.number + 2);
+  });
+
+  it("SC-28: a device decided against its own branch whose own leader fell silent abandons the merge at its kept leader's `Heartbeat` naming another leader and leads an epoch of its own above the merge's (P-VANISH-10, P-VANISH-03)", async () => {
+    const { world, ana, dan, e, beat, heard } = await danDecidedForTheOutsider(false);
+    world.network.silence('Chloe');
+    await heard(SILENCE_TIMEOUT + HEARTBEAT_INTERVAL);
+    expect(codesOf(dan)).not.toContain('notLinkedAgain');
+    beat(idOf(ana), e.number);
+    await world.settle();
+    expect(codesOf(dan)).toContain('notLinkedAgain');
+    expect(follows(dan, dan)).toBe(true);
+    expect(epochOf(dan)).toBeGreaterThanOrEqual(e.number + 2);
+  });
+
+  it("SC-28: a device decided against its own branch, the two summaries in different epochs, whose kept leader's `EpochStarted` that it followed is not above both, nor any `Heartbeat` of it, shows no decision: no `ResyncRequest` at `JOIN_RETRY`, the merge abandoned `HEARTBEAT_INTERVAL` later (P-VANISH-11)", async () => {
+    const { world, ana, ben, chloe, dan, e, heard } = await danDecidedForTheOutsider(false, 1);
+    const dans = sentBy(dan);
+    arrives(world, dan, outsider, epoch(e.number + 1), mergeStarted([ana, ben, chloe, dan], ana));
+    expect(follows(dan, chloe)).toBe(false);
+    await heard(JOIN_RETRY);
+    expect(typesOf(dans())).not.toContain('ResyncRequest');
+    await heard(HEARTBEAT_INTERVAL);
+    expect(codesOf(dan)).toContain('notLinkedAgain');
+  });
+
+  it('SC-28: a device decided against its own branch that hears its kept leader with no `Heartbeat` of it shows no decision: no `ResyncRequest` at `JOIN_RETRY`, the merge abandoned `HEARTBEAT_INTERVAL` later (P-VANISH-11)', async () => {
+    const { world, chloe, dan, e } = await danDecidedForTheOutsider(false);
+    const dans = sentBy(dan);
+    const linkState = () =>
+      arrives(world, dan, outsider, e, { t: 'LinkState', body: { links: [idOf(chloe)] } });
+    for (let waited = 0; waited < JOIN_RETRY; waited += HEARTBEAT_INTERVAL) {
+      linkState();
+      await world.pass(HEARTBEAT_INTERVAL);
+    }
+    expect(typesOf(dans())).not.toContain('ResyncRequest');
+    linkState();
+    await world.pass(HEARTBEAT_INTERVAL);
+    expect(codesOf(dan)).toContain('notLinkedAgain');
+  });
+
+  it.each<[string, boolean]>([
+    ['decided against its own branch', false],
+    ['in both summaries', true],
+  ])(
+    "SC-28: a device %s whose kept leader shows no decision, its latest `Heartbeat` still in an epoch not above both summaries', sends no `ResyncRequest` at `JOIN_RETRY` after the decision and abandons the merge, told `notLinkedAgain`, `HEARTBEAT_INTERVAL` later, not before (P-VANISH-11)",
+    async (_device, inBoth) => {
+      const { dan, heard } = await danDecidedForTheOutsider(inBoth);
+      const dans = sentBy(dan);
+      await heard(JOIN_RETRY);
+      expect(typesOf(dans())).not.toContain('ResyncRequest');
+      await heard(HEARTBEAT_INTERVAL - 1);
+      expect(codesOf(dan)).not.toContain('notLinkedAgain');
+      await heard(1);
+      expect(codesOf(dan)).toContain('notLinkedAgain');
+      expect(typesOf(dans())).not.toContain('ResyncRequest');
+    },
+  );
+
+  it.each<[string, string, boolean, number]>([
+    [
+      'decided against its own branch',
+      'before `JOIN_RETRY`',
+      false,
+      JOIN_RETRY - HEARTBEAT_INTERVAL,
+    ],
+    [
+      'decided against its own branch',
+      'between `JOIN_RETRY` and the abandon',
+      false,
+      JOIN_RETRY + HEARTBEAT_INTERVAL / 2,
+    ],
+    [
+      'decided against its own branch',
+      "at the abandon's own instant",
+      false,
+      JOIN_RETRY + HEARTBEAT_INTERVAL,
+    ],
+    ['in both summaries', 'before `JOIN_RETRY`', true, JOIN_RETRY - HEARTBEAT_INTERVAL],
+    [
+      'in both summaries',
+      'between `JOIN_RETRY` and the abandon',
+      true,
+      JOIN_RETRY + HEARTBEAT_INTERVAL / 2,
+    ],
+    ['in both summaries', "at the abandon's own instant", true, JOIN_RETRY + HEARTBEAT_INTERVAL],
+  ])(
+    "SC-28: a device %s whose kept leader's `Heartbeat` in an epoch above both summaries' arrives %s does not abandon the merge, and sends `ResyncRequest` to it at `JOIN_RETRY` after the decision when that `Heartbeat` came by then, otherwise `HEARTBEAT_INTERVAL` later (P-VANISH-11)",
+    async (_device, _when, inBoth, at) => {
+      const { world, dan, e, beat, heard } = await danDecidedForTheOutsider(inBoth);
+      const dans = sentBy(dan);
+      // Scheduled before the device's own timer at that instant, it is heard first.
+      world.clock.setTimer(at, () => beat(outsider, e.number + 1));
+      await heard(JOIN_RETRY);
+      const atJoinRetry = typesOf(dans()).filter((t) => t === 'ResyncRequest').length;
+      await world.pass(HEARTBEAT_INTERVAL);
+      expect(codesOf(dan)).not.toContain('notLinkedAgain');
+      expect([atJoinRetry, typesOf(dans()).filter((t) => t === 'ResyncRequest').length]).toEqual(
+        at < JOIN_RETRY ? [1, 1] : [0, 1],
+      );
+    },
+  );
+
+  it("SC-28: a device decided against its own branch whose kept leader showed its decision by `JOIN_RETRY` checks no more: a later `Heartbeat` of it in the summaries' epoch, late by another route, makes it abandon nothing at the next `ResyncRequest` (P-VANISH-11)", async () => {
+    const { dan, e, beat, heard } = await danDecidedForTheOutsider(false);
+    const dans = sentBy(dan);
+    beat(outsider, e.number + 1);
+    await heard(JOIN_RETRY);
+    beat(outsider, e.number);
+    await heard(JOIN_RETRY + HEARTBEAT_INTERVAL);
+    expect(codesOf(dan)).not.toContain('notLinkedAgain');
+    expect(typesOf(dans()).filter((t) => t === 'ResyncRequest')).toHaveLength(2);
+  });
+
+  it("SC-28: a device decided against its own branch that followed its kept leader's `EpochStarted` of the merge by `JOIN_RETRY`, its `Snapshot` lost and no `Heartbeat` above both summaries' heard, sends `ResyncRequest` at `JOIN_RETRY` and does not abandon (P-VANISH-11)", async () => {
+    const { world, ana, ben, chloe, dan, e, heard } = await danDecidedForTheOutsider(false);
+    const dans = sentBy(dan);
+    arrives(world, dan, outsider, epoch(e.number + 1), mergeStarted([ana, ben, chloe, dan], ana));
+    expect(follows(dan, chloe)).toBe(false);
+    await heard(JOIN_RETRY + HEARTBEAT_INTERVAL);
+    expect(typesOf(dans())).toContain('ResyncRequest');
+    expect(codesOf(dan)).not.toContain('notLinkedAgain');
+  });
+
+  it.each<[string, boolean]>([
+    ['its `Heartbeat` naming another leader', true],
+    ['no decision shown `JOIN_RETRY` + `HEARTBEAT_INTERVAL` after its decision', false],
+  ])(
+    "SC-28: a leader decided against its own branch abandons the merge at %s as at its kept leader's silence: told `notLinkedAgain`, it leads an epoch of its own at least two above the higher epoch of the two summaries (P-VANISH-10, P-VANISH-11, P-VANISH-01)",
+    async (_end, gone) => {
+      const { world, ana, ben, chloe, dan } = await sessionWith(4);
+      split(world, ['Ana'], ['Ben', 'Chloe', 'Dan']);
+      split(world, ['Ben'], ['Chloe', 'Dan']);
+      split(world, ['Chloe'], ['Dan']);
+      await world.pass(10_000);
+      expect(follows(dan, dan)).toBe(true);
+      const e = epoch(epochOf(dan) ?? fail('expected an epoch'));
+      const toDan = (from: TestDevice | ParticipantId, message: Message, n = e.number) =>
+        arrives(world, dan, from, epoch(n), message);
+      // Chloe, heard, names the outsider her leader: Dan takes its summary (P-PAIR-12).
+      toDan(chloe, { t: 'Heartbeat', body: { leader: outsider, ...lastBody(chloe) } });
+      toDan(chloe, { t: 'LinkState', body: { links: [idOf(dan), outsider] } });
+      toDan(outsider, { t: 'LinkState', body: { links: [idOf(chloe)] } });
+      toDan(outsider, outsidersSummary(ana, outsider, e, [ana, ben, chloe], dan));
+      const beat = (leader: ParticipantId) =>
+        toDan(outsider, { t: 'Heartbeat', body: { leader, ...lastBody(ana) } });
+      if (gone) beat(idOf(ana));
+      const span = gone ? 0 : JOIN_RETRY + HEARTBEAT_INTERVAL;
+      for (let waited = 0; waited < span; waited += HEARTBEAT_INTERVAL) {
+        beat(outsider);
+        await world.pass(HEARTBEAT_INTERVAL);
+      }
+      await world.settle();
+      expect(codesOf(dan)).toContain('notLinkedAgain');
+      expect(follows(dan, dan)).toBe(true);
+      expect(epochOf(dan)).toBeGreaterThanOrEqual(e.number + 2);
+    },
+  );
 });

@@ -6,7 +6,7 @@ import { Session } from '../../domain/session.ts';
 import type { Clock, TimerId } from '../../ports/clock.ts';
 import type { LinkId } from '../../ports/transport.ts';
 import type { JoinRequestBody, Snapshot } from '../../protocol/messages.ts';
-import { JOIN_RETRY, SILENCE_TIMEOUT } from '../../protocol/constants.ts';
+import { HEARTBEAT_INTERVAL, JOIN_RETRY, SILENCE_TIMEOUT } from '../../protocol/constants.ts';
 import { type ActionPipeline, forkPointOf } from '../action-pipeline.ts';
 import type { MeshRunner } from '../mesh-runner.ts';
 import type { Keeping } from './kept-branch.ts';
@@ -22,7 +22,9 @@ import type { LeadershipHost, MergeCoordinatorLinks, LeadershipPorts } from './p
  * that comes back, the summary that its JoinRequest carries; its phase; and
  * its timer: before the decision, the one that drops the merge without
  * evidence of the partner (step 1), after a decision against its own
- * group, JOIN_RETRY, after which it asks for its merge Snapshot (step 4).
+ * group, JOIN_RETRY, after which it asks for its merge Snapshot (step 4),
+ * the first once its kept leader showed its decision, else
+ * HEARTBEAT_INTERVAL more before it abandons (P-VANISH-11).
  */
 export interface Merge {
   summaries: GroupSummary[];
@@ -535,7 +537,8 @@ export class MergeCoordinator {
    * dropped, its own log kept; any epoch it starts next is above the
    * merge's, at least two above the higher epoch of the two summaries
    * (Linking groups again, step 4). Told: the host hears of it, which ends
-   * the QR handshake screens and says that it could not link again; an
+   * the QR handshake screens and says that it could not link again, as
+   * when the kept leader vanished (vanished, P-VANISH-10, P-VANISH-11); an
    * abandon at a new QR handshake is not told.
    */
   abandon(told: boolean): void {
@@ -548,6 +551,37 @@ export class MergeCoordinator {
     }
     this.pipeline.mergeAbandoned();
     if (told) this.host.mergeAbandoned();
+  }
+
+  /**
+   * Decided for the other leader's branch, a Heartbeat of its kept leader
+   * that names another leader, in an epoch not below that of the kept
+   * leader's summary: the kept leader no longer leads, as if it fell silent
+   * (P-VANISH-10). An older Heartbeat, arriving late by another route, is
+   * not.
+   */
+  keptLeaderGone(sender: ParticipantId, leader: ParticipantId, e: Epoch): boolean {
+    const merge = this.merge;
+    if (!this.awaitsMergeFrom(sender) || leader.equals(sender)) return false;
+    const summary = merge?.summaries.find((one) => one.leader.equals(sender));
+    return summary !== undefined && !e.isOlderThan(summary.epoch);
+  }
+
+  /**
+   * Its kept leader vanished before the merge's outcome, fallen silent or
+   * gone (P-VANISH-10, P-VANISH-11): the merge is abandoned first, then a
+   * follower that still follows and hears its own leader, another device
+   * than the kept leader, keeps following it, and any other device leads an
+   * epoch of its own, never an election across branches (step 4).
+   */
+  vanished(kept: ParticipantId): void {
+    const replica = this.host.replica();
+    if (replica === undefined) return;
+    const { leader } = replica.session;
+    const stays =
+      this.parts.election.follows(leader) && !leader.equals(kept) && this.mesh.isHeard(leader);
+    this.abandon(true);
+    if (!stays) this.parts.election.lead(replica, true);
   }
 
   /**
@@ -607,7 +641,8 @@ export class MergeCoordinator {
    * decision as of the kept group, one in neither leads an epoch of its own
    * above the merge's; a device of the other group follows the kept leader,
    * keeps its entries aside until its merge Snapshot and asks for it
-   * JOIN_RETRY after the decision, again after each such wait (steps 1 to 4).
+   * JOIN_RETRY after the decision, again after each such wait, or abandons
+   * when its kept leader shows no decision (steps 1 to 4, P-VANISH-11).
    */
   private decide(): void {
     const replica = this.host.replica();
@@ -658,20 +693,54 @@ export class MergeCoordinator {
   /**
    * JOIN_RETRY after the decision, and after each such wait, a ResyncRequest
    * asks for the merge Snapshot, or, in both summaries, for the merge's
-   * EpochStarted (step 4).
+   * EpochStarted (step 4). At the first, with no decision of the kept leader
+   * shown yet, it sends none and waits HEARTBEAT_INTERVAL more, then
+   * abandons the merge if still none is shown (P-VANISH-11).
    */
-  private askForMergeSnapshot(merge: Merge): void {
+  private askForMergeSnapshot(merge: Merge, first = true): void {
     merge.timer = this.clock.setTimer(JOIN_RETRY, () => {
-      const replica = this.host.replica();
-      const kept = decidedFor(merge)?.keptLeader;
-      if (this.merge !== merge || replica === undefined || kept === undefined) return;
-      const { last } = replica.session;
-      this.mesh.sendTo(kept, {
-        t: 'ResyncRequest',
-        body: { lastSequence: last.n, lastEntryEpoch: last.entryEpoch },
-      });
-      this.askForMergeSnapshot(merge);
+      if (first && !this.decisionShown(merge)) this.awaitDecision(merge);
+      else this.askAgain(merge);
     });
+  }
+
+  /** HEARTBEAT_INTERVAL more for the kept leader's decision: none shown, the merge is abandoned (P-VANISH-11). */
+  private awaitDecision(merge: Merge): void {
+    merge.timer = this.clock.setTimer(HEARTBEAT_INTERVAL, () => {
+      const kept = decidedFor(merge)?.keptLeader;
+      if (kept === undefined) return;
+      if (this.decisionShown(merge)) this.askAgain(merge);
+      else this.vanished(kept);
+    });
+  }
+
+  /** A ResyncRequest to the kept leader, then again after JOIN_RETRY (step 4). */
+  private askAgain(merge: Merge): void {
+    const replica = this.host.replica();
+    const kept = decidedFor(merge)?.keptLeader;
+    if (replica === undefined || kept === undefined) return;
+    const { last } = replica.session;
+    this.mesh.sendTo(kept, {
+      t: 'ResyncRequest',
+      body: { lastSequence: last.n, lastEntryEpoch: last.entryEpoch },
+    });
+    this.askForMergeSnapshot(merge, false);
+  }
+
+  /**
+   * The kept leader showed its decision of this merge: its latest Heartbeat
+   * heard is in an epoch above both summaries', or this device followed its
+   * EpochStarted of the merge (P-VANISH-11).
+   */
+  private decisionShown(merge: Merge): boolean {
+    const decided = decidedFor(merge);
+    const replica = this.host.replica();
+    if (decided === undefined || replica === undefined) return false;
+    const { keptLeader, above } = decided;
+    const beat = this.parts.meeting.lastEpochOf(keptLeader);
+    if (beat !== undefined && above.isOlderThan(beat)) return true;
+    const { leader, epoch } = replica.session;
+    return leader.equals(keptLeader) && above.isOlderThan(epoch);
   }
 
   /** The merge ends: its timer cancelled. */

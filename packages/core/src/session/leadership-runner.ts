@@ -55,7 +55,6 @@ export class LeadershipRunner {
   private readonly meeting: GroupMeeting;
   private readonly merges: MergeCoordinator;
   private readonly kept: KeptBranch;
-  private readonly mesh: MeshRunner;
   private readonly host: LeadershipHost;
 
   constructor(mesh: MeshRunner, pipeline: ActionPipeline, clock: Clock, host: LeadershipHost) {
@@ -65,7 +64,6 @@ export class LeadershipRunner {
     this.meeting = parts.meeting;
     this.merges = parts.merges;
     this.kept = parts.kept;
-    this.mesh = mesh;
     this.host = host;
   }
 
@@ -85,13 +83,7 @@ export class LeadershipRunner {
   silenceOf(member: ParticipantId): void {
     const replica = this.host.replica();
     if (replica !== undefined && this.merges.awaitsMergeFrom(member)) {
-      // The kept leader vanished before the merge's outcome: the merge is abandoned first, then
-      // it leads an epoch of its own, never an election across branches (step 4).
-      const { leader } = replica.session;
-      const stays =
-        this.election.follows(leader) && !leader.equals(member) && this.mesh.isHeard(leader);
-      this.merges.abandon(true);
-      if (!stays) this.election.lead(replica, true);
+      this.merges.vanished(member);
       return;
     }
     this.election.silenceOf(member);
@@ -128,7 +120,9 @@ export class LeadershipRunner {
   /**
    * A Heartbeat, in this order: the catching up and the kept branch hear its
    * last entry, the meeting keeps it; then, on a leader, from the partner of
-   * its undecided merge, evidence or an unpairing (step 1, pairs). From the
+   * its undecided merge, evidence or an unpairing (step 1, pairs); from its
+   * kept leader naming another leader, not below its summary's epoch, the
+   * merge abandoned as at its silence (P-VANISH-10). From the
    * leader it follows: one that names another leader, in a newer epoch,
    * starts its election as if that leader were gone; one that names
    * itself in an epoch above this device's, where the rule of a leader
@@ -147,6 +141,8 @@ export class LeadershipRunner {
     const replica = this.host.replica();
     if (replica === undefined || replica.self.equals(sender)) return;
     this.merges.partnerBeat(sender, merging, replica.self);
+    // Its kept leader follows another leader: the merge is abandoned as at its silence (P-VANISH-10).
+    if (this.merges.keptLeaderGone(sender, leader, e)) this.merges.vanished(sender);
     if (!this.election.isLeader(sender)) {
       this.election.memberBeat(sender, leader, e);
       this.meeting.meets(sender, leader, e);

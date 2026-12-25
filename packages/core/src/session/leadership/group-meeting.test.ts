@@ -11,6 +11,7 @@ import {
   epochStarted,
   following,
   outsidersSnapshot,
+  outsider,
   outsidersSummary,
   lastBody,
   leading,
@@ -662,9 +663,6 @@ describe('SessionLogic, groups that meet at once, one pair after another', () =>
     expect(named()).toEqual([encodedId(ben)]);
   });
 });
-
-/** A leader that no replica holds, admitted in the other group during the split: its identifier sorts first. */
-const outsider = new ParticipantId(new Uint8Array(16).fill(0x00));
 
 describe('SessionLogic, the summary of a leader that a member names', () => {
   it.each<[string, string]>([
