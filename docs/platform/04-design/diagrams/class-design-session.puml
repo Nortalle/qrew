@@ -656,6 +656,7 @@ package "session (application service)" {
     + linkedWith(peer : ParticipantId) : boolean
     + reaches(to : ParticipantId) : boolean
     + isHeard(member : ParticipantId) : boolean
+    + heardRecently(participant : ParticipantId) : boolean
     + isAway(member : ParticipantId) : boolean
     + tellLinks() : void
     + closeLinks() : void
@@ -725,7 +726,9 @@ package "session (application service)" {
     droppedMessages stay (SC-29).
     reaches: a route reaches the participant, through
     relays included (Mesh.routeTo), so it is connected
-    (SC-22). isHeard: the member's lastHeard is
+    (SC-22). heardRecently: lastHeard is within
+    SILENCE_TIMEOUT, never when nothing was heard
+    (P-PAIR-10). isHeard: the member's lastHeard is
     within SILENCE_TIMEOUT of the Clock's now(), or
     it became a member since; the members of a
     session resumed from the record (resumed, which

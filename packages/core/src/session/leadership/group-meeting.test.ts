@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { ParticipantId } from '../../domain/participant-id.ts';
+import { toBase64Url } from '../../protocol/base64url.ts';
 import type { Message } from '../../protocol/messages.ts';
 import { ELECTION_WAIT, HEARTBEAT_INTERVAL, SILENCE_TIMEOUT } from '../../protocol/constants.ts';
 import type { TestDevice } from '../../testing/test-device.ts';
@@ -8,6 +10,7 @@ import {
   encodedId,
   epochStarted,
   following,
+  lastBody,
   leading,
   linksOf,
   mergingOf,
@@ -415,5 +418,244 @@ describe('SessionLogic, pairs', () => {
       chloes().find(({ t, from }) => t === 'GroupSummary' && from === encodedId(chloe)) ??
       fail('expected a summary');
     expect(answer.body['to']).toBe(encodedId(ana));
+  });
+});
+
+/** The partner named by each of the device's own summaries, one per broadcast, which goes once on each link. */
+function namedBy(device: TestDevice): () => unknown[] {
+  const sent = sentBy(device);
+  return () => [
+    ...new Map(
+      sent()
+        .filter(({ t, from }) => t === 'GroupSummary' && from === encodedId(device))
+        .map(({ id, body }) => [id, body['to']]),
+    ).values(),
+  ];
+}
+
+/** A follower's GroupSeen naming that leader in its current epoch. */
+const seenOf = (leader: TestDevice): Message => ({
+  t: 'GroupSeen',
+  body: { leader: idOf(leader), epoch: epoch(epochOf(leader) ?? fail('expected an epoch')) },
+});
+
+/**
+ * Four groups of one, or Ana leading Ben, Chloe alone and Dan alone, their
+ * links open. The identifiers rank Ana, Chloe, Dan, Ben.
+ */
+async function groupsOfOne(benWithAna = false) {
+  const devices = await sessionWith(4);
+  const { world, ana, ben, chloe, dan } = devices;
+  split(world, ['Ana', 'Ben'], ['Chloe', 'Dan']);
+  split(world, ['Chloe'], ['Dan']);
+  if (!benWithAna) split(world, ['Ana'], ['Ben']);
+  await world.pass(10_000);
+  expect([ben, chloe, dan].map((one) => follows(one, one))).toEqual([!benWithAna, true, true]);
+  const named = namedBy(ana);
+  const at = (from: TestDevice, message: Message, e = epochOf(from)) =>
+    arrives(world, ana, from, epoch(e ?? fail('expected an epoch')), message);
+  return { ...devices, named, at };
+}
+
+/**
+ * Ana alone, Ben alone, Chloe leading Dan: Chloe's group meets a smaller
+ * leader, Ana, and a larger one, Ben (identifiers: Ana, Chloe, Dan, Ben).
+ */
+async function chloeBetween() {
+  const devices = await sessionWith(4);
+  const { world, ben, chloe, dan } = devices;
+  split(world, ['Ana'], ['Ben', 'Chloe', 'Dan']);
+  split(world, ['Ben'], ['Chloe', 'Dan']);
+  await world.pass(10_000);
+  expect([follows(dan, chloe), follows(ben, ben)]).toEqual([true, true]);
+  const named = namedBy(chloe);
+  const at = (from: TestDevice, message: Message, e = epochOf(from)) =>
+    arrives(world, chloe, from, epoch(e ?? fail('expected an epoch')), message);
+  return { ...devices, named, at };
+}
+
+describe('SessionLogic, groups that meet at once, one pair after another', () => {
+  it.each<[string, 'Chloe' | 'Dan']>([
+    ['names no partner any more', 'Chloe'],
+    ['falls silent', 'Dan'],
+    ['follows Dan', 'Dan'],
+  ])(
+    "SC-28: a leader that hears three live leaders starts a merge only with the smallest of them, and waits while that leader's last `Heartbeat` names a partner, taking no other; Chloe, the smallest, %s: Ana's partner is %s (P-PAIR-10, P-PAIR-11)",
+    async (end, partner) => {
+      const { world, ben, chloe, dan, named, at } = await groupsOfOne();
+      at(chloe, leading(chloe, dan));
+      at(dan, leading(dan));
+      at(ben, leading(ben));
+      await world.pass(HEARTBEAT_INTERVAL);
+      expect(named()).toEqual([]);
+      const meanwhile: unknown[] = [];
+      if (end === 'names no partner any more') at(chloe, leading(chloe));
+      if (end === 'follows Dan') {
+        at(chloe, following(chloe, dan), (epochOf(chloe) ?? 0) + 1);
+        at(dan, leading(dan));
+      }
+      if (end === 'falls silent') {
+        // Chloe is a live leader until SILENCE_TIMEOUT after her Heartbeat; Ben and Dan go on.
+        for (let waited = HEARTBEAT_INTERVAL; waited < SILENCE_TIMEOUT;) {
+          at(ben, leading(ben));
+          at(dan, leading(dan));
+          meanwhile.push(...named());
+          await world.pass(HEARTBEAT_INTERVAL);
+          waited += HEARTBEAT_INTERVAL;
+        }
+        at(dan, leading(dan));
+      }
+      expect(meanwhile).toEqual([]);
+      expect(named()).toEqual([encodedId({ Chloe: chloe, Dan: dan }[partner])]);
+    },
+  );
+
+  it("SC-28: the leader of a summary in a leader's records of a merge is no live leader while its `Heartbeat` of that epoch is heard again, and the next merge is with the next smallest live leader; Ana's group, the larger, kept, her epoch is one above the highest that she knows, here another leader's, above both summaries' (P-PAIR-10, P-PAIR-11)", async () => {
+    const { world, ana, chloe, dan, named, at } = await groupsOfOne(true);
+    const chloes = epochOf(chloe) ?? fail('expected an epoch');
+    at(chloe, leading(chloe));
+    expect(named()).toEqual([encodedId(chloe)]);
+    // Dan's EpochStarted of epoch 7, during Ana's merge, raises the highest epoch she knows.
+    at(dan, epochStarted([dan], dan), 7);
+    at(chloe, dansSummary(ana, chloe, epoch(chloes), [chloe], ana));
+    await world.settle();
+    expect(epochOf(ana)).toBe(8);
+    for (let waited = 0; waited < 3 * SILENCE_TIMEOUT; waited += HEARTBEAT_INTERVAL) {
+      at(chloe, leading(chloe), chloes);
+      at(dan, leading(dan), 7);
+      await world.pass(HEARTBEAT_INTERVAL);
+    }
+    expect(named().slice(0, 2)).toEqual([encodedId(chloe), encodedId(dan)]);
+  });
+
+  it('SC-28: a leader that is not the smallest of the live leaders that it hears starts nothing on a `Heartbeat` or a `GroupSeen` naming a larger leader, and starts its part on a summary that names it (P-PAIR-11, P-PAIR-06)', async () => {
+    const { ana, ben, chloe, dan, named, at } = await chloeBetween();
+    at(ana, leading(ana));
+    at(dan, seenOf(ben), epochOf(chloe));
+    at(ben, leading(ben));
+    expect(named()).toEqual([]);
+    at(ana, {
+      t: 'GroupSummary',
+      body:
+        ana.logic.replica?.session.summary([idOf(ana)], idOf(chloe)) ?? fail('expected a replica'),
+    });
+    expect(named()).toEqual([encodedId(ana)]);
+  });
+
+  it("SC-28: a leader that a member's `Heartbeat` names stays a live leader only while a message of its own was heard within `SILENCE_TIMEOUT` (P-PAIR-10)", async () => {
+    const { world, ben, chloe, dan, named, at } = await groupsOfOne();
+    at(chloe, leading(chloe, dan));
+    at(ben, leading(ben));
+    let started: number | undefined;
+    for (let waited = 0; started === undefined && waited < 3 * SILENCE_TIMEOUT;) {
+      await world.pass(HEARTBEAT_INTERVAL);
+      waited += HEARTBEAT_INTERVAL;
+      // Dan follows Chloe; Chloe herself is heard no more.
+      at(dan, following(dan, chloe), epochOf(chloe));
+      at(ben, leading(ben));
+      if (named().length > 0) started = waited;
+    }
+    expect(started).toBe(SILENCE_TIMEOUT);
+    expect(named()).toEqual([encodedId(ben)]);
+  });
+
+  it("SC-28: the smallest live leader, named by a follower's `GroupSeen` after its last `Heartbeat` named a partner, keeps that partner while it is not heard, so the leader waits until the `GroupSeen` no longer counts (P-PAIR-10, P-PAIR-11)", async () => {
+    const { world, chloe, dan, named, at } = await groupsOfOne(true);
+    // Ben, Ana's follower, hears Chloe through Ana and tells her with GroupSeen.
+    at(chloe, leading(chloe, dan));
+    let started: number | undefined;
+    for (let waited = 0; started === undefined && waited < 3 * SILENCE_TIMEOUT;) {
+      await world.pass(HEARTBEAT_INTERVAL);
+      waited += HEARTBEAT_INTERVAL;
+      at(dan, leading(dan));
+      if (named().length > 0) started = waited;
+    }
+    expect(started).toBe(SILENCE_TIMEOUT + HEARTBEAT_INTERVAL);
+    expect(named()).toEqual([encodedId(dan)]);
+  });
+
+  it("SC-28: another leader's summary that names a third leader in `to` makes its sender a live leader, so that a larger leader waits (P-PAIR-10, P-PAIR-11)", async () => {
+    const { ana, ben, named, at } = await chloeBetween();
+    at(ana, {
+      t: 'GroupSummary',
+      body:
+        ana.logic.replica?.session.summary([idOf(ana)], idOf(ben)) ?? fail('expected a replica'),
+    });
+    at(ben, leading(ben));
+    expect(named()).toEqual([]);
+  });
+
+  it('SC-28: a leader that a `GroupSeen` names and that sent `Leave` is no live leader (P-PAIR-10)', async () => {
+    const { ana, ben, chloe, dan, named, at } = await chloeBetween();
+    at(dan, seenOf(ana), epochOf(chloe));
+    at(ben, leading(ben));
+    expect(named()).toEqual([]);
+    at(ana, { t: 'Leave', body: {} });
+    at(ben, leading(ben));
+    expect(named()).toEqual([encodedId(ben)]);
+  });
+
+  it('SC-28: a leader heard first that is not the smallest is not taken: the leader waits for the smallest, whose last `Heartbeat` names a partner, and then takes it (P-PAIR-11)', async () => {
+    const { ben, chloe, dan, named, at } = await groupsOfOne();
+    at(ben, leading(ben, dan));
+    at(dan, leading(dan, ben));
+    at(chloe, leading(chloe, dan));
+    at(ben, leading(ben));
+    at(dan, leading(dan));
+    expect(named()).toEqual([]);
+    at(chloe, leading(chloe));
+    expect(named()).toEqual([encodedId(chloe)]);
+  });
+
+  it('SC-28: the smallest live leader whose last `Heartbeat` names this leader in `merging` is taken at once (P-PAIR-11)', async () => {
+    const { ana, chloe, named, at } = await groupsOfOne();
+    at(chloe, leading(chloe, ana));
+    expect(named()).toEqual([encodedId(chloe)]);
+  });
+
+  it("SC-28: a leader that a member's `Heartbeat` names and from which no message ever arrived, which the replica does not hold, is no live leader; it is one once a message of its own arrives (P-PAIR-10)", async () => {
+    const { world, ana, dan, named, at } = await groupsOfOne();
+    const ghost = new ParticipantId(new Uint8Array(16).fill(0xff));
+    expect(idOf(ana).compare(ghost)).toBe(-1);
+    const dansBeat: Message = { t: 'Heartbeat', body: { leader: ghost, ...lastBody(dan) } };
+    for (let waited = 0; waited < 3 * SILENCE_TIMEOUT; waited += HEARTBEAT_INTERVAL) {
+      at(dan, dansBeat);
+      await world.pass(HEARTBEAT_INTERVAL);
+    }
+    expect(named()).toEqual([]);
+    arrives(world, ana, ghost, epoch(epochOf(dan) ?? 0), {
+      t: 'Heartbeat',
+      body: { leader: ghost, ...lastBody(dan) },
+    });
+    at(dan, dansBeat);
+    expect(named()).toEqual([toBase64Url(ghost.bytes)]);
+  });
+
+  it('SC-28: a `GroupSeen` that arrives during another merge starts nothing, and its leader still counts among the live leaders once that merge is dropped (P-PAIR-10, P-ORDER-19)', async () => {
+    const { world, ana, ben, chloe, dan, named, at } = await chloeBetween();
+    at(ben, leading(ben));
+    expect(named()).toEqual([encodedId(ben)]);
+    at(dan, seenOf(ana), epochOf(chloe));
+    // Ben says nothing more: the merge is dropped SILENCE_TIMEOUT later; Ana still counts then.
+    await world.pass(SILENCE_TIMEOUT + 100);
+    at(ben, leading(ben));
+    expect(named()).toEqual([encodedId(ben)]);
+    await world.pass(HEARTBEAT_INTERVAL);
+    at(ben, leading(ben));
+    expect(named()).toEqual([encodedId(ben), encodedId(ben)]);
+  });
+
+  it('SC-28: a leader that only a `GroupSeen` names counts among the live leaders for `SILENCE_TIMEOUT` + `HEARTBEAT_INTERVAL` after it, no longer (P-PAIR-10)', async () => {
+    const { world, ana, ben, chloe, dan, named, at } = await chloeBetween();
+    at(dan, seenOf(ana), epochOf(chloe));
+    let started: number | undefined;
+    for (let waited = 0; started === undefined && waited < 3 * SILENCE_TIMEOUT;) {
+      await world.pass(HEARTBEAT_INTERVAL);
+      waited += HEARTBEAT_INTERVAL;
+      at(ben, leading(ben));
+      if (named().length > 0) started = waited;
+    }
+    expect(started).toBe(SILENCE_TIMEOUT + HEARTBEAT_INTERVAL);
+    expect(named()).toEqual([encodedId(ben)]);
   });
 });

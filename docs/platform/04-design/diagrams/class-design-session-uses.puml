@@ -102,7 +102,7 @@ LeadershipRunner ..> Session : startEpoch, follow,\napplyEntry, entriesAfter,\nh
 LeadershipRunner ..> Leadership
 LeadershipRunner ..> Branches
 LeadershipRunner ..> Clock
-LeadershipRunner ..> MeshRunner : broadcast, sendTo,\nisHeard, isAway
+LeadershipRunner ..> MeshRunner : broadcast, sendTo,\nisHeard, heardRecently, isAway
 LeadershipRunner ..> LeadershipHost : replica, app,\nkeep, hidden
 LeadershipRunner ..> ActionPipeline : leaderChanged, entry
 LeadershipRunner ..> Replica : adoptAfterMerge,\nadoptAfterResync, record

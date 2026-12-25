@@ -390,7 +390,7 @@ describe('Network split', () => {
     }
   });
 
-  it('SC-28: three groups of one, and three groups of which two have two members, meet at once over links that stayed open: they merge pair by pair, every merge decided on a pair, a third leader meeting a kept leader while it catches up and sending its summary again once its merge was dropped, and the session ends with one leader that every device follows', async () => {
+  it('SC-28: three groups of one, and three groups of which two have two members, meet at once over links that stayed open: they merge pair by pair, every merge decided on a pair and started only by a leader smaller than every live leader that it hears, so that no summary meets a merge under way and none goes again, and the session ends with one leader that every device follows (P-PAIR-11)', async () => {
     const splits = [
       [['Ana'], ['Ben'], ['Chloe']],
       [['Ana', 'Ben'], ['Chloe', 'Dan'], ['Eve']],
@@ -409,7 +409,7 @@ describe('Network split', () => {
       await world.pass(30_000);
       // Every summary names its partner: each merge pairs two leaders.
       expect(summaries().every(({ to }) => typeof to === 'string')).toBe(true);
-      // A third leader's summary meets a merge under way; dropped, it goes again later.
+      // Only the smallest live leader starts: no summary goes again SILENCE_TIMEOUT later.
       resent.push(
         summaries().filter(({ at, leader }) =>
           summaries().some((one) => one.leader === leader && at - one.at >= SILENCE_TIMEOUT),
@@ -424,8 +424,7 @@ describe('Network split', () => {
         expect(listed(member).every(([, connected]) => connected)).toBe(true);
       }
     }
-    // With three groups of one, a third leader's summary goes again.
-    expect(resent[0]).toBeGreaterThan(0);
+    expect(resent).toEqual([0, 0]);
   });
 
   it("SC-28: a merge whose kept leader, a new leader still catching up, has a follower with a longer log: it catches up from that follower first, and the merge `Snapshot` that the other group gets holds the follower's entries; and, the kept leader silenced (`silence`) while it catches up, the other group abandons the merge `SILENCE_TIMEOUT` after its last message, keeps its own log and leads an epoch of its own above the merge's, the kept group's new leader catches up from its own branch only, and the groups merge by D-15, the follower's entries kept", async () => {

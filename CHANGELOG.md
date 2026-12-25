@@ -1399,6 +1399,24 @@ epoch}`, again after `SILENCE_TIMEOUT` until a merge starts; the leader
 
 ### Fixed
 
+- Session logic: groups that meet at once now merge one pair after another.
+  A leader starts a merge only when its identifier is smaller than that of
+  every live leader that it hears, and then with the smallest of them, once
+  that leader's last `Heartbeat` names no other partner, heard or not;
+  before, it started with any larger leader that it heard, so a third
+  leader's summary met a merge under way and went again `SILENCE_TIMEOUT`
+  later. The live leaders have one definition with its ends: a member's
+  `Heartbeat`, its own or naming it, while a message of its own was heard
+  within `SILENCE_TIMEOUT` (never for a device never heard, as before for a
+  leader that the replica does not hold), its `EpochStarted` or summary, a
+  summary naming a third leader included, and a follower's `GroupSeen` for
+  `SILENCE_TIMEOUT` + `HEARTBEAT_INTERVAL`, one received during another merge
+  included; never a device away or that sent `Leave`, one whose
+  later `Heartbeat` names another leader, or the leader of a summary in a
+  record of a merge. Unit tests in `group-meeting.test.ts`; the integration
+  test of three groups meeting at once now finds no summary sent again
+  (P-PAIR-10, P-PAIR-11; SC-28, step 5g, F2).
+
 - Session logic: a follower of a merge's kept group whose merge
   `EpochStarted` was lost asks its leader for it again with `ResyncRequest`
   at each `Heartbeat` of that leader in the higher epoch, for `JOIN_RETRY`

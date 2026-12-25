@@ -2,6 +2,7 @@ import { vi } from 'vitest';
 import { EntryEpoch } from '../domain/entry-epoch.ts';
 import type { Epoch } from '../domain/epoch.ts';
 import { LogPoint } from '../domain/log-point.ts';
+import { ParticipantId } from '../domain/participant-id.ts';
 import { toBase64Url } from '../protocol/base64url.ts';
 import { encodeMessage } from '../protocol/codec.ts';
 import type { Message } from '../protocol/messages.ts';
@@ -13,6 +14,7 @@ import type { TestDevice } from './test-device.ts';
 
 /** An envelope that a device sent, as JSON. */
 export interface Sent {
+  readonly id: number;
   readonly t: string;
   readonly from: string;
   readonly to?: string;
@@ -79,15 +81,15 @@ export function newId(): number {
 }
 
 /**
- * A message from another member arrives at the device, as that member would
- * send it in that epoch, on one of the device's links; a new message
+ * A message from another member, or from that participant identifier,
+ * arrives at the device, as that member would send it in that epoch, on one of the device's links; a new message
  * identifier unless given one, which a message that reaches several devices
  * keeps, so that their relays drop the copies (message protocol, Relays).
  */
 export function arrives(
   world: FakeWorld,
   device: Pick<TestDevice, 'logic' | 'transport'>,
-  from: Pick<Queried, 'logic'>,
+  from: Pick<Queried, 'logic'> | ParticipantId,
   e: Epoch,
   message: Message,
   id = newId(),
@@ -95,7 +97,8 @@ export function arrives(
   const { name } = device.transport;
   const [link] = world.network.openLinks(name);
   if (link === undefined) fail(`expected a link of ${name}'s`);
-  const envelope = { v: PROTOCOL_VERSION, id, from: idOf(from), e, ...message };
+  const sender = from instanceof ParticipantId ? from : idOf(from);
+  const envelope = { v: PROTOCOL_VERSION, id, from: sender, e, ...message };
   device.logic.message(link, encodeMessage(envelope));
 }
 

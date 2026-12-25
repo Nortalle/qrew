@@ -313,7 +313,10 @@ export class MergeCoordinator {
     }
     if (this.parts.election.leads()) {
       if (merge === undefined) {
-        if (summary.to?.equals(self) !== true) return;
+        if (summary.to?.equals(self) !== true) {
+          this.parts.meeting.summaryHeard(summary.leader, summary.epoch);
+          return;
+        }
         const followers = this.parts.meeting.ownGroup(replica);
         const own = session.summary(followers, summary.leader);
         const started: Merge = {

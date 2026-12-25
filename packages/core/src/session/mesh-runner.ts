@@ -133,6 +133,17 @@ export class MeshRunner {
   }
 
   /**
+   * Whether something arrived from the participant, by any route, within
+   * SILENCE_TIMEOUT: unlike isHeard, never for one that was never heard,
+   * a member or not (P-PAIR-10). This device always hears itself.
+   */
+  heardRecently(participant: ParticipantId): boolean {
+    if (this.isSelf(participant)) return true;
+    const last = this.lastHeard.get(participant);
+    return last !== undefined && this.clock.now() - last < SILENCE_TIMEOUT;
+  }
+
+  /**
    * The members of a session resumed from the saved record are not heard
    * until a message arrives from them, so that the device starts
    * disconnected and its leader numbers their disconnection at once (SC-25).

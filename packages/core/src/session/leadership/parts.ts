@@ -90,7 +90,7 @@ export interface MergeCoordinatorLinks {
   readonly election: LeadershipView &
     Pick<Election, 'raiseEpoch' | 'settleFollower' | 'lead' | 'clearHeld' | 'leaderAbove'>;
   readonly catchUp: Pick<CatchUp, 'exclude'>;
-  readonly meeting: GroupView & Pick<GroupMeeting, 'meets' | 'clearSeen'>;
+  readonly meeting: GroupView & Pick<GroupMeeting, 'meets' | 'clearSeen' | 'summaryHeard'>;
   readonly kept: Pick<KeptBranch, 'keepBranch' | 'catchUpFirst' | 'answersRepeat'>;
 }
 

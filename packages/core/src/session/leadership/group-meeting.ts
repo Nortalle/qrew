@@ -3,7 +3,7 @@ import { type ParticipantId, ParticipantMap } from '../../domain/participant-id.
 import type { Replica } from '../../domain/replica.ts';
 import type { Clock, TimerId } from '../../ports/clock.ts';
 import type { GroupSeenBody } from '../../protocol/messages.ts';
-import { SILENCE_TIMEOUT } from '../../protocol/constants.ts';
+import { HEARTBEAT_INTERVAL, SILENCE_TIMEOUT } from '../../protocol/constants.ts';
 import type { MeshRunner } from '../mesh-runner.ts';
 import type { LeadershipHost, GroupMeetingLinks, LeadershipPorts } from './parts.ts';
 
@@ -53,6 +53,10 @@ export class GroupMeeting implements GroupView {
    * last Heartbeat contradicts (F5).
    */
   private readonly ledIn = new ParticipantMap<Epoch>();
+  /** When a message of a member, its own or naming it, last showed each device leading (P-PAIR-10). */
+  private readonly shownAt = new ParticipantMap<number>();
+  /** As a leader, when a follower's GroupSeen last named each device (P-PAIR-10). */
+  private readonly seenAt = new ParticipantMap<number>();
   /** As a follower, the other leader that its GroupSeen named, until SILENCE_TIMEOUT later. */
   private seen: { readonly leader: ParticipantId; readonly timer: TimerId } | undefined;
   private readonly mesh: MeshRunner;
@@ -77,15 +81,18 @@ export class GroupMeeting implements GroupView {
   forget(): void {
     this.beats.clear();
     this.ledIn.clear();
+    this.shownAt.clear();
+    this.seenAt.clear();
     this.clearSeen();
   }
 
   /**
-   * On the leader, a follower's GroupSeen: with no merge under way, as if
-   * it had heard that leader itself, even while it catches up. Dropped when
-   * it names this leader, during another merge, when it names the leader
-   * and epoch of a summary in its records of a merge, or when the named
-   * device no longer leads in that epoch, its last Heartbeat naming
+   * On the leader, a follower's GroupSeen: as if it had heard that leader
+   * itself, even while it catches up, the named leader counting among the
+   * live leaders, during another merge too, which it starts nothing during
+   * (P-PAIR-10). Dropped when it names this leader, when it names the
+   * leader and epoch of a summary in its records of a merge, or when the
+   * named device no longer leads in that epoch, its last Heartbeat naming
    * another leader in an epoch not below (F5); a device that does not lead
    * drops it (Two groups meet).
    */
@@ -93,9 +100,11 @@ export class GroupMeeting implements GroupView {
     const replica = this.host.replica();
     const election = this.parts.election;
     if (replica === undefined || !election.leads() || !election.isMember(sender)) return;
-    if (leader.equals(replica.self) || this.parts.merges.merging()) return;
+    if (leader.equals(replica.self)) return;
     if (this.parts.kept.merged(leader, epoch) || this.followsSince(leader, epoch)) return;
-    this.meetAsLeader(leader);
+    this.ledAtLeast(leader, epoch);
+    this.seenAt.set(leader, this.clock.now());
+    this.meetAsLeader();
   }
 
   /**
@@ -116,9 +125,49 @@ export class GroupMeeting implements GroupView {
     if (!force && held?.sender.equals(other) === true && held.e.number === e.number) return;
     if (!election.canLead(other) || this.followsSince(other, e)) return;
     this.shownLeading(other, e);
-    if (election.leads()) {
-      if (!this.parts.kept.merged(other, e)) this.meetAsLeader(other);
-    } else this.tellLeader(other, e);
+    if (election.leads()) this.meetAsLeader();
+    else this.tellLeader(other, e);
+  }
+
+  /**
+   * On a leader, another leader's summary that does not name it, from a
+   * member: it starts no merge, but shows that leader leading in its epoch
+   * (P-PAIR-10).
+   */
+  summaryHeard(leader: ParticipantId, e: Epoch): void {
+    this.shownLeading(leader, e);
+  }
+
+  /**
+   * The live leaders that this leader hears, smallest identifier first
+   * (P-PAIR-10): each device other than itself, not away, gone or leaving,
+   * that a member's message, its own or naming it, showed leading within
+   * SILENCE_TIMEOUT while a message of its own arrived within
+   * SILENCE_TIMEOUT, never if none ever did, or that a GroupSeen named within
+   * SILENCE_TIMEOUT + HEARTBEAT_INTERVAL; never one whose last Heartbeat
+   * names another leader in an epoch not below the latest in which it was
+   * shown leading, nor the leader of a summary in its records of a merge.
+   */
+  liveLeaders(): ParticipantId[] {
+    const replica = this.host.replica();
+    if (replica === undefined) return [];
+    const election = this.parts.election;
+    const now = this.clock.now();
+    const within = (at: number | undefined, span: number) => at !== undefined && now - at < span;
+    return [...this.ledIn.entries()]
+      .filter(([id, e]) => {
+        if (id.equals(replica.self) || this.followsSince(id, e)) return false;
+        if (this.parts.kept.merged(id, e)) return false;
+        const shown =
+          within(this.shownAt.get(id), SILENCE_TIMEOUT) &&
+          election.canLead(id) &&
+          this.mesh.heardRecently(id);
+        const seen =
+          within(this.seenAt.get(id), SILENCE_TIMEOUT + HEARTBEAT_INTERVAL) && election.mayLead(id);
+        return shown || seen;
+      })
+      .map(([id]) => id)
+      .toSorted((one, other) => one.compare(other));
   }
 
   clearSeen(): void {
@@ -172,6 +221,12 @@ export class GroupMeeting implements GroupView {
 
   /** A message shows that device leading epoch e: the latest such epoch is kept (F5). */
   private shownLeading(leader: ParticipantId, e: Epoch): void {
+    this.ledAtLeast(leader, e);
+    this.shownAt.set(leader, this.clock.now());
+  }
+
+  /** The latest epoch in which that device was shown leading is at least e. */
+  private ledAtLeast(leader: ParticipantId, e: Epoch): void {
     const known = this.ledIn.get(leader);
     if (known === undefined || known.isOlderThan(e)) this.ledIn.set(leader, e);
   }
@@ -186,17 +241,22 @@ export class GroupMeeting implements GroupView {
   }
 
   /**
-   * As a leader with no merge under way, it starts step 1 with that leader
-   * when the other has a larger identifier and its last Heartbeat names no
-   * other partner; otherwise it waits for that leader's summary (pairs).
+   * As a leader with no merge under way, it starts step 1 only when its
+   * identifier is smaller than that of every live leader that it hears, and
+   * then with the smallest of them, once that leader's last Heartbeat names
+   * no other partner; otherwise it waits for a summary that names it
+   * (P-PAIR-11, P-PAIR-06).
    */
-  private meetAsLeader(other: ParticipantId): void {
+  private meetAsLeader(): void {
     const replica = this.host.replica();
     if (replica === undefined || this.parts.merges.merging()) return;
-    if (replica.self.compare(other) >= 0 || this.namesOtherPartner(other)) return;
+    const [partner] = this.liveLeaders();
+    if (partner === undefined || replica.self.compare(partner) >= 0) return;
+    const merging = this.beats.get(partner)?.merging;
+    if (merging !== undefined && !merging.equals(replica.self)) return;
     const followers = this.ownGroup(replica);
-    const own = replica.session.summary(followers, other);
-    this.parts.merges.start(own, other);
+    const own = replica.session.summary(followers, partner);
+    this.parts.merges.start(own, partner);
   }
 
   /**

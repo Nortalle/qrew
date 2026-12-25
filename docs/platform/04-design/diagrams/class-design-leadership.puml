@@ -40,6 +40,7 @@ package "session/leadership" {
     + isLeader(member : ParticipantId) : boolean
     + isMember(member : ParticipantId) : boolean
     + canLead(member : ParticipantId) : boolean
+    + mayLead(member : ParticipantId) : boolean
     + candidate() : boolean
     + catchingUp() : boolean
     + held() : Started [0..1]
@@ -102,10 +103,14 @@ package "session/leadership" {
   class GroupMeeting {
     - beats : Map<ParticipantId, Beat>
     - ledIn : Map<ParticipantId, Epoch>
+    - shownAt : Map<ParticipantId, number>
+    - seenAt : Map<ParticipantId, number>
     - seen : GroupSeen [0..1]
     + heard(sender : ParticipantId, beat : Beat) : void
     + groupSeen(sender : ParticipantId, body : MessageBody) : void
     + meets(sender : ParticipantId, other : ParticipantId, e : Epoch, force : boolean) : void
+    + summaryHeard(leader : ParticipantId, e : Epoch) : void
+    + liveLeaders() : ParticipantId[*] {ordered}
     + clearSeen() : void
     + forget() : void
   }
@@ -271,6 +276,17 @@ package "session/leadership" {
     Heartbeat names another leader in an epoch not below
     the GroupSeen's, heard or not (P-MEET-01, P-MEET-02,
     P-ORDER-19).
+    liveLeaders: each device shown leading within
+    SILENCE_TIMEOUT (shownAt) while it can lead and a
+    message of its own came within SILENCE_TIMEOUT
+    (MeshRunner.heardRecently), or named by
+    a GroupSeen within SILENCE_TIMEOUT + HEARTBEAT_INTERVAL
+    (seenAt) while it may lead; never one that ledIn's rule
+    above excludes, nor the leader of a summary in a record
+    of a merge. A leader starts a merge only when it is
+    smaller than all of them, with the smallest, once that
+    one's last Heartbeat names no other partner (P-PAIR-10,
+    P-PAIR-11).
   end note
   class Outsiders <<record>> {
     + leader : ParticipantId
@@ -320,7 +336,7 @@ GroupMeeting ..> KeptBranch : merged
 MergeCoordinator ..> LeadershipView
 MergeCoordinator ..> Election : raiseEpoch, settleFollower,\nlead, clearHeld, leaderAbove
 MergeCoordinator ..> CatchUp : exclude
-MergeCoordinator ..> GroupMeeting : meets, clearSeen
+MergeCoordinator ..> GroupMeeting : meets, clearSeen,\nsummaryHeard
 MergeCoordinator ..> GroupView
 MergeCoordinator ..> KeptBranch : keepBranch, catchUpFirst,\nanswersRepeat
 KeptBranch ..> Election : known, raiseEpoch,\nstartCatchingUp

@@ -68,6 +68,8 @@ export interface LeadershipView {
   isMember(member: ParticipantId): boolean;
   /** Whether the member can lead: heard within SILENCE_TIMEOUT, not away and not gone; this device, if its page is visible. */
   canLead(member: ParticipantId): boolean;
+  /** Whether the member may lead, heard or not: not away, not gone and not leaving; this device, if its page is visible. */
+  mayLead(member: ParticipantId): boolean;
   /** Whether an election is under way on this device. */
   candidate(): boolean;
   /** Whether this device leads an epoch and has not caught up yet. */
@@ -418,13 +420,13 @@ export class Election implements LeadershipView {
   }
 
   canLead(member: ParticipantId): boolean {
+    const self = this.host.replica()?.self.equals(member) === true;
+    return (self || this.mesh.isHeard(member)) && this.mayLead(member);
+  }
+
+  mayLead(member: ParticipantId): boolean {
     if (this.host.replica()?.self.equals(member) === true) return !this.host.hidden();
-    return (
-      this.mesh.isHeard(member) &&
-      !this.mesh.isAway(member) &&
-      !this.gone.has(member) &&
-      !this.leaving.has(member)
-    );
+    return !this.mesh.isAway(member) && !this.gone.has(member) && !this.leaving.has(member);
   }
 
   /** The EpochStarted kept aside, its entries and its timer are forgotten. */
