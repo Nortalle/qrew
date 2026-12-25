@@ -635,7 +635,7 @@ describe('Page reload', () => {
 
 describe('A member far behind its leader', () => {
   it.each([
-    ['`MAX_LOG`', 'Entries', 4, MAX_LOG],
+    ['`MAX_LOG`', 'Entries', 1, MAX_LOG],
     ['`MAX_LOG` + 1', 'Snapshot', 1, MAX_LOG + 1],
   ])(
     "SC-22, SC-24: Ben gets no entry of Ana's or Chloe's while Chloe numbers actions and his own goes to Ana, until he is %s entries behind Ana; then his `ResyncRequest` brings him `%s` from Ana, not the other kind, and within %i × `HEARTBEAT_INTERVAL` he holds Ana's log, his own action applied once, told no `actionsLost` (P-LOG-04, P-LOG-05, F1)",

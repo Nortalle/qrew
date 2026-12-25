@@ -72,6 +72,8 @@ export class ActionPipeline {
   private afterGap: { readonly entry: Entry; readonly e: Epoch }[] = [];
   /** A ResyncRequest is under way: another goes only after its answer, or on the leader's Heartbeat. */
   private resyncing = false;
+  /** The last entry that the latest Heartbeat of the leader it follows shows, and that leader. */
+  private leaderLast: { readonly leader: ParticipantId; readonly n: number } | undefined;
   /** Its log diverged from its leader's: every later entry is kept aside until the Snapshot (F12). */
   private diverged = false;
   /**
@@ -141,6 +143,7 @@ export class ActionPipeline {
     this.resyncing = false;
     this.diverged = false;
     this.mergeWait = false;
+    this.leaderLast = undefined;
   }
 
   /** A merge kept the other group's branch: this device waits for its merge Snapshot (step 4). */
@@ -266,7 +269,19 @@ export class ActionPipeline {
     this.diverged = false;
     for (const entry of entries) this.apply(entry, e);
     this.applyKeptAside();
-    if (this.afterGap.length > 0) this.requestResync();
+    if (this.afterGap.length > 0 || this.behindLeader()) this.requestResync();
+  }
+
+  /** Whether its last entry comes before the one that the latest Heartbeat of the leader it follows shows. */
+  private behindLeader(): boolean {
+    const session = this.host.replica()?.session;
+    const known = this.leaderLast;
+    return (
+      session !== undefined &&
+      known !== undefined &&
+      known.leader.equals(session.leader) &&
+      session.last.n < known.n
+    );
   }
 
   /**
@@ -293,7 +308,8 @@ export class ActionPipeline {
    * log does not extend the leader's, and one in an epoch above its own
    * while it asks for the merge's EpochStarted again, whatever its last
    * entry: ResyncRequest goes, again if one went with no answer (message
-   * protocol, Heartbeat; P-KEPTFOLLOWER-01).
+   * protocol, Heartbeat; P-KEPTFOLLOWER-01). Its last entry is kept, so
+   * that Entries that leave the follower behind it ask for the next page.
    */
   leaderHeartbeat(
     { lastSequence, lastEntryEpoch }: HeartbeatBody,
@@ -302,6 +318,7 @@ export class ActionPipeline {
     const session = this.host.replica()?.session;
     if (session === undefined) return;
     const point = new LogPoint(lastSequence, lastEntryEpoch);
+    this.leaderLast = { leader: session.leader, n: lastSequence };
     if (asksEpochStarted || !point.equals(session.last)) {
       this.resyncing = false;
       this.requestResync();
@@ -406,6 +423,7 @@ export class ActionPipeline {
       this.lastRefusals.clear();
       this.refusedPaused = false;
       this.resyncing = false;
+      this.leaderLast = undefined;
       // Its proposals follow the merge Snapshot, which they wait for (step 5).
       if (this.mergeWait) return;
       if (replica.pending !== undefined) this.send(leader, replica.pending);

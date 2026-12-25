@@ -1414,6 +1414,10 @@ epoch}`, again after `SILENCE_TIMEOUT` until a merge starts; the leader
 
 ### Fixed
 
+- Session logic: a follower that `Entries` leave behind the last entry of its leader's
+  latest `Heartbeat` asks for the next page at once, as the message protocol
+  says, not at the leader's next `Heartbeat`: a member `MAX_LOG` entries
+  behind catches up within one `HEARTBEAT_INTERVAL`, not four.
 - Session logic: a kept leader still catching up that follows another
   participant's `EpochStarted` abandons its merge, told nothing: it forgets
   the merge's `EpochStarted` and the members it refused, and follows that

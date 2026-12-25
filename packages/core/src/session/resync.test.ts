@@ -4,8 +4,8 @@ import { EntryEpoch } from '../domain/entry-epoch.ts';
 import { Epoch } from '../domain/epoch.ts';
 import { HEARTBEAT_INTERVAL, JOIN_RETRY, SILENCE_TIMEOUT } from '../protocol/constants.ts';
 import { sessionOf, type TestDevice } from '../testing/test-device.ts';
-import { arrives, sentBy } from '../testing/envelopes.ts';
-import { entriesAfter, fail, idOf } from '../testing/session-queries.ts';
+import { arrives, leading, sentBy } from '../testing/envelopes.ts';
+import { entriesAfter, fail, follows, idOf } from '../testing/session-queries.ts';
 import { comeBack, cutOff, sessionWith } from '../testing/scenarios.ts';
 
 const lastOf = (device: TestDevice) =>
@@ -49,6 +49,55 @@ describe('SessionLogic, a follower whose log is repaired', () => {
     expect(requests().map(({ body }) => body['lastSequence'])).toEqual([before, before + 16]);
     expect(lastOf(ben)).toEqual(lastOf(ana));
     expect(entriesAfter(ben, before)).toEqual(entriesAfter(ana, before));
+  });
+
+  it("SC-22: `Entries` that leave the follower behind the last entry of its leader's latest `Heartbeat` lead to another `ResyncRequest` at once, with no entry kept aside, so it catches up page after page within one `HEARTBEAT_INTERVAL`", async () => {
+    const { world, ana, ben } = await sessionWith(3);
+    const before = lastOf(ben).n;
+    world.network.drop('Ana', 'Ben', ['Entry', 'Heartbeat']);
+    for (let k = 1; k <= 40; k += 1) ana.logic.proposeAction(k);
+    await world.settle();
+    world.network.restore('Ana');
+    const requests = sentBy(ben, 'ResyncRequest');
+    await world.pass(HEARTBEAT_INTERVAL);
+    expect(requests().map(({ body }) => body['lastSequence'])).toEqual([
+      before,
+      before + 16,
+      before + 32,
+    ]);
+    expect(lastOf(ben)).toEqual(lastOf(ana));
+  });
+
+  it("SC-22: the last entry that a former leader's `Heartbeat` showed does not count once another leader leads: a gap left by the new leader's `Entry` lost brings one `ResyncRequest`, whose `Entries` end it", async () => {
+    const { world, ana, ben, chloe } = await sessionWith(3);
+    world.network.drop('Ben', 'Ana', ['ResyncRequest']);
+    for (const follower of [ben, chloe]) {
+      const beat = leading(ana);
+      if (beat.t !== 'Heartbeat') fail('expected a Heartbeat');
+      const body = { ...beat.body, lastSequence: beat.body.lastSequence + 50 };
+      arrives(world, follower, ana, Epoch.FIRST, { ...beat, body });
+    }
+    world.network.drop('Chloe', 'Ben', ['Heartbeat']);
+    world.network.drop('Ben', 'Chloe', ['Heartbeat']);
+    for (const link of world.network.openLinks('Ana')) ana.transport.close(link);
+    for (let waited = 0; !follows(ben, chloe) && !follows(chloe, ben); waited += 500) {
+      expect(waited).toBeLessThan(10_000);
+      await world.pass(500);
+    }
+    const [leader, follower] = follows(ben, chloe) ? [chloe, ben] : [ben, chloe];
+    const [l, f] = [leader.transport.name, follower.transport.name];
+    world.network.drop(l, f, ['Entry']);
+    leader.logic.proposeAction('a');
+    leader.logic.proposeAction('b');
+    await world.settle();
+    world.network.carryAgain(l, f);
+    world.network.drop(l, f, ['Heartbeat']);
+    world.network.drop(f, l, ['Heartbeat']);
+    const requests = sentBy(follower, 'ResyncRequest');
+    leader.logic.proposeAction('c');
+    await world.settle();
+    expect(lastOf(follower)).toEqual(lastOf(leader));
+    expect(requests()).toHaveLength(1);
   });
 
   it("SC-22: a leader's `Heartbeat` beyond the follower's last entry sends `ResyncRequest`, again on the next one while no answer comes", async () => {

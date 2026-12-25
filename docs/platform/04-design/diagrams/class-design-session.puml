@@ -903,6 +903,7 @@ package "session (application service)" {
     - resyncing : boolean
     - diverged : boolean
     - mergeWait : boolean
+    - leaderLast : ParticipantId × number [0..1]
     + propose(payload : AppJson) : void
     + proposal(sender : ParticipantId, body : MessageBody) : void
     + admit(link : LinkId, body : MessageBody) : void
