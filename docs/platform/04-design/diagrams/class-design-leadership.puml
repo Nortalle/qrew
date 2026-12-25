@@ -117,6 +117,7 @@ package "session/leadership" {
     + current() : Merge [0..1]
     + merging() : boolean
     + resumedLeaderApplies() : boolean
+    + asksEpochStartedAgain() : boolean
     + awaitsMergeFrom(sender : ParticipantId) : boolean
     + awaitsSnapshot() : boolean
     + keeping() : Keeping [0..1]

@@ -119,6 +119,16 @@ export class MergeCoordinator {
     );
   }
 
+  /**
+   * Whether this follower asks its leader for the merge's EpochStarted
+   * again: within JOIN_RETRY of the leader's Heartbeat that ended its part
+   * of a merge that kept that leader's branch (P-KEPTFOLLOWER-01,
+   * P-KEPTFOLLOWER-03).
+   */
+  asksEpochStartedAgain(): boolean {
+    return this.keptPartEnded !== undefined;
+  }
+
   /** Whether this device waits for its merge Snapshot from this kept leader (step 4). */
   awaitsMergeFrom(sender: ParticipantId): boolean {
     return decidedFor(this.merge)?.keptLeader.equals(sender) === true;

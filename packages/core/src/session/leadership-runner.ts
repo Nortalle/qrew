@@ -290,6 +290,11 @@ export class LeadershipRunner {
     return this.merges.resumedLeaderApplies();
   }
 
+  /** Whether this follower asks its leader for the merge's EpochStarted again (P-KEPTFOLLOWER-01, P-KEPTFOLLOWER-03). */
+  asksEpochStartedAgain(): boolean {
+    return this.merges.asksEpochStartedAgain();
+  }
+
   /** Whether the leadership of the member has ended for this device's election (P-ELECT-04, P-RESUME-04). */
   ended(member: ParticipantId): boolean {
     return this.election.ended(member);

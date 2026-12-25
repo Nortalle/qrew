@@ -187,7 +187,9 @@ export class MessageRouter {
     this.leadership.heartbeat(from, body, e);
     // Its leader in an epoch above its own, under the rule of a leader that resumed, repairs no log (P-RESUME-04).
     if (above && this.leadership.resumedLeaderApplies()) return;
-    if (leader && this.fromLeader(envelope)) this.pipeline.leaderHeartbeat(body);
+    // Still in an older epoch while it asks for the merge's EpochStarted again, it resyncs at each Heartbeat (P-KEPTFOLLOWER-01).
+    const asks = above && this.leadership.asksEpochStartedAgain();
+    if (leader && this.fromLeader(envelope)) this.pipeline.leaderHeartbeat(body, asks);
   }
 
   /**

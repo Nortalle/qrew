@@ -961,6 +961,48 @@ describe('SessionLogic, a leader that resumed', () => {
     expect(follows(ben, ana)).toBe(false);
   });
 
+  it.each([
+    ['naming no partner', false],
+    ['naming its partner', true],
+  ])(
+    'SC-28: a follower whose part is decided for its own leader`s branch, the merge `EpochStarted` lost, sends that leader a `ResyncRequest` at each of its `Heartbeat`s in the higher epoch, %s in `merging`, its log already the leader`s, and follows the `EpochStarted` that answers, with its `EpochAck` (P-KEPTFOLLOWER-01, P-KEPTFOLLOWER-03)',
+    async (_merging, named) => {
+      const { world, ana, ben, chloe, dan, saved } = await benInAnasMerge(true);
+      world.network.drop('Ana', 'Ben', ['Heartbeat', 'EpochStarted', 'Entry']);
+      const sent = sentBy(ben);
+      const plain = anaBeat(ana, ben);
+      const beat: Message =
+        named && plain.t === 'Heartbeat'
+          ? { t: 'Heartbeat', body: { ...plain.body, merging: idOf(dan) } }
+          : plain;
+      arrives(world, ben, ana, epoch(saved + 1), beat);
+      expect(resyncsFrom(sent(), ben).map(({ to }) => to)).toEqual([encodedId(ana)]);
+      await world.pass(HEARTBEAT_INTERVAL);
+      arrives(world, ben, ana, epoch(saved + 1), beat);
+      expect(resyncsFrom(sent(), ben)).toHaveLength(2);
+      expect(follows(ben, ana)).toBe(true);
+      expect(epochOf(ben)).toBe(saved);
+      world.network.carryAgain('Ana', 'Ben');
+      // The kept leader's answer: its merge EpochStarted again, `to` set to the follower.
+      const answer = { ...epochStarted([ana, ben, chloe], ana), to: idOf(ben) };
+      arrives(world, ben, ana, epoch(saved + 1), answer);
+      expect(epochOf(ben)).toBe(saved + 1);
+      expect(follows(ben, ana)).toBe(true);
+      expect(sent().filter(({ t }) => t === 'EpochAck')).toHaveLength(1);
+    },
+  );
+
+  it('SC-28: a follower that asks its leader for the merge`s `EpochStarted` again sends no `ResyncRequest` at a `Heartbeat` of that leader in its own epoch, its log the leader`s (P-KEPTFOLLOWER-01)', async () => {
+    const { world, ana, ben, saved } = await benInAnasMerge(true);
+    world.network.drop('Ana', 'Ben', ['Heartbeat', 'EpochStarted', 'Entry']);
+    const sent = sentBy(ben);
+    arrives(world, ben, ana, epoch(saved + 1), anaBeat(ana, ben));
+    expect(resyncsFrom(sent(), ben)).toHaveLength(1);
+    await world.pass(HEARTBEAT_INTERVAL);
+    arrives(world, ben, ana, epoch(saved), anaBeat(ana, ben));
+    expect(resyncsFrom(sent(), ben)).toHaveLength(1);
+  });
+
   it('SC-25, SC-29: a device that leaves within `JOIN_RETRY` of the `Heartbeat` that ended its part and joins another session applies the rule there at once (P-RESUME-04)', async () => {
     const { world, ana, ben, saved } = await benInAnasMerge(true);
     arrives(world, ben, ana, epoch(saved + 1), anaBeat(ana, ben));

@@ -1,4 +1,4 @@
-import { HEARTBEAT_INTERVAL, LINK_OPEN_TIMEOUT, SILENCE_TIMEOUT } from '@qrew/core';
+import { HEARTBEAT_INTERVAL, JOIN_RETRY, LINK_OPEN_TIMEOUT, SILENCE_TIMEOUT } from '@qrew/core';
 import {
   appliedActions,
   carryAgain,
@@ -77,6 +77,36 @@ async function keptForBenWithoutEpochStarted(world: FakeWorld) {
   // Both summaries have reached Ben: he decided, before any Heartbeat of Ana's new epoch.
   await world.pass(HEARTBEAT_INTERVAL);
   return { ana, ben, chloe, dan };
+}
+
+/** The messages of these types to the device are lost on every link that reaches it, relays' included. */
+function dropTo(world: FakeWorld, to: string, types: Parameters<FakeWorld['network']['drop']>[2]) {
+  for (const from of NAMES.slice(0, 4)) if (from !== to) world.network.drop(from, to, types);
+}
+
+/** The device's last entry, as the same log ends on every device. */
+const lastOf = (member: Device) => {
+  const last = member.logic.replica?.session.last;
+  return last === undefined ? undefined : [last.n, last.entryEpoch.epoch.number];
+};
+
+/**
+ * Two groups of two split, one group numbering an action so that the merge
+ * keeps its branch (D-15), then the links carry messages again: every
+ * `EpochStarted` to the kept group's follower is lost until the kept leader
+ * is in the merge's epoch.
+ */
+async function keptFollowerWithoutEpochStarted(world: FakeWorld, keptIsAnas: boolean) {
+  const [ana, ben, chloe, dan] = four(await testAppSession(world, 4));
+  split(world, ['Ana', 'Ben'], ['Chloe', 'Dan']);
+  await world.pass(10_000);
+  (keptIsAnas ? ben : dan).logic.proposeAction({ by: keptIsAnas ? 'Ben' : 'Dan' });
+  await world.settle();
+  const [kept, follower, followerName] = keptIsAnas ? [ana, ben, 'Ben'] : [chloe, dan, 'Dan'];
+  carryAgain(world, ['Ana', 'Ben'], ['Chloe', 'Dan']);
+  dropTo(world, followerName, ['EpochStarted']);
+  while (epochOf(kept) !== 3) await world.pass(100);
+  return { devices: [ana, ben, chloe, dan], kept, follower, followerName };
 }
 
 /** Whether these devices all follow the same leader. */
@@ -497,5 +527,48 @@ describe('Network split', () => {
     await world.pass(SILENCE_TIMEOUT * 4);
     expect(codes(ben)).not.toContain('connectedAgain');
     expect(codes(ben)).not.toContain('notLinkedAgain');
+  });
+
+  it.each([
+    ['Ana and Ben', true],
+    ['Chloe and Dan', false],
+  ])(
+    "SC-28: two groups of two meet, the merge keeping %s's branch, its `EpochStarted` lost on its way to the kept group's follower: that follower asks its leader for it again with `ResyncRequest`, and within `HEARTBEAT_INTERVAL` of the decision every device follows the kept leader in the merge's epoch with the same log (P-KEPTFOLLOWER-01)",
+    async (_kept, keptIsAnas) => {
+      const world = new FakeWorld();
+      const { devices, kept, follower, followerName } = await keptFollowerWithoutEpochStarted(
+        world,
+        keptIsAnas,
+      );
+      for (const from of NAMES.slice(0, 4)) world.network.carryAgain(from, followerName);
+      const fromFollower = typesReceived(kept, follower);
+      await world.pass(HEARTBEAT_INTERVAL);
+      expect(fromFollower()).toContain('ResyncRequest');
+      for (const member of devices) {
+        expect(follows(member, kept)).toBe(true);
+        expect(epochOf(member)).toBe(3);
+        expect(lastOf(member)).toEqual(lastOf(kept));
+        expect(appliedActions(member)).toEqual([{ by: keptIsAnas ? 'Ben' : 'Dan' }]);
+      }
+    },
+  );
+
+  it("SC-28: the kept group's follower whose merge `EpochStarted` and every resend of it are lost does not elect within `JOIN_RETRY` of the kept leader's `Heartbeat` that ended its part; after it, the rule of a leader that resumed applies, it elects, and the groups merge again into one session (P-KEPTFOLLOWER-03, P-RESUME-04)", async () => {
+    const world = new FakeWorld();
+    const { devices, kept, follower } = await keptFollowerWithoutEpochStarted(world, true);
+    // The kept leader's first Heartbeat in the merge's epoch ends the follower's part.
+    await world.pass(HEARTBEAT_INTERVAL);
+    await world.pass(JOIN_RETRY - HEARTBEAT_INTERVAL);
+    expect(follows(follower, kept)).toBe(true);
+    expect(epochOf(follower)).toBe(1);
+    await world.pass(HEARTBEAT_INTERVAL * 3);
+    expect(follows(follower, follower)).toBe(true);
+    await world.pass(SILENCE_TIMEOUT * 2);
+    expect(oneLeader(devices)).toBe(true);
+    for (const member of devices) {
+      expect(epochOf(member)).toBe(epochOf(kept));
+      expect(lastOf(member)).toEqual(lastOf(kept));
+      expect(appliedActions(member)).toEqual([{ by: 'Ben' }]);
+    }
   });
 });

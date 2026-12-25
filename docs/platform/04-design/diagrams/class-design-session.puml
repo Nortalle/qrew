@@ -184,7 +184,9 @@ package "session (application service)" {
     entry of an Entries goes to the pipeline's entry, a Heartbeat
     also to leaderHeartbeat, unless it is above its epoch while
     the rule of a leader that resumed applies
-    (resumedLeaderApplies), and a Snapshot to resync. A Snapshot
+    (resumedLeaderApplies), told whether it is above its epoch
+    while this device asks for the merge's EpochStarted again
+    (asksEpochStartedAgain), and a Snapshot to resync. A Snapshot
     from the kept leader that this device awaits its merge
     Snapshot from (awaitsMergeFrom) goes to the leadership
     runner's mergeSnapshot (Replica.adoptAfterMerge). A
@@ -780,6 +782,7 @@ package "session (application service)" {
     + leaderAbove(leader : ParticipantId, e : Epoch) : void
     + ended(member : ParticipantId) : boolean
     + resumedLeaderApplies() : boolean
+    + asksEpochStartedAgain() : boolean
     + awaitsMergeFrom(sender : ParticipantId) : boolean
     + mergeSnapshot(sender : ParticipantId, body : MessageBody, e : Epoch) : void
     + resyncRequest(sender : ParticipantId, e : Epoch) : boolean
@@ -878,7 +881,7 @@ package "session (application service)" {
     + entry(body : MessageBody, e : Epoch) : void
     + entries(body : MessageBody, e : Epoch) : void
     + refused(body : MessageBody, e : Epoch) : void
-    + leaderHeartbeat(body : MessageBody) : void
+    + leaderHeartbeat(body : MessageBody, asksEpochStarted : boolean) : void
     + resyncRequest(sender : ParticipantId, body : MessageBody, e : Epoch) : void
     + resync(body : MessageBody, e : Epoch) : void
     + leaderChanged() : void
@@ -965,6 +968,8 @@ package "session (application service)" {
     entry already applied with another entry epoch,
     or a Heartbeat of its leader that shows either,
     or a last entry before its own (leaderHeartbeat),
+    or, whatever its last entry, an epoch above its own
+    while it asks for the merge's EpochStarted again,
     sends the leader ResyncRequest with its last
     entry, one at a time (resyncing): again after
     Entries that leave it behind or, with no answer,

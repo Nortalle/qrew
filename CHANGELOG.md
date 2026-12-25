@@ -1399,6 +1399,17 @@ epoch}`, again after `SILENCE_TIMEOUT` until a merge starts; the leader
 
 ### Fixed
 
+- Session logic: a follower of a merge's kept group whose merge
+  `EpochStarted` was lost asks its leader for it again with `ResyncRequest`
+  at each `Heartbeat` of that leader in the higher epoch, for `JOIN_RETRY`
+  from the one that ended its part, even when its log already matches the
+  leader's; before, it asked only while its log differed from the leader's,
+  so its request waited for the kept leader's first merge entry. Unit tests
+  cover the request with equal logs and none in its own epoch; three
+  integration cases cover the lost `EpochStarted`, either group kept, and
+  the lost resends (P-KEPTFOLLOWER-01, P-KEPTFOLLOWER-03; SC-28, step 5g,
+  F6).
+
 - Session logic: a `GroupSeen` out of date no longer holds a leader in a
   merge with a device that no longer leads. A follower names, and repeats
   every `SILENCE_TIMEOUT`, only a device whose latest `Heartbeat` names no

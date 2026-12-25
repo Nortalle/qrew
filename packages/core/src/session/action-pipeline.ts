@@ -290,14 +290,19 @@ export class ActionPipeline {
   /**
    * A Heartbeat of the leader it follows whose last entry is beyond its
    * own, held with another entry epoch, or before its own shows that its
-   * log does not extend the leader's: ResyncRequest goes, again if one
-   * went with no answer (message protocol, Heartbeat).
+   * log does not extend the leader's, and one in an epoch above its own
+   * while it asks for the merge's EpochStarted again, whatever its last
+   * entry: ResyncRequest goes, again if one went with no answer (message
+   * protocol, Heartbeat; P-KEPTFOLLOWER-01).
    */
-  leaderHeartbeat({ lastSequence, lastEntryEpoch }: HeartbeatBody): void {
+  leaderHeartbeat(
+    { lastSequence, lastEntryEpoch }: HeartbeatBody,
+    asksEpochStarted: boolean,
+  ): void {
     const session = this.host.replica()?.session;
     if (session === undefined) return;
     const point = new LogPoint(lastSequence, lastEntryEpoch);
-    if (!point.equals(session.last)) {
+    if (asksEpochStarted || !point.equals(session.last)) {
       this.resyncing = false;
       this.requestResync();
     }
