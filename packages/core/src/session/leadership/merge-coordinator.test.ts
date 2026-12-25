@@ -712,16 +712,22 @@ describe('SessionLogic, a follower whose merge kept its own leader, that stops f
  * decision, each `HEARTBEAT_INTERVAL` for that long, so that the outsider
  * never falls silent.
  */
-async function danDecidedForTheOutsider(inBoth: boolean, outsiderAbove = 0) {
+/** Ana, Ben, and Chloe with Dan split apart; Dan, Chloe's follower, numbers an action: their epoch. */
+async function danWithChloeAlone() {
   const devices = await sessionWith(4);
-  const { world, ana, ben, chloe, dan } = devices;
+  const { world, ben, chloe, dan } = devices;
   split(world, ['Ana'], ['Ben', 'Chloe', 'Dan']);
   split(world, ['Ben'], ['Chloe', 'Dan']);
   await world.pass(10_000);
   expect([follows(dan, chloe), follows(ben, ben)]).toEqual([true, true]);
   dan.logic.proposeAction('by Dan');
   await world.settle();
-  const e = epoch(epochOf(dan) ?? fail('expected an epoch'));
+  return { ...devices, e: epoch(epochOf(dan) ?? fail('expected an epoch')) };
+}
+
+async function danDecidedForTheOutsider(inBoth: boolean, outsiderAbove = 0) {
+  const devices = await danWithChloeAlone();
+  const { world, ana, ben, chloe, dan, e } = devices;
   const members = inBoth ? [ana, ben, dan] : [ana, ben];
   const theirs = epoch(e.number + outsiderAbove);
   arrives(world, dan, outsider, theirs, outsidersSummary(ana, outsider, theirs, members, chloe));
@@ -979,4 +985,148 @@ describe('SessionLogic, a kept leader that follows another leader or shows no de
       expect(epochOf(dan)).toBeGreaterThanOrEqual(e.number + 2);
     },
   );
+});
+
+/**
+ * Dan, Chloe's follower, decided for Chloe's branch: the outsider, heard
+ * unless told otherwise, leads Ana alone, and Dan holds its summary and
+ * Chloe's (a tie on size, Chloe's branch with Dan's action kept). Without
+ * `decided`, Dan holds Chloe's summary only, its part undecided.
+ */
+async function danDecidedForChloe({ decided = true, heard = true } = {}) {
+  const devices = await danWithChloeAlone();
+  const { world, ana, chloe, dan, e } = devices;
+  const outsiderBeat = () =>
+    arrives(world, dan, outsider, e, {
+      t: 'Heartbeat',
+      body: { leader: outsider, ...lastBody(ana) },
+    });
+  if (heard) outsiderBeat();
+  if (decided) {
+    const summary = outsidersSummary(ana, outsider, e, [ana], chloe);
+    if (heard) arrives(world, dan, outsider, e, summary);
+    else arrives(world, dan, chloe, e, summary);
+  }
+  const own = chloe.logic.replica?.session ?? fail('expected a replica');
+  arrives(world, dan, chloe, e, {
+    t: 'GroupSummary',
+    body: own.summary([idOf(chloe), idOf(dan)], outsider),
+  });
+  const dans = sentBy(dan);
+  const seen = () => typesOf(dans()).filter((t) => t === 'GroupSeen').length;
+  const chloesBeat = (n: number, merging?: ParticipantId) =>
+    arrives(world, dan, chloe, epoch(n), {
+      t: 'Heartbeat',
+      body: {
+        leader: idOf(chloe),
+        ...lastBody(chloe),
+        ...(merging === undefined ? {} : { merging }),
+      },
+    });
+  return { ...devices, outsiderBeat, chloesBeat, seen };
+}
+
+describe("SessionLogic, a follower whose merge kept its own leader's branch, that leader's merge dropped", () => {
+  it.each<
+    [
+      string,
+      (
+        | 'ends its part, sending `GroupSeen` again'
+        | 'keeps its part'
+        | 'ends its part as P-KEPTFOLLOWER-01 says, with no `GroupSeen`'
+      ),
+      'none' | 'Ben' | 'outsider',
+      number,
+      boolean,
+    ]
+  >([
+    ['no partner in `merging`', 'ends its part, sending `GroupSeen` again', 'none', 0, true],
+    [
+      'another partner than its summary names',
+      'ends its part, sending `GroupSeen` again',
+      'Ben',
+      0,
+      true,
+    ],
+    ['its partner', 'keeps its part', 'outsider', 0, true],
+    [
+      'another partner than its summary names, on a follower whose part is undecided (P-UNDECIDED-01)',
+      'keeps its part',
+      'Ben',
+      0,
+      false,
+    ],
+    [
+      "no partner, in an epoch above the summaries'",
+      'ends its part as P-KEPTFOLLOWER-01 says, with no `GroupSeen`',
+      'none',
+      1,
+      true,
+    ],
+  ])(
+    "SC-28: a follower decided for its own leader's branch, whose leader's `Heartbeat` in an epoch not above the summaries' names no partner, or another, in `merging`, ends its part told nothing and sends `GroupSeen` again while the groups still meet; that `Heartbeat` naming %s: it %s (P-KEPTFOLLOWER-04, P-ORDER-51)",
+    async (_names, outcome, merging, above, decided) => {
+      const { world, ben, dan, e, chloesBeat, seen } = await danDecidedForChloe({ decided });
+      dan.visibility.hide();
+      dan.logic.inviteSomeone();
+      await world.settle();
+      const messages = codesOf(dan);
+      const before = seen();
+      chloesBeat(
+        e.number + above,
+        merging === 'none' ? undefined : merging === 'Ben' ? idOf(ben) : outsider,
+      );
+      expect(seen() - before).toBe(outcome.startsWith('ends its part, sending') ? 1 : 0);
+      // Told nothing: no message, and its QR handshake screen stays, which P-KEPTFOLLOWER-01 ends.
+      expect(codesOf(dan)).toEqual(messages);
+      expect(dan.shown()?.screen).toBe(above > 0 ? 'session' : 'offerShown');
+    },
+  );
+
+  it("SC-28: a follower decided for its own leader's branch, the other leader never heard, ends its part at its leader's `Heartbeat` naming no partner with no `GroupSeen`, the groups not meeting, nor any while its leader's `Heartbeat`s go on (P-KEPTFOLLOWER-04, P-ORDER-51)", async () => {
+    const { world, e, chloesBeat, seen } = await danDecidedForChloe({ heard: false });
+    for (let waited = 0; waited < 3 * SILENCE_TIMEOUT; waited += HEARTBEAT_INTERVAL) {
+      chloesBeat(e.number);
+      await world.pass(HEARTBEAT_INTERVAL);
+    }
+    expect(seen()).toBe(0);
+  });
+
+  it("SC-28: a follower decided for its own leader's branch that ended its part at its leader's `Heartbeat` naming no partner sends `GroupSeen` again while it still hears the other leader (P-KEPTFOLLOWER-04, P-MEET-01)", async () => {
+    const { world, e, chloesBeat, outsiderBeat, seen } = await danDecidedForChloe();
+    for (let waited = 0; waited < 3 * SILENCE_TIMEOUT; waited += HEARTBEAT_INTERVAL) {
+      outsiderBeat();
+      chloesBeat(e.number);
+      await world.pass(HEARTBEAT_INTERVAL);
+    }
+    expect(seen()).toBeGreaterThan(2);
+  });
+
+  it("SC-28: two followers decided for their own leader's branch, whose link with each other closes, open it again by a forwarded handshake once their leader's `Heartbeat` names no partner (P-KEPTFOLLOWER-04, SC-24)", async () => {
+    const { world, ana, ben, chloe, dan } = await sessionWith(4);
+    split(world, ['Ana'], ['Ben', 'Chloe', 'Dan']);
+    await world.pass(10_000);
+    const group = [ben, chloe, dan];
+    const leader = group.find((d) => follows(dan, d)) ?? fail('expected a leader');
+    const [one, other] = group.filter((d) => d !== leader);
+    if (one === undefined || other === undefined) fail('expected two followers');
+    const links = group.map((d) => world.network.openLinks(d.transport.name).length);
+    for (const follower of [one, other]) {
+      const e = epoch(epochOf(follower) ?? fail('expected an epoch'));
+      arrives(world, follower, outsider, e, {
+        t: 'Heartbeat',
+        body: { leader: outsider, ...lastBody(ana) },
+      });
+      arrives(world, follower, outsider, e, outsidersSummary(ana, outsider, e, [ana], leader));
+      const own = leader.logic.replica?.session ?? fail('expected a replica');
+      arrives(world, follower, leader, e, {
+        t: 'GroupSummary',
+        body: own.summary(group.map(idOf), outsider),
+      });
+    }
+    const link = world.network.linkBetween(one.transport.name, other.transport.name);
+    one.transport.close(link ?? fail('expected a link'));
+    await world.pass(3 * HEARTBEAT_INTERVAL);
+    expect(group.map((d) => world.network.openLinks(d.transport.name).length)).toEqual(links);
+  });
 });

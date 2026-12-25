@@ -215,7 +215,10 @@ package "session/leadership" {
     caught up (own and other summaries, the
     mergeAdmission, the merge's epoch); keptByOwnLeader,
     decided for its own leader's branch, its part ending
-    at that leader's EpochStarted; decided against its
+    at that leader's EpochStarted, or, as an undecided
+    part, at its Heartbeat naming no partner or another
+    in an epoch not above the summaries'
+    (P-KEPTFOLLOWER-04); decided against its
     own group, awaitsSnapshot, or inBoth when in both
     summaries, no merge Snapshot awaited, each with
     keptLeader and above, the higher of the two epochs;

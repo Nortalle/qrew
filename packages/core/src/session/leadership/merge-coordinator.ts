@@ -41,7 +41,9 @@ export interface Merge {
  * Where a merge is on this device (state-tobe-merge-phase): undecided;
  * decided for its own branch, which it leads and catches up for (keeping),
  * or which its own leader leads, its part ending at that leader's
- * EpochStarted (keptByOwnLeader); decided against its own branch, it
+ * EpochStarted, or as an undecided part at its Heartbeat that shows it
+ * dropped the merge (keptByOwnLeader, P-KEPTFOLLOWER-04); decided against
+ * its own branch, it
  * follows the kept leader and awaits its merge Snapshot (awaitsSnapshot),
  * or, in both summaries, awaits none (inBoth); above is the higher of the
  * two summaries' epochs.
@@ -418,7 +420,11 @@ export class MergeCoordinator {
   /**
    * A follower's Heartbeat from the leader it follows: with no partner in
    * merging, it ends this follower's undecided merge; above the summaries'
-   * epochs, its part of a merge that kept that leader's branch (step 4).
+   * epochs, its part of a merge that kept that leader's branch (step 4);
+   * not above, with no partner or another than its leader's summary names,
+   * a part decided for that leader's branch, which its leader dropped
+   * before deciding it, ends as an undecided part does, told nothing
+   * (P-KEPTFOLLOWER-04).
    */
   leaderBeat(e: Epoch, merging: ParticipantId | undefined): void {
     const merge = this.merge;
@@ -435,6 +441,13 @@ export class MergeCoordinator {
       merge.view === undefined
     ) {
       // Its leader dropped the merge: its part ends undecided (A follower's undecided merge).
+      this.endUndecided(merge);
+    } else if (
+      merge.phase.kind === 'keptByOwnLeader' &&
+      !(merge.partner !== undefined && merging?.equals(merge.partner) === true)
+    ) {
+      // Its leader dropped the merge before deciding it: the decision is forgotten (P-KEPTFOLLOWER-04).
+      // The catching-up exclusion stays, as after any such decision: it names the other group only.
       this.endUndecided(merge);
     }
   }
@@ -670,7 +683,8 @@ export class MergeCoordinator {
       return;
     }
     if (outcome.kind === 'followKeptOwnLeader') {
-      // Its own leader leads the merge's epoch, which it follows as any epoch.
+      // Its own leader leads the merge's epoch, which it follows as any epoch, unless that leader
+      // dropped the merge before deciding it (leaderBeat, P-KEPTFOLLOWER-04).
       merge.phase = { kind: 'keptByOwnLeader' };
       this.parts.catchUp.exclude({ leader: own.leader, above, members: outcome.outsiders });
       return;
@@ -800,7 +814,11 @@ export class MergeCoordinator {
     });
   }
 
-  /** A follower's part ends undecided: it tells its leader again if the groups still meet (step 1). */
+  /**
+   * A follower's part ends undecided, or decided for its own leader's branch
+   * that leader dropped (P-KEPTFOLLOWER-04): it tells its leader again if
+   * the groups still meet (step 1).
+   */
   private endUndecided(merge: Merge): void {
     const { partner } = merge;
     this.endMerge();

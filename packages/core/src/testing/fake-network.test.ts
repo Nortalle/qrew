@@ -159,6 +159,26 @@ describe('FakeNetwork.openLinks', () => {
   });
 });
 
+describe('FakeNetwork.linkBetween', () => {
+  it("gives each device's end of their open link, and none once closed", async () => {
+    const clock = new FakeClock();
+    const network = new FakeNetwork(clock);
+    const ana = network.addDevice('Ana');
+    const ben = network.addDevice('Ben');
+    network.addDevice('Chloe');
+    const offer = await ana.createOffer();
+    const answer = await ben.acceptOffer(offer.description);
+    ana.acceptAnswer(offer.link, answer.description);
+    clock.advance(0);
+    expect(network.linkBetween('Ana', 'Ben')).toEqual(offer.link);
+    expect(network.linkBetween('Ben', 'Ana')).toEqual(answer.link);
+    expect(network.linkBetween('Ana', 'Chloe')).toBeUndefined();
+    ana.close(offer.link);
+    clock.advance(0);
+    expect(network.linkBetween('Ana', 'Ben')).toBeUndefined();
+  });
+});
+
 /** Ana offers, Ben answers on a network set by `before`; the events that both devices see. */
 async function linkEvents(before: (network: FakeNetwork) => void): Promise<string[]> {
   const clock = new FakeClock();

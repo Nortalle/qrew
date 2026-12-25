@@ -1278,7 +1278,10 @@ summaries it holds, its leader dropped the merge before deciding it, since
 a leader that decided to keep its branch is in the merge's epoch at once
 (P-KEPTLEADER-01) and names its partner in `merging` until it has caught up
 (P-PAIR-02). The follower then ends its part, told nothing, forgets the
-summaries and the decision, sends `GroupSeen` again if the groups still
+summaries and the decision, though the other group's members stay out of
+its sources for catching up as after any decision for its own leader's
+branch (Catching up), sends
+`GroupSeen` again if the groups still
 meet and offers its forwarded handshakes as with no merge under way, as an
 undecided part does. A `Heartbeat` of that leader in an epoch above the
 summaries' ends the part as P-KEPTFOLLOWER-01 says. Without this exit the

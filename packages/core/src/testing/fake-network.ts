@@ -117,6 +117,16 @@ export class FakeNetwork {
     );
   }
 
+  /** This device's end of its open link with the other, if they have one. */
+  linkBetween(device: string, other: string): LinkId | undefined {
+    for (const { offerer, answerer, open } of this.links.values()) {
+      if (!open || answerer === undefined) continue;
+      if (offerer.device.name === device && answerer.device.name === other) return offerer.link;
+      if (answerer.device.name === device && offerer.device.name === other) return answerer.link;
+    }
+    return undefined;
+  }
+
   /**
    * Nothing passes between this device and the others (R-03): its links
    * never open, and no check reaches their answerer, while their offerer's

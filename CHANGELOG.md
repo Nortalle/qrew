@@ -1399,6 +1399,13 @@ epoch}`, again after `SILENCE_TIMEOUT` until a merge starts; the leader
 
 ### Fixed
 
+- Session logic: a follower decided for its own leader's branch no longer
+  waits for good when that leader dropped the merge before deciding it. At
+  its leader's `Heartbeat` naming no partner in `merging`, or another than
+  its summary names, in an epoch not above the summaries', it ends its part
+  as an undecided part does, told nothing, sends `GroupSeen` again while
+  the groups still meet and offers its forwarded handshakes
+  (P-KEPTFOLLOWER-04; step 5g).
 - Session logic: a device decided for the other leader's branch no longer
   waits for good on a kept leader that will never send the merge. It
   abandons the merge, as at the kept leader's silence, when that leader's
