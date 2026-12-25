@@ -9,6 +9,7 @@ import {
   FakeWorld,
   fail,
   follows,
+  idOf,
   joinThrough,
   listed,
   NAMES,
@@ -61,6 +62,21 @@ function four(devices: readonly Device[]): [Device, Device, Device, Device] {
     throw new Error('expected four devices');
   }
   return [ana, ben, chloe, dan];
+}
+
+function six(devices: readonly Device[]): [Device, Device, Device, Device, Device, Device] {
+  const [ana, ben, chloe, dan, eve, fay] = devices;
+  if (
+    ana === undefined ||
+    ben === undefined ||
+    chloe === undefined ||
+    dan === undefined ||
+    eve === undefined ||
+    fay === undefined
+  ) {
+    fail('expected six devices');
+  }
+  return [ana, ben, chloe, dan, eve, fay];
 }
 
 /**
@@ -165,6 +181,17 @@ function expectOneSessionWith(devices: readonly Device[], leader: Device, action
     expect(appliedActions(member)).toEqual(actions);
     expect(listed(member).every(([, connected]) => connected === true)).toBe(true);
   }
+}
+
+/** Passes 50 ms at a time until the condition holds, at most within the bound; returns the time passed. */
+async function stepUntil(world: FakeWorld, holds: () => boolean, bound: number): Promise<number> {
+  let waited = 0;
+  while (!holds()) {
+    expect(waited).toBeLessThan(bound);
+    await world.pass(50);
+    waited += 50;
+  }
+  return waited;
 }
 
 /** Whether these devices all follow the same leader. */
@@ -779,4 +806,125 @@ describe('Network split', () => {
     await world.pass(3 * HEARTBEAT_INTERVAL);
     expect(world.network.linkBetween('Ben', 'Chloe')).toBeDefined();
   });
+
+  it("SC-28: two merges in a row, three groups: Chloe alone merges into Ana and Ben's group, Ana's merge `Snapshot` to her lost, then Dan, Eve and Fay, whose branch holds Fay's action, merge with them before Chloe has it, their `EpochStarted` and `Snapshot` to her lost too: Chloe abandons the first merge at Ana's `Heartbeat` naming Dan, told `notLinkedAgain`, and one session comes within `HEARTBEAT_INTERVAL` + `SILENCE_TIMEOUT` + 2 × 4 s + `SILENCE_TIMEOUT` of the second meeting (P-VANISH-10)", async () => {
+    const world = new FakeWorld();
+    const devices = await testAppSession(world, 6);
+    const [ana, , chloe, dan, , fay] = six(devices);
+    const first = ['Ana', 'Ben'];
+    const second = ['Dan', 'Eve', 'Fay'];
+    split(world, first, ['Chloe']);
+    split(world, first, second);
+    split(world, ['Chloe'], second);
+    await world.pass(10_000);
+    fay.logic.proposeAction({ by: 'Fay' });
+    await world.settle();
+    carryAgain(world, first, ['Chloe']);
+    world.network.drop('Ana', 'Chloe', ['Snapshot']);
+    await stepUntil(world, () => follows(chloe, ana), SILENCE_TIMEOUT);
+    carryAgain(world, [...first, 'Chloe'], second);
+    // carryAgain between these sides leaves Ana's drop to Chloe in place.
+    for (const from of second) world.network.drop(from, 'Chloe', ['EpochStarted', 'Snapshot']);
+    const waited = await stepUntil(world, () => follows(ana, dan), SILENCE_TIMEOUT);
+    expect(follows(chloe, ana)).toBe(true);
+    expect(codes(chloe)).not.toContain('notLinkedAgain');
+    await world.pass(HEARTBEAT_INTERVAL);
+    expect(follows(chloe, ana)).toBe(false);
+    expect(codes(chloe)).toContain('notLinkedAgain');
+    for (const from of [...second, 'Ana']) world.network.carryAgain(from, 'Chloe');
+    await world.pass(
+      HEARTBEAT_INTERVAL +
+        SILENCE_TIMEOUT +
+        2 * 4000 +
+        SILENCE_TIMEOUT -
+        waited -
+        HEARTBEAT_INTERVAL,
+    );
+    expectOneSessionWith(devices, dan, [{ by: 'Fay' }]);
+  });
+
+  it("SC-28: two groups of two meet, the merge keeping Ana's branch, and Ana's summary and merge `EpochStarted` both lost on their way to Ben: Ben, who sees Ana's `Heartbeat` above his epoch with no merge under way, sends her one `ResyncRequest`, follows the merge's epoch from her answer within `HEARTBEAT_INTERVAL`, never leads, is told no loss, keeps his place in the list and his action (L6, P-RESUME-04)", async () => {
+    const world = new FakeWorld();
+    const devices = await testAppSession(world, 4);
+    const [ana, ben] = four(devices);
+    split(world, ['Ana', 'Ben'], ['Chloe', 'Dan']);
+    await world.pass(10_000);
+    ben.logic.proposeAction({ by: 'Ben' });
+    await world.settle();
+    carryAgain(world, ['Ana', 'Ben'], ['Chloe', 'Dan']);
+    world.network.drop('Ana', 'Ben', ['GroupSummary', 'EpochStarted']);
+    const fromBen = typesReceived(ana, ben);
+    let led = false;
+    await stepUntil(
+      world,
+      () => {
+        led ||= follows(ben, ben);
+        return (epochOf(ana) ?? 0) >= 3;
+      },
+      SILENCE_TIMEOUT,
+    );
+    world.network.carryAgain('Ana', 'Ben');
+    for (let waited = 0; waited < HEARTBEAT_INTERVAL; waited += 50) {
+      await world.pass(50);
+      led ||= follows(ben, ben);
+    }
+    expect(led).toBe(false);
+    for (const lost of ['actionsLost', 'actionsDiscarded', 'notLinkedAgain'])
+      expect(codes(ben)).not.toContain(lost);
+    expect(fromBen().filter((type) => type === 'ResyncRequest')).toHaveLength(1);
+    expect(follows(ben, ana)).toBe(true);
+    expect(epochOf(ben)).toBe(epochOf(ana));
+    await world.pass(SILENCE_TIMEOUT);
+    expect(oneLeader(devices)).toBe(true);
+    for (const member of devices) {
+      expect(lastOf(member)).toEqual(lastOf(ana));
+      expect(appliedActions(member)).toEqual([{ by: 'Ben' }]);
+      expect(listed(member)).toEqual([
+        ['Ana', true],
+        ['Ben', true],
+        ['Chloe', true],
+        ['Dan', true],
+      ]);
+    }
+  });
+
+  it.each([
+    ['above', 3, 1],
+    ['below', 8, -1],
+  ])(
+    "SC-27, SC-28: Ana and Dan split from Ben with their links open; Ben admits Chloe, whose identifier is %s Ana's, then hides his page, so Chloe leads Ben and herself; Dan, then Chloe, numbers an action; once the links carry again, the leader with the smaller identifier starts the merge, so with Chloe's below, Ana takes the summary of Chloe, whom she does not know, as that of the leader that Ben's `Heartbeat` names (L1, P-PAIR-12), and within `HEARTBEAT_INTERVAL` + `SILENCE_TIMEOUT` + 4 s one session that Chloe leads keeps her branch, Dan told `actionsDiscarded`, not `actionsLost` (P-MEET-07)",
+    async (_order, seed, order) => {
+      const world = new FakeWorld();
+      const ana = device(world, 'Ana', 1);
+      const ben = device(world, 'Ben', 2);
+      const dan = device(world, 'Dan', 4);
+      ana.logic.createSession('test-app');
+      ana.logic.setDisplayName('Ana');
+      await world.settle();
+      await joinThrough(ana, ben, 'Ben');
+      await joinThrough(ana, dan, 'Dan');
+      await world.pass(HEARTBEAT_INTERVAL);
+      split(world, ['Ana', 'Dan'], ['Ben']);
+      await world.pass(10_000);
+      const chloe = device(world, 'Chloe', seed);
+      await joinThrough(ben, chloe, 'Chloe');
+      expect(idOf(chloe).compare(idOf(ana))).toBe(order);
+      expect(listed(ana).map(([name]) => name)).not.toContain('Chloe');
+      expect(world.network.linkBetween('Ana', 'Chloe')).toBeUndefined();
+      await world.pass(HEARTBEAT_INTERVAL);
+      ben.visibility.hide();
+      await world.pass(SILENCE_TIMEOUT + 3 * HEARTBEAT_INTERVAL);
+      expect([follows(ben, chloe), follows(chloe, chloe)]).toEqual([true, true]);
+      dan.logic.proposeAction({ by: 'Dan' });
+      await world.settle();
+      await world.pass(HEARTBEAT_INTERVAL);
+      chloe.logic.proposeAction({ by: 'Chloe' });
+      await world.settle();
+      carryAgain(world, ['Ana', 'Dan'], ['Ben', 'Chloe']);
+      await world.pass(HEARTBEAT_INTERVAL + SILENCE_TIMEOUT + 4000);
+      expectOneSessionWith([ana, ben, chloe, dan], chloe, [{ by: 'Chloe' }]);
+      expect(codes(dan)).toContain('actionsDiscarded');
+      expect(codes(dan)).not.toContain('actionsLost');
+    },
+  );
 });

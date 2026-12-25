@@ -24,7 +24,7 @@ import {
   split,
 } from '@qrew/core/testing';
 import { describe, expect, it, vi } from 'vitest';
-import { device, reload, testAppSession } from './devices.ts';
+import { device, reload, testAppSession, typesReceived } from './devices.ts';
 
 describe('Disconnection and return', () => {
   it('SC-22: the other participants are told that a participant is disconnected', async () => {
@@ -631,4 +631,43 @@ describe('Page reload', () => {
     expect(listed(ana)).toHaveLength(4);
     expect(listed(ana)[1]).toEqual(['Ben', false]);
   });
+});
+
+describe('A member far behind its leader', () => {
+  it.each([
+    ['`MAX_LOG`', 'Entries', 4, MAX_LOG],
+    ['`MAX_LOG` + 1', 'Snapshot', 1, MAX_LOG + 1],
+  ])(
+    "SC-22, SC-24: Ben gets no entry of Ana's or Chloe's while Chloe numbers actions and his own goes to Ana, until he is %s entries behind Ana; then his `ResyncRequest` brings him `%s` from Ana, not the other kind, and within %i × `HEARTBEAT_INTERVAL` he holds Ana's log, his own action applied once, told no `actionsLost` (P-LOG-04, P-LOG-05, F1)",
+    async (_behind, kind, beats, gap) => {
+      const world = new FakeWorld();
+      const [ana, ben, chloe] = await testAppSession(world, 3);
+      if (ana === undefined || ben === undefined || chloe === undefined) throw new Error('devices');
+      for (const from of ['Ana', 'Chloe'])
+        world.network.drop(from, 'Ben', ['Entry', 'Entries', 'Snapshot']);
+      const fromAna = typesReceived(ben, ana);
+      ben.logic.proposeAction({ by: 'Ben' });
+      await world.settle();
+      const lastOf = (member: typeof ana) => member.logic.replica?.session.last.n ?? 0;
+      for (let at = 0; lastOf(ana) - lastOf(ben) < gap; at += 1) {
+        expect(at).toBeLessThan(MAX_LOG + 2);
+        chloe.logic.proposeAction({ n: at });
+        await world.settle();
+      }
+      expect(lastOf(ana) - lastOf(ben)).toBe(gap);
+      for (const from of ['Ana', 'Chloe']) world.network.carryAgain(from, 'Ben');
+      await world.pass(beats * HEARTBEAT_INTERVAL);
+      const repairs = fromAna().filter((type) => type === 'Entries' || type === 'Snapshot');
+      expect(new Set(repairs)).toEqual(new Set([kind]));
+      expect(ben.logic.replica?.session.last).toEqual(ana.logic.replica?.session.last);
+      const actions = appliedActions(ben);
+      expect(appliedActions(ana)).toEqual(actions);
+      expect(
+        Array.isArray(actions)
+          ? actions.filter((one) => JSON.stringify(one) === '{"by":"Ben"}')
+          : [],
+      ).toHaveLength(1);
+      expect(codes(ben)).not.toContain('actionsLost');
+    },
+  );
 });

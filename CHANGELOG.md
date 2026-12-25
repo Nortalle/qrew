@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Integration tests of step 5g on the fake network: departures past the
+  log's bound on either side of a split (P-LOG-07), a lost summary between
+  two leaders and a returner as kept leader (P-VANISH-11), a kept leader
+  that follows another (P-KEPTLEADER-07, P-VANISH-10), a follower's part
+  ended at its leader's `Heartbeat` (P-KEPTFOLLOWER-04), two merges in a row
+  (L5), a follower that lost its merge `EpochStarted` (L6), a leader known
+  only through a member (L1, P-PAIR-12), and a member more than `MAX_LOG`
+  entries behind (P-LOG-05).
 - The to-be design of the session logic for the slice 5 refactoring
   (`docs/platform/04-design/to-be-refactoring.md`): the target structure,
   the split of the leadership runner, decided at a checkpoint, and the merge
