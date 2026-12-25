@@ -520,6 +520,10 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Session logic: an undecided merge says whose it is, a leader's awaiting
+  its partner, a returning member's, or a follower's part of its leader's
+  merge, as the merge phase diagram draws them; no behaviour changes (step
+  5g).
 - Session logic: the kept leader's `MergeStarted` and a returning member's
   `RejoinAside` are named records in the code, as the leadership class
   diagram draws them (L9; step 5g).

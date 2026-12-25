@@ -14,6 +14,8 @@ state Undecided {
   state ReturnerAwaits : summaries (the returned one)\nevidence timer SILENCE_TIMEOUT: ends the phase
   state FollowerPart : summaries, partner\nfollower timer SILENCE_TIMEOUT: ends the phase
   ReturnerAwaits --> FollowerPart : own leader's summary with to
+  ReturnerAwaits -left-> LeaderAwaits : [it leads] a summary\nnaming it in to
+  LeaderAwaits --> FollowerPart : [it follows] own leader's\nsummary with to
 }
 
 state decide <<choice>>
@@ -35,7 +37,7 @@ NoMerge -down-> ReturnerAwaits : returning()
 NoMerge -down-> FollowerPart : own leader's summary naming a partner
 
 LeaderAwaits -up-> NoMerge : evidence timer / end;\nthe partner's summary or Heartbeat\nnaming another partner / end
-ReturnerAwaits -up-> NoMerge : evidence timer / end;\n[view, same epoch] own leader's summary\nwithout to / end, merged(false);\n[view] own leader's EpochStarted followed,\nor its Heartbeat above the summaries\n/ end, merged(false)
+ReturnerAwaits -up-> NoMerge : evidence timer / end;\n[no view, it leads] its own summary without to\nfrom a member (P-SUMMARY-14) / end, merged(false);\n[view, same epoch] own leader's summary\nwithout to / end, merged(false);\n[view] own leader's EpochStarted followed,\nor its Heartbeat above the summaries\n/ end, merged(false)
 FollowerPart -up-> NoMerge : follower timer, or [no view] own leader's\nHeartbeat naming no partner / end, GroupSeen\nagain if the groups still meet; own leader's\nEpochStarted followed, or its Heartbeat above\nthe summaries / end, merged(false)
 
 Undecided -down-> decide : both summaries / Branches.decide

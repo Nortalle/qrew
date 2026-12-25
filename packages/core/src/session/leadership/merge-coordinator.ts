@@ -44,25 +44,32 @@ export interface Merge {
 }
 
 /**
- * Where a merge is on this device (state-tobe-merge-phase): undecided;
- * decided for its own branch, which it leads and catches up for (keeping),
- * or which its own leader leads, its part ending at that leader's
- * EpochStarted, or as an undecided part at its Heartbeat that shows it
- * dropped the merge, or replaced by its summary naming another leader
- * (keptByOwnLeader, P-KEPTFOLLOWER-04, P-KEPTFOLLOWER-05); decided against
- * its own branch, it
- * follows the kept leader and awaits its merge Snapshot (awaitsSnapshot),
- * or, in both summaries, awaits none (inBoth); above is the higher of the
- * two summaries' epochs.
+ * Where a merge is on this device (state-tobe-merge-phase): undecided, as
+ * a leader that awaits its partner's summary (leaderAwaits), as a member
+ * that comes back with no partner yet (returnerAwaits), or as a follower's
+ * part of its own leader's merge (followerPart); decided for its own
+ * branch, which it leads and catches up for (keeping), or which its own
+ * leader leads, its part ending at that leader's EpochStarted, or as an
+ * undecided part at its Heartbeat that shows it dropped the merge, or
+ * replaced by its summary naming another leader (keptByOwnLeader,
+ * P-KEPTFOLLOWER-04, P-KEPTFOLLOWER-05); decided against its own branch,
+ * it follows the kept leader and awaits its merge Snapshot
+ * (awaitsSnapshot), or, in both summaries, awaits none (inBoth); above is
+ * the higher of the two summaries' epochs. In an undecided merge, the
+ * partner is unset exactly in returnerAwaits.
  */
 type MergePhase =
-  | { readonly kind: 'undecided' }
+  | { readonly kind: 'leaderAwaits' }
+  | { readonly kind: 'returnerAwaits' }
+  | { readonly kind: 'followerPart' }
   | { readonly kind: 'keeping'; readonly keeping: Keeping }
   | { readonly kind: 'keptByOwnLeader' }
   | { readonly kind: 'awaitsSnapshot'; readonly keptLeader: ParticipantId; readonly above: Epoch }
   | { readonly kind: 'inBoth'; readonly keptLeader: ParticipantId; readonly above: Epoch };
 
-const UNDECIDED: MergePhase = { kind: 'undecided' };
+const LEADER_AWAITS: MergePhase = { kind: 'leaderAwaits' };
+const RETURNER_AWAITS: MergePhase = { kind: 'returnerAwaits' };
+const FOLLOWER_PART: MergePhase = { kind: 'followerPart' };
 
 /** Decided against its own branch or in both summaries: the kept leader that it follows, and the higher epoch. */
 function decidedFor(
@@ -196,7 +203,7 @@ export class MergeCoordinator {
     const summary = replica.session.summary(followers);
     this.endMerge();
     const merge: Merge = {
-      phase: UNDECIDED,
+      phase: RETURNER_AWAITS,
       summaries: [summary],
       returned: summary,
       ...(leads ? {} : { view: summary }),
@@ -211,7 +218,7 @@ export class MergeCoordinator {
    * leader: its own summary, which names that leader, to everyone (pairs).
    */
   start(own: GroupSummary, partner: ParticipantId): void {
-    const merge: Merge = { summaries: [own], partner, phase: UNDECIDED };
+    const merge: Merge = { summaries: [own], partner, phase: LEADER_AWAITS };
     this.merge = merge;
     this.armEvidence(merge);
     this.mesh.broadcast({ t: 'GroupSummary', body: own });
@@ -274,7 +281,7 @@ export class MergeCoordinator {
       if (this.parts.meeting.namesOtherPartner(group.leader)) return;
       const own = session.summary(followers, group.leader);
       const started: Merge = {
-        phase: UNDECIDED,
+        phase: LEADER_AWAITS,
         summaries: [own],
         partner: group.leader,
         returner: { body, link },
@@ -286,7 +293,7 @@ export class MergeCoordinator {
     }
     const own = session.summary(followers, participant);
     const started: Merge = {
-      phase: UNDECIDED,
+      phase: LEADER_AWAITS,
       summaries: [own, group],
       partner: participant,
       returner: { body, link },
@@ -333,8 +340,7 @@ export class MergeCoordinator {
       const answered =
         merge?.returned !== undefined &&
         merge.view === undefined &&
-        merge.partner === undefined &&
-        merge.phase.kind === 'undecided' &&
+        merge.phase.kind === 'returnerAwaits' &&
         summary.to === undefined &&
         summary.epoch.number === session.epoch.number &&
         !sender.equals(self) &&
@@ -367,7 +373,7 @@ export class MergeCoordinator {
         const started: Merge = {
           summaries: [own, summary],
           partner: summary.leader,
-          phase: UNDECIDED,
+          phase: LEADER_AWAITS,
         };
         this.merge = started;
         this.armEvidence(started);
@@ -379,6 +385,7 @@ export class MergeCoordinator {
       if (merge.partner === undefined && summary.to?.equals(self) === true) {
         // A returner leading its group: the leader whose code it read answers.
         merge.partner = summary.leader;
+        merge.phase = LEADER_AWAITS;
       }
       if (merge.partner?.equals(summary.leader) !== true) return;
       if (summary.to?.equals(self) !== true) {
@@ -416,12 +423,13 @@ export class MergeCoordinator {
       this.groupSummary(sender, summary);
       return;
     }
-    const part: Merge = merge ?? { summaries: [], phase: UNDECIDED };
+    const part: Merge = merge ?? { summaries: [], phase: FOLLOWER_PART };
     if (!this.undecided(part)) return;
     this.merge = part;
     this.keepLatest(part, summary);
     if (ownLeader) {
       part.partner = summary.to;
+      part.phase = FOLLOWER_PART;
       const aside = this.summariesAside.get(summary.to ?? self);
       if (aside !== undefined) this.keepLatest(part, aside.summary);
       this.clearAside();
@@ -827,7 +835,8 @@ export class MergeCoordinator {
 
   /** Whether the merge has not decided yet. */
   private undecided(merge: Merge): boolean {
-    return merge.phase.kind === 'undecided';
+    const { kind } = merge.phase;
+    return kind === 'leaderAwaits' || kind === 'returnerAwaits' || kind === 'followerPart';
   }
 
   /** Another leader's summary, the latest of that leader, kept aside for SILENCE_TIMEOUT for its own leader's merge. */

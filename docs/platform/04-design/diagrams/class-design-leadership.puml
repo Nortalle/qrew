@@ -191,7 +191,9 @@ package "session/leadership" {
     + timer : TimerId [0..1]
   }
   class MergePhase <<union>> {
-    undecided
+    leaderAwaits
+    returnerAwaits
+    followerPart
     keeping {keeping : Keeping}
     keptByOwnLeader
     awaitsSnapshot {keptLeader : ParticipantId, above : Epoch}

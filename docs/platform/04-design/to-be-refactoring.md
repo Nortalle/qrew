@@ -231,6 +231,20 @@ Where each field and private method of today's `LeadershipRunner` goes:
 
 ![MergePhase, one variant per state](diagrams/state-tobe-merge-phase.svg)
 
+**As built (step 10).** `MergePhase` has the three undecided variants
+`leaderAwaits`, `returnerAwaits` and `followerPart`. A returner that leads
+moves to `leaderAwaits` once a leader's summary names it in `to`; a device
+in `leaderAwaits` or `returnerAwaits` that follows moves to `followerPart`
+at its own leader's summary with `to`. The summaries, the partner, the
+timer and the returner's fields stay on `Merge`: a returner's `view`
+outlives its move to `followerPart`, and both timers end any undecided
+variant, the one armed deciding how. In an undecided merge the partner is
+unset exactly in `returnerAwaits`, which the answer to a returner that
+follows its own leader reads (P-SUMMARY-14). The change keeps every
+behaviour: that invariant held as a runtime assertion over the tests and
+900 seeded fuzz runs, and the fuzz digests are the same before and after,
+though they cannot tell the variants apart.
+
 Every phase is checked against one invariant: it ends on its own timer, or on
 a message that a live device must send. A timer that only sends a request
 again (`JOIN_RETRY`) is no end. The coloured exits are rule changes that today's
