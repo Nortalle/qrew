@@ -640,12 +640,16 @@ if its log does not reach the entry before it, a gap or a log that diverged,
 it sends `ResyncRequest`, which the leader answers as any member's, its
 replica now listing it connected, then applies the entry after the `Entries`
 or the `Snapshot` that answer it. A log that diverged is repaired by its
-resync, which tells `actionsLost` when it replaces an action of its own. This
-covers the members that follow this leader in its epoch with entries of
-another branch: a device in both summaries of a merge, a hidden device that
-followed an `EpochStarted` at once, and a device whose merge record went when
-it was numbered disconnected (P-REPEAT-03), for which this rule is the only
-way back.
+resync. This covers the members that follow this leader in its epoch with
+entries of another branch: a device in both summaries of a merge, which
+awaits no merge `Snapshot` and is told `actionsLost` when the resync
+replaces an action of its own; and a hidden device that followed an
+`EpochStarted` at once, its merge `Snapshot` lost, which still awaits that
+`Snapshot`: it keeps the entry aside, and its `JOIN_RETRY` `ResyncRequest`
+gets a `Snapshot` of the kept leader that it adopts as that merge's, which
+tells `actionsDiscarded` (SC-28) when it replaces an action of its own. When
+the kept leader dropped that device's merge record as it numbered it
+disconnected (P-REPEAT-03), this rule is the only way back.
 
 **P-NEVERLEFT-06.** A leader that has caught up can find its own replica
 listing it disconnected: a member numbered disconnected while it kept
@@ -680,8 +684,12 @@ of its group:
    the merge's epoch, by a `Heartbeat` whose last entry is in that epoch, the
    members that the merge's `EpochStarted` names and that its own leader's
    summary does not list hold another branch, and their acknowledgements are
-   never a source. No election thus compares logs across branches: only a merge
-   decides between them, by D-15.
+   never a source. A device that adopts a later merge's `Snapshot` holds that
+   merge's kept branch: no member stays excluded from then on, its former
+   leader's `Heartbeat` heard or not. A device that joins a later merge's
+   kept branch without its `Snapshot` (in both summaries, or repaired by a
+   resync) keeps the earlier exclusion until that `Heartbeat`, as before. No election thus compares logs across
+   branches: only a merge decides between them, by D-15.
 3. **P-CATCH-04.** It sends that participant, its source, `EntriesRequest` with
    its own last entry. The source answers with `Entries`, the next page after
    that entry, when its log holds it; otherwise, its log starting at a later

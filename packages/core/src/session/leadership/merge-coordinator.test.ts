@@ -10,6 +10,7 @@ import {
   SILENCE_TIMEOUT,
 } from '../../protocol/constants.ts';
 import { codeOf, joinThrough, fragmentOf, type TestDevice } from '../../testing/test-device.ts';
+import type { FakeWorld } from '../../testing/fake-world.ts';
 import {
   arrives,
   dansSummary,
@@ -256,6 +257,37 @@ async function keptWhileCatchingUp(danGetsEpoch: boolean) {
   return session;
 }
 
+/**
+ * The leader comes to lead an epoch that names Dan: Dan, silenced, is heard
+ * only through what arrives, away so that he is not ranked, his Heartbeats
+ * naming the leader he follows; once the leader leads, Dan's EpochAck shows
+ * a log ending at that last entry, while the leader still catches up. What
+ * the leader sends meanwhile is returned.
+ */
+async function ackedByAwayDan(
+  world: FakeWorld,
+  leader: TestDevice,
+  dan: TestDevice,
+  follows_: TestDevice,
+  last: { lastSequence: number; lastEntryEpoch: EntryEpoch },
+): Promise<() => readonly Sent[]> {
+  world.network.silence('Dan');
+  const e = epoch(epochOf(leader) ?? fail('expected an epoch'));
+  const sent = sentBy(leader);
+  arrives(world, leader, dan, e, { t: 'Away', body: {} });
+  for (let beat = 0; beat < 40 && !follows(leader, leader); beat++) {
+    arrives(world, leader, dan, e, {
+      t: 'Heartbeat',
+      body: { leader: idOf(follows_), ...lastBody(dan) },
+    });
+    await world.pass(HEARTBEAT_INTERVAL / 2);
+  }
+  expect(follows(leader, leader)).toBe(true);
+  arrives(world, leader, dan, epoch(epochOf(leader) ?? 0), { t: 'EpochAck', body: last });
+  await world.pass(HEARTBEAT_INTERVAL);
+  return sent;
+}
+
 describe('SessionLogic, a kept leader that vanishes while it catches up', () => {
   it("SC-28: a device decided against its own branch, its kept leader silent before its merge `Snapshot`, drops another participant's `EpochStarted` meanwhile and, once it abandons, leads an epoch of its own above the merge's, naming itself and the members whose latest `Heartbeat` names it, itself alone if it followed another leader before the merge, whether or not it had followed the merge's `EpochStarted`", async () => {
     for (const danGetsEpoch of [true, false]) {
@@ -280,18 +312,11 @@ describe('SessionLogic, a kept leader that vanishes while it catches up', () => 
   });
 
   it("SC-28: a new leader of the kept group takes no source among the members that the merge's `EpochStarted` named and its own leader's summary did not list, until a `Heartbeat` of the kept leader shows its last entry in the merge's epoch", async () => {
-    const { world, chloe, dan } = await keptWhileCatchingUp(true);
-    // Ben vanishes before he caught up: Chloe leads, and Dan's longer log is no source of hers.
+    const { world, ben, chloe, dan } = await keptWhileCatchingUp(true);
+    // Ben vanishes before he caught up: Chloe leads, naming Dan, and Dan's longer log is no source of hers.
     world.network.silence('Ben');
-    world.network.drop('Dan', 'Chloe', ['EpochAck']);
-    while (!follows(chloe, chloe)) await world.pass(100);
-    const chloes = sentBy(chloe);
     const longer = { lastSequence: 99, lastEntryEpoch: new EntryEpoch(epoch(2), idOf(dan)) };
-    arrives(world, chloe, dan, epoch(epochOf(chloe) ?? 1), {
-      t: 'EpochAck',
-      body: longer,
-    });
-    await world.pass(ELECTION_WAIT);
+    const chloes = await ackedByAwayDan(world, chloe, dan, ben, longer);
     expect(sentTo(chloes(), 'EntriesRequest')).toEqual([]);
     expect(entriesAfter(chloe, 0)).toContain('by Ana');
 
@@ -301,15 +326,40 @@ describe('SessionLogic, a kept leader that vanishes while it catches up', () => 
     await caught.world.pass(2 * HEARTBEAT_INTERVAL);
     expect(caught.ben.logic.replica?.session.last.entryEpoch.epoch.number).toBe(3);
     caught.world.network.silence('Ben');
-    caught.world.network.drop('Dan', 'Chloe', ['EpochAck']);
-    while (!follows(caught.chloe, caught.chloe)) await caught.world.pass(100);
-    const requests = sentBy(caught.chloe);
-    arrives(caught.world, caught.chloe, caught.dan, epoch(epochOf(caught.chloe) ?? 1), {
-      t: 'EpochAck',
-      body: { lastSequence: 99, lastEntryEpoch: new EntryEpoch(epoch(3), idOf(caught.ben)) },
+    const requests = await ackedByAwayDan(caught.world, caught.chloe, caught.dan, caught.ben, {
+      lastSequence: 99,
+      lastEntryEpoch: new EntryEpoch(epoch(3), idOf(caught.ben)),
     });
-    await caught.world.pass(ELECTION_WAIT);
     expect(sentTo(requests(), 'EntriesRequest')).toContain(encodedId(caught.dan));
+  });
+
+  it("SC-28: a follower of the kept group whose later merge is decided against its own branch takes, once it has adopted that merge's `Snapshot`, a source among the members that the first merge excluded, though no `Heartbeat` of its former leader shows the first merge caught up (P-CATCH-03)", async () => {
+    const { world, ben, chloe, dan } = await sessionWith(4);
+    split(world, ['Ana', 'Ben'], ['Chloe', 'Dan']);
+    await world.pass(10_000);
+    ben.logic.proposeAction('by Ben');
+    await world.settle();
+    // First meeting: Ben decides for Ana's branch, which excludes Chloe and Dan as his sources; Ana never gets the summaries.
+    carryAgain(world, ['Ana', 'Ben'], ['Chloe', 'Dan']);
+    for (const from of ['Chloe', 'Dan', 'Ben']) world.network.drop(from, 'Ana', ['GroupSummary']);
+    await world.pass(2 * HEARTBEAT_INTERVAL);
+    split(world, ['Ana', 'Ben'], ['Chloe', 'Dan']);
+    await world.pass(16_000);
+    dan.logic.proposeAction('by Dan, later');
+    await world.settle();
+    // Second meeting, Chloe's branch kept: Ben adopts her merge Snapshot, Ana's Heartbeats never reaching him.
+    carryAgain(world, ['Ana', 'Ben'], ['Chloe', 'Dan']);
+    world.network.drop('Ana', 'Ben', ['Heartbeat']);
+    await world.pass(4 * HEARTBEAT_INTERVAL);
+    expect(follows(ben, chloe)).toBe(true);
+    // Ana and Chloe gone; Dan's acknowledgement shows a longer log: Ben asks him for it.
+    for (const name of ['Ana', 'Chloe']) world.network.silence(name);
+    const e = epoch(epochOf(ben) ?? fail('expected an epoch'));
+    const bens = await ackedByAwayDan(world, ben, dan, chloe, {
+      lastSequence: 99,
+      lastEntryEpoch: new EntryEpoch(e, idOf(chloe)),
+    });
+    expect(sentTo(bens(), 'EntriesRequest')).toEqual([encodedId(dan)]);
   });
 });
 

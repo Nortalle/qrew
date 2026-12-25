@@ -552,7 +552,9 @@ export class MergeCoordinator {
    * the merge's: adopted at the fork point (Replica.adoptAfterMerge), its
    * kept proposals following it unless its log held an action entry after
    * the fork point; then this device follows the kept leader, and the
-   * merge reaches its outcome (Linking groups again, steps 4 and 5).
+   * merge reaches its outcome (Linking groups again, steps 4 and 5). It
+   * holds the kept branch: no member of an earlier merge stays excluded as
+   * a source (P-CATCH-03).
    */
   mergeSnapshot(sender: ParticipantId, body: Snapshot, e: Epoch): void {
     const replica = this.host.replica();
@@ -568,6 +570,7 @@ export class MergeCoordinator {
     const adopted = replica.adoptAfterMerge(session, e, forkPointOf(replica.session, session));
     if (typeof adopted === 'string') return;
     this.host.keep(adopted.replica, adopted.applied.events);
+    this.parts.catchUp.adoptedMerge();
     this.parts.election.raiseEpoch(e);
     this.parts.election.settleFollower();
     this.parts.election.clearHeld();

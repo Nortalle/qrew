@@ -8,6 +8,7 @@ import {
 } from '@qrew/core';
 import {
   appliedActions,
+  carryAgain,
   codeOf,
   codes,
   comeBack,
@@ -20,6 +21,7 @@ import {
   listed,
   NAMES,
   read,
+  split,
 } from '@qrew/core/testing';
 import { describe, expect, it, vi } from 'vitest';
 import { device, reload, testAppSession } from './devices.ts';
@@ -376,6 +378,58 @@ describe('A member numbered disconnected that never left', () => {
     expect(follows(ben, ana)).toBe(true);
     expect(codes(ben)).not.toContain('actionsLost');
   });
+
+  it.each([
+    ['Ben', 'actionsDiscarded'],
+    ['Ana', undefined],
+  ] as const)(
+    "SC-22, SC-24, SC-28: the member readmitted at its `Heartbeat` with a log that diverged: hidden, Ben followed the kept leader's `EpochStarted` at once, its merge `Snapshot` lost, then was numbered disconnected while it kept following; its resync repairs it, the kept leader's `Snapshot` adopted as its merge's, an action by %s replaced telling %s, and it ends listed connected with the leader's log (P-NEVERLEFT-05, P-REPEAT-03)",
+    async (proposer, told) => {
+      const world = new FakeWorld();
+      const devices = await testAppSession(world, 4, 2);
+      const [ana, ben, chloe, dan] = devices;
+      if (ana === undefined || ben === undefined || chloe === undefined || dan === undefined) {
+        throw new Error('devices');
+      }
+      split(world, ['Ana', 'Ben'], ['Chloe', 'Dan']);
+      await world.pass(10_000);
+      (proposer === 'Ben' ? ben : ana).logic.proposeAction(`by ${proposer}`);
+      await world.pass(500);
+      dan.logic.proposeAction('by Dan');
+      await world.pass(500);
+      // The groups meet, Chloe's branch kept; Ben, hidden, follows her EpochStarted at once.
+      ben.visibility.hide();
+      carryAgain(world, ['Ana', 'Ben'], ['Chloe', 'Dan']);
+      // The merge Snapshot never reaches Ben, nor his ResyncRequest the others.
+      for (const other of ['Ana', 'Chloe', 'Dan']) {
+        world.network.drop('Ben', other, ['ResyncRequest']);
+        world.network.drop(other, 'Ben', ['Snapshot']);
+      }
+      await world.pass(4 * HEARTBEAT_INTERVAL);
+      expect(follows(ben, chloe)).toBe(true);
+      expect(appliedActions(ben)).toEqual([`by ${proposer}`]);
+      ben.visibility.show();
+      await world.pass(HEARTBEAT_INTERVAL);
+      // Then nothing of Ben's reaches the others: Chloe numbers him disconnected, which drops his record.
+      for (const other of ['Ana', 'Chloe', 'Dan']) world.network.drop('Ben', other);
+      await world.pass(SILENCE_TIMEOUT + 2 * HEARTBEAT_INTERVAL);
+      expect(listed(chloe).find(([name]) => name === 'Ben')?.[1]).toBe(false);
+      expect(follows(ben, chloe)).toBe(true);
+      world.network.restore('Ben');
+      // Readmitted at his Heartbeat; his JOIN_RETRY ResyncRequest gets the Snapshot.
+      await world.pass(JOIN_RETRY + 2 * HEARTBEAT_INTERVAL);
+      for (const member of devices) {
+        expect(listed(member).find(([name]) => name === 'Ben')?.[1]).toBe(true);
+        expect(appliedActions(member)).toEqual(['by Dan']);
+        expect(member.logic.replica?.session.last).toEqual(chloe.logic.replica?.session.last);
+      }
+      expect(follows(ben, chloe)).toBe(true);
+      const lost = codes(ben).filter(
+        (code) => code === 'actionsDiscarded' || code === 'actionsLost',
+      );
+      expect(lost).toEqual(told === undefined ? [] : [told]);
+    },
+  );
 });
 
 describe('A leader that reloads its page', () => {

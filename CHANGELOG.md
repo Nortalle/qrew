@@ -1408,6 +1408,10 @@ epoch}`, again after `SILENCE_TIMEOUT` until a merge starts; the leader
   returner keeps its merge, where the handshake replaced it; its first
   `JoinRequest`, at `JOIN_RETRY` after that merge has ended, carries its
   group's summary as it stands then (P-KEPTLEADER-08; step 5g).
+- Session logic: a device that adopts a merge `Snapshot` no longer keeps an
+  earlier merge's members excluded as its sources: elected later, its former
+  leader gone, it asks the member with the longest log among them for its
+  entries (P-CATCH-03; step 5g).
 - Session logic: a leader that reads the code of a participant that follows
   it ends its QR handshake at that follower's answer, a summary of its own
   group, with nothing announced and no merge, where the follower forwarded

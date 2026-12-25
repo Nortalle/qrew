@@ -86,6 +86,7 @@ package "session/leadership" {
     + stop() : void
     + exclude(outsiders : Outsiders) : void
     + heardFrom(sender : ParticipantId, lastEntryEpoch : EntryEpoch) : void
+    + adoptedMerge() : void
     + epochAck(sender : ParticipantId, body : MessageBody) : void
     + entriesRequest(sender : ParticipantId, body : MessageBody) : void
     + snapshot(sender : ParticipantId, body : MessageBody, e : Epoch) : void
@@ -349,7 +350,7 @@ GroupMeeting ..> MergeCoordinator : merging, start
 GroupMeeting ..> KeptBranch : merged
 MergeCoordinator ..> LeadershipView
 MergeCoordinator ..> Election : raiseEpoch, settleFollower,\nlead, clearHeld, leaderAbove
-MergeCoordinator ..> CatchUp : exclude
+MergeCoordinator ..> CatchUp : exclude, adoptedMerge
 MergeCoordinator ..> GroupMeeting : meets, clearSeen,\nsummaryHeard
 MergeCoordinator ..> GroupView
 MergeCoordinator ..> KeptBranch : keepBranch, catchUpFirst,\nanswersRepeat, dropKeep

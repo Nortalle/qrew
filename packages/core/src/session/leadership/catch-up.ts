@@ -85,6 +85,15 @@ export class CatchUp {
     this.excluded = undefined;
   }
 
+  /**
+   * This device adopted a merge Snapshot: it holds the kept branch, the
+   * last merge it followed, and no member of an earlier merge's other
+   * branch stays excluded (P-CATCH-03).
+   */
+  adoptedMerge(): void {
+    this.excluded = undefined;
+  }
+
   /** A member named in this device's epoch acknowledged it; once all have, it catches up (Catching up). */
   epochAck(sender: ParticipantId, { lastSequence, lastEntryEpoch }: LastEntryBody): void {
     const role = this.parts.election.catchingUpRole();
