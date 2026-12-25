@@ -57,12 +57,14 @@ DecidedAgainst -[#B07800,bold]up-> NoMerge : <color:#B07800>5g L5 (P-VANISH-10):
 Keeping -[#B07800,bold]up-> NoMerge : <color:#B07800>5g F07 (P-KEPTLEADER-07): it follows\n<color:#B07800>another EpochStarted / abandon, untold
 DecidedAgainst -[#B07800,bold]up-> NoMerge : <color:#B07800>5g lost summary (P-VANISH-11): JOIN_RETRY\n<color:#B07800>+ HEARTBEAT_INTERVAL [keptLeader's Heartbeat\n<color:#B07800>not above above, no merge EpochStarted\n<color:#B07800>followed] / abandon
 KeptByOwnLeader -[#B07800,bold]up-> NoMerge : <color:#B07800>5g G3 (P-KEPTFOLLOWER-04): own leader's Heartbeat\n<color:#B07800>naming no partner or another [not above the summaries]\n<color:#B07800>/ end, GroupSeen again if the groups still meet
+KeptByOwnLeader -[#B07800,bold]-> FollowerPart : <color:#B07800>5g (P-KEPTFOLLOWER-05): own leader's summary\n<color:#B07800>naming another leader in to [not above the summaries]\n<color:#B07800>/ forget the decision, start the new part
 Keeping -[#B07800,bold]-> Keeping : <color:#B07800>5g option A (P-KEPTLEADER-08): returning()\n<color:#B07800>/ nothing; QrHandshake arms JOIN_RETRY
 
 note right of NoMerge
   returned, view and returner belong to the merge,
   not to a phase: set by returning() or a returner's
-  JoinRequest, kept until NoMerge.
+  JoinRequest, kept until NoMerge, or until
+  KeptByOwnLeader is replaced (P-KEPTFOLLOWER-05).
   returning() with returned set: the same summary
   again, no change (each JOIN_RETRY). Otherwise, from
   Undecided or KeptByOwnLeader: end, then ReturnerAwaits.

@@ -218,8 +218,9 @@ package "session/leadership" {
     at that leader's EpochStarted, or, as an undecided
     part, at its Heartbeat naming no partner or another
     in an epoch not above the summaries'
-    (P-KEPTFOLLOWER-04); decided against its
-    own group, awaitsSnapshot, or inBoth when in both
+    (P-KEPTFOLLOWER-04), or replaced by its summary
+    naming another leader (P-KEPTFOLLOWER-05);
+    decided against its own group, awaitsSnapshot, or inBoth when in both
     summaries, no merge Snapshot awaited, each with
     keptLeader and above, the higher of the two epochs;
     then timer is JOIN_RETRY, after which it sends the

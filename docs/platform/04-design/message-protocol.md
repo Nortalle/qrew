@@ -517,7 +517,9 @@ session's on a QR link before its refusal, never does.
 `SILENCE_TIMEOUT`, a `GroupSummary` that names its own leader in `to`,
 whatever its sender, a member of its replica or not, the latest one per
 leader, as P-MEET-03 does for a member's summary: a later summary of that
-leader that names another leader in `to`, or none, takes it out. It decides
+leader that names another leader in `to`, or none, takes it out. During a
+part of a merge it keeps none aside, a part decided for its own leader's
+branch included (P-KEPTFOLLOWER-05). It decides
 on it only as a pair with its own leader's latest summary, which names that summary's
 leader in `to` (P-PAIR-04), so a summary from a device that its leader did
 not take as partner gains nothing. Keeping it aside makes no two groups
@@ -1005,7 +1007,8 @@ without the partner's: it then sends `GroupSeen` again and offers its forwarded
 handshakes as with no merge under way. It also ends when the follower no longer
 follows its leader, with nothing told (P-KEPTFOLLOWER-02). A part decided for
 its own leader's branch ends at its leader's dropping of the merge too
-(P-KEPTFOLLOWER-04).
+(P-KEPTFOLLOWER-04), and is replaced by its leader's later summary naming
+another leader (P-KEPTFOLLOWER-05).
 
 ### Step 2: Decision
 
@@ -1242,7 +1245,7 @@ gone or leaves, its own page hidden or not (a hidden page ranks nobody yet,
 P-ELECT-05); when its page becomes visible again with that leader unable to
 lead; and when it follows the `EpochStarted` of another leader. A part
 decided for its own leader's branch also ends when that leader drops the
-merge before deciding it (P-KEPTFOLLOWER-04). This rule does not cover a part decided for the other leader's branch, against its own
+merge before deciding it (P-KEPTFOLLOWER-04, P-KEPTFOLLOWER-05). This rule does not cover a part decided for the other leader's branch, against its own
 or in both summaries: that part ends at the merge's `EpochStarted`, its
 merge `Snapshot` or its abandon (step 4, A kept leader that vanishes,
 Members in both summaries or in neither), and an election there would cross
@@ -1289,6 +1292,26 @@ part waits for good when its leader's merge ends undecided, which is how a
 lost summary ends on the followers of the leader that waited for it
 (P-VANISH-11): they would send no `GroupSeen` and offer no forwarded
 handshake until their leader's next merge or election.
+
+**P-KEPTFOLLOWER-05.** A part decided for its own leader's branch is
+replaced by that leader's later `GroupSummary` naming another leader in
+`to`, in an epoch not above the highest of the summaries it holds: its
+leader dropped the merge before deciding it, for a merge with that other
+leader. The follower forgets the summaries and the decision, told nothing,
+and starts its part of the new merge on that summary, as P-UNDECIDED-01
+says: it decides once the other leader's summary reaches it. A summary of
+that other leader that reached it before, during the decided part, was
+dropped and is not kept aside (P-MEET-07 holds with no merge under way
+only), so the new part then waits for that leader's next summary or ends
+undecided `SILENCE_TIMEOUT` later. With that summary in an epoch above the
+follower's own, the rule of a leader that resumed applies to it once the
+part has ended (P-RESUME-04), as with no merge under way. A late copy of an
+earlier summary of its leader, in the same epoch, cannot be told from a
+later one: naming an earlier partner, it replaces the part too, and that
+undecided part ends `SILENCE_TIMEOUT` later. Without this rule the summary
+is dropped and the part ends only at its leader's next `Heartbeat`
+(P-KEPTFOLLOWER-04), so the follower has no part in the new merge until its
+leader's next summary.
 
 #### A kept leader that vanishes
 
@@ -1535,6 +1558,7 @@ rule states.
 | A merge `Snapshot` whose fork point comes before the device's base                                                                                                                                                       | P-ORDER-49 | P-DISCARD-05, P-FORK-04, P-LOG-07                                                |
 | A `GroupSummary` naming the follower's own leader in `to`, from a sender that is not a member of its replica, with no merge under way                                                                                    | P-ORDER-50 | P-MEET-07, P-PAIR-04, P-MEET-06                                                  |
 | A `Heartbeat` of its own leader naming no partner, or another partner, in `merging`, in an epoch not above the summaries', on a follower decided for that leader's branch                                                | P-ORDER-51 | P-KEPTFOLLOWER-04, P-UNDECIDED-01                                                |
+| A `GroupSummary` of its own leader naming another leader in `to` than its summary named, in an epoch not above the summaries', on a follower decided for that leader's branch                                            | P-ORDER-52 | P-KEPTFOLLOWER-05, P-UNDECIDED-01                                                |
 
 ### Receiver rules
 
@@ -1885,6 +1909,13 @@ not above the summaries', on a follower decided for that leader's branch:
 its leader dropped the merge before deciding; the follower ends its part,
 told nothing, sends `GroupSeen` again if the groups still meet and offers
 its forwarded handshakes again (P-KEPTFOLLOWER-04).
+
+**P-ORDER-52.** A `GroupSummary` of its own leader naming another leader
+in `to` than the one its summary named, in an epoch not above the highest
+of the summaries', on a follower decided for that leader's branch: its leader
+dropped that merge for one with the other leader; the follower's part is
+replaced, told nothing, by its part of the new merge, started on that
+summary (P-KEPTFOLLOWER-05).
 
 ## Choices and the options not taken
 
@@ -2495,7 +2526,13 @@ as a newcomer, its language and sound choice kept (DR-10).
   taken: a timer of its own on that part, which could end a decided
   merge before its `EpochStarted` comes late, where the leader's
   `Heartbeat` tells the two cases apart at once; waiting for the leader's next merge or election,
-  which may never come.
+  which may never come. A later summary of that leader naming another
+  leader replaces the part (P-KEPTFOLLOWER-05), chosen by the
+  maintainer; not taken: dropping that summary, which left the follower
+  out of the new merge until its leader's next summary. The other leader's
+  summary that came first is not kept aside during the decided part, also
+  the maintainer's choice; not taken: keeping it aside, which would let the
+  new part decide at once whatever the order of the two summaries.
 
 - **Each source of the live leaders heard has its end.** Decided after the
   review of the 5g rules (G6), written here on 2026-12-24, before any build

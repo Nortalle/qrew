@@ -42,7 +42,8 @@ export interface Merge {
  * decided for its own branch, which it leads and catches up for (keeping),
  * or which its own leader leads, its part ending at that leader's
  * EpochStarted, or as an undecided part at its Heartbeat that shows it
- * dropped the merge (keptByOwnLeader, P-KEPTFOLLOWER-04); decided against
+ * dropped the merge, or replaced by its summary naming another leader
+ * (keptByOwnLeader, P-KEPTFOLLOWER-04, P-KEPTFOLLOWER-05); decided against
  * its own branch, it
  * follows the kept leader and awaits its merge Snapshot (awaitsSnapshot),
  * or, in both summaries, awaits none (inBoth); above is the higher of the
@@ -385,6 +386,12 @@ export class MergeCoordinator {
       this.parts.meeting.meets(sender, summary.leader, summary.epoch);
       return;
     }
+    if (merge !== undefined && ownLeader && this.droppedFor(merge, summary)) {
+      // Its leader dropped the merge before deciding it, for another: the new part replaces it (P-KEPTFOLLOWER-05).
+      this.endMerge();
+      this.groupSummary(sender, summary);
+      return;
+    }
     const part: Merge = merge ?? { summaries: [], phase: UNDECIDED };
     if (!this.undecided(part)) return;
     this.merge = part;
@@ -684,7 +691,7 @@ export class MergeCoordinator {
     }
     if (outcome.kind === 'followKeptOwnLeader') {
       // Its own leader leads the merge's epoch, which it follows as any epoch, unless that leader
-      // dropped the merge before deciding it (leaderBeat, P-KEPTFOLLOWER-04).
+      // dropped the merge before deciding it (leaderBeat, groupSummary, P-KEPTFOLLOWER-04, -05).
       merge.phase = { kind: 'keptByOwnLeader' };
       this.parts.catchUp.exclude({ leader: own.leader, above, members: outcome.outsiders });
       return;
@@ -766,6 +773,21 @@ export class MergeCoordinator {
   private cancelMergeTimer(merge: Merge): void {
     if (merge.timer !== undefined) this.clock.cancelTimer(merge.timer);
     merge.timer = undefined;
+  }
+
+  /**
+   * Whether its own leader's summary shows a part decided for that leader's
+   * branch dropped for a merge with another leader: it names another in
+   * to, in an epoch not above the highest of the summaries' (P-KEPTFOLLOWER-05).
+   */
+  private droppedFor(merge: Merge, summary: GroupSummary): boolean {
+    const { to } = summary;
+    return (
+      merge.phase.kind === 'keptByOwnLeader' &&
+      to !== undefined &&
+      merge.partner?.equals(to) !== true &&
+      !merge.summaries.every((one) => one.epoch.isOlderThan(summary.epoch))
+    );
   }
 
   /** Whether the merge has not decided yet. */

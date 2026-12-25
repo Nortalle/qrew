@@ -1399,6 +1399,11 @@ epoch}`, again after `SILENCE_TIMEOUT` until a merge starts; the leader
 
 ### Fixed
 
+- Session logic: a follower decided for its own leader's branch takes part
+  in its leader's next merge: that leader's later `GroupSummary` naming
+  another leader replaces its part, where it was dropped; the new part
+  decides once the other leader's summary reaches it (P-KEPTFOLLOWER-05;
+  step 5g).
 - Session logic: a follower decided for its own leader's branch no longer
   waits for good when that leader dropped the merge before deciding it. At
   its leader's `Heartbeat` naming no partner in `merging`, or another than
