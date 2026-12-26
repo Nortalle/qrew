@@ -13,6 +13,7 @@ hide empty members
     + send(link : LinkId, bytes : Uint8Array) : void
     + close(link : LinkId) : void
     + publishesRealAddress() : Promise<boolean>
+    + whyNotOpen(link : LinkId) : Promise<LinkFailure>
     + listen(listener : TransportListener) : void
   }
   interface TransportListener {
@@ -116,6 +117,14 @@ class FakeNetwork <<fake>> {
   + split(groupA : string[], groupB : string[]) : void
   + openLinks(device : string) : LinkId[]
 }
+class FakeWorld <<fake>> {
+  + clock : FakeClock {readOnly}
+  + network : FakeNetwork {readOnly}
+  + device(name : string, seed : number, storage : Storage = new MemoryStorage(), publishesRealAddress : boolean = false) : FakeDevice
+  + reload(device : FakeDevice, seed : number) : FakeDevice
+  + settle() : Promise<void>
+  + pass(delay : number) : Promise<void>
+}
 class CameraScanner <<browser adapter>>
 class FakeCamera <<fake>>
 class IndexedDbStorage <<browser adapter>>
@@ -142,6 +151,8 @@ Transport <|.. WebRtcTransport
 Transport <|.. FakeTransport
 FakeNetwork "1" *-- "2..9" FakeTransport : owns >
 FakeNetwork ..> FakeClock : delivers when it moves
+FakeWorld "1" *-- "1" FakeNetwork
+FakeWorld "1" *-- "1" FakeClock
 Camera <|.. CameraScanner
 Camera <|.. FakeCamera
 Storage <|.. IndexedDbStorage
@@ -206,6 +217,27 @@ note right of FakeNetwork
   messages to the receiver, a test drops them on
   the relay's link to it.
 end note
+note right of FakeWorld
+  The devices of one test on one FakeNetwork and one
+  FakeClock (strategy, Determinism). device gives a
+  device's ports on fakes, its Random a SeededRandom of
+  this seed; its Clock and Storage are its page's own
+  views of the shared FakeClock and of the device's
+  storage. reload: the device's page reloads (K5,
+  SC-25): the FakeNetwork closes its links (reload),
+  its old page's timers no longer fire and its saves
+  stop, and the new page gets new fakes on the same
+  storage, with a SeededRandom of this new seed, a page
+  load drawing afresh. FakeDevice: the ports and the
+  fakes a test drives (transport, camera, wake lock,
+  visibility, feedback).
+end note
+note right of CameraScanner
+  A camera that fails to start reports inAppBrowser
+  when the user agent matches a known in-app
+  browser's token (design README, DR-11's list),
+  otherwise denied or missing.
+end note
 note right of WebRtcTransport
   publishesRealAddress (DR-02): from a throwaway
   offer that opens no link, never from an answer,
@@ -218,6 +250,14 @@ note right of WebRtcTransport
   is not a .local name. FakeNetwork's addDevice
   sets what each fake device's publishesRealAddress
   gives, false by default.
+  ICE failed, and whyNotOpen, which the session
+  logic calls at LINK_OPEN_TIMEOUT: queries the
+  permission local-network (never the legacy
+  local-network-access); denied gives
+  localNetworkDenied, any other state or a rejected
+  query checksFailed (design README, Local network
+  access denied). FakeNetwork.failNext sets what a
+  fake device's whyNotOpen gives.
 end note
 note bottom of Opened
   createOffer and acceptOffer return the link

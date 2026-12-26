@@ -16,7 +16,8 @@
   "cancel": "Annuler",
   "participants_summary": "Participants ({count})",
   "participant_you": "{name} (vous)",
-  "participant_connected": "connecté",
+  "participant_connected": "joignable",
+  "participant_disconnected": "injoignable",
   "waiting_needed": [
     {
       "declarations": ["input count", "local countPlural = count: plural"],
@@ -42,6 +43,16 @@
   "language_fr": "français",
   "language_changed": "Langue : {language}",
   "participants_only_you": "vous",
+  "participants_disconnected": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} injoignable",
+        "countPlural=other": "{count} injoignables"
+      }
+    }
+  ],
   "home_join_session": "Rejoindre une session",
   "session_menu": "Session",
   "invite_someone": "Inviter quelqu’un",
@@ -76,6 +87,7 @@
   "scan_their_code": "Lire son code",
   "guidance_no_code": "Aucun code en vue pour l’instant. Déplacez lentement le code ou la caméra.",
   "guidance_hold_still": "Code en vue, ne bougez plus.",
+  "guidance_move_closer": "Code en vue mais pas lu : rapprochez les appareils et ne bougez plus.",
   "guidance_code_read": "Code lu.",
   "feedback_label": "Son et vibration",
   "feedback_on": "Activé",
@@ -93,5 +105,113 @@
   "swap_roles": "Échanger les rôles",
   "message_you_joined": "Vous avez rejoint la session",
   "message_participant_joined": "{name} a rejoint la session",
-  "message_participant_left": "{name} a quitté la session"
+  "message_participant_disconnected": "{name} est injoignable",
+  "message_participant_left": "{name} a quitté la session",
+  "refused_title": "Impossible de rejoindre",
+  "refused_heading": "Vous ne pouvez pas rejoindre cette session",
+  "session_full": [
+    {
+      "declarations": ["input max", "local maxPlural = max: plural"],
+      "selectors": ["maxPlural"],
+      "match": {
+        "maxPlural=one": "La session est complète : {max} participant sur {max}.",
+        "maxPlural=other": "La session est complète : {max} participants sur {max}."
+      }
+    }
+  ],
+  "session_full_why": "Les participants injoignables gardent leur place, pour pouvoir revenir.",
+  "back_to_home": "Retour à l’écran d’accueil",
+  "versions_newcomer_own": "Vos versions de Qrew sont incompatibles : mettez à jour Qrew sur cet appareil. Tournez votre écran vers la caméra de l’appareil qui a montré le code, pour qu’il l’explique aussi.",
+  "versions_newcomer_other": "Vos versions de Qrew sont incompatibles : mettez à jour Qrew sur l’autre appareil. Tournez votre écran vers la caméra de l’appareil qui a montré le code, pour qu’il l’explique aussi.",
+  "versions_newcomer_next_own": "Pour le mettre à jour, fermez Qrew dans tous les onglets de cet appareil, rouvrez-le, puis réessayez.",
+  "versions_newcomer_next_other": "Pour le mettre à jour, fermez Qrew dans tous les onglets de l’autre appareil, rouvrez-le, puis réessayez.",
+  "versions_refusal_alt": "Code QR qui indique à l’autre appareil que les versions sont incompatibles",
+  "versions_participant_heading": "Le nouveau venu ne peut pas rejoindre",
+  "versions_participant_own": "Vos versions de Qrew sont incompatibles : mettez à jour Qrew sur cet appareil.",
+  "versions_participant_other": "Vos versions de Qrew sont incompatibles : mettez à jour Qrew sur l’appareil du nouveau venu.",
+  "versions_participant_next_own": "Pour le mettre à jour, fermez Qrew dans tous les onglets de cet appareil, rouvrez-le, puis réessayez.",
+  "versions_participant_next_other": "Pour le mettre à jour, fermez Qrew dans tous les onglets de l’appareil du nouveau venu, rouvrez-le, puis réessayez.",
+  "back_to_session": "Retour à la session",
+  "message_newcomer_refused_full": [
+    {
+      "declarations": ["input max", "local maxPlural = max: plural"],
+      "selectors": ["maxPlural"],
+      "match": {
+        "maxPlural=one": "Le nouveau venu n’a pas pu rejoindre : la session est complète, {max} participant sur {max}.",
+        "maxPlural=other": "Le nouveau venu n’a pas pu rejoindre : la session est complète, {max} participants sur {max}."
+      }
+    }
+  ],
+  "message_newcomer_link_closed": "Le nouveau venu n’a pas pu rejoindre : la liaison s’est fermée.",
+  "message_actions_discarded": "Les groupes sont de nouveau reliés. Vos actions pendant la coupure du réseau ont été écartées.",
+  "message_actions_lost": "Vos dernières actions ont été perdues lors d’un problème de connexion. Refaites-les si besoin.",
+  "message_participant_back": "{name} est de retour",
+  "message_paused_until_connected": "En pause jusqu’au retour de la connexion",
+  "message_connected_again": "Connexion rétablie avec les autres",
+  "message_not_linked_again": "Impossible de vous relier de nouveau. Lisez un code pour réessayer.",
+  "disconnected_title": "Connexion perdue",
+  "disconnected_status": "Connexion perdue avec les autres",
+  "disconnected_explanation": "Toutes les places sont gardées. Pour vous relier de nouveau, lisez le code d’un autre appareil ou montrez le vôtre avec Inviter quelqu’un.",
+  "dismiss_message": "Fermer le message",
+  "read_a_code": "Lire un code",
+  "failure_what_to_do": "Que faire",
+  "try_again": "Réessayer",
+  "back": "Retour",
+  "start_again": "Recommencer",
+  "failure_camera_denied_heading": "La caméra est nécessaire",
+  "failure_camera_denied_title": "Caméra nécessaire",
+  "failure_camera_denied_status": "L’accès à la caméra a été refusé.",
+  "failure_camera_denied_why": "Qrew lit les codes avec la caméra.",
+  "failure_camera_denied_next": "Autorisez la caméra pour ce site dans les réglages du navigateur, puis réessayez.",
+  "failure_camera_missing_heading": "Une caméra est nécessaire pour rejoindre",
+  "failure_camera_missing_title": "Caméra absente",
+  "failure_camera_missing_status": "Aucune caméra utilisable n’a été trouvée sur cet appareil.",
+  "failure_camera_missing_why": "Un appareil sans caméra utilisable ne peut pas rejoindre.",
+  "failure_camera_missing_next": "Rejoignez depuis un appareil avec une caméra utilisable.",
+  "failure_in_app_heading": "Ouvrez Qrew dans votre navigateur",
+  "failure_in_app_title": "Ouvrir dans votre navigateur",
+  "failure_in_app_status": "Le navigateur de cette app ne laisse pas Qrew utiliser la caméra.",
+  "failure_in_app_why": "Qrew a besoin du navigateur de votre appareil pour utiliser la caméra.",
+  "failure_in_app_next": "Ouvrez Qrew dans le navigateur de votre appareil, par exemple depuis le menu de cette app.",
+  "failure_local_network_heading": "L’accès au réseau local est nécessaire",
+  "failure_local_network_title": "Réseau local nécessaire",
+  "failure_local_network_status": "L’accès au réseau local a été refusé.",
+  "failure_local_network_why": "Qrew a besoin d’accéder au réseau local pour relier les appareils.",
+  "failure_local_network_next": "Autorisez l’accès au réseau local pour ce site dans les réglages du navigateur, puis réessayez.",
+  "failure_link_closed_heading": "La liaison s’est fermée",
+  "failure_link_closed_title": "Liaison fermée",
+  "failure_link_closed_status": "La liaison s’est fermée avant que vous ayez rejoint la session.",
+  "failure_link_closed_why": "L’autre personne a peut-être annulé ou fermé Qrew, ou le réseau a été coupé.",
+  "failure_link_closed_next": "Demandez à l’autre personne de montrer à nouveau le code, puis réessayez.",
+  "failure_full_after_merge_heading": "La session est devenue complète",
+  "failure_full_after_merge_title": "Session complète",
+  "failure_full_after_merge_status": [
+    {
+      "declarations": ["input max", "local maxPlural = max: plural"],
+      "selectors": ["maxPlural"],
+      "match": {
+        "maxPlural=one": "Quand les groupes ont été de nouveau reliés, la session était complète : {max} participant sur {max}.",
+        "maxPlural=other": "Quand les groupes ont été de nouveau reliés, la session était complète : {max} participants sur {max}."
+      }
+    }
+  ],
+  "failure_full_after_merge_why": "Vous faisiez partie des derniers arrivés pendant la coupure du réseau. Ce que vous avez fait dans la session a été écarté.",
+  "failure_full_after_merge_next": "Créez une nouvelle session ou rejoignez-en une autre.",
+  "failure_other_session_heading": "Ce code vient d’une autre session",
+  "failure_other_session_title": "Autre session",
+  "failure_other_session_status": "Le code lu appartient à une autre session.",
+  "failure_other_session_why": "Cet appareil fait toujours partie de sa propre session.",
+  "failure_other_session_next": "Lisez un code montré dans votre session, ou quittez-la pour rejoindre celle-ci.",
+  "failure_cannot_invite_heading": "Personne ne peut rejoindre par cet appareil",
+  "failure_cannot_invite_title": "Invitation impossible",
+  "failure_cannot_invite_status": "Cet appareil n’a pas de caméra utilisable.",
+  "failure_cannot_invite_why": "Personne ne peut rejoindre par un appareil sans caméra utilisable.",
+  "failure_cannot_invite_next_alone": "Recréez la session depuis un appareil avec une caméra utilisable.",
+  "failure_cannot_invite_next_others": "Laissez le nouveau venu rejoindre par un autre participant.",
+  "network_failure_heading": "Ces appareils ne peuvent pas se joindre",
+  "network_failure_title": "Liaison impossible",
+  "network_failure_status": "La liaison ne s’est pas ouverte, même en échangeant les rôles.",
+  "network_failure_why": "Ce réseau Wi-Fi ne laisse peut-être pas les appareils se joindre.",
+  "network_failure_next": "Rejoignez un autre réseau Wi-Fi sur les deux appareils, puis recommencez.",
+  "answer_network_failure": "Pas encore reliés. Si l’autre appareil indique que ces appareils ne peuvent pas se joindre, rejoignez un autre réseau Wi-Fi sur les deux, puis recommencez."
 }

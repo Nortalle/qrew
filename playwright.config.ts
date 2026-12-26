@@ -109,7 +109,7 @@ export default defineConfig<HarnessOptions>({
       // The only engine where Playwright records the service worker's requests (strategy, K2).
       name: 'shipped',
       testDir: 'tests/e2e/shipped',
-      testMatch: ['k2-own-origin.spec.ts', 'offline.spec.ts'],
+      testMatch: ['k2-own-origin.spec.ts', 'offline.spec.ts', 'update.spec.ts'],
       use: { ...devices['Desktop Chrome'], ...CAMERA_FILMING_A_CODE, baseURL: SHIPPED },
     },
     {

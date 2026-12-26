@@ -1,10 +1,10 @@
 import {
-  type ConnectionKind,
   decodeConnectionData,
   encodeConnectionData,
   Impossible,
   Invalid,
   type LinkId,
+  type LinkKind,
   toDescription,
 } from '@qrew/core';
 import { WebRtcTransport } from '@qrew/shell/adapters';
@@ -23,19 +23,24 @@ transport.listen({
   linkOpen: () => (open = true),
   message: (_, bytes) => received.push(new TextDecoder().decode(bytes)),
   linkClosed: () => (open = false),
+  linkFailed: () => undefined,
 });
 
-function compact(description: string, kind: ConnectionKind): string {
+function compact(description: string, kind: LinkKind): string {
   const text = encodeConnectionData(description, kind);
   if (text instanceof Impossible) throw new Error(`Impossible: ${text.reason}`);
   const data = decodeConnectionData(text);
-  families = data instanceof Invalid ? [] : data.candidates.map(({ family }) => family);
+  families =
+    data instanceof Invalid || data.kind === 'refusal'
+      ? []
+      : data.candidates.map(({ family }) => family);
   return text;
 }
 
 function rebuilt(text: string): string {
   const data = decodeConnectionData(text);
   if (data instanceof Invalid) throw new Error(`Invalid: ${data.reason}`);
+  if (data.kind === 'refusal') throw new Error('A refusal');
   return toDescription(data);
 }
 

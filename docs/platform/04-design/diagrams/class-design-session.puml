@@ -35,38 +35,27 @@ package "session (application service)" {
     - language : Language [0..1]
     - feedback : boolean
     - graceTimer : TimerId [0..1]
+    - refusal : number [0..1] {the app's max, after refusedInMerge}
     + SessionLogic(ports : Ports, apps : AppContract[1..*], offerPrefix : string)
   }
   note top of SessionLogic
     Runs one device's part of a session through the ports. Every rule of the
     aggregate is a domain call; the runners hold the timing rules (elections,
     catching up, one merge at a time, retries). It receives the Transport and
-    Visibility events and dispatches them to the runners. offerPrefix:
-    <origin>/qrew/#o=, from the composition root. The screens see only
-    SessionApi and ViewState. It gives each runner its host.
-    A JoinRequest tells the mesh runner who is at the other end of
-    its link (identify). A participant that is not the leader
-    forwards it to the leader it follows, the envelope's to naming
-    that leader (SC-08). On the leader, one without group goes to
-    the action pipeline (admit); one with group, from a returning
-    participant, goes to the leadership runner's joinRequest, which
-    starts the merge (SC-24, SC-25, SC-28; slice 5). It passes
-    the mesh runner's routeChanged on to the pipeline's (DR-03)
-    and to the leadership runner's.
-    It passes an Entry or an ActionRefused
-    to the action pipeline only from the leader that this device
-    follows. Once a member, it sends Away when its page is hidden
-    and Back when it is visible again, which it also passes to the
-    leadership runner's visible (DR-07). The leadership runner
-    receives Away (awayOf), Back (backOf), Leave (leaveOf),
-    Heartbeat, EpochStarted, EpochAck and EntriesRequest;
-    Entries and Snapshot from its source while it catches up; and
-    an Entry from a leader of a newer epoch that this device does
-    not follow yet (newerEntry). From the leader it follows, each
-    entry of an Entries goes to the pipeline's entry, a Heartbeat
-    also to leaderHeartbeat, and a Snapshot to resync, but to the
-    leadership runner during a merge (Replica.adoptAfterMerge);
-    on the leader, a ResyncRequest goes to resyncRequest (slice 5).
+    Visibility events; the message router gives each message to its runner.
+    offerPrefix: <origin>/qrew/#o=, from the composition root. The screens
+    see only SessionApi and ViewState. Wiring builds the runners and gives
+    each its host, which passes on to the session logic (SessionHooks);
+    the mesh runner's routeChanged goes on to the pipeline's (DR-03)
+    and to the leadership runner's. Once a member, it sends Away when its
+    page is hidden and Back when it is visible again, which it also passes
+    to the leadership runner's visible (DR-07). After a message that the
+    router took, a device disconnected from the others that hears its
+    leader again is so no more (connectedAgain, SC-23). The leadership
+    runner's merged, at a merge's outcome: the handshake
+    runner's mergeEnded, its forgetUnlinked for the merge's
+    Snapshot, then reconcile; a device disconnected from the
+    others is so no more (connectedAgain).
     leave: Leave to everyone, then the leadership runner, the
     action pipeline and the handshake runner forget what they kept
     of the session (forget); LEAVE_GRACE later (Clock.setTimer),
@@ -77,6 +66,143 @@ package "session (application service)" {
     LEAVE_GRACE; creating a session, opening an offer or reading a
     code from the home screen ends the grace at once (closeLinks),
     so that the timer never closes the new session's links.
+    resumeAfterReload, at each page load: a saved session
+    resumes from its record (Codec.decodeReplica, under the
+    limits of this device's own app), under the same
+    participant identifier; the mesh runner hears none of
+    its members (resumed), so the device is disconnected
+    from the others, and the leadership runner leads its
+    group of one (resume). An invalid record, or one of an
+    app this device does not have, is no saved session
+    (SC-25, DR-10).
+  end note
+  class Connectivity {
+    - cut : boolean
+    - ownEpoch : boolean
+    - isHeard : (member : ParticipantId) => boolean {readOnly}
+    + Connectivity(isHeard : (member : ParticipantId) => boolean)
+    + /disconnected : boolean
+    + hearsNoMember(replica : Replica [0..1]) : boolean
+    + hearsAgain(replica : Replica [0..1]) : boolean
+    + cutOff() : void
+    + becameLeader() : void
+    + reconnect() : void
+  }
+  note bottom of Connectivity
+    Whether this device hears no other member of its
+    session (SC-23, ViewState.disconnected) and, so,
+    whether it started an epoch of its own, which only
+    the merge's outcome ends (SC-23, SC-24): hearsAgain
+    is then false. It asks the mesh runner's isHeard.
+  end note
+  class Wiring <<utility>> {
+    + {static} wire(ports : Ports, offerPrefix : string, hooks : SessionHooks) : Runners
+  }
+  note bottom of Wiring
+    Builds the five runners, the mesh runner first (the
+    first message identifier is drawn first), and gives
+    each its host, which passes on to the session
+    logic's hooks (SessionHooks). Runners: the mesh,
+    handshake, leadership runners, the action pipeline
+    and the message router.
+  end note
+  interface SessionHooks {
+    + replica() : Replica [0..1]
+    + app() : AppAdapter [0..1]
+    + feedbackOn() : boolean
+    + received(link : LinkId, envelope : Envelope) : void
+    + silent(member : ParticipantId) : void
+    + show() : void
+    + tell(code : MessageCode, values : Map<string, string>) : void
+    + keep(replica : Replica, events : DomainEvent[*]) : void
+    + merged(bySnapshot : boolean) : void
+    + mergeAbandoned() : void
+    + refusedInMerge() : void
+    + welcomed(link : LinkId, snapshot : Snapshot) : void
+  }
+  class Runners <<record>> {
+    + mesh : MeshRunner {readOnly}
+    + handshake : HandshakeRunner {readOnly}
+    + pipeline : ActionPipeline {readOnly}
+    + leadership : LeadershipRunner {readOnly}
+    + router : MessageRouter {readOnly}
+  }
+  class ViewInput <<record>> {
+    + record : SavedRecord {readOnly}
+    + replica : Replica [0..1] {readOnly}
+    + disconnected : boolean {readOnly}
+    + messages : StatusMessage[*] {readOnly}
+    + handshake : HandshakeState [0..1] {readOnly}
+    + refusal : number [0..1] {readOnly}
+    + creating : boolean {readOnly}
+  }
+  class ViewProjection <<utility>> {
+    + {static} viewOf(input : ViewInput) : ViewState
+  }
+  note bottom of ViewProjection
+    The screen shown, with no effect, from the saved
+    record (language, feedback), the replica, the
+    connectivity, the status messages, the QR handshake
+    under way, a refusal by a merge and whether the
+    creator chooses its display name (ViewInput).
+  end note
+  class MessageRouter {
+    + MessageRouter(mesh : MeshRunner, handshake : HandshakeRunner, pipeline : ActionPipeline, leadership : LeadershipRunner, host : RouterHost)
+    + route(link : LinkId, envelope : Envelope) : boolean
+  }
+  note top of MessageRouter
+    Gives each message that the mesh runner passes on to the runner
+    that handles it: one arm per message type, which the compiler
+    checks, and named guards (message protocol, Ordering).
+    Before any arm, the device that receives a JoinRequest
+    whose rejoin names another session, on its QR
+    link or as the leader, answers JoinRefused
+    otherSession at once, catching up or merging
+    included, before identify. A member drops a Welcome or a
+    Snapshot whose session is not its own, before any runner
+    sees it. route is false for these two, true otherwise.
+    A JoinRequest tells the mesh runner who is at the other end of
+    its link (identify). A participant that is not the leader
+    answers one from the leader it follows, whose group names
+    that leader in its epoch, with that leader's summary, and
+    its handshake ends (P-SUMMARY-14); it
+    forwards any other to the leader it follows, the envelope's to naming
+    that leader (SC-08), but not one whose group shows that
+    leader in an epoch above its own (to the leadership runner's
+    leaderAbove), nor any while that leadership has ended for its
+    election (ended; P-RESUME-04). On the leader, one without group goes to
+    the action pipeline (admit); one with group, from a returning
+    participant, goes to the leadership runner's joinRequest, which
+    starts the merge (SC-24, SC-25, SC-28). A Welcome goes to the
+    session logic (welcomed). It passes an Entry or an ActionRefused
+    to the action pipeline only from the leader that this device
+    follows, an Entry not sent in an epoch above its own
+    (P-ORDER-08). The leadership runner
+    receives Away (awayOf), Back (backOf), Leave (leaveOf),
+    Heartbeat, EpochStarted, EpochAck, EntriesRequest and,
+    on the leader, GroupSeen;
+    Entries and Snapshot from its source while it catches up; and
+    an Entry from a leader of a newer epoch that this device does
+    not follow yet (newerEntry). From the leader it follows, each
+    entry of an Entries goes to the pipeline's entry, a Heartbeat
+    also to leaderHeartbeat, unless it is above its epoch while
+    the rule of a leader that resumed applies
+    (resumedLeaderApplies), told whether it is above its epoch
+    while this device asks for the merge's EpochStarted again
+    (asksEpochStartedAgain), and a Snapshot to resync. A Snapshot
+    from the kept leader that this device awaits its merge
+    Snapshot from (awaitsMergeFrom) goes to the leadership
+    runner's mergeSnapshot (Replica.adoptAfterMerge). A
+    GroupSummary goes to the leadership runner's groupSummary,
+    with its sender. On the leader,
+    a ResyncRequest goes to the leadership runner's
+    resyncRequest, which answers one of a participant that it
+    merged in; otherwise to the pipeline's. A LinkState's
+    arm does nothing: the mesh runner took it, and it
+    changes the routes only. After the
+    arm, a JoinRequest, Welcome, Entry, Entries, Snapshot,
+    EpochStarted or LinkState starts the handshake runner's
+    reconcile (SC-08).
   end note
   class Creating {
     + app : AppAdapter {readOnly}
@@ -102,11 +228,12 @@ package "session (application service)" {
     + random : Random
   }
 
-  class HandshakeRunner {
-    - newcomer : Newcomer [0..1] {until Welcome}
-    - realAddress : Promise<boolean> [0..1] {until Welcome}
-    - members : ParticipantId [0..8]
+  class HandshakeRunner <<facade>> {
+    - qr : QrHandshake
+    - forwarded : ForwardedHandshakes
+    + /state : HandshakeState [0..1]
     + /newcomerSelf : ParticipantId [0..1]
+    + /awaitsDisplayName : boolean
     + invite() : void
     + joinFromOffer(fragment : string) : void
     + readACode() : void
@@ -119,19 +246,75 @@ package "session (application service)" {
     + linkFailed(link : LinkId, reason : LinkFailure) : void
     + welcomed(link : LinkId) : Newcomer [0..1]
     + admitted(link : LinkId) : void
+    + refused(link : LinkId, max : number) : void
+    + refusedOtherSession(link : LinkId) : void
+    + newcomerRefused(link : LinkId, max : number) : void
     + visible() : void
     + linkClosed(link : LinkId) : void
     + reconcile() : void
     + forget() : void
     + offered(offerer : ParticipantId, arrival : LinkId, data : string) : Promise<void>
     + answered(answerer : ParticipantId, data : string) : void
+    + mergeEnded() : void
+    + forgetUnlinked(among : ParticipantFilter) : void
   }
+  class QrHandshake {
+    - qr : QrHandshakeFlow [0..1]
+    - newcomer : Newcomer [0..1] {until Welcome}
+    - realAddress : Promise<boolean> [0..1] {until Welcome}
+    - lingering : Map<LinkId, TimerId>
+    - screenKeptOn : boolean
+    + frame(frame : Frame) : void
+  }
+  note right of QrHandshake
+    The QR handshake's part of the facade's
+    operations, the same names: from invite to
+    visible, linkOpen and linkClosed for the flow's
+    link (a closed link also ends a refused
+    newcomer's wait); forget ends the lingering
+    links, then the flow. It hears the camera's
+    frames.
+  end note
+  class ForwardedHandshakes {
+    - forwarded : Forwarded[0..7]
+    - members : ParticipantId[0..8]
+    + linkOpen(link : LinkId) : boolean
+    + linkClosed(link : LinkId) : void
+    + reconcile() : void
+    + offered(offerer : ParticipantId, arrival : LinkId, data : string) : Promise<void>
+    + answered(answerer : ParticipantId, data : string) : void
+    + forgetUnlinked(among : ParticipantFilter) : void
+    + forget() : void
+  }
+  note right of ForwardedHandshakes
+    linkOpen: whether the link was one of its
+    handshakes; the facade then passes it to the
+    QR flow. It answers an offer with the
+    newcomer's identifier before Welcome, which
+    QrHandshake gives.
+  end note
+  class VersionCheck <<utility>> {
+    - {static} OWN_VERSIONS : ProtocolVersions
+    + {static} readCode(text : string) : CodeRead [0..1]
+    + {static} compatible(other : ProtocolVersions) : boolean
+    + {static} mustUpdate(other : ProtocolVersions) : HandshakeFailure
+  }
+  note right of VersionCheck
+    This build's versions and the codes read:
+    their versions first, the data in full only
+    when compatible (SC-13). CodeRead: versions,
+    and data when compatible.
+  end note
   note bottom of HandshakeRunner
     Holds the screen on while a code is shown or read
     (DR-06). Counts LINK_OPEN_TIMEOUT with the Clock
     from linkChecking; past it, the link did not open:
+    the runner asks the transport why (whyNotOpen):
+    localNetworkDenied shows explained with that
+    failure (SC-14) in place of the swap; otherwise
     the offer to swap roles (SC-10), the explanation
-    after a role swap (SC-15). A device showing its
+    after a role swap (SC-15). A later linkFailed
+    changes nothing already shown. A device showing its
     answer counts it from showing it: with no check
     received, it keeps the answer and adds the offer
     to swap roles (answerSwapOffered), or after a role
@@ -151,18 +334,66 @@ package "session (application service)" {
     again until either of them comes back, their groups
     are linked again, or that member leaves (Forwarded,
     DR-02).
+    Camera failures: cameraDenied on any device, its
+    Try again where this device's handshake starts
+    again (the newcomer: the join step; a participant:
+    a new invitation, the session kept); cameraMissing
+    on a participant gives SC-16's texts. A camera that
+    fails at a role swap shows that failure and ends
+    this device's handshake; the QR links closed at
+    LINK_OPEN_TIMEOUT, so the other device stays on
+    its swap screen until its person cancels or
+    starts again (accepted, mockups README).
     linkFailed: a denied local network is explained on
     either device (SC-14); otherwise as past
     LINK_OPEN_TIMEOUT, except that a device showing
     its answer keeps waiting.
+    joinFromOffer and readACode alike: a device with
+    a saved session (a replica) answers as a returner,
+    its JoinRequest with rejoin and group; another
+    session refuses it (refusedOtherSession), and its
+    record is replaced only after it leaves (SC-29).
     Sends JoinRequest, with realAddress once the
     throwaway offer that answerAs starts has given
     its result (DR-02), again after JOIN_RETRY until Welcome,
     JoinRefused or GroupSummary.
     answerAs: once it has read the offer. welcomed:
     the handshake ends and gives who joined; admitted:
-    the participant's newcomer was admitted, the
-    handshake ends; visible: takes the screen lock
+    the participant's newcomer was admitted, or its
+    leader read its code (P-SUMMARY-14), the
+    handshake ends; refused, on JoinRefused full: the
+    flow goes to explained with sessionFull and max,
+    the JOIN_RETRY timer stops, the link is closed;
+    busy does not reach the flow (SC-12);
+    refusedOtherSession, on JoinRefused otherSession:
+    the returner's flow goes to explained with
+    otherSession, the JOIN_RETRY timer stops, the
+    link is closed; its Back to the session shows
+    sc-23-disconnected, the session kept;
+    newcomerRefused, on the participant's side, once a
+    JoinRefused full leaves on its QR link, whether
+    this device leads or routes it: the flow ends
+    without closing the link, so that the refusal
+    leaves, the session screen comes back, and a
+    status message newcomerRefusedFull with max
+    (announce, SC-12). The newcomer closes the link
+    (refused); one still open LEAVE_GRACE later is
+    closed by this runner.
+    linkClosed, on the participant's side, on the link
+    that its flow still holds and that had opened (the
+    runner forgets a link before closing it itself, so
+    its own closes end nothing): the newcomer
+    cancelled, closed its page, or the network
+    dropped; the flow ends the same way, with
+    newcomerLinkClosed (a design rule of step 5a,
+    traced by @SC-14's row planned in 5b). linkClosed
+    on the newcomer's QR link before Welcome: the
+    JOIN_RETRY timer stops and the flow goes to
+    explained with linkClosedBeforeJoining (SC-14);
+    its Try again goes back to the home screen's
+    join step, the camera view reading the offer.
+    visible:
+    takes the screen lock
     again. The session logic gives feedbackOn from
     its saved choice (HandshakeHost).
     forget, when this device leaves (SC-29): ends
@@ -174,6 +405,24 @@ package "session (application service)" {
     to every member again; it also ends a QR flow
     under way (cancel), and clears members.
     members: the members at the last reconcile.
+    frame: the camera's frames, through ScanGuidance.
+    A member that comes back (its host's returning
+    gives the summary of its group) answers a read
+    offer at once, under its own name, and sends
+    JoinRequest with rejoin and group, again after
+    JOIN_RETRY until the merge's outcome (mergeEnded);
+    as a kept leader whose merge is under way, it has no
+    summary yet and waits JOIN_RETRY again, that merge's
+    end ending none of its screens (P-KEPTLEADER-08).
+    mergeEnded: the merge reached its outcome; the QR
+    handshake screens end, on the returner as on the
+    participant whose code it read, the link kept as
+    the session's (SC-24). forgetUnlinked: the
+    forwarded handshakes that ended relayed or
+    refused end for good with the members that among
+    keeps, every member by default, so that the pair
+    is offered again (Forwarded). ParticipantFilter:
+    (peer : ParticipantId) => boolean.
   end note
   class Forwarded {
     + handshake : ForwardedHandshake
@@ -194,10 +443,10 @@ package "session (application service)" {
     it the offerer: createOffer, then ForwardedOffer
     through the relays of its route (MeshRunner.sendTo).
     A member marked disconnected waits for its
-    participant-rejoined entry (SC-22, SC-24, slice 5).
+    participant-rejoined entry (SC-22, SC-24).
     A returning device starts none until its merge
     decides: its Snapshot, or, if its branch is kept,
-    the others' participant-rejoined entries (slice 5).
+    the others' participant-rejoined entries.
     timer: LINK_OPEN_TIMEOUT, counted from its offer
     or its answer (SC-09). A link that the transport
     gives after its entry ended closes at once.
@@ -229,7 +478,7 @@ package "session (application service)" {
     participant-rejoined entry for that member ends
     it; this device's own Welcome, or its own Snapshot
     after a merge (not one that answers a
-    ResyncRequest), ends them all (slice 5). An offer
+    ResyncRequest), ends them all. An offer
     from a member whose handshake with this device
     ended relayed or refused replaces that handshake;
     one from a member it has a link or a handshake
@@ -238,8 +487,12 @@ package "session (application service)" {
   end note
   interface HandshakeHost {
     + changed() : void
+    + announce(code : MessageCode, values : Record<string, string>) : void
     + feedbackOn() : boolean
     + replica() : Replica [0..1]
+    + returning() : GroupSummary [0..1]
+    + merging() : boolean
+    + starting() : void
   }
   interface MeshHost {
     + self() : ParticipantId [0..1]
@@ -249,12 +502,20 @@ package "session (application service)" {
     + routeChanged(member : ParticipantId) : void
     + heartbeat() : MessageBody [0..1]
     + silent(member : ParticipantId) : void
+    + refusalSent(link : LinkId, max : number) : void
+  }
+  interface RouterHost {
+    + replica() : Replica [0..1]
+    + welcomed(link : LinkId, snapshot : Snapshot) : void
   }
   interface LeadershipHost {
     + replica() : Replica [0..1]
     + app() : AppAdapter [0..1]
     + keep(replica : Replica, events : DomainEvent[*]) : void
     + hidden() : boolean
+    + merged(bySnapshot : boolean) : void
+    + mergeAbandoned() : void
+    + refusedInMerge() : void
   }
   interface PipelineHost {
     + replica() : Replica [0..1]
@@ -286,12 +547,43 @@ package "session (application service)" {
     once there is a session; catchingUp: this
     device leads an epoch and has not caught up
     yet (the leadership runner's catchingUp).
+    returning: the summary of the group that a
+    member coming back comes from, which its
+    JoinRequest carries (the leadership runner's
+    returning); merging: a merge is under way, so a
+    member that comes back starts no forwarded
+    handshake until it decides (the leadership
+    runner's merging); merged: a merge reached its
+    outcome on this device, by its merge Snapshot
+    (bySnapshot) or its own EpochStarted;
+    mergeAbandoned: this device abandoned a merge
+    whose kept leader vanished: the QR handshake
+    screens end (HandshakeRunner.mergeEnded), with
+    the status message notLinkedAgain, not
+    connectedAgain, and the device stays
+    disconnected (sc-23-disconnected).
+    refusedInMerge: the kept leader's EpochStarted
+    named this device in refused (over the app's
+    maximum, step 4): after its Leave, the session
+    logic forgets the session as leave does and
+    shows the explained screen with the failure
+    fullAfterMerge and max, its own app's maximum,
+    whether or not a QR handshake was under way.
+    No QR flow holds that screen, leave having ended
+    any: the session logic shows it itself, from
+    refusal, its ViewState on screen explained with a
+    HandshakeView of side newcomer, rolesSwapped
+    false, failure fullAfterMerge and max, until
+    cancelHandshake clears refusal (home screen).
     keep: the replica that a command
     gave becomes this device's and is saved. Of its
     domain events, those that the screens show are
     told there as status messages: participant
-    joined, is disconnected, is back or left, actions
-    discarded (a newcomer's joining also ends the QR
+    joined, is disconnected, is back or left (its own
+    disconnection and return tell nothing: connectedAgain
+    says it, SC-23, SC-24), actions
+    discarded after a merge (actionsDiscarded) or lost
+    after a resync (actionsLost) (a newcomer's joining also ends the QR
     handshake that brought it). An action numbered
     shows only as the new app state; a leader change
     or a refused action is not shown (SC-18, SC-19).
@@ -308,8 +600,11 @@ package "session (application service)" {
     + guidance : GuidanceMessage [0..1]
     + offer : ConnectionData [0..1]
     + checking : boolean
+    + opened : boolean [0..1]
+    + rejoinWaits : boolean [0..1]
     + timer : TimerId [0..1]
     + failure : HandshakeFailure [0..1]
+    + max : number [0..1] {1 to MAX_PARTICIPANTS; present iff failure = sessionFull}
   }
   note bottom of QrHandshakeFlow
     One device's view of the QR handshake that
@@ -321,7 +616,9 @@ package "session (application service)" {
     guidance: the camera view's; offer: the
     newcomer's, until it chooses its display
     name; failure: what the explained screen
-    tells (SC-14 to SC-16, slice 5).
+    tells (SC-12 to SC-16); max: the
+    app's maximum that JoinRefused carries, with
+    sessionFull (SC-12).
   end note
   class Newcomer <<value object>> {
     + self : ParticipantId
@@ -340,7 +637,15 @@ package "session (application service)" {
     read at once; a tone at most every 0.5 s
     while a code is in view, a tone and a
     vibration when it is read, unless switched
-    off (DR-05).
+    off (DR-05). The handshake
+    runner passes a code that the handshake
+    ignores as a frame with no code (DR-04).
+    codeInViewMoveCloser after CODE_NOT_READ_HINT
+    (6 s) of frames with a code in view but not
+    read, counted from the first; reset by a code
+    read, a scan restart, or no code in view for one
+    GUIDANCE_INTERVAL (2 s), so that a flickering
+    detection still gets it; no failure screen.
   end note
 
   class MeshRunner {
@@ -360,21 +665,40 @@ package "session (application service)" {
     + linkedWith(peer : ParticipantId) : boolean
     + reaches(to : ParticipantId) : boolean
     + isHeard(member : ParticipantId) : boolean
+    + heardRecently(participant : ParticipantId) : boolean
     + isAway(member : ParticipantId) : boolean
     + tellLinks() : void
     + closeLinks() : void
-    + linkChecking(link : LinkId) : void
     + linkOpen(link : LinkId) : void
     + message(link : LinkId, bytes : Uint8Array) : void
     + linkClosed(link : LinkId) : void
-    + linkFailed(link : LinkId, reason : LinkFailure) : void
+    + resumed(members : ParticipantId[1..8]) : void
   }
   note bottom of MeshRunner
     Heartbeats every HEARTBEAT_INTERVAL, with what its
     host's heartbeat gives; silence after SILENCE_TIMEOUT,
-    told to its host's silent; a member marked away is
+    told to its host's silent, after forgetting the links
+    that member told (its LinkState taken as listing none,
+    routeChanged following) until its next LinkState, so
+    that the relays pass its messages to everyone (Relays);
+    a member marked away is
     silent only once no route reaches it (DR-07); LinkState,
     routes and relays; message identifiers against copies.
+    nextId: drawn at random from 1 to 2^30 (Random port)
+    when the runner is made, at each page load, so that a
+    reload repeats no identifier that receivers keep
+    (SC-25). A link to a member not away is quiet when a
+    timer of its own, started at its lastArrival, the
+    peer's becoming a member or its Back, runs
+    LINK_SILENCE out, until a message arrives on it: left
+    out of LinkState (tellLinks when one becomes quiet or
+    carries again; a link that carries again is a link
+    change, as a new link: its peer, whose LinkState on
+    that link names this device again after one that did
+    not, tells its links too, so both ends send them,
+    and routeChanged follows) and of this device's own routes, kept
+    open, still used by broadcast, and still a link for
+    the forwarded handshakes (no offer).
     Message: a MessageType with its MessageBody
     (class-design-protocol). send: on one link; sendTo:
     through the relays of the route to the participant;
@@ -394,6 +718,12 @@ package "session (application service)" {
     known, a forwarded handshake ended relayed).
     linkClosed: forgets the link; the session logic
     passes the transport's linkClosed to both runners.
+    A JoinRefused full that it sends or forwards is
+    told to its host (refusalSent), which the session
+    logic passes to HandshakeRunner.newcomerRefused,
+    only when a link carries it (a forward with no
+    route tells nothing); busy is not told; a relay's
+    flow, on another link, ignores it.
     closeLinks, LEAVE_GRACE after this device leaves:
     closes each open link (Transport.close), each
     coming back as linkClosed, which forgets it; then
@@ -405,9 +735,16 @@ package "session (application service)" {
     droppedMessages stay (SC-29).
     reaches: a route reaches the participant, through
     relays included (Mesh.routeTo), so it is connected
-    (SC-22). isHeard: the member's lastHeard is
+    (SC-22). heardRecently: lastHeard is within
+    SILENCE_TIMEOUT, never when nothing was heard
+    (P-PAIR-10). isHeard: the member's lastHeard is
     within SILENCE_TIMEOUT of the Clock's now(), or
-    it became a member since; a member away is
+    it became a member since; the members of a
+    session resumed from the record (resumed, which
+    passes over this device) are not heard
+    until a message arrives from them, so the
+    resumed leader numbers their disconnection at
+    once; a member away is
     silent only once no route reaches it; this
     device always hears itself. isAway: it sent
     Away, and not Back since. The election ranks
@@ -417,27 +754,23 @@ package "session (application service)" {
   class Link {
     + link : LinkId {readOnly}
     + peer : ParticipantId [0..1]
+    + lastArrival : number
   }
   note bottom of Link
     An open link of this device, kept
     by the mesh runner; peer: the
     participant at its other end,
-    once known (identify).
+    once known (identify);
+    lastArrival: when a message
+    last arrived on it (Clock).
   end note
 
-  class LeadershipRunner {
-    - role : Role
-    - timer : TimerId [0..1]
-    - acks : Map<ParticipantId, LogPoint>
-    - skipped : ParticipantId[0..7]
-    - gone : ParticipantId[0..7]
-    - named : ParticipantId[0..8]
-    - givenUp : ParticipantId[0..7]
-    - leaving : ParticipantId[0..7]
-    - knownEpoch : Epoch
-    - source : ParticipantId [0..1]
-    - heldEpoch : Envelope [0..1]
-    - heldEntries : Envelope[*] {ordered}
+  class LeadershipRunner <<facade>> {
+    - election : Election
+    - catchUp : CatchUp
+    - meeting : GroupMeeting
+    - merges : MergeCoordinator
+    - kept : KeptBranch
     + catchingUp() : boolean
     + silenceOf(member : ParticipantId) : void
     + awayOf(member : ParticipantId) : void
@@ -447,120 +780,148 @@ package "session (application service)" {
     + heartbeat(sender : ParticipantId, body : MessageBody, e : Epoch) : void
     + epochStarted(sender : ParticipantId, body : MessageBody, e : Epoch) : void
     + newerEntry(sender : ParticipantId, body : MessageBody, e : Epoch) : void
-    + epochAck(sender : ParticipantId, body : MessageBody) : void
+    + epochAck(sender : ParticipantId, body : MessageBody, e : Epoch) : void
     + entriesRequest(sender : ParticipantId, body : MessageBody) : void
     + entries(sender : ParticipantId, body : MessageBody, e : Epoch) : void
     + snapshot(sender : ParticipantId, body : MessageBody, e : Epoch) : void
     + routeChanged(member : ParticipantId) : void
-    + groupSummary(body : MessageBody) : void
+    + groupSummary(sender : ParticipantId, summary : GroupSummary) : void
+    + groupSeen(sender : ParticipantId, body : MessageBody) : void
     + joinRequest(link : LinkId, body : MessageBody) : void
+    + returning() : GroupSummary [0..1]
+    + newHandshake() : void
+    + merging() : boolean
+    + leaderAbove(leader : ParticipantId, e : Epoch) : void
+    + ended(member : ParticipantId) : boolean
+    + resumedLeaderApplies() : boolean
+    + asksEpochStartedAgain() : boolean
+    + awaitsMergeFrom(sender : ParticipantId) : boolean
+    + mergeSnapshot(sender : ParticipantId, body : MessageBody, e : Epoch) : void
+    + resyncRequest(sender : ParticipantId, e : Epoch) : boolean
+    + partnerShown() : ParticipantId [0..1]
+    + resume() : void
     + forget() : void
   }
   note bottom of LeadershipRunner
-    Elections, epochs and catching up (message
-    protocol, Epochs and leaders, Catching up).
-    silenceOf, awayOf and leaveOf: if the member
-    is the leader it follows, its election starts.
-    It follows heldEpoch if its sender is heard,
-    then passes heldEntries to the pipeline's
-    entry. If not, with its page hidden (its
-    host's hidden), it ranks nobody and waits;
-    otherwise it ranks the members heard and not
-    away (MeshRunner.isHeard, isAway), itself
-    included, without those skipped or leaving.
-    First in rank: Session.startEpoch above
-    knownEpoch, then EpochStarted naming every
-    member heard, itself and away ones included,
-    without those skipped or leaving; it waits
-    ELECTION_WAIT at most for their EpochAck
-    (catchingUp from then on). Not first
-    (candidate): it waits ELECTION_WAIT for the
-    EpochStarted of the first in rank, then adds
-    it to skipped and ranks again. backOf and
-    heartbeat: the leader it follows, heard again
-    and not away, ends an election under way; it
-    keeps following it. heartbeat: a Heartbeat
-    from the leader it follows that names another
-    leader, in a newer epoch, starts its election
-    as if that leader were gone, heldEpoch first
-    (DR-07). visible: its election starts,
-    heldEpoch first, if the leader it follows is
-    still silent, away or leaving. Hidden, it
-    follows at once heldEpoch if its sender is
-    heard, and any EpochStarted that names it.
-    epochStarted: Session.follow if the epoch
-    rules let it (named, and its leader silent,
-    away, leaving or the sender, or its own page
-    hidden), then EpochAck and the pipeline's
-    leaderChanged. Named while its leader is heard
-    and not away, it is kept as heldEpoch: the
-    highest epoch, then the sender with the higher
-    seniority; newerEntry keeps that sender's
-    entries in heldEntries meanwhile. If that
-    leader is still heard SILENCE_TIMEOUT after it
-    arrived, two groups meet; a Heartbeat whose
-    leader is heldEpoch's sender, in its epoch,
-    does not make them meet, whoever sends it
-    (heartbeat; merges in slice 5). epochAck: once
-    every member named has acknowledged, or after
-    ELECTION_WAIT, its source is the member still
-    heard with the longest log acknowledged, if
-    after its own. It sends the source
-    EntriesRequest with its last entry, again when
-    routeChanged names the source. entries applies
-    a page (Session.applyEntry), sends each entry
-    as Entry to everyone and asks for the next
-    one; snapshot adopts the source's Snapshot
-    (Replica.adoptAfterResync, slice 5). With no
-    answer within ENTRIES_WAIT, it takes the next
-    source, or goes on with its own log when none
-    is left; then leaderChanged. entriesRequest:
-    as a source, it answers with Entries after the
-    new leader's last entry when Session.holds it
-    (Session.entriesAfter), otherwise with
-    Snapshot (slice 5; until then, no answer).
-    gone: leaders that a Heartbeat showed
-    following a newer one, not ranked in this
-    election; named: the members its EpochStarted
-    named, whose EpochAck it waits for; givenUp:
-    the sources given up in this catching up.
-    timer: ELECTION_WAIT, or ENTRIES_WAIT while it
-    fetches entries. leaveOf: the member is kept in
-    leaving, never ranked nor named; if it is the
-    leader it follows, its election starts at once;
-    on the leader, Session.remove at once, or for
-    every member of leaving once caught up, each
-    participant-left entry sent to everyone (SC-29).
-    forget, when this device leaves (SC-29): back to
-    follower, its timer cancelled, so that no
-    ELECTION_WAIT or ENTRIES_WAIT fires afterwards;
-    skipped, gone, leaving, named, acks, givenUp,
-    source, heldEpoch and heldEntries dropped, and
-    knownEpoch back to the first epoch. Merges:
-    groupSummary and joinRequest (slice 5).
+    Elections, epochs, catching up and merges, behind
+    one facade over five parts (class-design-leadership):
+    an operation that concerns one part goes to it;
+    heartbeat, epochStarted, silenceOf and forget call
+    several parts in one written order.
   end note
-  enum Role {
-    leader
-    follower
-    candidate
-    catchingUp
-    merging
-  }
+  note as ElectionAndCatchUp
+    Election and CatchUp, one line or two per operation;
+    the rules are in the message protocol (Epochs and
+    leaders, Catching up), cited by their IDs.
+    resume: leads its group of one, an epoch above the
+    saved one, before anything else (P-SUMMARY-07).
+    silenceOf, awayOf, leaveOf: the leader it follows
+    unable to lead, its election starts (P-ELECT-01); a
+    merge's keptLeader silent, the merge is abandoned
+    first (P-VANISH-01). leaveOf also keeps the member in
+    leaving; the leader numbers participant-left (SC-29).
+    backOf, visible: an election ends, or starts if its
+    leader still cannot lead (P-ELECT-03, P-ELECT-05).
+    heartbeat: the sender heard, its Beat kept; an
+    election ended or started by what the leader it
+    follows shows (P-ELECT-03, P-ELECT-04); a member
+    listed disconnected readmitted (Session.readmit,
+    P-NEVERLEFT-02); a leader shown in a higher epoch
+    (A leader that resumed); its kept leader naming
+    another leader, the merge abandoned (P-VANISH-10).
+    epochStarted, newerEntry: Session.follow when the
+    epoch rules let it, then EpochAck; otherwise kept as
+    heldEpoch with heldEntries, 16 at most (P-FOLLOW-01
+    to P-FOLLOW-04).
+    epochAck, entriesRequest, entries, snapshot,
+    routeChanged: the catching up, page by page from the
+    source with the longest log acknowledged, within
+    ELECTION_WAIT and ENTRIES_WAIT (Catching up, K4).
+    forget: back to follower, its timers cancelled and
+    its fields dropped, when this device leaves (SC-29).
+    partnerShown: the partner that its Heartbeat names
+    in merging. merge, mergeStarted: see MergeRules.
+  end note
+  note as MergeRules
+    GroupMeeting, MergeCoordinator and KeptBranch, one
+    line or two per operation; the rules are in the
+    message protocol (Linking groups again, by step).
+    heartbeat, epochStarted, groupSummary: two groups
+    meet; a leader starts step 1 under the rule of pairs,
+    a follower sends GroupSeen (seen, again each
+    SILENCE_TIMEOUT) and keeps the other summaries in
+    summariesAside, the latest per leader (Two groups
+    meet, Pairs); from a sender that is no member, a
+    leader starts on a summary naming it only when a
+    member's Heartbeat names that sender (P-PAIR-12),
+    a follower keeps aside one naming its own leader
+    and sends no GroupSeen on it (P-MEET-07).
+    groupSeen: step 1 on the leader as if it heard that
+    leader, or dropped (P-SUMMARY-11).
+    joinRequest: a returner's request starts a merge;
+    kept in rejoinsAside while catching up, refused busy
+    during another merge, a repeat answered again from
+    mergedIn (step 1, step 4).
+    returning: the summary of its group, its view, or the
+    same one again; none while it keeps its branch
+    (P-KEPTLEADER-08), or decided against its own group
+    or in both summaries (P-SUMMARY-16); any other merge
+    it replaces
+    (P-SUMMARY-15). newHandshake: abandons a merge decided
+    against its own group, untold (P-NEWQR-01).
+    groupSummary: kept, the latest per leader; a pair
+    decides (Branches.decide, D-15) into a MergePhase.
+    keepBranch, catchUpFirst, finishKeep: the kept
+    leader's epoch and EpochStarted (mergeStarted), its
+    catching up from its own group first (Keeping), then
+    the merge's entries, Snapshots and records (MergedIn);
+    dropKeep when it follows another EpochStarted while it
+    catches up: the merge abandoned untold (P-KEPTLEADER-07).
+    mergeSnapshot: the first Snapshot of keptLeader above
+    both epochs, adopted (Replica.adoptAfterMerge).
+    resyncRequest: a record's merge Snapshot again, or
+    the merge's EpochStarted again to a member it names.
+    abandon(told): the decision forgotten, its own log
+    kept; told when keptLeader vanished (vanished: its
+    silence, its Heartbeat naming another leader not
+    below its summary's epoch, P-VANISH-10, or no
+    decision shown at JOIN_RETRY + HEARTBEAT_INTERVAL,
+    P-VANISH-11), not at a new QR handshake.
+    stopsFollowing: a follower's part ends, untold
+    (P-KEPTFOLLOWER-02).
+    Timers of a merge: SILENCE_TIMEOUT for an undecided
+    one without evidence of its partner (P-SUMMARY-08);
+    JOIN_RETRY, a ResyncRequest again (P-KEPTLEADER-05),
+    the first only once keptLeader showed its decision,
+    else HEARTBEAT_INTERVAL more, then vanished
+    (P-VANISH-11).
+  end note
+  LeadershipRunner .. ElectionAndCatchUp
+  LeadershipRunner .. MergeRules
   class ActionPipeline {
     - keptAside : Envelope[*] {ordered}
     - lastRefusals : Map<ParticipantId, MessageBody>
     - afterGap : Envelope[*] {ordered}
+    - refusedPaused : boolean
+    - resyncing : boolean
+    - diverged : boolean
+    - mergeWait : boolean
+    - leaderLast : ParticipantId × number [0..1]
     + propose(payload : AppJson) : void
     + proposal(sender : ParticipantId, body : MessageBody) : void
     + admit(link : LinkId, body : MessageBody) : void
     + entry(body : MessageBody, e : Epoch) : void
+    + entries(body : MessageBody, e : Epoch) : void
     + refused(body : MessageBody, e : Epoch) : void
-    + leaderHeartbeat(body : MessageBody) : void
-    + resyncRequest(sender : ParticipantId, body : MessageBody) : void
+    + leaderHeartbeat(body : MessageBody, asksEpochStarted : boolean) : void
+    + resyncRequest(sender : ParticipantId, body : MessageBody, e : Epoch) : void
     + resync(body : MessageBody, e : Epoch) : void
     + leaderChanged() : void
     + forget() : void
     + routeChanged(member : ParticipantId) : void
+    + awaitMerge() : void
+    + merged() : void
+    + mergeAbandoned() : void
   }
   note bottom of ActionPipeline
     Admission and the leader's order; each command's
@@ -578,8 +939,13 @@ package "session (application service)" {
     order (Replica.propose, DR-03); none is dropped.
     Only the first, pending, is under way: the
     leader numbers its own at once (kept aside while
-    it catches up), another participant sends
-    ProposeAction to the leader.
+    it catches up; kept pending while the app is
+    paused, until the group has its minimum again or
+    a merge's Snapshot), another
+    participant sends ProposeAction to the leader;
+    refused with paused, it keeps its pending one and
+    sends it again once an entry or a Snapshot shows
+    the app no longer paused (DR-17).
     Once the pending one is numbered (its counter at
     most this device's lastCounter in the session
     recorded, by an entry or a Snapshot) or refused,
@@ -590,8 +956,11 @@ package "session (application service)" {
     answers ActionRefused (SC-17, SC-18); a repeat is
     dropped (DR-03). lastRefusals: per proposer, the
     last counter refused and its reason, in memory on
-    the leader only; a repeat of it gets the same
-    ActionRefused without being validated again.
+    the leader only, for a refusal with rules: one with
+    paused is not kept, so that the proposal sent again
+    once the app runs is validated then (DR-17); a repeat
+    of a kept one gets the same ActionRefused without
+    being validated again.
     keptAside: while catchingUp, the leader keeps
     aside the ProposeAction and JoinRequest that
     reach it, resends included, and its own
@@ -601,9 +970,10 @@ package "session (application service)" {
     the envelope's epoch, goes to the domain as the
     sender's epoch, which drops older epochs from
     SC-20 (slice 4, the failover step). entry is
-    applied (applyEntry). refused: the replica
-    forgets its pending proposal if counter names it
-    (Replica.refused), then proposes the next; no
+    applied (applyEntry). refused: with rules, the
+    replica forgets its pending proposal if counter
+    names it (Replica.refused), then proposes the
+    next; with paused, it keeps it; no
     participant applies the refused action, and the
     app is not told (SC-18).
     leaderChanged: the leadership runner calls it
@@ -623,34 +993,62 @@ package "session (application service)" {
     answers a repeat of a refused one from
     lastRefusals. No retry timer: a link that stays
     open loses nothing (DR-03).
-    Slice 5 repairs a follower's log (message
-    protocol, Ordering, duplicates and loss); until
-    then entry drops an entry after a gap or one
-    already applied with another entry epoch.
+    It repairs a follower's log (message protocol,
+    Ordering, duplicates and loss).
     afterGap: the entries of its leader that come
     after a gap, kept aside in order. The gap, an
     entry already applied with another entry epoch,
     or a Heartbeat of its leader that shows either,
     or a last entry before its own (leaderHeartbeat),
+    or, whatever its last entry, an epoch above its own
+    while it asks for the merge's EpochStarted again,
     sends the leader ResyncRequest with its last
-    entry, one at a time: again after Entries that
-    leave it behind or, with no answer, on the
-    next such Heartbeat.
-    resyncRequest: the leader answers with Entries,
-    the next page (Session.entriesAfter), when
+    entry, one at a time (resyncing): again after
+    Entries that leave it behind or, with no answer,
+    on the next such Heartbeat. diverged: its log
+    diverged from its leader's, every later entry
+    kept aside until the Snapshot, or until Entries,
+    which clear it. refusedPaused: its pending
+    proposal was refused with paused (DR-17).
+    resyncRequest: a request sent from an epoch
+    below the leader's gets nothing (P-RESUME-04);
+    otherwise the leader answers with Entries,
+    the next page (Session.entriesAfter, with
+    Codec.fitsInMessage), when
     Session.holds the participant's last entry,
-    otherwise with Snapshot. entry also takes each
+    otherwise with Snapshot. entries applies each
     entry of Entries from its leader, then the
     entries kept aside that follow. resync: a
-    Snapshot from its leader replaces its replica
+    Snapshot from its leader whose last entry its
+    log holds is dropped when every entry after it
+    there was numbered in the sender's own entry
+    epoch (a late answer); otherwise, a former
+    leader having numbered some, it cuts the log
+    back. An adopted one replaces its replica
     (Replica.adoptAfterResync, at the fork point
     that Branches.forkPoint finds in the two epoch
-    histories): actionsDiscarded if the entries it
+    histories): actionsLost if the entries it
     replaces hold an own action, and its kept
-    proposals follow the snapshot (DR-03); then the
-    entries kept aside that follow it are applied.
+    proposals follow the snapshot (DR-03); a pending
+    one still kept goes again to its leader, same
+    counter, since messages were lost, perhaps it, and
+    the repeat check makes it safe; then the entries
+    kept aside that follow it are applied.
+    awaitMerge: a merge kept the other group's
+    branch (mergeWait): the kept leader's entries are
+    kept aside, Entries dropped, and no
+    ResyncRequest or proposal sent, until its merge
+    Snapshot (step 4). merged: that Snapshot was
+    adopted; the entries kept aside that follow it
+    are applied, a gap left resynced, and its pending
+    proposal, if kept, goes to the kept leader
+    (step 5, DR-03). mergeAbandoned: the merge was
+    abandoned, its kept leader silent: mergeWait
+    cleared, and the kept leader's entries kept
+    aside dropped (step 4).
     forget, when this device leaves (SC-29): drops
-    keptAside, lastRefusals and afterGap, so that a
+    keptAside, lastRefusals and afterGap, and clears
+    its flags, so that a
     session joined next keeps no proposal, refusal or
     entry of the one left; the replica's own kept
     proposals go with the record (SessionLogic.leave).
@@ -671,6 +1069,7 @@ package "session (application service)" {
     + scanGuidance : GuidanceMessage [0..1]
     + code : string [0..1]
     + paused : boolean
+    + disconnected : boolean
     + cameraPreview : PreviewHandle [0..1]
     + language : Language [0..1]
     + feedback : boolean
@@ -682,16 +1081,66 @@ package "session (application service)" {
     the answer or a refusal code (SC-06, SC-07, SC-13).
     language absent: the browser's (SC-32).
     feedback: sound and vibration on (DR-05).
+    disconnected: this device is a member, the
+    session has another member, and it hears none of
+    them (MeshRunner.isHeard): none heard within
+    SILENCE_TIMEOUT, or since this page load, so that a
+    device resumed after a reload starts disconnected
+    (SC-25). The session screen is then
+    sc-23-disconnected, whatever paused says (SC-23).
+    The screen draws its status from this field,
+    announced when it becomes true; messages show
+    below it. A device cannot tell which side lost
+    the network: participants give its own with no
+    status and every other disconnected, from the
+    replica, saved one included; the app's view gets
+    the replica's app state and participants.
+    proposeAction keeps no action meanwhile and tells
+    pausedUntilConnected, each with a new message id.
+    The participantDisconnected events of its own
+    group of one's entries tell nothing: the list is
+    enough, and no text names the side that lost the
+    network; nor does its own participant's: a
+    device is never told its own disconnection, which
+    its leader numbered while its page was hidden,
+    for example. A device that started no epoch of
+    its own meanwhile (a leader, or a hidden page)
+    ends the state once it hears its leader again
+    and another member: for a leader, which hears
+    itself, another member. One that started an
+    epoch of its own ends it only at the merge's
+    outcome, its merge Snapshot or its own
+    EpochStarted when its branch is kept, which also
+    ends a returner's QR handshake screens. Either
+    way with the status connectedAgain (SC-24); or
+    when it leads a group in which it hears another
+    member, a newcomer admitted, whose
+    participantJoined status is told instead.
   end note
   class HandshakeView <<value object>> {
     + side : HandshakeSide
     + rolesSwapped : boolean
+    + failure : HandshakeFailure [0..1]
+    + max : number [0..1] {1 to MAX_PARTICIPANTS; present iff failure = sessionFull or fullAfterMerge}
   }
   note right of HandshakeView
     Present during a QR handshake, for the
     texts of its screens (SC-10, SC-11).
     side: the participant shows the first
-    code; the newcomer joins.
+    code; the newcomer joins. failure, on the
+    explained screen, chosen by side and failure:
+    sessionFull with max, "max of max
+    participants" (sc-12-refused-newcomer);
+    fullAfterMerge with max, either side, on
+    sc-14-handshake-failure's layout (mockups,
+    Failure texts), also with no handshake under
+    way: refusedInMerge;
+    ownMustUpdate or otherMustUpdate, which name
+    this device or the other as the one to
+    update: the newcomer's, with ViewState.code
+    holding the refusal code
+    (sc-13-versions-newcomer), or the
+    participant's (sc-13-versions-participant).
   end note
   enum HandshakeSide {
     participant
@@ -728,11 +1177,25 @@ package "session (application service)" {
   note bottom of MessageCode
     One code for each status message and
     next action of the mockups; the shell's
-    catalogs give its text (SC-34, SC-37).
+    catalogs give its text (SC-34, SC-37), a
+    count in a plural form (newcomerRefusedFull,
+    SC-12): max as decimal text in values, which
+    the shell's catalog call converts to a number
+    for the plural form. pausedUntilConnected
+    and connectedAgain: an action tried while
+    disconnected, and the end of it (SC-23);
+    participantBack: values.name is back (SC-24).
+    notLinkedAgain: a merge that this device
+    abandoned, its kept leader gone (SC-24).
+    actionsLost: a resync's Snapshot replaced
+    actions of this device's own; a text of
+    its own, not sc-28's, dismissible as
+    actionsDiscarded is (DR-03).
   end note
   enum GuidanceMessage {
     noCodeInView
     codeInViewHoldStill
+    codeInViewMoveCloser
     codeRead
   }
 }
@@ -747,15 +1210,34 @@ SessionLogic --> "1" Ports
 SessionLogic "1" *-- "0..1" Creating : creating >
 SessionLogic --> "0..1" Replica : replica
 SessionLogic "1" *-- "1" HandshakeRunner
-HandshakeRunner "1" *-- "0..1" QrHandshakeFlow : qr
+SessionLogic "1" *-- "1" MessageRouter
+MessageRouter --> "1" RouterHost : host
+HandshakeRunner "1" *-- "1" QrHandshake
+HandshakeRunner "1" *-- "1" ForwardedHandshakes
+QrHandshake "1" *-- "0..1" QrHandshakeFlow : qr >
+QrHandshake ..> VersionCheck
+ForwardedHandshakes ..> VersionCheck
 SessionLogic "1" *-- "1" MeshRunner
 SessionLogic "1" *-- "1" LeadershipRunner
 SessionLogic "1" *-- "1" ActionPipeline
+SessionLogic "1" *-- "1" Connectivity
+SessionLogic ..> Wiring : wire
+SessionLogic ..> ViewProjection : viewOf
+SessionLogic ..> SessionHooks : gives one to wire
+Wiring ..> SessionHooks
+Wiring ..> Runners : creates
+Wiring ..> MeshRunner : <<create>>
+Wiring ..> HandshakeRunner : <<create>>
+Wiring ..> ActionPipeline : <<create>>
+Wiring ..> LeadershipRunner : <<create>>
+Wiring ..> MessageRouter : <<create>>
+ViewProjection ..> ViewInput
 SessionLogic "1" *-- "0..1" AppAdapter
-HandshakeRunner "1" *-- "1" ScanGuidance
+QrHandshake "1" *-- "1" ScanGuidance
 MeshRunner "1" *-- "0..7" Link : links >
-HandshakeRunner "1" *-- "0..7" Forwarded : forwarded >
-HandshakeRunner --> "1" HandshakeHost : host
+ForwardedHandshakes "1" *-- "0..7" Forwarded : forwarded >
+QrHandshake --> "1" HandshakeHost : host (all but merging)
+ForwardedHandshakes --> "1" HandshakeHost : host (replica, merging)
 MeshRunner --> "1" MeshHost : host
 ActionPipeline --> "1" PipelineHost : host
 LeadershipRunner --> "1" LeadershipHost : host

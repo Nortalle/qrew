@@ -126,6 +126,17 @@ Files, for each scope:
 - Versioning: how two devices tell that their versions are compatible
   (SC-13), and how a later version adds a message.
 - Privacy: what leaves the device, and to whom.
+- Each normative rule outside the tables is a paragraph of its own with a
+  stable ID, `P-<TOPIC>-<nn>`, under the heading of its topic; a rule
+  stands alone (no sentence that opens on "It" or "Otherwise" of another
+  rule), is written once, and other places cite its ID. No topic code is a
+  prefix or a one-letter variant of another. An ID is never renumbered or
+  reused: a removed rule keeps its ID marked "Removed.", with the ID that
+  replaces it; a rule whose meaning changes takes a new ID; a split keeps
+  the ID on one part. `scripts/check-traceability.mjs` checks that IDs are
+  unique and that every cited ID is defined. The ordering table cites rule
+  IDs rather than repeating them, and the reasons for a rule go to "Choices
+  and the options not taken".
 
 ## Reviewer checklist
 
@@ -135,7 +146,7 @@ repository files their confirmations refer to. Check sources on the web or with
 (`npm run docs:diagrams`, or `bash scripts/diagrams.sh render`), look at each
 SVG, and read the scenarios, the framing, the analysis and the mockups they
 draw on. Answer each item pass, fail or n/a, per ADR or per document when
-relevant; items A1 to A9 apply to architecture documents only.
+relevant; items A1 to A10 apply to architecture documents only.
 
 ### Blocking
 
@@ -200,3 +211,8 @@ Minor:
     naming the step that settles it.
 22. A9 The `' Traces:` comment of each component diagram lists the scenarios
     whose responsibilities it allocates, and the README agrees.
+23. A10 Every rule of the message protocol outside the tables has a unique
+    ID and stands alone; every cited ID exists; compared with the previous
+    version, no ID changed its meaning, moved to another rule or was reused
+    (a removed rule is marked "Removed."); no rule is stated twice in
+    different words.

@@ -1,37 +1,34 @@
 import {
   ELECTION_WAIT,
   ENTRIES_WAIT,
+  HEARTBEAT_INTERVAL,
   LEAVE_GRACE,
   LINK_OPEN_TIMEOUT,
   SILENCE_TIMEOUT,
 } from '@qrew/core';
-import { FakeWorld } from '@qrew/core/testing';
+import {
+  appliedActions,
+  comeBackLinked,
+  cutOff,
+  epochOf,
+  FakeWorld,
+  joinThrough,
+  NAMES,
+} from '@qrew/core/testing';
 import type { Json } from '@qrew/sdk';
 import { describe, expect, it, vi } from 'vitest';
-import { type Device, device, join, typesReceived } from './devices.ts';
-
-const NAMES = ['Ana', 'Ben', 'Chloe', 'Dan', 'Eve', 'Fay', 'Gus', 'Hugo'];
+import { type Device, device, shownIdOf, testAppSession, typesReceived } from './devices.ts';
 
 /**
- * The first of the names creates a session of the test app, and the others
- * join it in that order, each through a QR handshake with the first.
+ * The test app's session of the first count names (testAppSession), which
+ * every member lists in that order.
  */
 async function joinedInThatOrder(
   world: FakeWorld,
   count: number,
   refused: readonly Json[] = [],
 ): Promise<Device[]> {
-  const devices = NAMES.slice(0, count).map((name, at) =>
-    device(world, name, at + 1, 1, 8, false, refused),
-  );
-  const [leader, ...newcomers] = devices;
-  if (leader === undefined) throw new Error('expected a device');
-  leader.logic.createSession('test-app');
-  leader.logic.setDisplayName(NAMES[0] ?? '');
-  await world.settle();
-  for (const [at, newcomer] of newcomers.entries()) {
-    await join(world, leader, newcomer, NAMES[at + 1] ?? '');
-  }
+  const devices = await testAppSession(world, count, 1, 8, refused);
   for (const member of devices) {
     expect(member.shown().participants.map(({ displayName }) => displayName)).toEqual(
       NAMES.slice(0, count),
@@ -45,7 +42,7 @@ function leads(leader: Device, devices: readonly Device[]): boolean {
   const self = leader.logic.replica?.self;
   return (
     self !== undefined &&
-    devices.every((member) => member.logic.replica?.session.leader.compare(self) === 0)
+    devices.every((member) => member.logic.replica?.session.leader.equals(self) === true)
   );
 }
 
@@ -54,14 +51,6 @@ function numberedActions(member: Device): { readonly n: number; readonly payload
   return (member.logic.replica?.session.log ?? []).flatMap((entry) =>
     entry.kind === 'action' ? [{ n: entry.n, payload: entry.action.payload }] : [],
   );
-}
-
-/** The actions of the app state that the device shows. */
-function appliedActions(member: Device): unknown {
-  const state = member.shown().appState;
-  return typeof state === 'object' && state !== null
-    ? Object.entries(state).find(([key]) => key === 'actions')?.[1]
-    : undefined;
 }
 
 /**
@@ -79,13 +68,6 @@ function onArrival(
     message(link, bytes);
   });
 }
-
-/** The device's participant identifier, as the envelopes carry it. */
-const idOf = (member: Device) =>
-  member.shown().participants.find(({ isLocal }) => isLocal)?.id ?? '';
-
-/** The epoch that the device's replica is in. */
-const epochOf = (member: Device) => member.logic.replica?.session.epoch.number;
 
 /** The open links of each named device, and whether any of them shows a code or runs its camera. */
 function handshakes(world: FakeWorld, devices: readonly Device[]) {
@@ -250,7 +232,7 @@ describe("The leader's order", () => {
     world.network.holdInChecks('Ana');
     world.network.holdInChecks('Ben');
     const dan = device(world, 'Dan', 4);
-    await join(world, chloe, dan, 'Dan');
+    await joinThrough(chloe, dan, 'Dan');
     expect(world.network.openLinks('Dan')).toHaveLength(1);
     // Chloe's first link, with Ana, closes: Dan's only route to Ana went through it,
     // and Ben has told Dan no links yet.
@@ -345,6 +327,31 @@ describe('Failover', () => {
     ]);
   });
 
+  it('SC-21: A reconnection counts as joining again for seniority', async () => {
+    const world = new FakeWorld();
+    const devices = await joinedInThatOrder(world, 3);
+    const [ana, ben, chloe] = devices;
+    if (ana === undefined || ben === undefined || chloe === undefined)
+      throw new Error('expected three devices');
+    // Given Ben was disconnected and then came back through a reconnection
+    await cutOff(world, ben);
+    await comeBackLinked(world, ben, chloe);
+    expect(leads(ana, devices)).toBe(true);
+    expect(ben.shown().participants.map(({ displayName }) => displayName)).toEqual([
+      'Ana',
+      'Chloe',
+      'Ben',
+    ]);
+    const before = epochOf(chloe) ?? 0;
+    // When Ana goes silent
+    world.network.silence('Ana');
+    // Then within 10 seconds Chloe is the leader of a new epoch
+    await world.pass(10_000);
+    expect(leads(chloe, [ben, chloe])).toBe(true);
+    expect(epochOf(chloe)).toBeGreaterThan(before);
+    expect(epochOf(ben)).toBe(epochOf(chloe));
+  });
+
   it('SC-19: The participant with the highest seniority replaces a leader who leaves', async () => {
     const world = new FakeWorld();
     // Given Ana, Ben and Chloe joined a session in that order
@@ -367,11 +374,11 @@ describe('Failover', () => {
     // Then within 10 seconds Ben is the leader of a new epoch: at once, Ana neither ranked nor named
     expect(leads(ben, [ben, chloe])).toBe(true);
     expect([epochOf(ben), epochOf(chloe)]).toEqual([2, 2]);
-    expect(named).toEqual([[idOf(ben), idOf(chloe)]]);
+    expect(named).toEqual([[shownIdOf(ben), shownIdOf(chloe)]]);
     // Ben's first entry of epoch 2 removes Ana, on both replicas
     for (const member of [ben, chloe]) {
       const firstOfEpoch2 = member.logic.replica?.session.log.find(
-        ({ epoch }) => epoch.number === 2,
+        ({ entryEpoch }) => entryEpoch.epoch.number === 2,
       );
       expect(firstOfEpoch2).toMatchObject({ kind: 'participantLeft', subject: left });
       expect(member.shown().participants.map(({ displayName }) => displayName)).toEqual([
@@ -422,7 +429,8 @@ describe('Failover', () => {
     expect(epochOf(chloe)).toBe(2);
     expect(appliedActions(chloe)).toEqual([{ by: 'Ben' }]);
     expect(chloe.logic.replica?.session.last).toEqual(ben.logic.replica?.session.last);
-    expect(fromChloe().filter((t) => t !== 'Heartbeat')).toEqual(['EpochAck']);
+    // Besides heartbeats, her LinkState once her link with Ana is quiet (Relays).
+    expect(fromChloe().filter((t) => t !== 'Heartbeat' && t !== 'LinkState')).toEqual(['EpochAck']);
     chloe.logic.proposeAction({ by: 'Chloe' });
     await world.settle();
     for (const member of [ben, chloe]) {
@@ -437,7 +445,7 @@ describe('Failover', () => {
     if (ana === undefined || ben === undefined) throw new Error('expected four devices');
     let heard = world.clock.now();
     onArrival(ben, (_, { from }) => {
-      if (from === idOf(ana)) heard = world.clock.now();
+      if (from === shownIdOf(ana)) heard = world.clock.now();
     });
     await world.pass(1500);
 
@@ -474,6 +482,66 @@ describe('Failover', () => {
     expect(SILENCE_TIMEOUT + ELECTION_WAIT).toBeLessThanOrEqual(10_000);
   });
 
+  it("SC-19, SC-28, K4: two candidates that start one epoch number at the `ELECTION_WAIT` boundary: one merge, whichever candidate it keeps; every participant follows one leader within 10 s of the old leader's last message; the other's participants are numbered `participant-rejoined` and moved last, and no action is lost", async () => {
+    const world = new FakeWorld();
+    const devices = await joinedInThatOrder(world, 4);
+    const [, ben, chloe, dan] = devices;
+    if (ben === undefined || chloe === undefined || dan === undefined)
+      throw new Error('expected four devices');
+    dan.logic.proposeAction({ by: 'Dan', at: 'before' });
+    await world.settle();
+
+    // As above, Ben goes unheard by Chloe just after Ana goes silent, Dan with him: Ben starts epoch 2
+    // with Dan when Ana's silence is noticed, and Chloe starts epoch 2 too once ELECTION_WAIT has
+    // passed without his EpochStarted.
+    world.network.silence('Ana');
+    await world.pass(SILENCE_TIMEOUT - 1500);
+    const across = [
+      ['Ben', 'Chloe'],
+      ['Dan', 'Chloe'],
+    ] as const;
+    for (const [one, other] of across) {
+      world.network.drop(one, other);
+      world.network.drop(other, one);
+    }
+    await world.pass(1500 + ELECTION_WAIT);
+    expect(leads(ben, [ben, dan])).toBe(true);
+    expect(leads(chloe, [chloe])).toBe(true);
+    expect([epochOf(ben), epochOf(chloe)]).toEqual([2, 2]);
+    // Their messages pass again at that boundary: the two leaders of epoch 2 meet.
+    for (const [one, other] of across) world.network.carryAgain(one, other);
+    await world.pass(10_000 - (SILENCE_TIMEOUT + ELECTION_WAIT));
+
+    const group = [ben, chloe, dan];
+    const leaders = group.filter((member) => leads(member, group));
+    expect(leaders).toHaveLength(1);
+    const [kept] = leaders;
+    if (kept === undefined) throw new Error('expected a leader');
+    const other = kept === chloe ? ben : chloe;
+    const otherId = other.logic.replica?.self;
+    if (otherId === undefined) throw new Error('expected a member');
+    // The other candidate adopts the merge Snapshot, whose base holds the entry.
+    for (const member of group.filter((one) => one !== other)) {
+      const rejoined = (member.logic.replica?.session.log ?? []).filter(
+        (entry) => entry.kind === 'participantRejoined' && entry.subject.equals(otherId),
+      );
+      expect(rejoined).toHaveLength(1);
+    }
+    for (const member of group) {
+      const session = member.logic.replica?.session;
+      expect(session?.members.at(-1)?.id.compare(otherId)).toBe(0);
+      expect(session?.members.every(({ status }, at) => at === 0 || status === 'connected')).toBe(
+        true,
+      );
+    }
+    dan.logic.proposeAction({ by: 'Dan', at: 'after' });
+    await world.pass(HEARTBEAT_INTERVAL);
+    for (const member of group) {
+      expect(appliedActions(member)).toEqual(appliedActions(kept));
+      expect(JSON.stringify(appliedActions(member))).toMatch(/before.*after/u);
+    }
+  });
+
   it('K4: a new leader whose `EntriesRequest` gets no answer within `ENTRIES_WAIT`, its source silent, goes on with its own log, numbers the next action within 10 s, and the participants still heard apply it', async () => {
     const world = new FakeWorld();
     const devices = await joinedInThatOrder(world, 4);
@@ -490,10 +558,10 @@ describe('Failover', () => {
     const sentToChloe = () =>
       sent.mock.calls.flatMap(([, bytes]) => {
         const { t, to } = JSON.parse(String.fromCharCode(...bytes));
-        return to === idOf(chloe) ? [t] : [];
+        return to === shownIdOf(chloe) ? [t] : [];
       });
     onArrival(ben, (t, { from }) => {
-      if (t === 'EpochAck' && from === idOf(chloe)) world.network.silence('Chloe');
+      if (t === 'EpochAck' && from === shownIdOf(chloe)) world.network.silence('Chloe');
     });
 
     const silent = world.clock.now();
@@ -581,6 +649,17 @@ describe('Failover', () => {
 
     // When Ana, back from silence, numbers an action as leader of the older epoch
     world.network.restore('Ana');
+    // The merge that her return starts (SC-28) is held back: its summaries are lost.
+    for (const [from, to] of [
+      ['Ana', 'Ben'],
+      ['Ana', 'Chloe'],
+      ['Ben', 'Ana'],
+      ['Chloe', 'Ana'],
+    ] as const) {
+      world.network.drop(from, to, ['GroupSummary']);
+    }
+    // Ana hears the others again, which ends her disconnection: she started no epoch of her own (SC-23).
+    await world.pass(HEARTBEAT_INTERVAL);
     ana.logic.proposeAction({ by: 'Ana' });
     await world.settle();
     expect(leads(ana, [ana])).toBe(true);
@@ -643,7 +722,7 @@ describe('Failover', () => {
     await world.pass(10_000);
     expect(leads(chloe, [ben, chloe, dan])).toBe(true);
     expect(started).toEqual([
-      expect.objectContaining({ members: [idOf(ben), idOf(chloe), idOf(dan)] }),
+      expect.objectContaining({ members: [shownIdOf(ben), shownIdOf(chloe), shownIdOf(dan)] }),
     ]);
     expect([ben, chloe, dan].map(epochOf)).toEqual([2, 2, 2]);
 
@@ -677,7 +756,9 @@ describe('Failover', () => {
     await world.pass(10_000);
     expect(leads(ben, [ben, chloe])).toBe(true);
     // Chloe acknowledged Ben's epoch, then resent her first proposal, then her second once it was numbered.
-    expect(toBen().filter((t) => t !== 'Heartbeat')).toEqual([
+    // Before, Ana's link gone quiet, Chloe may have resent her first one towards Ana through Ben (Relays).
+    const types = toBen().filter((t) => t !== 'Heartbeat' && t !== 'LinkState');
+    expect(types.slice(types.indexOf('EpochAck'))).toEqual([
       'EpochAck',
       'ProposeAction',
       'ProposeAction',
@@ -724,5 +805,41 @@ describe('Failover', () => {
       expect(appliedActions(member)).toEqual([{ by: 'Dan' }]);
     }
     expect(dan.logic.replica?.proposals).toEqual([]);
+  });
+
+  it("DR-03: after a failover whose new leader got no answer to its `EntriesRequest`, the source of the longer log, heard again, resyncs from the leader's `Snapshot` once the leader numbers its next action: its own action in the entries replaced shows `actionsLost`, its kept proposals that the `Snapshot` shows numbered are dropped, and the next one is numbered once", async () => {
+    const world = new FakeWorld();
+    const devices = await joinedInThatOrder(world, 4);
+    const [ana, ben, chloe, dan] = devices;
+    if (ana === undefined || ben === undefined || chloe === undefined || dan === undefined)
+      throw new Error('expected four devices');
+    // Ana numbers Chloe's first action; its entry reaches Chloe only. Her second one is lost.
+    entriesReachOnly(world, 4, ['Chloe']);
+    chloe.logic.proposeAction({ by: 'Chloe', k: 1 });
+    await world.settle();
+    world.network.drop('Chloe', 'Ana', ['ProposeAction']);
+    chloe.logic.proposeAction({ by: 'Chloe', k: 2 });
+    await world.settle();
+    expect(devices.map((member) => numberedActions(member).length)).toEqual([1, 0, 1, 0]);
+    // Chloe goes silent as her EpochAck, the longest log, reaches Ben; her resend is lost.
+    onArrival(ben, (t, { from }) => {
+      if (t === 'EpochAck' && from === shownIdOf(chloe)) world.network.silence('Chloe');
+    });
+    world.network.silence('Ana');
+    await world.pass(SILENCE_TIMEOUT + ENTRIES_WAIT - 1);
+    expect(numberedActions(ben)).toEqual([]);
+    // Heard again just before Ben gives her up: his next entry, numbered on his own log,
+    // shows Chloe that her log went another way, and she resyncs from his Snapshot.
+    world.network.restore('Chloe');
+    await world.pass(1);
+    expect(leads(ben, [ben, chloe, dan])).toBe(true);
+    dan.logic.proposeAction({ by: 'Dan' });
+    await world.pass(1_000);
+    expect(chloe.shown().messages.some(({ code }) => code === 'actionsLost')).toBe(true);
+    for (const member of [ben, chloe, dan]) {
+      expect(appliedActions(member)).toEqual([{ by: 'Chloe', k: 2 }, { by: 'Dan' }]);
+    }
+    expect(chloe.logic.replica?.proposals).toEqual([]);
+    expect(dan.shown().messages.some(({ code }) => code === 'actionsLost')).toBe(false);
   });
 });

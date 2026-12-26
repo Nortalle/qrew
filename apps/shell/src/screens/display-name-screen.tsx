@@ -12,11 +12,20 @@ export interface DisplayNameScreenProps {
   readonly api: SessionApi;
   /** "code read", when the newcomer has just read the offer with the in-page scanner (SC-36). */
   readonly scanGuidance?: GuidanceMessage;
+  /** The name already chosen, when the newcomer tries again (mockups, Failure texts). */
+  readonly initialName?: string;
+  /** Tells the name chosen, so that a newcomer who tries again finds it filled. */
+  readonly onChosen?: (name: string) => void;
 }
 
 /** sc-04-display-name: the creator (I-03) or the newcomer chooses a display name. */
-export function DisplayNameScreen({ api, scanGuidance }: DisplayNameScreenProps) {
-  const [name, setName] = useState('');
+export function DisplayNameScreen({
+  api,
+  scanGuidance,
+  initialName = '',
+  onChosen,
+}: DisplayNameScreenProps) {
+  const [name, setName] = useState(initialName);
   const form = useId();
   usePageTitle(m.display_name_title());
   return (
@@ -46,6 +55,7 @@ export function DisplayNameScreen({ api, scanGuidance }: DisplayNameScreenProps)
         className="mt-2"
         onSubmit={(event) => {
           event.preventDefault();
+          onChosen?.(name);
           api.setDisplayName(name);
         }}
       >

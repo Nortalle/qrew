@@ -16,7 +16,10 @@ describe('The participant identifier', () => {
 
     const replica = logic.replica;
     if (replica === undefined) throw new Error('expected a session');
-    expect(replica.self.bytes).toEqual(new SeededRandom(3).bytes(16));
+    // The first message identifier is drawn first, when the session logic starts (SC-25).
+    const random = new SeededRandom(3);
+    random.bytes(4);
+    expect(replica.self.bytes).toEqual(random.bytes(16));
     expect((await storage.load())?.session).toBe(encodeReplica(replica));
   });
 });

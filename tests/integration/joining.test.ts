@@ -1,10 +1,10 @@
-import { LINK_OPEN_TIMEOUT, type Screen } from '@qrew/core';
-import { FakeWorld } from '@qrew/core/testing';
+import { JOIN_RETRY, LINK_OPEN_TIMEOUT, type Screen } from '@qrew/core';
+import { codeOf, FakeWorld, fragmentOf, isSmaller, joinThrough, read } from '@qrew/core/testing';
 import { describe, expect, it, vi } from 'vitest';
-import { code, type Device, device, fragment, join, read, typesReceived } from './devices.ts';
+import { type Device, device, typesReceived } from './devices.ts';
 
-async function anasSession(world: FakeWorld, min = 1) {
-  const ana = device(world, 'Ana', 1, min);
+async function anasSession(world: FakeWorld, min = 1, max = 8) {
+  const ana = device(world, 'Ana', 1, min, max);
   ana.logic.createSession('test-app');
   ana.logic.setDisplayName('Ana');
   await world.settle();
@@ -26,12 +26,12 @@ describe('Join a session', () => {
     expect(ana.shown().screen).toBe('offerShown');
     expect(ana.camera.isRunning).toBe(true);
     // And Ben has read the offer with his phone's camera app
-    ben.logic.joinFromOffer(fragment(code(ana)));
+    ben.logic.joinFromOffer(fragmentOf(codeOf(ana)));
     ben.logic.setDisplayName('Ben');
     await world.settle();
     // When Ana's camera reads the answer shown by Ben's device
     ana.logic.readACode();
-    await read(world, ana, code(ben));
+    await read(world, ana, codeOf(ben));
 
     // Then Ana and Ben have a link
     expect(world.network.openLinks('Ana')).toHaveLength(1);
@@ -53,12 +53,12 @@ describe('Join a session', () => {
     // And Ben has read the offer with Qrew's in-page scanner
     ben.logic.readACode();
     await world.settle();
-    await read(world, ben, code(ana));
+    await read(world, ben, codeOf(ana));
     ben.logic.setDisplayName('Ben');
     await world.settle();
     // When Ana's camera reads the answer shown by Ben's device
     ana.logic.readACode();
-    await read(world, ana, code(ben));
+    await read(world, ana, codeOf(ben));
 
     // Then Ana and Ben have a link
     expect(world.network.openLinks('Ana')).toHaveLength(1);
@@ -81,8 +81,8 @@ describe('Join a session', () => {
       );
 
     // Given Ana, Ben and Chloe are participants of the session
-    await join(world, ana, ben, 'Ben');
-    await join(world, ana, chloe, 'Chloe');
+    await joinThrough(ana, ben, 'Ben');
+    await joinThrough(ana, chloe, 'Chloe');
     for (const participant of [ana, ben, chloe]) {
       expect(names(participant.shown())).toEqual(['Ana', 'Ben', 'Chloe']);
     }
@@ -95,7 +95,7 @@ describe('Join a session', () => {
       Object.entries(devices).map(([name, shower]) => [name, screensOf(shower)]),
     );
     const cameraStarts = [ana, ben, dan].map((other) => vi.spyOn(other.camera, 'start'));
-    await join(world, chloe, dan, 'Dan');
+    await joinThrough(chloe, dan, 'Dan');
 
     // Then Dan has a link with Ana, with Ben and with Chloe: each of them has one
     // more link, and Dan has three, so each of Dan's links has one of them at its other end.
@@ -116,7 +116,7 @@ describe('Join a session', () => {
     const chloe = device(world, 'Chloe', 3, 3);
 
     // Given Ana and Ben are participants of the session
-    await join(world, ana, ben, 'Ben');
+    await joinThrough(ana, ben, 'Ben');
     expect(names(ben.shown())).toEqual(['Ana', 'Ben']);
     // And the network does not let Ben's and Chloe's devices reach each other:
     // Ben's links that complete from now on stay in their checks, and his
@@ -126,7 +126,7 @@ describe('Join a session', () => {
     const fromChloe = typesReceived(ben, chloe);
 
     // When Chloe joins the session through a QR handshake with Ana
-    await join(world, ana, chloe, 'Chloe');
+    await joinThrough(ana, chloe, 'Chloe');
     await world.pass(LINK_OPEN_TIMEOUT);
 
     // Then Chloe is a participant of the session
@@ -165,17 +165,17 @@ describe('Join a session', () => {
       });
 
     // Each newcomer joins through Ana, the leader, which offers in each QR handshake.
-    await join(world, ana, ben, 'Ben');
+    await joinThrough(ana, ben, 'Ben');
     expect(offers()).toEqual([0, 0, 0, 0]);
     // Ben and Chloe both publish one: the smaller identifier offers.
-    await join(world, ana, chloe, 'Chloe');
+    await joinThrough(ana, chloe, 'Chloe');
     const benSmaller = isSmaller(ben, chloe);
     expect(offers()).toEqual([oneIf(benSmaller), oneIf(!benSmaller), 0, 0]);
     // Ben and Chloe publish one, Dan does not: they offer.
-    await join(world, ana, dan, 'Dan');
+    await joinThrough(ana, dan, 'Dan');
     expect(offers()).toEqual([1, 1, 0, 0]);
     // Neither Dan nor Eve publishes one: the smaller identifier offers.
-    await join(world, ana, eve, 'Eve');
+    await joinThrough(ana, eve, 'Eve');
     const danSmaller = isSmaller(dan, eve);
     expect(offers()).toEqual([1, 1, oneIf(danSmaller), oneIf(!danSmaller)]);
 
@@ -190,13 +190,13 @@ describe('Join a session', () => {
     const ben = device(world, 'Ben', 2);
     const chloe = device(world, 'Chloe', 3);
     const dan = device(world, 'Dan', 4);
-    await join(world, ana, ben, 'Ben');
+    await joinThrough(ana, ben, 'Ben');
     // Ana's links that complete from now on stay in their checks: the others join through Ben.
     world.network.holdInChecks('Ana');
     const anaOffers = vi.spyOn(ana.transport, 'createOffer');
     const chloeOffers = vi.spyOn(chloe.transport, 'createOffer');
 
-    await join(world, ben, chloe, 'Chloe');
+    await joinThrough(ben, chloe, 'Chloe');
     await world.pass(2 * LINK_OPEN_TIMEOUT);
     // The smaller identifier offered once: not again after the link failed,
     // nor when the other's links came through Ben.
@@ -208,7 +208,7 @@ describe('Join a session', () => {
 
     // Dan joins through Ben too: Ana's entry for him reaches Chloe through Ben.
     const fromAna = typesReceived(chloe, ana);
-    await join(world, ben, dan, 'Dan');
+    await joinThrough(ben, dan, 'Dan');
     await world.pass(2 * LINK_OPEN_TIMEOUT);
     for (const participant of [ana, ben, chloe, dan]) {
       expect(names(participant.shown())).toEqual(['Ana', 'Ben', 'Chloe', 'Dan']);
@@ -223,6 +223,54 @@ describe('Join a session', () => {
       oneIf(isSmaller(chloe, dan)),
     ]);
   });
+  it.each([
+    ['Ana, the leader', 2, 'Ana'],
+    ['Ben, who forwards the request to the leader', 2, 'Ben'],
+    ['Ana, the leader', 8, 'Ana'],
+  ])(
+    'SC-12: A newcomer is refused when the session is full, joining through %s, at most %i participants',
+    async (_, limit, through) => {
+      const world = new FakeWorld();
+      // Given the session's app accepts at most <limit> participants
+      const ana = await anasSession(world, 1, limit);
+      // And the session has <limit> participants
+      const members = [ana];
+      for (let seed = 2; members.length < limit; seed += 1) {
+        const member = device(world, `Member ${seed}`, seed, 1, limit);
+        await joinThrough(ana, member, `Member ${seed}`);
+        members.push(member);
+      }
+      const participant = through === 'Ana' ? ana : members[1];
+      if (participant === undefined) throw new Error('expected a second member');
+      // When Eva tries to join the session through a QR handshake with that participant
+      const eva = device(world, 'Eva', 20, 1, limit);
+      const sent = vi.spyOn(eva.transport, 'send');
+      await joinThrough(participant, eva, 'Eva');
+
+      // Then Eva's device tells her that the session is full
+      expect(eva.shown().screen).toBe('explained');
+      expect(eva.shown().handshake).toMatchObject({
+        side: 'newcomer',
+        failure: 'sessionFull',
+        max: limit,
+      });
+      // And the participant's device, which leads or routes the refusal, says why
+      expect(participant.shown().screen).toBe('session');
+      expect(participant.shown().messages.at(-1)).toMatchObject({
+        code: 'newcomerRefusedFull',
+        values: { max: String(limit) },
+      });
+      // And Eva is not a participant of the session: her link is closed, and she asks no more
+      expect(world.network.openLinks('Eva')).toHaveLength(0);
+      for (const member of members) expect(member.shown().participants).toHaveLength(limit);
+      const requests = sent.mock.calls.length;
+      await world.pass(JOIN_RETRY);
+      expect(sent.mock.calls.length).toBe(requests);
+      // Back to the home screen
+      eva.logic.cancelHandshake();
+      expect(eva.shown().screen).toBe('shell');
+    },
+  );
 });
 
 const oneIf = (condition: boolean) => (condition ? 1 : 0);
@@ -240,16 +288,9 @@ function isLeader(leader: Device, ...followers: Device[]): boolean {
   return (
     self !== undefined &&
     [leader, ...followers].every(
-      (member) => member.logic.replica?.session.leader.compare(self) === 0,
+      (member) => member.logic.replica?.session.leader.equals(self) === true,
     )
   );
-}
-
-/** Whether the first device's participant identifier is the smaller one. */
-function isSmaller(first: Device, other: Device): boolean {
-  const [self, peer] = [first, other].map((member) => member.logic.replica?.self);
-  if (self === undefined || peer === undefined) throw new Error('expected two participants');
-  return self.compare(peer) < 0;
 }
 
 /** The screens that a device shows from now on, each change once. */

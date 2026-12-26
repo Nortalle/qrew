@@ -1,4 +1,4 @@
-import type { HandshakeView, Screen, SessionApi, ViewState } from '@qrew/core';
+import type { GuidanceMessage, HandshakeView, Screen, SessionApi, ViewState } from '@qrew/core';
 import {
   Button,
   CameraView,
@@ -10,6 +10,7 @@ import {
   Switch,
 } from '@qrew/ui-kit';
 import { m } from '../i18n/index.ts';
+import { startAgain } from './failure-screens.tsx';
 import { HandshakeLayout } from './handshake-layout.tsx';
 import { readsOffer, stepOf } from './handshake-steps.ts';
 import { usePageTitle } from './use-page-title.ts';
@@ -54,12 +55,14 @@ export function CameraStartingScreen({ api, state, handshake }: HandshakeScreenP
  * sc-06-offer-shown and sc-11-fresh-offer-shown: the device shows the offer
  * with its camera running; sc-07-answer-shown: it shows its answer and waits,
  * and offers to swap roles once no check has reached it in time
- * (sc-10-swap-offered-answer-shown, DR-04): the same screen, its status
- * announced without moving the focus.
+ * (sc-10-swap-offered-answer-shown, DR-04), or after a role swap says what
+ * to do (sc-15-network-failure-answer-shown, SC-15): the same screen, its
+ * status announced without moving the focus.
  */
 export function CodeShownScreen({ api, state, handshake }: HandshakeScreenProps) {
   const swap = state.screen === 'answerSwapOffered';
-  const answer = swap || state.screen === 'answerShown';
+  const explained = state.screen === 'answerExplained';
+  const answer = swap || explained || state.screen === 'answerShown';
   const fresh = handshake.rolesSwapped && !answer;
   const texts = answer
     ? {
@@ -94,6 +97,8 @@ export function CodeShownScreen({ api, state, handshake }: HandshakeScreenProps)
       actions={
         swap ? (
           <Button onPress={() => api.swapRoles()}>{m.swap_roles()}</Button>
+        ) : explained ? (
+          <Button onPress={() => startAgain(api, handshake.side)}>{m.start_again()}</Button>
         ) : answer ? undefined : (
           <Button onPress={() => api.readACode()}>{m.read_their_answer()}</Button>
         )
@@ -115,6 +120,8 @@ function CodeShownStatus({ screen, codeRead }: { screen: Screen; codeRead: boole
   switch (screen) {
     case 'answerSwapOffered':
       return <StatusMessage icon="warning">{m.answer_not_linked()}</StatusMessage>;
+    case 'answerExplained':
+      return <StatusMessage icon="warning">{m.answer_network_failure()}</StatusMessage>;
     case 'answerShown':
       // Reached straight from the camera view, it tells that the code was read (SC-36).
       return (
@@ -127,11 +134,15 @@ function CodeShownStatus({ screen, codeRead }: { screen: Screen; codeRead: boole
   }
 }
 
-const guidanceTexts = {
+const guidanceTexts: Record<GuidanceMessage, () => string> = {
   noCodeInView: () => m.guidance_no_code(),
   codeInViewHoldStill: () => m.guidance_hold_still(),
+  codeInViewMoveCloser: () => m.guidance_move_closer(),
   codeRead: () => m.guidance_code_read(),
-} as const;
+};
+
+/** The camera view's guidance in the active language (DR-05, SC-14). */
+export const guidanceText = (message: GuidanceMessage) => guidanceTexts[message]();
 
 /** sc-07-scanning: the camera view reads a code, with non-visual guidance (SC-36, DR-05). */
 export function ScanningScreen({ api, state, handshake }: HandshakeScreenProps) {
@@ -159,7 +170,7 @@ export function ScanningScreen({ api, state, handshake }: HandshakeScreenProps) 
       <ScreenHeading>{heading}</ScreenHeading>
       <CameraView source={state.cameraPreview?.source} />
       <StatusMessage icon="camera">
-        {state.scanGuidance === undefined ? undefined : guidanceTexts[state.scanGuidance]()}
+        {state.scanGuidance === undefined ? undefined : guidanceText(state.scanGuidance)}
       </StatusMessage>
       <Switch
         label={m.feedback_label()}

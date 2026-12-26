@@ -1,6 +1,6 @@
 @startuml
 title QR handshake failures: camera, scanner, versions and network
-' Traces: SC-13, SC-14, SC-16
+' Traces: SC-11, SC-13, SC-14, SC-16
 skinparam shadowing false
 skinparam defaultFontName sans-serif
 skinparam sequenceMessageAlign center
@@ -26,52 +26,95 @@ note over anaScreens, benScreens
   session logic through callbacks that the port declares; the screens through the subscribe() listener.
 end note
 
-alt Ana's camera does not start (SC-16)
+alt Ana's device has no usable camera (SC-16)
   anaLogic -> anaCamera : start()
-  anaCamera --> anaLogic : failure {denied | missing | in-app browser}
+  anaCamera --> anaLogic : failure {missing}
   note over anaLogic : No offer is shown (SC-06).
   alt Ana is the only participant
-    anaLogic ->> anaScreens : state: nobody can join through a device without a usable camera;\ncreate the session again from a device with a usable camera
+    anaLogic ->> anaScreens : state: explained, failure cameraMissing (SC-16, only participant);\nBack to the home screen
   else other participants are there
-    anaLogic ->> anaScreens : state: nobody can join through a device without a usable camera;\nlet the newcomer join through another participant
+    anaLogic ->> anaScreens : state: explained, failure cameraMissing (SC-16, others present);\nBack to the session
   end
+else Ana refuses camera access (SC-14)
+  anaLogic -> anaCamera : start()
+  anaCamera --> anaLogic : failure {denied}
+  anaLogic ->> anaScreens : state: explained, failure cameraDenied;\nTry again: a new invitation, the session kept
+else Ana's camera is blocked by an in-app browser (SC-14, DR-11)
+  anaLogic -> anaCamera : start()
+  anaCamera --> anaLogic : failure {in-app browser}
+  anaLogic ->> anaScreens : state: explained, failure inAppBrowser; Back to the session
 else Ben refuses camera access (SC-14)
   benLogic -> benCamera : start()
   benCamera --> benLogic : failure {denied}
-  benLogic ->> benScreens : state: the camera is needed to read the codes;\nallow the camera in the browser settings
+  benLogic ->> benScreens : state: explained, failure cameraDenied;\nTry again: as "Join a session"
 else Ben's device has no camera (SC-14)
   benLogic -> benCamera : start()
   benCamera --> benLogic : failure {missing}
-  benLogic ->> benScreens : state: a device without a usable camera cannot join;\njoin from a device with a usable camera
+  benLogic ->> benScreens : state: explained, failure cameraMissing; Back to the home screen
+else Ben's camera is blocked by an in-app browser (SC-14, DR-11)
+  benLogic -> benCamera : start()
+  benCamera --> benLogic : failure {in-app browser}
+  benLogic ->> benScreens : state: explained, failure inAppBrowser; Back to the home screen
+else a camera fails at a role swap (SC-11, SC-14)
+  benLogic -> benCamera : start() (to show the fresh offer)
+  benCamera --> benLogic : failure {denied | missing | in-app browser}
+  benLogic ->> benScreens : state: explained, that camera failure;\nTry again: as "Join a session"
+  note over anaLogic, benLogic
+    The QR links closed at LINK_OPEN_TIMEOUT: nothing reaches Ana's device, which
+    keeps reading with no time limit (DR-04) until Ana cancels or starts again.
+    The same on Ana's side, whose camera starts to read the fresh offer: its
+    failure, Try again a new invitation; Ben's device keeps showing its fresh offer.
+  end note
 else a camera sees a code but cannot read it (SC-14)
   loop until a code is read or the person cancels (no time limit, DR-04)
     benCamera ->> benLogic : code in view, not read
-    benLogic ->> benScreens : state: the code could not be read;\nhold the devices closer and try again
+    benLogic ->> benScreens : guidance codeInViewHoldStill
+    opt a code in view but not read for CODE_NOT_READ_HINT (6 s)
+      benLogic ->> benScreens : guidance codeInViewMoveCloser:\nmove the devices closer and hold still
+    end
   end
+  note over benLogic : No failure screen: the camera view keeps reading (DR-04, DR-05).
   note over anaCamera, benCamera : The same happens on Ana's side for the answer.
 else the versions are incompatible (SC-13)
   note over benLogic
-    After decodeConnectionData, Protocol's
-    isCompatible(own, offer's) is false;
+    After readVersions, which checks the frame and
+    reads the versions only, isCompatible(own, offer's)
+    is false, whatever follows;
     whoMustUpdate names the device to update,
     and encodeRefusal gives the refusal code.
   end note
-  benLogic ->> benScreens : state: versions incompatible, which device must update,\nrefusal code shown (its two version bytes, kind refusal)
+  benLogic ->> benScreens : state: explained, failure ownMustUpdate or otherMustUpdate,\ncode: the refusal code (its two version bytes, kind refusal)
+  note right of benScreens : sc-13-versions-newcomer: the status\nasks to show the code to the other camera
   benScreens ->> anaCamera : refusal code, through Ana's camera
   anaCamera ->> anaLogic : code read (text)
   note over anaLogic
-    decodeConnectionData gives a refusal;
-    an incompatible answer is handled the same.
+    readVersions gives incompatible versions, then
+    the refusal whatever its kind; an incompatible
+    answer is handled the same.
   end note
-  anaLogic ->> anaScreens : state: versions incompatible, which device must update
+  anaLogic ->> anaScreens : state: explained, failure ownMustUpdate or otherMustUpdate
   note over anaScreens, benScreens
     The device to update is the one whose version is below the
     other's OLDEST_COMPATIBLE; it updates at its next start (DR-09).
+    The two devices name the same device: one says
+    ownMustUpdate, the other otherMustUpdate.
   end note
 else the browser denies local network access (SC-14)
-  benTr ->> benLogic : link failed {local network denied}
-  benLogic ->> benScreens : state: Qrew needs local network access;\nallow it in the browser settings
+  alt LINK_OPEN_TIMEOUT passes first
+    benLogic -> benTr : whyNotOpen(link)
+    benTr --> benLogic : localNetworkDenied
+  else ICE fails first
+    benTr ->> benLogic : link failed {local network denied}
+  end
+  note right of benTr : the permission local-network\nis denied (design README, R-15)
+  benLogic ->> benScreens : state: explained, failure localNetworkDenied (no swap);\nTry again: as "Join a session"
+  note over anaLogic : The same on Ana's device;\nTry again: a new invitation.
+else the link closes before Ben has joined the session (SC-14)
+  benTr ->> benLogic : link closed (before Welcome)
+  benLogic ->> benScreens : state: explained, failure linkClosedBeforeJoining;\nTry again: as "Join a session"
+  note over anaLogic : Ana's device ends its QR flow with\nthe status newcomerLinkClosed (sequence-admission).
 else the link does not open within LINK_OPEN_TIMEOUT (SC-10)
+  note over anaLogic, benLogic : whyNotOpen gives checksFailed; a later\nICE failure changes nothing already shown.
   ref over anaScreens, benScreens
     Role swap (sequence-role-swap)
   end ref

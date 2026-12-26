@@ -1,0 +1,142 @@
+@startuml
+title To-be: structure of the session logic after the refactoring (classes and dependencies)
+' Traces: SC-01, SC-02, SC-03, SC-04, SC-05, SC-06, SC-07, SC-08, SC-09, SC-10, SC-11, SC-12, SC-13, SC-14, SC-15, SC-16, SC-17, SC-18, SC-19, SC-20, SC-21, SC-22, SC-23, SC-24, SC-25, SC-26, SC-27, SC-28, SC-29, SC-30, SC-32, SC-33, SC-34, SC-35, SC-36, SC-37
+skinparam shadowing false
+skinparam defaultFontName sans-serif
+skinparam classFontSize 12
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+hide empty members
+
+package "domain (pure, no effects)" as domain {
+  class ParticipantId {
+    + key : string
+    + equals(other : ParticipantId) : boolean
+    + compare(other : ParticipantId) : -1 | 0 | 1
+  }
+  class ParticipantSet
+  class "ParticipantMap<V>" as ParticipantMap
+  class Session
+  class History <<value>> {
+    + starts : EpochStart [0..65]
+    + left : ParticipantId [*]
+    + baseLastAction : Action [0..1]
+  }
+  class GroupSummary {
+    + lists(member : ParticipantId) : boolean
+    + sameGroup(other : GroupSummary) : boolean
+  }
+  note bottom of GroupSummary
+    Functions beside the type, the summary first.
+  end note
+  class Branches <<module>> {
+    + chooseKeptBranch(a, b) : GroupSummary
+    + forkPoint(log, snapshot) : number
+    + partner(own, summaries) : GroupSummary [0..1]
+    + decide(own, other, self) : MergeOutcome
+  }
+  class Leadership <<module>> {
+    + rank(members, eligible) : ParticipantId [*]
+    + prefers(held, started, members) : boolean
+    + longestSource(acks, own, eligible) : Acknowledgement [0..1]
+  }
+  enum MergeOutcome <<union>> {
+    leadAlone
+    keepOwnBranch
+    followKeptOwnLeader
+    decidedAgainst
+    inBoth
+  }
+  Session "1" *-- "1" History
+  ParticipantSet ..> ParticipantId
+  ParticipantMap ..> ParticipantId
+  Branches ..> GroupSummary
+  Branches ..> MergeOutcome
+}
+note bottom of History
+  5g L2: at most 65 starts, an adopted
+  Snapshot's included; the oldest dropped.
+  5g L3: left and the base's lastAction
+  kept when entries are cut.
+end note
+note bottom of Branches
+  Existing modules, extended:
+  Branches.decide from today's decide;
+  Leadership replaces chooseLeader.
+end note
+
+package "session (effects: timers, sends, saves)" as session {
+  class SessionLogic <<facade>>
+  class "wiring" as Wiring <<module>> {
+    + wire(ports) : SessionParts
+  }
+  class MessageRouter {
+    + route(link : LinkId, envelope : Envelope) : boolean
+  }
+  class "view projection" as ViewProjection <<module>> {
+    + viewOf(parts) : ViewState
+  }
+  class Connectivity <<value>>
+  class Numbering {
+    + number(command)
+  }
+  class ActionPipeline
+  class MeshRunner
+
+  package "leadership" as lead {
+    class LeadershipRunner <<facade>>
+    class Election
+    class CatchUp
+    class GroupMeeting
+    class MergeCoordinator
+    class KeptBranch
+  }
+
+  package "handshake" as hs {
+    class QrHandshake
+    class ForwardedHandshakes
+    class VersionCheck
+  }
+}
+note bottom of MessageRouter
+  One arm per message type, named guards;
+  the compiler checks that each type has one.
+end note
+note bottom of lead
+  Detail: class-tobe-leadership.
+  Decided after the checkpoint (re-measure first).
+end note
+note bottom of hs
+  5g option A: QrHandshake arms JOIN_RETRY
+  when returning() gives nothing.
+end note
+
+package "protocol" as protocol {
+  class "messages" as Messages <<module>>
+  class "json-read" as JsonRead <<module>>
+  class "codec" as Codec <<module>> {
+    + one encode and decode per message type
+  }
+  Codec ..> Messages
+  Codec ..> JsonRead
+}
+
+SessionLogic ..> Wiring
+SessionLogic "1" *-- "1" MessageRouter
+SessionLogic ..> ViewProjection
+SessionLogic "1" *-- "1" Connectivity
+MessageRouter --> LeadershipRunner
+MessageRouter --> ActionPipeline
+MessageRouter --> QrHandshake
+MessageRouter --> ForwardedHandshakes
+MessageRouter --> MeshRunner
+MessageRouter ..> Messages
+LeadershipRunner --> ActionPipeline : entries and\nmerge events
+ActionPipeline ..> MergeCoordinator : reads the phase
+ActionPipeline --> Numbering
+LeadershipRunner --> Numbering
+QrHandshake --> VersionCheck
+ForwardedHandshakes --> VersionCheck
+session ..> domain
+session ..> protocol
+@enduml

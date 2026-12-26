@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="780" height="720" viewBox="0 0 780 720" font-family="system-ui, sans-serif">
   <title>The participant is told that the versions are incompatible</title>
-  <desc>Ana's device, after reading Ben's answer, tells her that their Qrew versions are incompatible and which device must update Qrew.</desc>
+  <desc>Ana's device, after reading the refusal code on Ben's device, says that their Qrew versions are incompatible, which device must update Qrew and how.</desc>
   <!-- Traces: SC-13 -->
   <defs>
     <symbol id="warn" viewBox="0 0 20 20"><path d="M10 1 L19 18 H1 Z" fill="none" stroke="#1A1A1A" stroke-width="2" stroke-linejoin="round"/><line x1="10" y1="7" x2="10" y2="12" stroke="#1A1A1A" stroke-width="2"/><circle cx="10" cy="15" r="1.3" fill="#1A1A1A"/></symbol>
@@ -17,12 +17,14 @@
     <text x="180" y="34" font-size="15" fill="#1A1A1A">Language: English ▾</text>
     <text x="16" y="100" font-size="24" font-weight="700" fill="#1A1A1A">The newcomer</text>
     <text x="16" y="130" font-size="24" font-weight="700" fill="#1A1A1A">cannot join</text>
-    <rect x="16" y="146" width="328" height="60" rx="6" fill="#F2F2F2" stroke="#6B6B6B"/>
+    <rect x="16" y="146" width="328" height="80" rx="6" fill="#F2F2F2" stroke="#6B6B6B"/>
     <use href="#warn" x="26" y="166" width="20" height="20"/>
     <text x="56" y="171" font-size="15" fill="#1A1A1A">Your Qrew versions are</text>
-    <text x="56" y="191" font-size="15" fill="#1A1A1A">incompatible.</text>
-    <text x="16" y="242" font-size="16" fill="#1A1A1A">The newcomer's device must update</text>
-    <text x="16" y="263" font-size="16" fill="#1A1A1A">Qrew, then try again.</text>
+    <text x="56" y="191" font-size="15" fill="#1A1A1A">incompatible: update Qrew on the</text>
+    <text x="56" y="211" font-size="15" fill="#1A1A1A">newcomer’s device.</text>
+    <text x="16" y="254" font-size="16" fill="#1A1A1A">To update it, close Qrew in every tab on</text>
+    <text x="16" y="275" font-size="16" fill="#1A1A1A">the newcomer’s device, open it again,</text>
+    <text x="16" y="296" font-size="16" fill="#1A1A1A">then try again.</text>
     <rect x="16" y="578" width="328" height="52" rx="6" fill="#1A1A1A"/>
     <text x="180.0" y="610.0" font-size="17" font-weight="700" text-anchor="middle" fill="#FFFFFF">Back to the session</text>
   </g>
@@ -31,16 +33,16 @@
     <line x1="74" y1="35" x2="74" y2="46"/>
     <line x1="278" y1="35" x2="278" y2="46"/>
     <line x1="365" y1="162" x2="383" y2="162"/>
-    <line x1="365" y1="216" x2="383" y2="216"/>
-    <line x1="365" y1="302" x2="383" y2="302"/>
+    <line x1="365" y1="226" x2="383" y2="226"/>
+    <line x1="365" y1="275" x2="383" y2="275"/>
     <line x1="365" y1="644" x2="383" y2="644"/>
   </g>
   <g font-size="13" font-weight="700" fill="#FFFFFF" text-anchor="middle">
     <circle cx="74" cy="24" r="11" fill="#6A1B9A"/><text x="74" y="29">1</text>
     <circle cx="278" cy="24" r="11" fill="#6A1B9A"/><text x="278" y="29">2</text>
     <circle cx="394" cy="162" r="11" fill="#6A1B9A"/><text x="394" y="167">3</text>
-    <circle cx="394" cy="216" r="11" fill="#6A1B9A"/><text x="394" y="221">4</text>
-    <circle cx="394" cy="302" r="11" fill="#6A1B9A"/><text x="394" y="307">5</text>
+    <circle cx="394" cy="226" r="11" fill="#6A1B9A"/><text x="394" y="231">4</text>
+    <circle cx="394" cy="275" r="11" fill="#6A1B9A"/><text x="394" y="280">5</text>
     <circle cx="394" cy="644" r="11" fill="#6A1B9A"/><text x="394" y="649">6</text>
   </g>
 
@@ -51,17 +53,25 @@
     <text x="414" y="124"><tspan font-weight="700">3 h1</tspan> "The newcomer cannot join"; page title</text>
     <text x="414" y="141">"Cannot join – Qrew".</text>
     <text x="414" y="161"><tspan font-weight="700">4 p role="status"</tspan> "Your Qrew versions are</text>
-    <text x="414" y="178">incompatible", with a warning icon (SC-13).</text>
-    <text x="414" y="198"><tspan font-weight="700">5 p</tspan> which device must update: "The newcomer's</text>
-    <text x="414" y="215">device" or "This device" (SC-13, I-07).</text>
-    <text x="414" y="235"><tspan font-weight="700">6 Button</tspan> "Back to the session", the one</text>
-    <text x="414" y="252">primary action. Ana stays a participant and</text>
-    <text x="414" y="269">the session goes on.</text>
-    <text x="414" y="302" font-size="15" font-weight="700">Focus order</text>
-    <text x="414" y="322">1, 2, 6. On arrival the focus moves to the h1.</text>
-    <text x="414" y="352" font-size="15" font-weight="700">Announcements</text>
-    <text x="414" y="372">On arrival the focus moves to the h1, which is</text>
-    <text x="414" y="389">read first, then the text of 4; no separate</text>
-    <text x="414" y="406">announcement.</text>
+    <text x="414" y="178">incompatible: update Qrew on the newcomer's</text>
+    <text x="414" y="195">device." or "...on this device." (SC-13, I-07),</text>
+    <text x="414" y="212">with a warning icon. No "Code read.": the status</text>
+    <text x="414" y="229">says what the refusal code held; its tone and</text>
+    <text x="414" y="246">vibration play (DR-05).</text>
+    <text x="414" y="266"><tspan font-weight="700">5 p</tspan> the next action (DR-09): "To update it, close</text>
+    <text x="414" y="283">Qrew in every tab on the newcomer's device (or</text>
+    <text x="414" y="300">this device), open it again, then try again."</text>
+    <text x="414" y="320"><tspan font-weight="700">6 Button</tspan> "Back to the session", the one</text>
+    <text x="414" y="337">primary action. Ana stays a participant and</text>
+    <text x="414" y="354">the session goes on.</text>
+    <text x="414" y="384" font-size="15" font-weight="700">Focus order</text>
+    <text x="414" y="404">1, 2, 6. On arrival the focus moves to the h1.</text>
+    <text x="414" y="434" font-size="15" font-weight="700">Announcements</text>
+    <text x="414" y="454">On arrival the focus moves to the h1, which is</text>
+    <text x="414" y="471">read first, then the text of 4; no separate</text>
+    <text x="414" y="488">announcement.</text>
+    <text x="414" y="518" font-size="15" font-weight="700">Notes</text>
+    <text x="414" y="538">Session logic: explained, side participant,</text>
+    <text x="414" y="555">failure ownMustUpdate or otherMustUpdate.</text>
   </g>
 </svg>

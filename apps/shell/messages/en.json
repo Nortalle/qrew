@@ -17,6 +17,7 @@
   "participants_summary": "Participants ({count})",
   "participant_you": "{name} (you)",
   "participant_connected": "connected",
+  "participant_disconnected": "disconnected",
   "waiting_needed": [
     {
       "declarations": ["input count", "local countPlural = count: plural"],
@@ -42,6 +43,16 @@
   "language_fr": "French",
   "language_changed": "Language: {language}",
   "participants_only_you": "you",
+  "participants_disconnected": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} disconnected",
+        "countPlural=other": "{count} disconnected"
+      }
+    }
+  ],
   "home_join_session": "Join a session",
   "session_menu": "Session",
   "invite_someone": "Invite someone",
@@ -76,6 +87,7 @@
   "scan_their_code": "Read their code",
   "guidance_no_code": "No code in view yet. Move the code or the camera slowly.",
   "guidance_hold_still": "Code in view, hold still.",
+  "guidance_move_closer": "Code in view but not read: move the devices closer and hold still.",
   "guidance_code_read": "Code read.",
   "feedback_label": "Sound and vibration",
   "feedback_on": "On",
@@ -93,5 +105,113 @@
   "swap_roles": "Swap roles",
   "message_you_joined": "You joined the session",
   "message_participant_joined": "{name} joined",
-  "message_participant_left": "{name} left"
+  "message_participant_disconnected": "{name} is disconnected",
+  "message_participant_left": "{name} left",
+  "refused_title": "Cannot join",
+  "refused_heading": "You cannot join this session",
+  "session_full": [
+    {
+      "declarations": ["input max", "local maxPlural = max: plural"],
+      "selectors": ["maxPlural"],
+      "match": {
+        "maxPlural=one": "The session is full: {max} of {max} participant.",
+        "maxPlural=other": "The session is full: {max} of {max} participants."
+      }
+    }
+  ],
+  "session_full_why": "Disconnected participants keep their place, so they can come back.",
+  "back_to_home": "Back to the home screen",
+  "versions_newcomer_own": "Your Qrew versions are incompatible: update Qrew on this device. Turn your screen toward the camera of the device that showed the code, so that it explains this too.",
+  "versions_newcomer_other": "Your Qrew versions are incompatible: update Qrew on the other device. Turn your screen toward the camera of the device that showed the code, so that it explains this too.",
+  "versions_newcomer_next_own": "To update it, close Qrew in every tab on this device, open it again, then try again.",
+  "versions_newcomer_next_other": "To update it, close Qrew in every tab on the other device, open it again, then try again.",
+  "versions_refusal_alt": "QR code telling the other device that the versions are incompatible",
+  "versions_participant_heading": "The newcomer cannot join",
+  "versions_participant_own": "Your Qrew versions are incompatible: update Qrew on this device.",
+  "versions_participant_other": "Your Qrew versions are incompatible: update Qrew on the newcomer’s device.",
+  "versions_participant_next_own": "To update it, close Qrew in every tab on this device, open it again, then try again.",
+  "versions_participant_next_other": "To update it, close Qrew in every tab on the newcomer’s device, open it again, then try again.",
+  "back_to_session": "Back to the session",
+  "message_newcomer_refused_full": [
+    {
+      "declarations": ["input max", "local maxPlural = max: plural"],
+      "selectors": ["maxPlural"],
+      "match": {
+        "maxPlural=one": "The newcomer could not join: the session is full, {max} of {max} participant.",
+        "maxPlural=other": "The newcomer could not join: the session is full, {max} of {max} participants."
+      }
+    }
+  ],
+  "message_newcomer_link_closed": "The newcomer could not join: the link closed.",
+  "message_actions_discarded": "The groups are linked again. Your actions during the network split were discarded.",
+  "message_actions_lost": "Your last actions were lost in a connection problem. Do them again if needed.",
+  "message_participant_back": "{name} is back",
+  "message_paused_until_connected": "Paused until the connection is back",
+  "message_connected_again": "Connected to the others again",
+  "message_not_linked_again": "Could not link again. Read a code to try again.",
+  "disconnected_title": "Disconnected",
+  "disconnected_status": "Disconnected from the others",
+  "disconnected_explanation": "Everyone keeps their place. To link again, read another participant's code, or show yours with Invite someone.",
+  "dismiss_message": "Dismiss message",
+  "read_a_code": "Read a code",
+  "failure_what_to_do": "What to do",
+  "try_again": "Try again",
+  "back": "Back",
+  "start_again": "Start again",
+  "failure_camera_denied_heading": "The camera is needed",
+  "failure_camera_denied_title": "Camera needed",
+  "failure_camera_denied_status": "Camera access was refused.",
+  "failure_camera_denied_why": "Qrew reads the codes with the camera.",
+  "failure_camera_denied_next": "Allow the camera for this site in your browser settings, then try again.",
+  "failure_camera_missing_heading": "A camera is needed to join",
+  "failure_camera_missing_title": "Camera missing",
+  "failure_camera_missing_status": "No usable camera was found on this device.",
+  "failure_camera_missing_why": "A device without a usable camera cannot join.",
+  "failure_camera_missing_next": "Join from a device with a usable camera.",
+  "failure_in_app_heading": "Open Qrew in your browser",
+  "failure_in_app_title": "Open in your browser",
+  "failure_in_app_status": "This app’s browser does not let Qrew use the camera.",
+  "failure_in_app_why": "Qrew needs your device’s own browser to use the camera.",
+  "failure_in_app_next": "Open Qrew in your device’s browser, for example from this app’s menu.",
+  "failure_local_network_heading": "Local network access is needed",
+  "failure_local_network_title": "Local network needed",
+  "failure_local_network_status": "Local network access was refused.",
+  "failure_local_network_why": "Qrew needs local network access to link devices.",
+  "failure_local_network_next": "Allow local network access for this site in your browser settings, then try again.",
+  "failure_link_closed_heading": "The link closed",
+  "failure_link_closed_title": "Link closed",
+  "failure_link_closed_status": "The link closed before you joined the session.",
+  "failure_link_closed_why": "The other person may have cancelled or closed Qrew, or the network dropped.",
+  "failure_link_closed_next": "Ask the other person to show the code again, then try again.",
+  "failure_full_after_merge_heading": "The session became full",
+  "failure_full_after_merge_title": "Session full",
+  "failure_full_after_merge_status": [
+    {
+      "declarations": ["input max", "local maxPlural = max: plural"],
+      "selectors": ["maxPlural"],
+      "match": {
+        "maxPlural=one": "When the groups were linked again, the session was full: {max} of {max} participant.",
+        "maxPlural=other": "When the groups were linked again, the session was full: {max} of {max} participants."
+      }
+    }
+  ],
+  "failure_full_after_merge_why": "You were among the last to join during the network split. What you did in the session was discarded.",
+  "failure_full_after_merge_next": "Create a new session, or join another one.",
+  "failure_other_session_heading": "This code is from another session",
+  "failure_other_session_title": "Other session",
+  "failure_other_session_status": "The code you read belongs to another session.",
+  "failure_other_session_why": "This device still belongs to its own session.",
+  "failure_other_session_next": "Read a code shown in your own session, or leave your session to join this one.",
+  "failure_cannot_invite_heading": "Nobody can join through this device",
+  "failure_cannot_invite_title": "Cannot invite",
+  "failure_cannot_invite_status": "This device has no usable camera.",
+  "failure_cannot_invite_why": "Nobody can join through a device without a usable camera.",
+  "failure_cannot_invite_next_alone": "Create the session again from a device with a usable camera.",
+  "failure_cannot_invite_next_others": "Let the newcomer join through another participant.",
+  "network_failure_heading": "These devices cannot reach each other",
+  "network_failure_title": "Cannot link",
+  "network_failure_status": "The link did not open, even with the roles swapped.",
+  "network_failure_why": "This Wi-Fi network may not let devices reach each other.",
+  "network_failure_next": "Join another Wi-Fi network on both devices, then start again.",
+  "answer_network_failure": "Not linked yet. If the other device says these devices cannot reach each other, join another Wi-Fi network on both, then start again."
 }

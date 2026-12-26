@@ -15,10 +15,14 @@ package "domain (depends on nothing)" {
     + epoch : Epoch {readOnly}
     + leader : ParticipantId {readOnly}
     + base : LogPoint {readOnly}
+    + baseLastAction : LogPoint [0..1] {readOnly}
+    + baseLeft : ParticipantId [0..8] {readOnly}
+    + /lastAction : LogPoint [0..1]
     + /last : LogPoint
     + appState : AppJson [0..1] {readOnly}
     + /started : boolean
     + {static} create(id : SessionId, appId : string, limits : AppLimits, creator : Participant, app : AppStep) : Applied
+    + {static} restore(parts : SessionParts, log : Entry[0..*] = [], base : LogPoint = parts.last) : Session
     + admit(id : ParticipantId, name : DisplayName [0..1], realAddress : boolean, app : AppStep) : Applied | Refusal
     + readmit(id : ParticipantId, realAddress : boolean, app : AppStep) : Applied
     + disconnect(id : ParticipantId, app : AppStep) : Applied
@@ -29,8 +33,9 @@ package "domain (depends on nothing)" {
     + follow(leader : ParticipantId, epoch : Epoch, sender : Epoch) : Applied | EntryRefusal
     + adopt(snapshot : Session, sender : Epoch) : Applied | EntryRefusal
     + isPaused() : boolean
-    + summary(followers : ParticipantId[1..8]) : GroupSummary
-    + entriesAfter(n : number) : Entry[0..16]
+    + summary(members : ParticipantId[1..8], to : ParticipantId [0..1]) : GroupSummary
+    + mergeAdmission(own : GroupSummary, other : GroupSummary) : MergeAdmission
+    + entriesAfter(n : number, fits : Predicate<Entry[1..16]>) : Entry[0..16]
     + holds(point : LogPoint) : boolean
   }
   note top of Session
@@ -39,27 +44,63 @@ package "domain (depends on nothing)" {
      admit refuses full (SC-12, SC-26)}
     {sequence numbers without gaps within a branch: applyEntry
      refuses duplicate, diverged and gap}
+    {each entry follows its previous: applyEntry refuses diverged
+     an entry n whose previous is not /last's entry epoch}
     {an entry, an epoch or a snapshot from an older epoch is refused:
-     olderEpoch (SC-20)}
+     olderEpoch (SC-20); a refusal from a newer epoch too:
+     newerEpoch (P-FILTER-03)}
     {an action is numbered at most once: number refuses repeat (DR-03)}
     The leader's commands number the entry (n and epoch) themselves.
     Every command returns a new Session in Applied; nothing changes in place.
   end note
   note bottom of Session
-    log: the entries applied since base, oldest first; base is the
-    last entry of the last snapshot (Welcome or Snapshot), or n = 0
-    for a new session. /last: the last entry of the log, else base.
+    log: the entries applied since base, oldest first, at most
+    MAX_LOG (64); base is the last entry of the last snapshot (Welcome
+    or Snapshot), or n = 0 for a new session, or the last entry dropped
+    from the log, the oldest, past MAX_LOG, whether applied or numbered
+    (P-LOG-05). /last: the last entry of the log, else base.
+    baseLastAction: the last action entry up to base, kept from the
+    snapshot's lastAction, none for a new session; /lastAction: the
+    last action entry of the log, else baseLastAction: summary's
+    lastAction (D-15) and the one that a snapshot of it carries.
     history: taken from the snapshot, then one EpochStart for each
-    epoch that numbers an entry. /started: appState is present.
+    epoch that numbers an entry; its latest MAX_HISTORY (MAX_LOG + 1,
+    65) starts are kept, the oldest dropped past that count, so it
+    reaches back before base (P-LOG-05). A dropped action entry becomes
+    baseLastAction; a dropped participant-left entry's subject goes to
+    baseLeft, its latest 8, none from a snapshot (P-LOG-06, P-LOG-07);
+    summary's left: the log's departures, then baseLeft's, latest first,
+    at most 8. /started: appState is present.
     create starts the app when limits.min is 1 (SC-01, SC-02);
     admit, and applyEntry of a participantJoined entry on a
     follower, start it when the minimum is first reached (SC-03).
     isPaused: started, and fewer connected members than limits.min (D-16).
-    follow accepts a higher epoch, or the same epoch from a leader
-    with a higher seniority; the session logic decides when to call it.
-    holds: the point is base or an entry of the log, with the same
-    number and entry epoch, so that the entries after it extend this
-    log (EntriesRequest, ResyncRequest).
+    follow accepts a higher epoch only: a second leader of the same
+    epoch number makes two groups meet (message protocol), which a
+    follower tells its leader (GroupSeen) and a merge settles with an
+    epoch above both; the session logic decides when to call it. Entry epochs compare with
+    EntryEpoch.equals (applyEntry's duplicate and diverged, history). holds: the point is base or an entry of
+    the log, with the same number and entry epoch, so that the entries
+    after it extend this log (EntriesRequest, ResyncRequest).
+    entriesAfter: at most a page of 16 entries after n, cut before the
+    first with which the page no longer fits, as fits tells, the first
+    always kept; none when the log does not hold n + 1. The domain cannot
+    know the encoded size: the leader and a source pass the codec's
+    fitsInMessage (MAX_MESSAGE_SIZE).
+    mergeAdmission, on the kept leader at a merge's decision (message
+    protocol, Linking groups again, step 4): of the other summary's
+    members, without those in own (they count in own only), rejoined:
+    those that the session holds; joined: the others, in order, with a
+    new default name (DisplayNames) for a default name "Participant n"
+    already used; refused: the last of joined that do not fit
+    limits.max, the places counted as the members, less those the
+    other summary's left names, plus joined. The invariant
+    {members: at most limits.max} decides who is over it, not the
+    order of the entries.
+    restore: a session as a snapshot gives it (Welcome, Snapshot),
+    parts being its fields, its log empty and base its /last; or as
+    the saved record gives it, with its log after its base (DR-03,
+    SC-25).
   end note
 
   class Participant <<entity>> {
@@ -79,16 +120,20 @@ package "domain (depends on nothing)" {
     + nextCounter : number {readOnly}
     + /pending : Action [0..1] {readOnly}
     + {static} welcome(self : ParticipantId, snapshot : Session) : Replica
+    + {static} resume(self : ParticipantId, session : Session, nextCounter : number, proposals : Action[0..*]) : Replica
     + propose(payload : AppJson) : Replica
     + record(applied : Applied) : Replica
-    + adoptAfterMerge(snapshot : Session, sender : Epoch, forkPoint : number) : Applied | EntryRefusal
+    + adoptAfterMerge(snapshot : Session, sender : Epoch, forkPoint : number) : Adopted | EntryRefusal
     + adoptAfterResync(snapshot : Session, sender : Epoch, forkPoint : number) : Applied | EntryRefusal
     + refused(counter : number, reason : Refusal, sender : Epoch) : Applied | EntryRefusal
   }
   note bottom of Replica
     One device's own wrapper around its copy of the
     aggregate, outside the aggregate: what the Storage
-    port saves, encoded. proposals: this device's actions
+    port saves, encoded. welcome: nextCounter 1 and no
+    proposals; resume: the replica as the saved record
+    gives it, its nextCounter and kept proposals included
+    (DR-03, SC-25). proposals: this device's actions
     not numbered yet, in the order proposed; pending is the
     first, the one under way (DR-03). propose appends one
     under nextCounter, and drops none. record keeps
@@ -96,22 +141,38 @@ package "domain (depends on nothing)" {
     counter is not above this device's lastCounter in that
     session, whatever command numbered it (applyEntry,
     adopt, an Entries page), and pending when its events
-    refuse it; the next becomes pending (DR-03, SC-18). It
-    drops them all when its events discard them (SC-28).
+    refuse it; the next becomes pending (DR-03, SC-18).
+    An actionsLost or actionsDiscarded event drops nothing
+    more in record,
+    so that adoptAfterResync's proposals follow the
+    snapshot as after any command; adoptAfterMerge drops
+    them itself.
     refused gives actionRefused only when counter is
-    pending's, and refuses an older epoch's (SC-20).
+    pending's, and refuses an older epoch's (SC-20) and a
+    newer epoch's, pending kept (P-FILTER-03); with
+    the reason paused it keeps pending (DR-17, slice 5).
     adoptAfterMerge gives actionsDiscarded when the log
-    holds an own action after forkPoint, or proposals are
-    kept (SC-28). adoptAfterResync, for a Snapshot that
+    holds an own action after forkPoint, or the session's
+    baseLastAction is after it (P-DISCARD-05), or the log holds
+    an action entry after it while proposals are kept, and then
+    drops them all in the replica that it gives (Adopted:
+    that replica and the Applied, its proposals already
+    settled, so that the caller keeps it without record)
+    (SC-28); with no action entry after forkPoint, as
+    after a disconnection or a page reload, membership
+    entries discarded silently, it keeps the proposals as
+    adoptAfterResync does (SC-24, SC-25, DR-03).
+    adoptAfterResync, for a Snapshot that
     answers a ResyncRequest or an EntriesRequest, gives
-    actionsDiscarded only when the log holds an own action
+    actionsLost only when the log holds an own action
     after forkPoint, and keeps the proposals as record
     does (DR-03).
   end note
 
   class Entry <<value object>> {
     + n : number
-    + epoch : Epoch
+    + entryEpoch : EntryEpoch
+    + previous : EntryEpoch
     + kind : EntryKind
     + subject : ParticipantId [0..1]
     + displayName : DisplayName [0..1]
@@ -122,6 +183,10 @@ package "domain (depends on nothing)" {
      subject present if and only if kind <> action;
      displayName only for participantJoined;
      realAddress for participantJoined and participantRejoined}
+    previous: the entry epoch of entry n - 1 in the
+    log that numbered it, or of its base; set by the
+    leader's commands, kept when a new leader resends
+    it (Raft's log matching, message protocol).
   end note
   enum EntryKind {
     action
@@ -156,19 +221,24 @@ package "domain (depends on nothing)" {
     + payload : AppJson
   }
   class EpochStart <<value object>> {
-    + epoch : Epoch
+    + entryEpoch : EntryEpoch
     + from : number
   }
   interface AppStep {
     + initialState(members : Participant[1..8]) : AppJson
     + validate(state : AppJson, action : Action, members : Participant[1..8]) : boolean
     + apply(state : AppJson, action : Action) : AppJson
-    + participantsChanged(state : AppJson, event : DomainEvent, members : Participant[1..8]) : AppJson
+    + participantsChanged(state : AppJson, event : DomainEvent, subject : Participant, members : Participant[1..8]) : AppJson
   }
   note bottom of AppStep
     Declared by the domain; the session logic's
     AppAdapter realizes it with the app contract,
     so the domain depends on no app.
+    participantsChanged: once the app has started,
+    at each membership entry; subject as it was
+    before the entry (a newcomer as admitted),
+    members after it. The participant-joined entry
+    that starts the app calls initialState only.
   end note
 
   class DomainEvent <<domain event>> {
@@ -185,12 +255,13 @@ package "domain (depends on nothing)" {
     actionNumbered
     actionRefused
     actionsDiscarded
+    actionsLost
   }
 }
 
 Session "1" *-- "1..8" Participant : members\n{ordered: seniority} >
-Session "1" *-- "*" Entry : log\n{ordered by n} >
-Session "1" *-- "0..16" EpochStart : history\n{ordered} >
+Session "1" *-- "0..64" Entry : log\n{ordered by n} >
+Session "1" *-- "0..65" EpochStart : history\n{ordered} >
 Replica "0..1" --> "1" Session : copy >
 Replica "1" *-- "*" Action : proposals\n{ordered} >
 Entry "1" *-- "0..1" Action : action >

@@ -9,6 +9,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Integration tests of step 5g on the fake network: departures past the
+  log's bound on either side of a split (P-LOG-07), a lost summary between
+  two leaders and a returner as kept leader (P-VANISH-11), a kept leader
+  that follows another (P-KEPTLEADER-07, P-VANISH-10), a follower's part
+  ended at its leader's `Heartbeat` (P-KEPTFOLLOWER-04), two merges in a row
+  (L5), a follower that lost its merge `EpochStarted` (L6), a leader known
+  only through a member (L1, P-PAIR-12), a member more than `MAX_LOG`
+  entries behind (P-LOG-05), a split in which either branch numbers more
+  than `MAX_LOG` entries (P-DISCARD-05), a follower still hearing a former
+  leader of the other group that now follows its group's new leader (F5), and
+  the fork point after a leader
+  that adopted a merge `Snapshot`, with three phones (L2, P-FORK-04), also
+  as a unit test; and three groups that meet through a follower's link to
+  a third leader, carrying both ways or one way only (P-PAIR-14).
+- The to-be design of the session logic for the slice 5 refactoring
+  (`docs/platform/04-design/to-be-refactoring.md`): the target structure,
+  the split of the leadership runner, decided at a checkpoint, and the merge
+  phases with the exits that are rule changes.
+- The app contract's `participantsChanged`: once the app has started,
+  every replica tells the app, in the leader's order, of each participant
+  who joins, comes back, is disconnected or leaves, with that participant
+  as before the change and the participants after it, a disconnected
+  device's own group of one included; the test app records these events
+  (SC-35).
 - Repository skeleton: folder layout, community files, devcontainer, PlantUML
   rendering script and CI check.
 - `CLAUDE.md` recording the project rules.
@@ -93,6 +117,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   build, with a check that only English and French strings ship.
 - Reviewer reports of slice 2: implementation, test strategy, class
   diagrams, architecture.
+- Reviewer reports of slice 5: mockups and test strategy of the error
+  cases, and the liveness rules after the end-of-slice code review; their
+  findings feed the coming refactoring design.
 - Platform QR connection (Step 6, slice 3): a newcomer joins a session
   through one QR handshake with a participant, by the phone's camera app
   (the offer's URL) or the in-page scanner, under a display name or the
@@ -254,9 +281,802 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     their timers and links under way, a QR flow under way), and
     `LEAVE_GRACE` later its mesh runner closes every link and forgets the
     session's members, so that a session joined next starts afresh.
+- Platform error cases (Step 6, slice 5), refusals:
+  - The protocol version and the oldest compatible one become 2, since
+    slice 5 changes the entries' fields (message protocol, Choices); the
+    tests that wrote version 1 write the constants, and the fixtures that
+    carried it are made at version 2.
+  - The protocol reads and writes a refusal code, its maker's two
+    versions and the kind refusal (`encodeRefusal`), and tells whether
+    two builds are compatible (`isCompatible`) and which one must update
+    (`whoMustUpdate`) (SC-13, DR-09).
+  - A forwarded handshake between incompatible versions ends refused:
+    the answerer replies with its refusal code and opens no link, the
+    offerer closes its link, both tell their links and neither offers
+    again; the pair is relayed (SC-13).
+  - A full session refuses a newcomer: the leader answers `JoinRefused`
+    with the app's maximum, through the newcomer's QR handshake
+    participant; the newcomer stops asking, closes its link and goes to
+    the explained screen with `sessionFull` (SC-12).
+  - A QR handshake checks the versions before any link: a newcomer that
+    reads an incompatible offer, with the scanner or as a URL, goes to
+    the explained screen with its refusal code, and the participant that
+    reads a refusal code or an incompatible answer closes its link; both
+    say which device must update (`ownMustUpdate`, `otherMustUpdate`)
+    (SC-13). K2's camera films an answer at version 2 and waits for the
+    linking screen.
+  - The refusal screens, in English and French: the session full
+    (`sc-12-refused-newcomer`, the count a plural form), the newcomer's
+    incompatible versions with its refusal code (`sc-13-versions-
+newcomer`) and the participant's (`sc-13-versions-participant`);
+    SC-12 and SC-13 run end to end.
+  - Connection data are read on the frame that every version keeps
+    before any decoding (`readVersions`): incompatible versions are
+    refused whatever follows, text outside the frame is no code, and the
+    in-page scanner takes an offer only with its `#o=` mark (SC-13,
+    DR-05).
+  - The participant whose QR handshake brought a refused newcomer goes
+    back to the session screen once the `JoinRefused` full leaves on its
+    QR link, whether it leads or routes it, with "The newcomer could not
+    join: the session is full, 8 of 8 participants." (a plural form),
+    closing the link `LEAVE_GRACE` later if the newcomer has not; a QR
+    link that closes before admission ends the flow with "The newcomer
+    could not join: the link closed." (SC-12).
+  - A code that the QR handshake ignores, such as a foreign code or an
+    answer where an offer is awaited, no longer gives "Code read.", a
+    tone or a vibration, and counts as no code in view (SC-36, DR-05).
+  - The camera view advises "Code in view but not read: move the devices
+    closer and hold still." once a code has been in view but not read
+    for 6 s (`CODE_NOT_READ_HINT`), even when the detection flickers;
+    scanning keeps no time limit and shows no failure screen (SC-14,
+    DR-05).
+  - A newcomer whose QR link closes before it has joined the session
+    stops asking to join and is told why (`linkClosedBeforeJoining`),
+    its Try again starting over as "Join a session" (SC-14).
+  - A camera that does not start is explained on any device, the
+    newcomer's or a participant's, and at a role swap too, as refused,
+    missing or blocked by an in-app browser, instead of quietly ending
+    the handshake (SC-14, SC-16).
+  - A link that does not open because the browser denies local network
+    access is explained in place of the offer to swap roles: the
+    transport tells why (`whyNotOpen`, from the permission `local-
+network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
+    failure (SC-14, R-15).
+  - A link that does not open again after a role swap is explained as a
+    network that may not let devices reach each other
+    (`linkFailedAfterSwap`); a device still showing its answer keeps it
+    beside what to do (`answerExplained`) (SC-15).
+  - A camera that fails to start in a known in-app browser (Facebook,
+    Instagram, Threads, TikTok, LINE, WeChat, Snapchat, LinkedIn, X,
+    WhatsApp, Reddit) is reported as blocked by that browser, recognised
+    by user agent tokens at a word boundary (DR-11, R-07).
+  - The shell explains every handshake failure on its own screen, word
+    for word from the mockups in English and French, with what to do and
+    one primary action: Try again where the handshake starts again (a
+    newcomer's name kept), Back, Back to the home screen or Back to the
+    session; after a role swap, "These devices cannot reach each other"
+    with Start again, and the answer kept beside what to do (SC-14,
+    SC-15, SC-16).
+  - A screen's action reached by the keyboard is scrolled fully into
+    view in every engine, so Start again stays reachable on the answer
+    after a role swap, taller than 360 × 640 (WCAG 2.4.11, SC-15).
+- Platform disconnection and return (Step 6, slice 5c):
+  - Each entry epoch names the leader that numbered in it, in entries,
+    last entries and epoch histories: two leaders of one epoch number no
+    longer make their entries look alike; a new log starts at sequence
+    number 0 with epoch 1 and the creator (SC-28, message protocol
+    version 2).
+  - Branches give the kept branch of two groups (more participants, then
+    the higher epoch, then the smaller leader identifier) and the fork
+    point of their epoch histories, which stops before an entry epoch
+    whose number the two give different leaders (D-15, SC-28).
+  - The entries that a device keeps with an EpochStarted that it does
+    not follow yet are one page at most, 16, later ones dropped (slice
+    4's implementation review, F12).
+  - The session numbers participant-disconnected, which keeps the member
+    in its place, disconnected, and participant-rejoined, which moves
+    the member to the end of the list, connected; once started, the app
+    is paused while fewer members than its minimum are connected, and
+    the leader refuses actions with paused meanwhile (SC-21, SC-22,
+    SC-24, SC-26, DR-17).
+  - The leader numbers participant-disconnected for a member silent for
+    4 s, and a new leader, once caught up, for the members already
+    silent before its own kept proposals; every device says "Chloe is
+    disconnected", and the participants list gives each status in words
+    with how many are disconnected (SC-22, DR-17).
+  - While the app is paused, a pending proposal stays pending: the
+    leader numbers its own once the group has its minimum again, and a
+    follower refused with paused sends its own again, with the same
+    counter, once an entry shows the app running; the session screen
+    shows the waiting state meanwhile (DR-17, D-16).
+  - A follower repairs its log from its leader's: the entries after a
+    gap, or after a diverged entry, are kept aside, and ResyncRequest
+    goes one at a time, again on the leader's Heartbeat that still shows
+    the gap; the leader answers with the next page of Entries, or with
+    its Snapshot when its log does not hold the follower's last entry, as
+    a source answers a new leader. A Snapshot that replaces an action of
+    the device's own says that its actions were discarded; its kept
+    proposals follow the snapshot, the pending one sent again (DR-03,
+    SC-22, SC-28).
+  - A Snapshot that replaces an action of the device's own after a
+    resync says that its last actions were lost in a connection problem
+    (actionsLost), in a message of its own rather than SC-28's; the
+    French catalog says "joignable" and "injoignable" for a participant's
+    status and "{name} est injoignable" for a disconnection (DR-03,
+    SC-22).
+  - Each entry carries the entry epoch of the entry before it
+    (previous), and a follower applies the next entry only when it
+    follows its last one, else keeps it aside and resyncs (Raft's log
+    matching); Entries that answer clear a divergence and drop a kept
+    entry that still does not follow; an Entries page is cut to fit
+    MAX_MESSAGE_SIZE (DR-03, SC-22).
+  - A member that hears no other member of its session is disconnected
+    from the others, whatever the pause says: the session screen shows
+    sc-23-disconnected, "Disconnected from the others" with the list
+    from the replica, its own entry with no status, the app's view
+    readable, an action tried meanwhile not kept but answered with
+    "Paused until the connection is back", "Invite someone" kept and
+    "Read a code" as the primary action. It ends when the device hears
+    its leader and another member again, unless it started an epoch of
+    its own meanwhile, with "Connected to the others again", or when a
+    newcomer joins its group; "{name} is back" tells a return (SC-23,
+    SC-24).
+  - D-15 ranks the later last action entry of each group (lastAction
+    in the group summary: epoch number, then sequence number, none
+    last) between the size and the epoch, so that a group of one that
+    numbered no action never discards the other group's actions (SC-25,
+    SC-28, DR-15).
+  - Replica.adoptAfterMerge adopts a merge's Snapshot: when the entries
+    it replaces hold an action of the device's own, or any action while
+    it keeps proposals, it tells actionsDiscarded and drops them all;
+    otherwise, membership entries discarded silently, its proposals
+    follow the snapshot as after a resync (SC-24, SC-25, SC-28, DR-03).
+  - A JoinRequest carries a returning participant's rejoin (session and
+    last entry) and the summary of its group, lastAction included;
+    rejoin without group is refused (SC-24, SC-28).
+  - A follower drops a late resync Snapshot, one whose last entry its log
+    holds with only the sender's own entries after it, and adopts one
+    that cuts back entries numbered by a former leader (DR-03).
+  - Welcome and Snapshot carry the sender's last action entry
+    (lastAction, or none), which the receiver keeps with its base
+    (baseLastAction) and its record saves; Session.summary gives a
+    group's summary, its lastAction from the log, else from the base
+    (DR-15, SC-28).
+  - A disconnected participant comes back through a QR handshake with
+    any participant: "Read a code" in a session reads the other's code,
+    and its JoinRequest carries rejoin and the summary of its group of
+    one. The leader answers with its GroupSummary, one merge at a time
+    (busy otherwise), and every device keeps the branch that D-15
+    chooses: the kept leader starts a higher epoch, numbers
+    participant-rejoined, moving the returner last, and sends the other
+    group its merge Snapshot, whose membership entries numbered alone are
+    discarded silently and whose kept proposals follow it; until then the
+    other group keeps the kept leader's entries aside and sends no
+    ResyncRequest but one JOIN_RETRY after the decision. SC-23's state
+    and the QR handshake screens end at the merge's outcome, with
+    "Connected to the others again" (SC-22, SC-23, SC-24, DR-03).
+  - The forwarded handshakes that ended relayed or refused end at a
+    return: a participant-rejoined entry ends that member's, the
+    device's own merge Snapshot ends them all, and an offer from such a
+    member replaces its handshake; a member marked disconnected is
+    offered only once its participant-rejoined entry arrives, and a
+    device starts none while a merge is under way (SC-13, SC-24, DR-02).
+
+- A return through another session's code is refused: the QR handshake
+  participant, or the leader, answers a `JoinRequest` whose `rejoin` names
+  another session with `JoinRefused` `otherSession` before it identifies
+  the link, and the returner shows "This code is from another session",
+  then `sc-23-disconnected` in its own session, in English and French; a
+  member drops a `Welcome` or a `Snapshot` of another session, and a
+  device with a saved session answers an offer opened with the camera app
+  as a returner (SC-24).
+- The saved record keeps the whole replica: the snapshot's fields, the
+  base and its last action, the log after the base, the next proposal
+  counter and the proposals not numbered yet, in order; `decodeReplica`
+  reads it back under the limits of the device's own app, and gives
+  Invalid for a record of an older build or of an app the device does
+  not have (SC-25, DR-03, DR-10, DR-15).
+- The first message identifier is drawn at random, from 1 to 2^30, at
+  each page load, before any participant or session identifier, so that
+  a reloaded sender repeats no identifier that receivers still keep
+  against copies (SC-25).
+- A page reload resumes the session from the saved record, under the
+  same participant identifier: the device hears no member until a
+  message arrives from it, so it shows `sc-23-disconnected` at once, its
+  list from the saved replica, and it starts an epoch of its own, above
+  the saved one, as the leader of its group of one, before it numbers
+  anything or sends a summary; it comes back as any disconnected
+  participant, through "Read a code" or an offer opened with the camera
+  app (SC-25).
+- A direct link to a member not away on which nothing arrived for
+  `LINK_SILENCE` (2 s, a timer for each link) is quiet: the device leaves
+  it out of its `LinkState` and of its own routes, keeps it open and still
+  sends on it its messages to everyone, so that the relays carry messages
+  across a link that stopped carrying them before `SILENCE_TIMEOUT`; a
+  message on it tells it and uses it again (SC-27).
+- A new leader's `ENTRIES_WAIT` counts from its first request for each
+  page: a request sent again on a route change, a link that becomes quiet
+  or carries again included, does not count it again, so that route
+  changes keep K4's worst case at 9 s.
+- The Session API's `dismissMessage(id)` removes a status message that
+  stays until dismissed, by its identifier, the others kept: the actions
+  discarded by a merge or lost in a resync (SC-28, DR-03).
+- A group summary lists its `members`, each with its display name and
+  whether it publishes a local address, and names its merge partner in
+  `to`; D-15 counts the `members`, and the kept leader readmits the other
+  summary's members (`Session.mergeAdmission`), which replace the guess
+  from the members heard. A `Heartbeat` may name a leader's partner in
+  `merging`, an `EpochStarted` names the members refused over the app's
+  maximum in `refused`, and the new `GroupSeen` message carries a leader
+  and its epoch (SC-28).
+- Two groups that meet over links still open merge (SC-28): a follower
+  that hears another live leader tells its own with `GroupSeen`, again
+  `SILENCE_TIMEOUT` later while the groups still meet; the leaders form a
+  pair, only the one with the smaller identifier starting, each summary
+  naming its partner in `to` and each `Heartbeat` in `merging`; a merge
+  lasts only on evidence of its partner. The kept leader catches up from
+  its own group before it numbers the merge's entries, numbers
+  `participant-joined` for a member admitted in the other group, and
+  refuses over the app's maximum the newest of those (`fullAfterMerge`).
+  A participant that still follows its leader can read a code: its view
+  of its leader's group pairs with nothing. A second leader of one epoch
+  number makes two groups meet instead of being followed by seniority.
+- A member refused over the app's maximum when the groups are linked
+  again shows sc-14-handshake-failure's layout with the texts of
+  `fullAfterMerge`, in English and French, and goes back to the home
+  screen (SC-28).
+- A message that stays until dismissed, the actions discarded by a merge
+  or lost in a resync, keeps the session's status region with a warning
+  icon and a 44 px "Dismiss message" button after it, which moves the
+  focus to the h1; newer messages show below it (SC-28, DR-03). The
+  Session menu lists "Read a code" whenever a participant is
+  disconnected, this device or another (SC-28).
 
 ### Changed
 
+- Session logic: an undecided merge says whose it is, a leader's awaiting
+  its partner, a returning member's, or a follower's part of its leader's
+  merge, as the merge phase diagram draws them; no behaviour changes (step
+  5g).
+- Session logic: the kept leader's `MergeStarted` and a returning member's
+  `RejoinAside` are named records in the code, as the leadership class
+  diagram draws them (L9; step 5g).
+- Session: a leader readmits at once, with `participant-rejoined`, a member
+  that it numbered disconnected while that member kept following it, when
+  that member's `Heartbeat` names it in its epoch, so a short loss on an open
+  link no longer leaves a member disconnected for good (step 5g, F3,
+  P-NEVERLEFT-02, P-NEVERLEFT-05).
+- Session: a device no longer shows "⟨its own name⟩ is back" when an entry
+  readmits it, after a merge too; "Connected again" says it, as its own
+  disconnection tells nothing (SC-23, SC-24).
+- Session: the log keeps at most `MAX_LOG` (64) entries after its base and
+  the epoch history its latest `MAX_HISTORY` (65) starts, so a long session
+  stays bounded in memory, in its messages and in the saved record; the
+  departures and the last action dropped from the log stay with the base,
+  for the group summary's `left` and the merge's discarded actions, and the
+  fork point is found on histories that start at different points (step 5g,
+  F1, P-LOG-05 to P-LOG-07, P-FORK-04, P-DISCARD-05).
+- Merge: when the fork point comes before a device's base, the last action
+  kept with its base counts as one of its own discarded actions, so it may be
+  told "actions discarded" when another participant's action was replaced
+  (P-DISCARD-05, an accepted over-count).
+- Saved record: it now holds `baseLeft`; a record saved by an older build is
+  refused and counts as no saved session (DR-10).
+- Message protocol: the step 5g rules from the review of the liveness rules
+  (L1 to L9) and of the to-be design (F5, as-is F06 and F07), before their
+  code: a summary taken from a leader that a member names (P-PAIR-12,
+  P-MEET-06) and one definition of the live leaders heard (P-PAIR-10,
+  P-PAIR-11), the conditions of the argument for merges one pair after
+  another; the epoch history bounded by its count (P-LOG-05, P-LOG-06,
+  P-FORK-04) and the departures and last action kept with the base
+  (P-LOG-07, P-DISCARD-05); the abandons of a device decided against its own
+  branch at its kept leader's `Heartbeat` (P-VANISH-10) and, the
+  maintainer's choice for a lost summary, `JOIN_RETRY` +
+  `HEARTBEAT_INTERVAL` after its decision when that leader has shown no
+  decision (P-VANISH-11); a kept leader that follows
+  another leader while it catches up (P-KEPTLEADER-07) or reads a code
+  (P-KEPTLEADER-08); one `ResyncRequest` before a resumed leader's
+  leadership ends (P-RESUME-04, P-KEPTFOLLOWER-03); the claim about a
+  readmitted member's log corrected (P-NEVERLEFT-05); each with its Choices
+  entry and receiver rules P-ORDER-43 to P-ORDER-51. The 5g test rows of
+  the slice plan, the merge records drawn as classes, shorter notes in the
+  session design diagram, and the timers that end a merge phase marked on
+  the to-be diagram.
+- Message protocol, after the two rounds of review of the step 5g rules
+  (G1 to G11, H1 to H5):
+  `left` holds the latest `MAX_PARTICIPANTS` departures in all, the log's
+  first, and the departures lost through an adopted `Snapshot` stated as a
+  cost (P-LOG-07); a follower keeps aside a summary that names its own
+  leader, whatever its sender (P-MEET-07, P-ORDER-50); a follower's part
+  decided for its own leader's branch ends when that leader drops the merge
+  undecided (P-KEPTFOLLOWER-04, P-ORDER-51); each source of the live leaders
+  heard has its end (P-PAIR-10); the lost-summary abandon counted from
+  `JOIN_RETRY` + `HEARTBEAT_INTERVAL` (P-VANISH-11), the merge's
+  `EpochStarted` followed counting as the decision shown, its uncovered
+  case stated, and the Constants rows of `JOIN_RETRY` and
+  `HEARTBEAT_INTERVAL` after it; the stricter source of P-PAIR-10 told
+  apart from today's code, with its cost; P-VANISH-10 with an epoch guard and without its second case;
+  P-ELECT-07 and P-ORDER-13 naming both abandons. The 5g rows of the slice
+  plan: the seeded convergence run made passable, with its derived bound
+  and baseline, the F4 rows after P-RESUME-04, rows for G1 to G3 and G6,
+  and the end-of-slice findings F7 and F8 placed in step 5g. The note of
+  `Branches` and the to-be diagram's open exit corrected.
+- Protocol: the message codec splits into the message types, the JSON
+  readers, the structures that several messages share and one encode and
+  decode pair per message type, with a byte-identical wire format
+  (to-be design, order of work, step 9).
+- Session logic: the session logic's wiring of its runners, its view
+  projection and its connectivity (disconnected from the others, an epoch
+  of its own) leave it for modules of their own, the connectivity and the
+  view projection with unit tests of their own, with no change of
+  behaviour (to-be design, order of work, step 9).
+- Session logic: the handshake runner becomes a facade over the QR
+  handshake and the forwarded handshakes, in `session/handshake/`, with the
+  version check as functions of its own; its two test files move with them;
+  with no change of behaviour (to-be design, order of work, step 9).
+- Session logic: the leadership runner becomes a facade over five parts in
+  `session/leadership/`: the election, the catching up, the meeting of
+  groups, the merge coordinator and the kept branch, each with its own
+  state, reaching the others only through the operations that its own
+  record of links names, which the compiler checks; its unit tests
+  split the same way, their shared helpers in the test toolkit; with no
+  change of behaviour (to-be design, order of work, step 8).
+- Session logic: the leadership runner's role and merge phase become
+  unions that carry their own data: a candidate's skipped participants and
+  awaited leader, a catching up's named members, acknowledgements, sources
+  given up and source; a merge's phase, undecided, keeping, kept by its own
+  leader, awaiting the merge Snapshot or in both summaries, with the kept
+  leader and the higher epoch; the merge's followers field, which no rule read, goes,
+  with no change of behaviour (to-be design, order of work, step 6).
+- Domain: the pure leadership and merge rules leave the leadership runner,
+  each tested with tables of cases: `Branches.partner` and
+  `Branches.decide`, which gives a `MergeOutcome`; `Leadership.rank`,
+  which replaces `chooseLeader`, `Leadership.prefers` and
+  `Leadership.longestSource`; `Epoch.max`; the group summary's `lists` and
+  `sameGroup` (to-be design, order of work, step 5).
+- Session logic: a message router gives each message to its runner, one
+  arm per message type that the compiler checks, with named guards;
+  `SessionLogic` keeps the welcome and the end of a disconnection (to-be
+  design, order of work, step 4).
+- Tests: one toolkit for the session logic tests in
+  `packages/core/src/testing/` (devices, session queries, envelopes,
+  scenarios), on which the integration tests' devices now build; the
+  helpers that the test files each defined again go, and the messages that
+  the tests craft take identifiers above those that devices draw (to-be
+  design, order of work, step 3).
+- Session logic: participant identity helpers in the domain
+  (`ParticipantId.equals` and `key`, `isAmong`, `ParticipantSet`,
+  `ParticipantMap`) replace the comparisons to zero, the base64url keys and
+  the three local membership helpers of the runners, with no change of
+  behaviour (to-be design, order of work, step 2).
+- Message protocol: a follower's part of a merge, undecided or decided for
+  its own leader's branch, ends as soon as it no longer follows that
+  leader, whatever the cause, and nothing is told (P-KEPTFOLLOWER-02,
+  P-ORDER-42), so that a part whose leader fell silent first no longer
+  stays for good and keeps the two groups apart.
+- Message protocol: each normative rule outside the tables is a paragraph
+  with a stable ID (`P-ELECT-03`, 198 rules), under a heading of its topic
+  (the election, the steps of linking groups again and their cases), word
+  for word; a sentence that does not stand alone ("It…", "Otherwise…")
+  stays in the rule it depends on, and no topic code is a prefix or a
+  one-letter variant of another. The ordering table cites its rules, whose
+  text follows it, and the topic rules they restate, a debt that its
+  introduction states for the coming protocol change. The IDs are fixed
+  from this version on: a removed rule keeps its ID marked "Removed.", a
+  rule whose meaning changes takes a new ID, a split keeps the ID on one
+  part; `scripts/check-traceability.mjs` fails on an ID defined twice, on
+  close topic codes and on a cited ID that no rule has. The
+  `architecture-and-adr` skill asks for rule IDs and its reviewer checks
+  them (A10).
+- Traceability matrix: each table names a row's test files by level only,
+  and the row's ID links to a section under it with the test titles and
+  notes, a scenario's diagrams and mockups and what a rule checks, word
+  for word (991 KB down to about 175 KB). `scripts/check-traceability.mjs`
+  reads the linked IDs and reports, without failing, each test file whose
+  titles cite an ID that the ID's row does not name, by path or by base
+  name (36 today), and fails when a row's linked ID has no section, a
+  section has no row, or a section names other test files than its row;
+  the `test-strategy` skill describes the layout.
+- Slice plan: step 5g, liveness after the end-of-slice code review, with
+  the unit and integration tests of the rules for findings F1 to F6, the
+  latter built from the reviewer's experiments: eight devices meeting at
+  once at several heartbeat phases within a stated bound, twenty returns
+  past the old history limit, a member numbered disconnected that still
+  follows, a leader that reloads and reads a code at once, a stale
+  `GroupSeen` and a lost merge `EpochStarted`.
+- Design: the session class diagram follows the code: the handshake
+  runner's `summaryReceived` removed, the leadership runner's
+  `groupSummary` and `resyncRequest` with their parameters, its
+  `partnerShown` and its attributes, the merge's fields, and the mesh
+  runner without the link events that the handshake runner handles.
+- Message protocol and design: a follower of a merge's kept group whose
+  merge `EpochStarted` was lost ends its part at its leader's `Heartbeat`
+  in the higher epoch and sends `ResyncRequest`, which the kept leader
+  answers with that `EpochStarted` again, so that it no longer stays in
+  the older epoch for good.
+- Message protocol and design: a follower repeats `GroupSeen` only while
+  the named device's latest message shows that it leads, and a leader
+  drops a `GroupSeen` naming a device whose last `Heartbeat` names another
+  leader, so that a stale one no longer holds a merge with a partner that
+  leads nothing.
+- Message protocol and design: a follower that hears the leader it
+  follows leading an epoch above its own, with no merge under way, counts
+  that leader as resumed after a reload and its leadership as ended at
+  once, as at its silence, so that a leader that reloads and reads a code
+  at once comes back (SC-25); a leader drops a `JoinRequest` whose `group`
+  names it in an older epoch.
+- Message protocol and design: a leader that hears a member it lists
+  disconnected, whose `Heartbeat` names this leader in its epoch, numbers
+  `participant-rejoined` for it with no merge, so that a member numbered
+  disconnected while it never stopped following its leader is no longer
+  left disconnected for good.
+- Message protocol and design: groups that meet at once merge one pair
+  after another, a leader starting a merge only when its identifier is
+  smaller than that of every live leader it hears, and only with the
+  smallest of them, and a merge's epoch is one above the highest epoch
+  known, so that four groups or more converge, eight groups of one within
+  33 s, rather than merge pairwise without end.
+- Message protocol and design: a device keeps at most `MAX_LOG` (64)
+  entries after its log's base, and its epoch history only from the base's
+  entry epoch on, at most `MAX_HISTORY` (65) starts, so that a long session
+  no longer outgrows the history limit of 16 and leaves a device apart for
+  good; the fork point is read where both histories cover the same
+  sequence numbers, 0 when they share none there.
+- Message protocol, design and slice plan: a device in both summaries of
+  a decided merge, still without the kept leader's `EpochStarted`
+  `JOIN_RETRY` after the decision, sends it `ResyncRequest`, which the
+  kept leader answers with that `EpochStarted` again, so that a lost one
+  no longer leaves two leaders for good.
+- Message protocol, design and slice plan: a device decided against its
+  own branch whose kept leader vanishes before its merge `Snapshot` now
+  leads an epoch of its own, naming itself alone, rather than start an
+  election, and follows no member of the kept group meanwhile; a new
+  leader of the kept group takes no source among the other branch's
+  members until the kept leader shows it caught up. The groups then
+  merge by D-15, so no election keeps the longer log of another branch
+  over the kept one.
+- Message protocol, design and slice plan: once that merge is abandoned,
+  a follower that never followed the merge's `EpochStarted` and still
+  hears its own leader keeps following it. Only a leader, a device that
+  had followed the merge's `EpochStarted`, or a follower whose leader is
+  silent too leads an epoch of its own, naming itself and the members
+  whose latest `Heartbeat` names it as their leader. The discarded group
+  thus stays one group rather than re-merge pair by pair.
+- Message protocol, design and slice plan: a device decided against its
+  own branch starts no election until its merge's outcome or abandon; its
+  own leader's `Heartbeat` naming the kept leader shows the merge's
+  `EpochStarted` lost, which its `JOIN_RETRY` `ResyncRequest` gets again.
+  The app contract's `participantsChanged` gets the participant as before
+  the change, one who left included, and the participants after it; the
+  join that starts the app gives `initialState` only (SC-35).
+- Message protocol, design and slice plan: a device that finds a member
+  silent forgets the links that member told until its next `LinkState`,
+  so that the relays pass its messages to everyone; after a split whose
+  only link that carries again joins two followers, the other leader's
+  `GroupSummary` then reaches the whole group.
+- Message protocol, design and slice plan, settling gaps left by 5e's
+  code: a quiet link that carries messages again is a link change, both
+  its ends sending their `LinkState` again; the kept leader numbers the
+  other summary's `participant-left` entries before its
+  `participant-joined` ones, so that admitting counts the places as
+  `Session.mergeAdmission` does; the session logic itself shows
+  `fullAfterMerge` once the refused device has left; `GroupSeen` follows
+  the rule of pairs as if its leader had been heard, and a merge started
+  by a returner's view has the drop timer of any undecided merge.
+- Framing and message protocol: D-15's precision of 2026-12-22 is worded as
+  decided during slice 5 under the maintainer's standing go for Step 6,
+  and Choices states the accepted cost of a refused device that leaves
+  before a kept leader vanishes (second design review of 5e, G7).
+- `sequence-network-split` and the message protocol's ordering table: with
+  links that stayed open, only the leader with the smaller identifier
+  starts the merge, the other on the summary that names it (second design
+  review of 5e, G5).
+- Message protocol and design: `merging` names the partner until the merge
+  ends or is dropped, the decision included; the "nothing to merge" answer
+  to a returner carries no `to`, and a summary of its leader with a `to`
+  makes it a follower of a real merge (second design review of 5e, G4,
+  G6).
+- Message protocol, design and slice plan: a leader's undecided merge
+  lasts only on evidence of its partner, its summary or its `Heartbeat`
+  naming this leader in `merging`, and ends `SILENCE_TIMEOUT` after its
+  own summary without it; a merge started by a returner's view follows
+  that rule, the returner's `JOIN_RETRY` going on until the merge's
+  outcome (second design review of 5e, G1 to G3).
+- Slice plan: an integration test of a merge whose kept leader catches up
+  from a follower with a longer log, or vanishes while it does (design
+  review of 5e, F16).
+- Design diagrams: `sequence-reconnection`'s `JoinRequest` shows a
+  summary's `members`, `GroupSummary` composes its `GroupMember` parts,
+  `sequence-merge` notes the members joined or refused in step 4, and the
+  design README's tables follow (design review of 5e, F12 to F14).
+- Message protocol: the known cost of a summary sent while catching up,
+  the source of `GroupSeen`'s `leader` and `epoch` for each message, a
+  follower's `GroupSeen` on another leader's summary, the merge in K4's
+  budget and the lost `GroupSeen` accepted, and a group summary in the
+  Privacy table (design review of 5e, F9 to F11, F15).
+- Message protocol, design and slice plan: over the app's maximum after a
+  merge, counted once the other group's departures apply, the kept leader
+  names the refused members in its `EpochStarted` (`refused`), sent again
+  on their next request, instead of one `JoinRefused`; a device accepts it
+  only from the kept leader of its decided merge, sends `Leave`, forgets
+  the session and shows `fullAfterMerge`. The domain chooses who is over
+  the maximum (`Session.mergeAdmission`) and gives a new default to a
+  default name already used (design review of 5e, F6 to F8).
+- Platform mockups: the failure texts of `fullAfterMerge`, in English and
+  French, for a member refused when the groups are linked again over the
+  app's maximum, on `sc-14-handshake-failure`'s layout (design review of
+  5e, F7).
+- Framing: D-15 made precise on 2026-12-22: when groups linked again would
+  exceed the app's maximum, the newest participants that the other group
+  admitted during the split are refused and told why; this needs both
+  groups to have admitted newcomers (design review of 5e, F7).
+- Message protocol, design and slice plan: a participant in both summaries
+  of a decided merge counts in the kept leader's own list only, and one in
+  neither treats itself as disconnected and comes back by the return path
+  (design review of 5e, F5).
+- Message protocol, design and slice plan: a follower's undecided merge
+  ends when its leader's `Heartbeat` shows no merge, or `SILENCE_TIMEOUT`
+  after its leader's latest summary without the partner's; it keeps the
+  latest summary of each leader (design review of 5e, F4).
+- Message protocol, design and slice plan: an undecided merge that
+  `GroupSeen` or another leader's message started is dropped
+  `SILENCE_TIMEOUT` after the last evidence of another live leader, not
+  while a participant is merely heard; a leader drops a `GroupSeen` about a
+  leader that follows it by now, and a device that does not lead drops
+  every `GroupSeen` (design review of 5e, F3).
+- Message protocol, design and slice plan: a merge joins a pair of groups.
+  A group summary names its partner (`to`), a leader's `Heartbeat` names
+  it while the merge is undecided (`merging`), only the leader with the
+  smaller identifier starts a merge without a `JoinRequest`, a third
+  leader's summary is dropped during a merge, and an unpaired leader drops
+  its merge and starts again; three groups or more merge pair by pair
+  (design review of 5e, F2).
+- Message protocol, design and slice plan: a returning participant that
+  still follows a leader sends as its `group` its view of that leader's
+  group, that leader among its members, so that the summary passes
+  validation; the leader it names sees its own group and answers with its
+  own summary (design review of 5e, F1).
+- Message protocol, design and slice plan: a group summary's members carry
+  their display name and `realAddress`; the kept leader of a merge numbers
+  `participant-joined` for a member admitted in the other group during the
+  split, after the `participant-rejoined` entries, and refuses with `full`
+  the newest such members that the app's maximum leaves out, which forget
+  the session (SC-28, SC-12).
+- Platform mockups: the French name of the Dismiss button, « Fermer le
+  message », and "Read a code" in the Session menu whenever a participant
+  is disconnected, this device or another (SC-28).
+- Message protocol, design and slice plan: a participant that still
+  follows a leader and reads a code, its summary of one naming that
+  leader, starts no merge: the leader answers with its own summary, and
+  the participant ends its merge at it, nothing to merge (SC-24, SC-28).
+- Message protocol, design and slice plan: the kept leader of a merge
+  catches up from its own group first; its `participant-rejoined` and
+  `participant-left` entries, its merge `Snapshot` messages and its records
+  of the merge wait until it has, and it drops the other group's
+  `JoinRequest` and `ResyncRequest` meanwhile, which their timers send
+  again (SC-28).
+- Message protocol, design and slice plan: a follower that hears two
+  groups meet tells its leader with a new message, `GroupSeen {leader,
+epoch}`, again after `SILENCE_TIMEOUT` until a merge starts; the leader
+  starts the merge as if it had heard that leader; another leader's
+  `GroupSummary` makes two groups meet too, a follower keeping it aside
+  until its own leader's summary comes; `PROTOCOL_VERSION` stays 2 (SC-28).
+- Message protocol, design and slice plan: a group summary lists its
+  `members`, the participants that follow its leader, in seniority order,
+  and no longer carries a `size`, D-15 counting the members; the kept
+  leader numbers `participant-rejoined` for the other summary's members,
+  names both summaries' members in `EpochStarted` and sends each of the
+  other's members its merge `Snapshot`, replacing 5c's guess of the other
+  group (SC-28, DR-15).
+- Design classes and test strategy brought in line with the page reload's
+  code: `Codec.decodeReplica` takes the limits of the device's own apps,
+  `Replica.resume` and `Session.restore` rebuild the saved replica,
+  `MeshRunner.resumed` and `LeadershipRunner.resume` start the resumed
+  session, and `FakeWorld.reload` and the harness's `reload` give a
+  reloaded page new fakes on the same storage (SC-25).
+- Message protocol, design and slice plan: a device decided against its
+  own branch that starts a new QR handshake before its merge `Snapshot`
+  ("Read a code", "Invite someone", an offer opened) abandons the merge
+  first, without a word, then starts an epoch of its own above the
+  merge's; `ResyncRequest` never replacing a merge is left to 5e (step
+  5c's second code review, G1 and G2).
+- SC-26 says that Dan's device "says that the session is full", where it said "tells him": the scenarios give their personas no gendered pronoun.
+- Slice plan: three notes for 5c's producer from the third review of its
+  design (the returner left out of the kept leader's size and named once
+  in `EpochStarted`, `isHeard` for a kept leader that joined later).
+- `class-design-session`: the merge's behaviour in a note of its own on
+  `LeadershipRunner`, `MergedIn` and `RejoinAside` said to be records, and
+  `epochStarted` following the kept leader of a merge.
+- Message protocol, design and slice plan: a follower of a merge's kept
+  group whose `EpochStarted` is lost ends its part of the merge at its
+  leader's `Heartbeat` in the merge's epoch or a later one.
+- Message protocol, design and slice plan: the QR handshake participant
+  refuses another session's returner itself, before it identifies the
+  link or relays anything; only a member of the receiver's replica can
+  make two groups meet.
+- Mockups, design and slice plan: a merge abandoned ends the linking screen
+  on `sc-23-disconnected` with "Could not link again. Read a code to try
+  again." ("Impossible de vous relier de nouveau. Lisez un code pour
+  réessayer."), announced, the focus on the h1.
+- Message protocol, design, mockups and slice plan: a device with a saved
+  session is a returner whichever way it reads a code, the camera app's
+  link included; another session refuses it, and its record is replaced
+  only after it leaves. The `otherSession` texts say so, in English and
+  French, with no masculine generic in French; sc-23's French explanation
+  speaks of another device.
+- `sequence-merge`: D-15 decided by the later last action, `lastAction` in
+  the summaries, and traced to SC-24 for the abandoned merge.
+- Message protocol, design and slice plan: one rule for a merge's kept
+  leader that vanishes: a device decided against its own branch abandons
+  the merge at the kept leader's silence, before any election and with no
+  `ResyncRequest` needed, then starts an epoch above the merge's; a
+  leader's own drop of a merge holds only before it decides.
+- Message protocol, design and slice plan, after the third review of 5c's
+  design: a merge's repeat compares the epoch, leader and `lastSequence` of
+  the summary merged, and the kept leader drops its record of a merge only
+  once the participant's last entry is in the merge's entry epoch.
+- Message protocol, design and slice plan: a follower of a merge's kept
+  group ends its part of the merge at the `EpochStarted` it follows, even
+  with one summary of the two.
+- Slice plan, after step 5c's code review: a relay passes `GroupSummary` on
+  to everyone (planned in 5c); 5c's three merge approximations recorded as
+  5e's work; the replica decoding test moved to 5d; no test claims the
+  kept leader's owed-`Snapshot` window.
+- Message protocol, design, mockups and slice plan, after step 5c's code
+  review: a leader refuses a returning participant's `JoinRequest` whose
+  `rejoin.session` is not its own with `JoinRefused` `otherSession`, which
+  the returner explains ("This code is from another session", in English
+  and French) before going back to its own session; a member drops a
+  `Welcome` or a `Snapshot` of another session.
+- Message protocol, design and slice plan, after step 5c's code review: a
+  `JoinRequest` repeats a merge only when its `group` has the epoch and
+  leader of the summary merged, and the kept leader forgets a merge once
+  its participant follows it or is numbered disconnected; a device decided
+  against its own branch abandons the merge when the kept leader stays
+  silent, back in SC-23's state, and a leader drops a merge whose returner
+  and other group stay silent (`sequence-merge` draws the first).
+- Design classes of the session logic, after step 5c's code review: the
+  merge operations and attributes of `LeadershipRunner`, `ActionPipeline`
+  and `HandshakeRunner` and their hosts as the code has them, a `Merge`
+  record, and no `merging` role.
+- Traceability matrix, after step 5c's code review: DR-03, DR-10 and DR-17
+  stay planned until their last test, in 5d or 5e, is written, as DR-02
+  does; DR-15 checks D-15's order with the last action.
+- Message protocol, design and slice plan: `Welcome` and `Snapshot` carry
+  the sender's `lastAction` for the base they send, which the receiver
+  keeps with its base (`Session.baseLastAction`) and its record saves, so
+  that a log starting at a snapshot base still gives D-15's last action;
+  `PROTOCOL_VERSION` stays 2.
+- Design and slice plan, SC-23: a device that started no epoch of its own
+  while disconnected (a leader, or a hidden page) leaves `sc-23` once it
+  hears its leader and another member again; one that started an epoch
+  leaves it only at the merge's outcome; a device is never told its own
+  disconnection.
+- Design and slice plan: `Session.entriesAfter(n, fits)` cuts a page where
+  the caller's `fits` says, the leader and a source passing the codec's
+  `fitsInMessage`, since the domain cannot know the encoded size.
+- Message protocol, design and slice plan: a resync `Snapshot` whose last
+  entry the follower holds is dropped only when every entry after it was
+  numbered in the sender's own entry epoch (a late answer); otherwise, some
+  numbered by a former leader, it is adopted and cuts the log back (DR-03).
+- Platform design, mockups and slice plan, after the second review of step
+  5c's design: a disconnected device that admits a newcomer leaves
+  `sc-23` with the newcomer's "joined" status; the disconnections its group
+  of one numbers are not announced; a session resumed from the record hears
+  no member until one speaks; French says "Toutes les places sont gardées"
+  and "Chloe est injoignable".
+- Platform framing D-15, message protocol and design: between the size and
+  the epoch, the branch with the later last action is kept (`lastAction` in
+  the group summary), so that a reload's or a group of one's own epoch never
+  discards actions numbered since the fork; a participant whose merge
+  `Snapshot` is lost asks for it with `ResyncRequest` after `JOIN_RETRY`.
+- Platform design, mockups and slice plan, after the review of step 5c's
+  design: `sc-23-disconnected` says "Disconnected from the others", lists
+  the device with no status and the others disconnected, keeps "Invite
+  someone" (a full session included) so that a session of two can link
+  again, keeps the app's view readable and answers an action with "Paused
+  until the connection is back"; the state holds at once after a reload
+  and ends at the merge's outcome with "Connected to the others again";
+  French status words become "joignable" and "injoignable", and "Chloe est
+  de retour" is given.
+- Platform message protocol, after the review of step 5c's design: a
+  participant of a merge's discarded branch keeps the kept leader's entries
+  aside and sends no `ResyncRequest` until its merge `Snapshot`, which the
+  leader does not replace by a resync; a device resumed after a reload
+  starts an epoch of its own before it numbers or sends a summary; a
+  follower applies `Entries` that answer a foreign entry and drops a resync
+  `Snapshot` it no longer needs; an `Entries` page is cut to fit
+  `MAX_MESSAGE_SIZE`.
+- Platform requirements: SC-23 says that the device is disconnected from
+  the others, not that the participant is, since a device cannot tell which
+  side lost the network.
+- Platform mockups: the French strings of a disconnection, a return and
+  `sc-23-disconnected`, with invariable status words ("en ligne", "hors
+  ligne"), since a display name tells no gender to agree with.
+- Platform design, mockups and slice plan, during step 5c's code: actions
+  of a device's own that a resync's `Snapshot` replaces are told with a
+  message of their own, "Your last actions were lost in a connection
+  problem. Do them again if needed." (`actionsLost`), in English and
+  French, dismissible like SC-28's, whose Dismiss comes in 5e.
+- Platform message protocol and design, after step 5c's code: a follower
+  sends its pending proposal again after adopting a resync's `Snapshot`;
+  the leader keeps only a refusal by the app's rules to answer a repeat,
+  never one with `paused`; `Replica.record` drops no proposal for
+  `actionsDiscarded`, and `adoptAfterMerge` gives the replica with its
+  proposals dropped itself (`Adopted`).
+- Platform message protocol and design, during step 5c's code: each entry
+  carries the entry epoch of the entry before it (`previous`), and a
+  follower applies the next entry only when its own last entry has that
+  entry epoch, else it resyncs (Raft's log matching), so that a follower
+  that missed a new leader's entry no longer applies the next one on its
+  diverged log; `ResyncRequest`'s body is given as its fields.
+- Platform design, mockups and slice plan, during step 5c's code: SC-23's
+  screen follows what the device hears, not its replica's entries: a
+  member that hears no other member shows `sc-23-disconnected`, the others
+  as last heard, the app's view inert, whatever the pause says, and says
+  "You are back" once another member is heard (`ViewState.disconnected`).
+- Platform design, mockups and test plan, after step 5b's code: a screen
+  taller than 360 × 640 scrolls vertically, the primary action reachable by
+  scrolling and the keyboard; a camera that fails at a role swap leaves the
+  other device on its swap screen, the links being already closed; the
+  newcomer's name kept for Try again is the shell's UI state; R-15's
+  `localNetworkDenied` is tested by the adapter and end to end; the French
+  texts of `sc-15-network-failure` and the shared labels are listed.
+- Platform requirements, design, mockups and slice plan, before step 5b's
+  screens: every failure of the handshake failure screen has its h1,
+  status, page title and where its primary action leads, in English and
+  French; a refused camera is explained on any device, a participant's Try
+  again starting a new invitation; a camera that fails at a role swap ends
+  that device's handshake and the other device sees its link close; a code
+  in view but not read has no failure screen, the scan guidance advising
+  after 6 s (`CODE_NOT_READ_HINT`, `codeInViewMoveCloser`), even when the
+  detection flickers, and SC-14's two rows say so; the newcomer whose QR
+  link closes before `Welcome` gets `linkClosedBeforeJoining`, its Try again
+  back to the join step; DR-11 lists the in-app browsers recognised, their
+  sources and limits; the transport's new `whyNotOpen` tells at
+  `LINK_OPEN_TIMEOUT` whether the permission `local-network` is denied, so
+  that `localNetworkDenied` shows in place of the role swap (R-15).
+- Platform design, mockups and slice plan, after step 5a's first code: the
+  participant whose QR handshake brought a newcomer refused as the session
+  is full goes back to the session screen, whose status says so with the
+  count, once the refusal leaves on its QR link, whether it leads or routes
+  it; a QR link that closes before admission ends the flow with its own
+  status (SC-12); connection data are refused on their first two bytes,
+  read before the rest is decoded (`readVersions`), so that a later layout
+  is refused rather than ignored (SC-13). After its review: every later
+  version keeps the frame that `readVersions` checks (versions, third byte,
+  size: three bytes for a refusal, at least 71 otherwise), so that most
+  foreign codes stay no code, and the in-page scanner takes an offer only
+  with its `#o=` mark; the participant's flow leaves the link to the
+  newcomer, closing it `LEAVE_GRACE` later if still open; SC-12 gains the
+  participant's side, and the newcomer whose QR link closes before
+  `Welcome` is planned in 5b.
+- Platform design, mockups and slice plan, for slice 5's refusals:
+  `JoinRefused` carries the app's maximum (`max`) with `full`, shown as "8 of
+  8 participants", a plural form (SC-12), which `HandshakeRunner.refused`
+  brings to the flow; a newcomer that reads an incompatible offer shows the
+  refusal code on the `explained` screen, its status asking to show it to
+  the other camera, in a mockup of its own (`sc-13-versions-newcomer`,
+  SC-13); both SC-13 screens say how to update (close Qrew in every tab,
+  open it again) and to try again; `HandshakeView` carries the failure its
+  explained screen tells and the maximum, and `HandshakeFailure` gains
+  `sessionFull`; K2's camera fixture is made at version 2 in step 5a, with
+  the version check that would refuse its former code.
+- Platform design, glossary and slice plan, before slice 5's code: the first
+  message identifier is drawn at random at each page load; a participant that
+  comes back with no action entry after the merge's fork point keeps its
+  proposals and sends the pending one again, the membership entries it
+  numbered alone discarded silently, a new leader numbering
+  `participant-disconnected` for the members already silent before its own
+  kept proposals, which a paused leader keeps pending; a direct link silent
+  for `LINK_SILENCE` (2 s) is quiet, left out of `LinkState` and routes and
+  kept open, and `ENTRIES_WAIT` counts from the first request for each page;
+  an entry epoch (`EntryEpoch`) names its leader, a second leader of one epoch
+  number makes two groups meet, and `PROTOCOL_VERSION` and `OLDEST_COMPATIBLE`
+  become 2, a record saved by slice 4 counting as no saved session; the
+  entries held with a kept `EpochStarted` are bounded at one page; a code that
+  the handshake ignores gives no "Code read."; the glossary terms Entry epoch
+  and Quiet link; slice 5 is ordered into steps 5a to 5f.
 - Design, after the second implementation review of slice 4: the message
   protocol's `LEAVE_GRACE` and `Leave` rows and the leave sequence say that
   a device that creates or joins a session within `LEAVE_GRACE` closes its
@@ -600,6 +1420,173 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Session logic: a device decided on an older summary of its kept leader,
+  which has since led another merge and started a new one with it, abandons
+  its merge at its second `JOIN_RETRY` (P-VANISH-12). Before, in a chain of
+  leaders that hear each other only through relays, the two waited for each
+  other for good: five groups of one did not become one session in 4 of 240
+  orders and phases.
+- Session logic: a leader with no merge under way starts no merge on a
+  summary of a leader whose merge it kept on that leader's other summary of
+  the same epoch (P-PAIR-13). Before, in a chain of six groups of one, two
+  leaders that each kept their own branch of one merge merged again and again
+  without end in 4 of 1440 orders and phases.
+
+- Session logic: a leader's group summary lists a member that has just
+  acknowledged its epoch (`EpochAck`) even while that member's last
+  `Heartbeat` still names the leader of its former group (P-SUMMARY-17).
+  Before, N groups that met at once after an outage cost one more merge
+  for each group gained this way: the epoch rose by 21, not 7, for eight
+  devices, and they took 23 s to be one session, now 10 s.
+
+- Session logic: a device decided against its own branch, or in both
+  summaries of a merge, whose QR handshake, started before the decision, comes to send its `JoinRequest` keeps its
+  merge and sends it once the merge has ended (P-SUMMARY-16); before, the
+  `JoinRequest` ended the merge with no abandon, and the device kept its
+  kept leader's entries aside, its proposals unsent, for good. The message
+  protocol now also writes that a returner's `JoinRequest` replaces an
+  undecided merge, or a part decided for its own leader's branch
+  (P-SUMMARY-15).
+- Session logic: a follower that `Entries` leave behind the last entry of its leader's
+  latest `Heartbeat` asks for the next page at once, as the message protocol
+  says, not at the leader's next `Heartbeat`: a member `MAX_LOG` entries
+  behind catches up within one `HEARTBEAT_INTERVAL`, not four.
+- Session logic: a kept leader still catching up that follows another
+  participant's `EpochStarted` abandons its merge, told nothing: it forgets
+  the merge's `EpochStarted` and the members it refused, and follows that
+  participant as any follower, where it held the merge until it led again
+  (P-KEPTLEADER-07; step 5g).
+- Session logic: a kept leader still catching up that reads a code as a
+  returner keeps its merge, where the handshake replaced it; its first
+  `JoinRequest`, at `JOIN_RETRY` after that merge has ended, carries its
+  group's summary as it stands then (P-KEPTLEADER-08; step 5g).
+- Session logic: a device that adopts a merge `Snapshot` no longer keeps an
+  earlier merge's members excluded as its sources: elected later, its former
+  leader gone, it asks the member with the longest log among them for its
+  entries (P-CATCH-03; step 5g).
+- Session logic: a leader that reads the code of a participant that follows
+  it ends its QR handshake at that follower's answer, a summary of its own
+  group, with nothing announced and no merge, where the follower forwarded
+  its `JoinRequest` back and the handshake stayed on its screens
+  (P-SUMMARY-14; step 5g).
+- Session logic: a follower decided for its own leader's branch takes part
+  in its leader's next merge: that leader's later `GroupSummary` naming
+  another leader replaces its part, where it was dropped; the new part
+  decides once the other leader's summary reaches it (P-KEPTFOLLOWER-05;
+  step 5g).
+- Session logic: a follower decided for its own leader's branch no longer
+  waits for good when that leader dropped the merge before deciding it. At
+  its leader's `Heartbeat` naming no partner in `merging`, or another than
+  its summary names, in an epoch not above the summaries', it ends its part
+  as an undecided part does, told nothing, sends `GroupSeen` again while
+  the groups still meet and offers its forwarded handshakes
+  (P-KEPTFOLLOWER-04; step 5g).
+- Session logic: a device decided for the other leader's branch no longer
+  waits for good on a kept leader that will never send the merge. It
+  abandons the merge, as at the kept leader's silence, when that leader's
+  `Heartbeat` names another leader in an epoch not below its summary's
+  (P-VANISH-10, L5), or when `JOIN_RETRY` + `HEARTBEAT_INTERVAL` after the
+  decision the kept leader has shown no decision of the merge, neither a
+  `Heartbeat` above both summaries' epochs nor its `EpochStarted` followed;
+  at `JOIN_RETRY` it then sends no `ResyncRequest` yet (P-VANISH-11; step
+  5g).
+- Session logic: a leader admitted in the other group during a network split
+  can now start the merge. A leader with no merge under way starts its part
+  on a summary naming it from a sender that its replica does not hold when a
+  member heard within `SILENCE_TIMEOUT` names that sender as its leader in
+  its latest `Heartbeat`, and drops it otherwise (P-PAIR-12, P-MEET-06). A
+  follower keeps aside such a summary naming its own leader, the latest one
+  per leader, a later one of that leader naming another taking it out,
+  sends no `GroupSeen` on it, and decides on it with its own leader's
+  summary, so that its actions discarded are told as `actionsDiscarded`
+  (P-MEET-07; step 5g, L1).
+- Session logic: groups that meet at once now merge one pair after another.
+  A leader starts a merge only when its identifier is smaller than that of
+  every live leader that it hears, and then with the smallest of them, once
+  that leader's last `Heartbeat` names no other partner, heard or not;
+  before, it started with any larger leader that it heard, so a third
+  leader's summary met a merge under way and went again `SILENCE_TIMEOUT`
+  later. The live leaders have one definition with its ends: a member's
+  `Heartbeat`, its own or naming it, while a message of its own was heard
+  within `SILENCE_TIMEOUT` (never for a device never heard, as before for a
+  leader that the replica does not hold), its `EpochStarted` or summary, a
+  summary naming a third leader included, and a follower's `GroupSeen` for
+  `SILENCE_TIMEOUT` + `HEARTBEAT_INTERVAL`, one received during another merge
+  included; never a device away or that sent `Leave`, one whose
+  later `Heartbeat` names another leader, or the leader of a summary in a
+  record of a merge. Unit tests in `group-meeting.test.ts`; the integration
+  test of three groups meeting at once now finds no summary sent again
+  (P-PAIR-10, P-PAIR-11; SC-28, step 5g, F2).
+
+- Session logic: a follower of a merge's kept group whose merge
+  `EpochStarted` was lost asks its leader for it again with `ResyncRequest`
+  at each `Heartbeat` of that leader in the higher epoch, for `JOIN_RETRY`
+  from the one that ended its part, even when its log already matches the
+  leader's; before, it asked only while its log differed from the leader's,
+  so its request waited for the kept leader's first merge entry. Unit tests
+  cover the request with equal logs and none in its own epoch; three
+  integration cases cover the lost `EpochStarted`, either group kept, and
+  the lost resends (P-KEPTFOLLOWER-01, P-KEPTFOLLOWER-03; SC-28, step 5g,
+  F6).
+
+- Session logic: a `GroupSeen` out of date no longer holds a leader in a
+  merge with a device that no longer leads. A follower names, and repeats
+  every `SILENCE_TIMEOUT`, only a device whose latest `Heartbeat` names no
+  other leader in an epoch not below the latest in which a message showed it
+  leading, and the repeat names that epoch; a leader drops a `GroupSeen`
+  naming a device whose last `Heartbeat` names another leader in an epoch not
+  below the `GroupSeen`'s, and no message that shows it such a device leading
+  makes two groups meet (P-MEET-01, P-MEET-02, P-ORDER-19; SC-28, step 5g,
+  F5).
+
+- Session logic: a leader whose own replica lists it disconnected no longer
+  stays so in its group for good: a member numbered disconnected while it
+  kept following that then leads or resumes after a reload, or a new leader,
+  a merge's kept leader included, that caught up from a log listing it
+  disconnected. Once caught up, it numbers `participant-rejoined` for
+  itself, first in its upkeep and after a merge's own entries, and takes the
+  lowest seniority (P-NEVERLEFT-06, P-CATCH-07; SC-22, step 5g, rule A).
+
+- Session logic: a proposal refused by a leader that resumed after a reload,
+  in an epoch above the proposer's, is no longer lost on every device: the
+  refusal is dropped and the proposal stays pending for the leader that the
+  proposer follows next (P-FILTER-03; SC-25, step 5g, F4 review F3).
+
+- Session logic: a leader that reloads its page and comes back through a
+  code before its followers' `SILENCE_TIMEOUT` no longer leaves the session
+  apart for good. A follower that sees the leader it follows lead an epoch
+  above its own, by its `Heartbeat` naming itself, its summary, its
+  `JoinRequest`'s group or an `EpochStarted` not naming it, with no merge
+  under way, sends it one `ResyncRequest`; with no `EpochStarted` of it
+  naming the follower within `HEARTBEAT_INTERVAL`, its election starts
+  without ranking it, and the groups merge as for any return. The resumed
+  leader drops a `JoinRequest` whose group names it in an older epoch and
+  answers a `ResyncRequest` from an older epoch with nothing; a follower
+  applies no entry of its leader sent in an epoch above its own, and a QR
+  handshake participant in that election forwards a `JoinRequest` to no one
+  (P-RESUME-03, P-RESUME-04, P-ORDER-08, P-ORDER-48; SC-25, step 5g, F4).
+
+- Session logic: a follower's part of a merge, undecided or decided for its
+  own leader's branch, ends with nothing told as soon as it no longer
+  follows that leader, by an election or another leader's `EpochStarted`
+  (P-KEPTFOLLOWER-02), so that a follower whose kept leader fell silent
+  before its merge `EpochStarted` reached it no longer keeps the merge for
+  good and the groups merge.
+- Session logic: a candidate no longer restarts its `ELECTION_WAIT` when a
+  `Heartbeat` from its former leader naming another leader starts its
+  election again, so that it skips a first in rank that sends no
+  `EpochStarted` (P-ELECT-02) instead of staying a candidate for good.
+- A status message told again with the same text, "Paused until the
+  connection is back" at each action tried while disconnected, puts a new
+  text in its status region, keyed by its message identifier, so that a
+  live region announces it again, where the unchanged text was announced
+  once only (SC-23, I-14).
+- A quiet link that carries messages again is told by both its ends, its
+  peer sending its `LinkState` again once the other end names it again,
+  as for a new link (SC-27).
+- The kept leader of a merge numbers the other group's departures before
+  its newcomers, so that a newcomer that fits only once they left is
+  admitted, where it was dropped as over the app's maximum (SC-28).
 - Keyboard focus on a header menu item ("Invite someone", "Leave") shows the mockups' 3 px indicator inside the item, which the menu's scrolling box would clip outside; only a grey background showed it before (1.12:1, WCAG 1.4.11), and the ADR-0012 rule test now arrows through the Session menu.
 - The test app names the proposer of an action whose proposer left by the display name that the action carries, taken when it was proposed, and an action that carries none by a catalog text, where it showed the action's JSON with a participant identifier (SC-29).
 - The test app's French action text reads "Action proposée par {name}", which needs no elision before a name that starts with a vowel ("Action de Ana" before).
@@ -611,3 +1598,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A member that receives a newcomer's `ForwardedOffer` before the entry that admits the newcomer keeps that forwarded handshake, which its next reconcile dropped, closing the link under way, so that the pair stayed relayed; only the handshake of a participant that is no longer a member is dropped (SC-08, SC-29).
 - The forwarded entry of a participant that is not a member, and that no reconcile saw as one, goes once its handshake ends relayed, where it stayed for good and kept that participant's later offers unanswered (SC-08).
 - The test app's log announces additions only (`aria-relevant="additions"`), so that a language change, which rewrites every listed action, is not read as new actions; the ADR-0012 rule test presses "Add an action" with a real click and checks that the focus stays on it, and where it was on the other device.
+- A participant that comes back a second time to the same kept leader starts a new merge: the kept leader's record of a merge (the summary merged, its own sent and the merge's epoch) makes a `JoinRequest` a repeat only when its `group` has the epoch, leader and `lastSequence` of the summary merged, and goes once the participant's `Heartbeat` shows its merge `Snapshot` adopted or once it is numbered disconnected; both ends hung on the linking screen, or a session of two ended with two leaders (SC-24).
+- A device decided against its own branch abandons the merge when the kept leader stays silent for `SILENCE_TIMEOUT` before its merge `Snapshot`, before any election: its own log kept, the entries kept aside dropped, a returner back on `sc-23-disconnected` with "Could not link again. Read a code to try again.", then an epoch above the merge's; a leader drops a merge not decided yet whose returner and other group stay silent, and a follower of the kept group ends its part of the merge at its leader's `EpochStarted`, or at its `Heartbeat` above the summaries' epochs; the merge's screens and `busy` answers had no exit (SC-23, SC-24).
+- A relay passes a `GroupSummary` on to everyone it reaches, as the message protocol lists it among the messages to everyone, so that a member with no direct link to its leader gets both summaries of a merge (SC-28).
+- `sc-23-disconnected` keeps the session status region of the screen and changes its text, and a second region, empty until its first message, holds the messages told since the state began, so that "Disconnected from the others", a message below it and "Connected to the others again" are each announced; the message from before the state no longer shows below its status, and the French explanation reads "le code d’un autre appareil" (SC-23, I-14).
+- A device decided against its own branch that starts a new QR handshake before its merge `Snapshot` ("Read a code", "Invite someone", an offer opened) abandons the merge first, without a word, then starts an epoch of its own above the merge's; the new `JoinRequest` reused the decided merge's summary, and the device that read it ended following a leader whose list showed it disconnected (SC-23, SC-24).
+- A leader no longer answers with a `Snapshot` the `ResyncRequest` of a member that its replica lists as disconnected and of which it has no record of a merge: a device waiting for its merge `Snapshot` from that leader would take it as the merge's; such a member comes back through a merge (SC-28).

@@ -4,6 +4,7 @@ import type { AppStep } from './app-step.ts';
 import type { Applied, Refusal } from './applied.ts';
 import { DisplayName } from './display-name.ts';
 import { Epoch } from './epoch.ts';
+import { LogPoint } from './log-point.ts';
 import { Participant } from './participant.ts';
 import { ParticipantId } from './participant-id.ts';
 import { Replica } from './replica.ts';
@@ -21,6 +22,7 @@ const app: AppStep = {
   initialState: () => [],
   validate: () => true,
   apply: (state, { payload }) => (Array.isArray(state) ? [...state, payload] : state),
+  participantsChanged: (state) => state,
 };
 
 const name = (text: string) => DisplayName.of(text) ?? fail('a name');
@@ -149,6 +151,25 @@ describe('Replica, proposals', () => {
   });
 });
 
+describe('Replica, while the app is paused', () => {
+  it('DR-17: keeps its pending proposal when the leader refuses it with paused while the app is paused, and forgets it with paused before the app starts', () => {
+    const pausing = new AppLimits(2, 8);
+    const [id, appId, , creator] = anaAlone();
+    const notStarted = Session.create(id, appId, pausing, creator, app).session;
+    const admitted = notStarted.admit(ben, name('Ben'), false, app);
+    if (typeof admitted === 'string') return fail('an admission');
+    const alone = admitted.session.disconnect(ana, app).session;
+    expect(alone.isPaused()).toBe(true);
+    const paused = Replica.welcome(ben, alone).propose('while paused');
+    const keptRefusal = refusal(paused, 1, 'paused');
+    expect(keptRefusal.events).toEqual([]);
+    expect(kept(paused.record(keptRefusal))).toEqual([1]);
+    const early = Replica.welcome(ben, notStarted).propose('too early');
+    expect(kept(early.record(refusal(early, 1, 'paused')))).toEqual([]);
+    return undefined;
+  });
+});
+
 describe('Replica, with failover', () => {
   it('SC-20: a refusal from an older epoch is dropped', () => {
     const { leader } = bensReplica();
@@ -159,6 +180,13 @@ describe('Replica, with failover', () => {
     );
     expect(following.refused(1, 'rules', Epoch.FIRST)).toBe('olderEpoch');
     expect(kept(following)).toEqual([1]);
+  });
+
+  it('SC-25: a refusal from a newer epoch is dropped, the proposal kept pending (P-FILTER-03)', () => {
+    const { replica } = bensReplica();
+    const proposed = replica.propose('first');
+    expect(proposed.refused(1, 'rules', proposed.session.epoch.next())).toBe('newerEpoch');
+    expect(kept(proposed)).toEqual([1]);
   });
 
   it('DR-03: a snapshot (adopt) that shows a kept proposal numbered drops it', () => {
@@ -172,5 +200,160 @@ describe('Replica, with failover', () => {
     expect(after.session).toBe(snapshot);
     expect(kept(after)).toEqual([2]);
     expect(after.pending?.counter).toBe(2);
+  });
+
+  it("SC-22, DR-03: `adoptAfterResync` gives `actionsLost` only when the log holds an action of this device's own after the fork point, and keeps the proposals as `record` does", () => {
+    const { leader, replica } = bensReplica();
+    const apply = (to: Replica, entry: Applied['entry']) => {
+      const applied = to.session.applyEntry(entry ?? fail('an entry'), leader.epoch, app);
+      return typeof applied === 'string'
+        ? fail(`an entry applied, not ${applied}`)
+        : to.record(applied);
+    };
+    // Ben's first action numbered at 2, then the leader's log went another way after 1.
+    const bens = apply(replica.propose(1).propose(2).propose(3), numbered(leader, ben, 1).entry);
+    expect(kept(bens)).toEqual([2, 3]);
+    const snapshot = numbered(leader, ben, 2).session;
+    const resynced = bens.adoptAfterResync(snapshot, snapshot.epoch, 1);
+    if (typeof resynced === 'string') return fail(`a snapshot adopted, not ${resynced}`);
+    expect(resynced.events).toEqual([{ kind: 'actionsLost', participant: ben }]);
+    expect(resynced.session).toBe(snapshot);
+    // Its kept proposals follow the snapshot: 2, numbered there, is dropped.
+    expect(kept(bens.record(resynced))).toEqual([3]);
+    const before = bens.adoptAfterResync(snapshot, snapshot.epoch, 2);
+    expect(typeof before === 'string' ? before : before.events).toEqual([]);
+    // Another participant's action replaced: nothing to tell.
+    const anas = apply(replica, numbered(leader, ana, 1).entry);
+    const others = anas.adoptAfterResync(snapshot, snapshot.epoch, 1);
+    expect(typeof others === 'string' ? others : others.events).toEqual([]);
+    const later = leader.startEpoch(ana, leader.epoch).session;
+    expect(Replica.welcome(ben, later).adoptAfterResync(snapshot, Epoch.FIRST, 1)).toBe(
+      'olderEpoch',
+    );
+    return undefined;
+  });
+});
+
+/** Ben's replica whose log holds, after the fork point 1, the entry that this command numbers. */
+function bensLogWith(
+  command: (session: Session) => Applied,
+  proposals: readonly number[],
+): Replica {
+  const { replica } = bensReplica();
+  const applied = command(replica.session);
+  let proposed = Replica.welcome(ben, applied.session);
+  for (const payload of proposals) proposed = proposed.propose(payload);
+  return proposed;
+}
+
+describe('Replica, after a merge', () => {
+  it("SC-28: a merge that discards this device's actions drops every kept proposal and gives `actionsDiscarded`, also when only proposals are kept, if its log holds an action entry after the fork point", () => {
+    const { leader } = bensReplica();
+    const snapshot = numbered(leader, ana, 2).session;
+    const own = bensLogWith((session) => numbered(session, ben, 1), [5, 6]);
+    const adopted = own.adoptAfterMerge(snapshot, snapshot.epoch, 1);
+    if (typeof adopted === 'string') return fail(`a snapshot adopted, not ${adopted}`);
+    expect(adopted.applied.events).toEqual([{ kind: 'actionsDiscarded', participant: ben }]);
+    expect(adopted.replica.session).toBe(snapshot);
+    expect(kept(adopted.replica)).toEqual([]);
+    // Another participant's action after the fork point, while Ben keeps a proposal.
+    const others = bensLogWith((session) => numbered(session, ana, 1), [5]);
+    const withProposal = others.adoptAfterMerge(snapshot, snapshot.epoch, 1);
+    if (typeof withProposal === 'string') return fail('a snapshot adopted');
+    expect(withProposal.applied.events).toEqual([{ kind: 'actionsDiscarded', participant: ben }]);
+    expect(kept(withProposal.replica)).toEqual([]);
+    // The same with no proposal kept: nothing of Ben's is discarded.
+    const none = bensLogWith((session) => numbered(session, ana, 1), []);
+    const silent = none.adoptAfterMerge(snapshot, snapshot.epoch, 1);
+    expect(typeof silent === 'string' ? silent : silent.applied.events).toEqual([]);
+    const later = leader.startEpoch(ana, leader.epoch).session;
+    expect(Replica.welcome(ben, later).adoptAfterMerge(snapshot, Epoch.FIRST, 1)).toBe(
+      'olderEpoch',
+    );
+    return undefined;
+  });
+
+  it('SC-24, SC-25: with only membership entries after the fork point, discarded silently, or none, `adoptAfterMerge` keeps the proposals as `adoptAfterResync` does, with no `actionsDiscarded`', () => {
+    const { leader } = bensReplica();
+    const snapshot = numbered(leader, ben, 1).session;
+    const membership = bensLogWith((session) => session.disconnect(ana, app), [1, 2]);
+    const adopted = membership.adoptAfterMerge(snapshot, snapshot.epoch, 1);
+    if (typeof adopted === 'string') return fail(`a snapshot adopted, not ${adopted}`);
+    expect(adopted.applied.events).toEqual([]);
+    expect(adopted.replica.session).toBe(snapshot);
+    // 1, numbered in the snapshot, is dropped; 2 stays.
+    expect(kept(adopted.replica)).toEqual([2]);
+    const nothing = bensLogWith((session) => ({ session, events: [] }), [1, 2]);
+    const same = nothing.adoptAfterMerge(snapshot, snapshot.epoch, 1);
+    if (typeof same === 'string') return fail('a snapshot adopted');
+    expect(kept(same.replica)).toEqual([2]);
+    return undefined;
+  });
+});
+
+describe('Replica, after a merge, with a log that keeps its latest entries (P-FORK-04, P-DISCARD-05)', () => {
+  it('SC-28: `adoptAfterMerge` with a fork point of 0 counts every entry of the log as replaced', () => {
+    const { leader } = bensReplica();
+    const snapshot = numbered(leader, ana, 2).session;
+    const own = bensLogWith((session) => numbered(session, ben, 1), []);
+    const adopted = own.adoptAfterMerge(snapshot, snapshot.epoch, 0);
+    if (typeof adopted === 'string') return fail(`a snapshot adopted, not ${adopted}`);
+    expect(adopted.applied.events).toEqual([{ kind: 'actionsDiscarded', participant: ben }]);
+    return undefined;
+  });
+
+  it('SC-28: a log whose own history starts after the fork loses nothing it did not number after it: membership entries only, at a fork point of 0', () => {
+    const { leader } = bensReplica();
+    const snapshot = numbered(leader, ana, 2).session;
+    const membership = bensLogWith((session) => session.disconnect(ana, app), [1]);
+    const adopted = membership.adoptAfterMerge(snapshot, snapshot.epoch, 0);
+    if (typeof adopted === 'string') return fail(`a snapshot adopted, not ${adopted}`);
+    expect(adopted.applied.events).toEqual([]);
+    expect(kept(adopted.replica)).toEqual([1]);
+    return undefined;
+  });
+
+  it.each([
+    ['one below the action kept with the base', 4, true],
+    ['before the action kept with the base', 3, true],
+    ['at the action kept with the base', 5, false],
+    ['at the base', 6, false],
+  ] as const)(
+    'SC-28: a fork point %s: the action kept there counts as a discarded one of its own, %s (P-DISCARD-05)',
+    (_case, forkPoint, discarded) => {
+      const { leader } = bensReplica();
+      let played = leader;
+      for (let counter = 1; counter <= 5; counter += 1)
+        played = numbered(played, ana, counter).session;
+      const { id, appId, limits, epoch, members, last, history, appState } = played;
+      const baseLastAction = new LogPoint(5, last.entryEpoch);
+      const parts = { id, appId, limits, epoch, leader: ana, members, last, history, appState };
+      const restored = Session.restore({ ...parts, baseLastAction });
+      const snapshot = numbered(leader, ana, 1).session;
+      const adopted = Replica.welcome(ben, restored).adoptAfterMerge(
+        snapshot,
+        snapshot.epoch,
+        forkPoint,
+      );
+      if (typeof adopted === 'string') return fail(`a snapshot adopted, not ${adopted}`);
+      expect(adopted.applied.events.length > 0).toBe(discarded);
+      return undefined;
+    },
+  );
+
+  it('SC-28: a fork point before a base that keeps no action counts nothing as discarded, and a proposal kept is kept (P-DISCARD-05)', () => {
+    const { leader } = bensReplica();
+    const { id, appId, limits, epoch, members, last, history, appState } = leader;
+    const parts = { id, appId, limits, epoch, leader: ana, members, last, history, appState };
+    const restored = Session.restore(parts);
+    expect(restored.baseLastAction).toBeUndefined();
+    expect(restored.base.n).toBeGreaterThan(0);
+    const snapshot = numbered(leader, ana, 1).session;
+    const replica = Replica.welcome(ben, restored).propose(7);
+    const adopted = replica.adoptAfterMerge(snapshot, snapshot.epoch, 0);
+    if (typeof adopted === 'string') return fail(`a snapshot adopted, not ${adopted}`);
+    expect(adopted.applied.events).toEqual([]);
+    expect(kept(adopted.replica)).toEqual([1]);
+    return undefined;
   });
 });

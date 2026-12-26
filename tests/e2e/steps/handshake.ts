@@ -13,9 +13,10 @@ export const CONTROLS = {
   continue: /^(Continue|Continuer)$/u,
   readAnswer: /^(Read their answer|Lire sa réponse)$/u,
   swap: /^(Swap roles|Échanger les rôles)$/u,
+  cancel: /^(Cancel|Annuler)$/u,
 } as const;
 
-const SESSION_SCREENS = /^sc-(17-session-running|02-waiting)$/u;
+export const SESSION_SCREENS = /^sc-(17-session-running|02-waiting)$/u;
 
 export function screenOf(device: FrameLocator) {
   return device.locator('[data-screen]');
@@ -163,5 +164,5 @@ export async function listedNames(device: FrameLocator): Promise<string[]> {
   const summary = device.getByRole('button', { name: /^Participants \(\d+\)/u });
   if ((await summary.getAttribute('aria-expanded')) !== 'true') await summary.click();
   const items = await device.getByRole('listitem').allTextContents();
-  return items.map((item) => item.replace(/(connected|connecté)$/u, ''));
+  return items.map((item) => item.replace(/(connected|joignable)$/u, ''));
 }

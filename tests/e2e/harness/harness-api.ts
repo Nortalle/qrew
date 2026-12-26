@@ -1,4 +1,4 @@
-import type { Frame } from '@qrew/core';
+import type { CameraFailure, Frame, LinkFailure } from '@qrew/core';
 
 /** What a scenario sets for a device's app registry: the test app's limits. */
 export interface DeviceSetup {
@@ -28,12 +28,22 @@ export interface HarnessApi {
    * device, if it does not within a bound.
    */
   setApp(name: string, setup: DeviceSetup): Promise<void>;
+  /**
+   * Reloads the device's page (K5): its links close, its old page stops,
+   * and its frame opens again at the same URL on new fakes with the same
+   * record; resolves once the frame registers, as setApp does.
+   */
+  reload(name: string): Promise<void>;
   state(name: string): DeviceState;
   /** The device's FakeCamera sees these frames now. */
   play(name: string, frames: readonly Frame[]): void;
   /** The device's camera takes this long to start, on the FakeClock. */
   slowCameraStart(name: string, delay: number): void;
   cameraRunning(name: string): boolean;
+  /** The device's camera fails to start with this reason from now on; null: it starts again (SC-14, SC-16). */
+  failCamera(name: string, reason: CameraFailure | null): void;
+  /** The device's next link stays in its checks, its transport giving this reason why (SC-14, R-15). */
+  failNextLink(name: string, reason: LinkFailure): void;
   /** The tones and vibrations the device gave (DR-05). */
   feedback(name: string): readonly string[];
   /** The device's links stay in their checks and never open (SC-10). */
@@ -42,6 +52,12 @@ export interface HarnessApi {
   cutOff(name: string): void;
   /** Nothing passes between the device and the others, its links open (SC-19). */
   silence(name: string): void;
+  /** Nothing passes between a device of one group and a device of the other, their links open (SC-27, SC-28). */
+  split(one: readonly string[], other: readonly string[]): void;
+  /** The messages between these two devices pass again, both ways, on any link (SC-28). */
+  carryAgain(one: string, other: string): void;
+  /** Every open link of the device closes: nothing passes between it and the others (SC-22). */
+  disconnect(name: string): void;
   openLinks(name: string): number;
   /** Moves the shared FakeClock ("15 seconds pass"). */
   pass(delay: number): void;

@@ -9,6 +9,8 @@ import { encodeUtf8 } from '../protocol/utf8.ts';
 import { transportContract } from './contracts/transport.contract.ts';
 import { FakeClock } from './fake-clock.ts';
 import { FakeNetwork } from './fake-network.ts';
+import { FakeWorld } from './fake-world.ts';
+import { MemoryStorage } from './memory-storage.ts';
 
 transportContract('FakeTransport', () => {
   const clock = new FakeClock();
@@ -53,6 +55,7 @@ describe('FakeNetwork', () => {
       linkOpen: () => opened.push('Ana'),
       message: () => undefined,
       linkClosed: () => undefined,
+      linkFailed: () => undefined,
     });
     const offer = await ana.createOffer();
     const answer = await ben.acceptOffer(offer.description);
@@ -60,6 +63,41 @@ describe('FakeNetwork', () => {
     expect(opened).toEqual([]);
     clock.advance(0);
     expect(opened).toEqual(['Ana']);
+  });
+
+  it("SC-14, R-15: holds the device's next link in its checks, and its whyNotOpen gives the reason set", async () => {
+    const clock = new FakeClock();
+    const network = new FakeNetwork(clock);
+    const ana = network.addDevice('Ana');
+    const ben = network.addDevice('Ben');
+    const events: string[] = [];
+    for (const [device, name] of [
+      [ana, 'Ana'],
+      [ben, 'Ben'],
+    ] as const) {
+      device.listen({
+        linkChecking: () => events.push(`${name} checking`),
+        linkOpen: () => events.push(`${name} open`),
+        message: () => undefined,
+        linkClosed: () => undefined,
+        linkFailed: () => undefined,
+      });
+    }
+    network.failNext('Ben', 'localNetworkDenied');
+    const offer = await ana.createOffer();
+    const answer = await ben.acceptOffer(offer.description);
+    ana.acceptAnswer(offer.link, answer.description);
+    clock.advance(0);
+    expect(events).toEqual(['Ana checking', 'Ben checking']);
+    expect(await ben.whyNotOpen(answer.link)).toBe('localNetworkDenied');
+    expect(await ana.whyNotOpen(offer.link)).toBe('checksFailed');
+    // Only the next link fails.
+    const second = await ana.createOffer();
+    const secondAnswer = await ben.acceptOffer(second.description);
+    ana.acceptAnswer(second.link, secondAnswer.description);
+    clock.advance(0);
+    expect(events.slice(2)).toEqual(['Ana checking', 'Ben checking', 'Ana open', 'Ben open']);
+    expect(await ben.whyNotOpen(secondAnswer.link)).toBe('checksFailed');
   });
 });
 
@@ -69,6 +107,7 @@ function carried(description: string, kind: 'offer' | 'answer'): string {
   if (typeof encoded !== 'string') throw new Error(encoded.reason);
   const data = decodeConnectionData(encoded);
   if (data instanceof Invalid) throw new Error(data.reason);
+  if (data.kind === 'refusal') throw new Error('a refusal');
   return toDescription(data);
 }
 
@@ -88,6 +127,7 @@ describe('FakeNetwork descriptions', () => {
         linkOpen: () => events.push(`${name} open`),
         message: () => undefined,
         linkClosed: () => undefined,
+        linkFailed: () => undefined,
       });
     }
     const offer = await ana.createOffer();
@@ -119,6 +159,26 @@ describe('FakeNetwork.openLinks', () => {
   });
 });
 
+describe('FakeNetwork.linkBetween', () => {
+  it("gives each device's end of their open link, and none once closed", async () => {
+    const clock = new FakeClock();
+    const network = new FakeNetwork(clock);
+    const ana = network.addDevice('Ana');
+    const ben = network.addDevice('Ben');
+    network.addDevice('Chloe');
+    const offer = await ana.createOffer();
+    const answer = await ben.acceptOffer(offer.description);
+    ana.acceptAnswer(offer.link, answer.description);
+    clock.advance(0);
+    expect(network.linkBetween('Ana', 'Ben')).toEqual(offer.link);
+    expect(network.linkBetween('Ben', 'Ana')).toEqual(answer.link);
+    expect(network.linkBetween('Ana', 'Chloe')).toBeUndefined();
+    ana.close(offer.link);
+    clock.advance(0);
+    expect(network.linkBetween('Ana', 'Ben')).toBeUndefined();
+  });
+});
+
 /** Ana offers, Ben answers on a network set by `before`; the events that both devices see. */
 async function linkEvents(before: (network: FakeNetwork) => void): Promise<string[]> {
   const clock = new FakeClock();
@@ -135,6 +195,7 @@ async function linkEvents(before: (network: FakeNetwork) => void): Promise<strin
       linkOpen: () => events.push(`${name} open`),
       message: () => undefined,
       linkClosed: () => undefined,
+      linkFailed: () => undefined,
     });
   }
   before(network);
@@ -193,6 +254,7 @@ describe('FakeNetwork.silence and restore', () => {
         linkOpen: () => undefined,
         message: (_, bytes) => received.push(`${name} got ${String(bytes[0])}`),
         linkClosed: () => received.push(`${name} closed`),
+        linkFailed: () => undefined,
       });
     }
     const offer = await ana.createOffer();
@@ -235,6 +297,7 @@ describe('FakeNetwork.drop', () => {
         message: (_, bytes) =>
           received.push(`${name} got ${String(JSON.parse(String.fromCharCode(...bytes)).t)}`),
         linkClosed: () => received.push(`${name} closed`),
+        linkFailed: () => undefined,
       });
     }
     const offer = await ana.createOffer();
@@ -275,5 +338,68 @@ describe('FakeClock', () => {
     expect(clock.now()).toBe(15);
     clock.advance(5);
     expect(fired).toEqual(['10', '20']);
+  });
+});
+
+describe('FakeNetwork.reload', () => {
+  it("SC-25, SC-30: closes every link of the device whose page reloads, on both ends, and no other device's", async () => {
+    const clock = new FakeClock();
+    const network = new FakeNetwork(clock);
+    const [ana, ben, chloe] = ['Ana', 'Ben', 'Chloe'].map((name) => network.addDevice(name));
+    if (ana === undefined || ben === undefined || chloe === undefined) throw new Error('devices');
+    const closed: string[] = [];
+    for (const [name, device] of [
+      ['Ana', ana],
+      ['Ben', ben],
+      ['Chloe', chloe],
+    ] as const) {
+      device.listen({
+        linkChecking: () => undefined,
+        linkOpen: () => undefined,
+        message: () => undefined,
+        linkClosed: () => closed.push(name),
+        linkFailed: () => undefined,
+      });
+    }
+    for (const [offerer, answerer] of [
+      [ana, ben],
+      [ana, chloe],
+      [ben, chloe],
+    ] as const) {
+      const offer = await offerer.createOffer();
+      const answer = await answerer.acceptOffer(offer.description);
+      offerer.acceptAnswer(offer.link, answer.description);
+    }
+    clock.advance(0);
+    network.reload('Ben');
+    clock.advance(0);
+    expect(network.openLinks('Ben')).toEqual([]);
+    expect(network.openLinks('Ana')).toHaveLength(1);
+    expect(closed.toSorted()).toEqual(['Ana', 'Ben', 'Ben', 'Chloe']);
+  });
+});
+
+describe('FakeWorld.reload', () => {
+  it("K5, SC-25: ends the page's timers and saves, and opens the device again on the same storage", async () => {
+    const world = new FakeWorld();
+    const storage = new MemoryStorage();
+    const before = world.device('Ben', 1, storage);
+    const fired: string[] = [];
+    before.ports.clock.setTimer(10, () => fired.push('before'));
+    await before.ports.storage.save({ feedback: false });
+    const after = world.reload(before, 2);
+    before.ports.clock.setTimer(5, () => fired.push('late'));
+    await before.ports.storage.save({ feedback: true });
+    after.ports.clock.setTimer(10, () => fired.push('after'));
+    world.clock.advance(10);
+    expect(fired).toEqual(['after']);
+    expect(await after.ports.storage.load()).toEqual({ feedback: false });
+    expect(after.transport).not.toBe(before.transport);
+  });
+
+  it('refuses a device that is not of a FakeWorld', () => {
+    const world = new FakeWorld();
+    const ports = { ...world.device('Ben', 1).ports };
+    expect(() => world.reload({ ...world.device('Ana', 2), ports }, 3)).toThrow(/Not a device/u);
   });
 });

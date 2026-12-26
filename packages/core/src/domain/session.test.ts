@@ -4,11 +4,12 @@ import type { AppJson } from './app-json.ts';
 import { AppLimits } from './app-limits.ts';
 import type { AppStep } from './app-step.ts';
 import { DisplayName } from './display-name.ts';
+import { EntryEpoch } from './entry-epoch.ts';
 import { Epoch } from './epoch.ts';
 import { LogPoint } from './log-point.ts';
 import { Participant } from './participant.ts';
 import { ParticipantId } from './participant-id.ts';
-import { Session } from './session.ts';
+import { MAX_HISTORY, MAX_LOG, Session } from './session.ts';
 import { SessionId } from './session-id.ts';
 
 const ana = new Participant(
@@ -21,6 +22,7 @@ const app: AppStep = {
   initialState: (members) => ({ members: members.map((member) => member.displayName.text) }),
   validate: () => true,
   apply: (state) => state,
+  participantsChanged: (state) => state,
 };
 
 function fail(what: string): never {
@@ -122,7 +124,7 @@ describe('Session.admit', () => {
       displayName: name('Ben'),
     });
     expect(first.entry?.subject.compare(ben)).toBe(0);
-    expect(first.entry?.epoch.number).toBe(1);
+    expect(first.entry?.entryEpoch.equals(new EntryEpoch(Epoch.FIRST, ana.id))).toBe(true);
     expect(first.session.last).toMatchObject({ n: 1 });
     const third = new ParticipantId(new Uint8Array(16).fill(3));
     expect(admitted(first.session, third).entry?.n).toBe(2);
@@ -131,7 +133,9 @@ describe('Session.admit', () => {
   it('records where the current epoch started numbering, once', () => {
     const first = admitted(created(1, 8), ben);
     const second = admitted(first.session, new ParticipantId(new Uint8Array(16).fill(3)));
-    expect(second.session.history.map(({ epoch, from }) => [epoch.number, from])).toEqual([[1, 1]]);
+    expect(second.session.history).toEqual([
+      { entryEpoch: new EntryEpoch(Epoch.FIRST, ana.id), from: 1 },
+    ]);
   });
 
   it('tells that the newcomer joined', () => {
@@ -155,6 +159,26 @@ describe('Session.admit', () => {
 
   it('SC-12: refuses a newcomer when the session is full', () => {
     expect(created(1, 1).admit(ben, undefined, false, app)).toBe('full');
+  });
+
+  it('SC-12, SC-26: a disconnected participant still counts, as it keeps its place', () => {
+    const { session } = admitted(created(1, 2), ben, name('Ben'));
+    const withBenAway = Session.restore({
+      id: session.id,
+      appId: session.appId,
+      limits: session.limits,
+      epoch: session.epoch,
+      leader: session.leader,
+      members: session.members.map((member) =>
+        member.id === ben ? new Participant(member.id, member.displayName, 'disconnected') : member,
+      ),
+      last: session.last,
+      history: session.history,
+      appState: session.appState,
+    });
+    expect(withBenAway.members[1]?.status).toBe('disconnected');
+    const eva = new ParticipantId(new Uint8Array(16).fill(5));
+    expect(withBenAway.admit(eva, undefined, false, app)).toBe('full');
   });
 
   it('DR-02: keeps whether the newcomer publishes its real address', () => {
@@ -251,6 +275,7 @@ const listApp: AppStep = {
   initialState: () => ({ actions: [] }),
   validate: (_state, { payload }) => payload !== 'refused',
   apply: (state, { payload }) => ({ actions: [...listed(state), payload] }),
+  participantsChanged: (state) => state,
 };
 
 /** Ana's session of listApp, once Ben and Chloe are admitted. */
@@ -271,6 +296,37 @@ function numbered(session: Session, proposed: Action) {
   return result;
 }
 
+/** listApp, whose state lists each participant change: its kind, the subject's name and the members' names. */
+const changesApp: AppStep = {
+  ...listApp,
+  participantsChanged: (state, { kind }, subject, members) => ({
+    actions: [
+      ...listed(state),
+      [kind, subject.displayName.text, ...members.map(({ displayName }) => displayName.text)],
+    ],
+  }),
+};
+
+describe('participantsChanged', () => {
+  it('SC-35: once the app has started, each membership entry tells the app its kind, the participant as it was before the entry and the members after it; the join that starts the app gives initialState only', () => {
+    // Minimum 2: Ben's join starts the app, Chloe's is told.
+    const started = admitted(created(2, 8, changesApp), ben, name('Ben'), changesApp).session;
+    expect(listed(started.appState)).toEqual([]);
+    const full = admitted(started, chloe, name('Chloe'), changesApp).session;
+    const away = full.disconnect(ben, changesApp).session;
+    const back = away.readmit(ben, false, changesApp).session;
+    const gone = back.remove(chloe, changesApp).session;
+    expect(listed(gone.appState)).toEqual([
+      ['participantJoined', 'Chloe', 'Ana', 'Ben', 'Chloe'],
+      ['participantDisconnected', 'Ben', 'Ana', 'Ben', 'Chloe'],
+      ['participantCameBack', 'Ben', 'Ana', 'Chloe', 'Ben'],
+      ['participantLeft', 'Chloe', 'Ana', 'Ben'],
+    ]);
+    // An entry about no member tells the app nothing.
+    expect(gone.remove(chloe, changesApp).session.appState).toEqual(gone.appState);
+  });
+});
+
 describe('Session.remove', () => {
   it('SC-29: numbers a participant-left entry after the last one, in the current epoch, which removes the member and tells that it left', () => {
     const joined = admitted(
@@ -279,9 +335,16 @@ describe('Session.remove', () => {
       name('Chloe'),
     );
     const { session, entry, events } = joined.session.remove(ben, app);
-    expect(entry).toEqual({ n: 3, epoch: Epoch.FIRST, kind: 'participantLeft', subject: ben });
+    const first = new EntryEpoch(Epoch.FIRST, ana.id);
+    expect(entry).toEqual({
+      n: 3,
+      entryEpoch: first,
+      previous: first,
+      kind: 'participantLeft',
+      subject: ben,
+    });
     expect(session.members.map((member) => member.displayName.text)).toEqual(['Ana', 'Chloe']);
-    expect(session.last).toEqual(new LogPoint(3, Epoch.FIRST));
+    expect(session.last).toEqual(new LogPoint(3, first));
     expect(session.appState).toEqual(joined.session.appState);
     expect(events).toEqual([{ kind: 'participantLeft', participant: ben }]);
   });
@@ -304,7 +367,7 @@ describe('Session.number', () => {
     const session = anaBenChloe();
     const { session: after, entry, events } = numbered(session, action(ben, 1, 'first'));
     expect(entry).toMatchObject({ n: 3, kind: 'action', action: { counter: 1, payload: 'first' } });
-    expect(entry?.epoch.number).toBe(1);
+    expect(entry?.entryEpoch.epoch.number).toBe(1);
     expect(after.last).toMatchObject({ n: 3 });
     expect(after.log.at(-1)).toBe(entry);
     expect(listed(after.appState)).toEqual(['first']);
@@ -391,7 +454,8 @@ describe('Session.applyEntry of action entries', () => {
     const waiting = created(2, 4, listApp);
     const entry = {
       n: 1,
-      epoch: waiting.epoch,
+      entryEpoch: new EntryEpoch(waiting.epoch, ana.id),
+      previous: waiting.last.entryEpoch,
       kind: 'action',
       action: action(ana.id, 1, 'x'),
     } as const;
@@ -421,7 +485,7 @@ describe('Session.applyEntry across epochs', () => {
     const resent = follower.applyEntry(entry, epoch(2), listApp);
     if (typeof resent === 'string') throw new Error(`refused: ${resent}`);
     expect(listed(resent.session.appState)).toEqual(['first']);
-    expect(resent.session.last).toMatchObject({ n: entry.n, epoch: Epoch.FIRST });
+    expect(resent.session.last).toEqual(new LogPoint(entry.n, new EntryEpoch(Epoch.FIRST, ana.id)));
   });
 
   it('refuses as diverged an entry whose number is applied with another entry epoch', () => {
@@ -456,10 +520,10 @@ describe('Session.startEpoch', () => {
   it('SC-19: the new leader numbers in its epoch, which starts a new part of the epoch history', () => {
     const led = ledBy(anaBenChloe(), ben);
     const { entry, session } = numbered(led, action(chloe, 1, 'next'));
-    expect(entry?.epoch.number).toBe(2);
-    expect(session.history.map(({ epoch: { number }, from }) => [number, from])).toEqual([
-      [1, 1],
-      [2, 3],
+    expect(entry?.entryEpoch.equals(new EntryEpoch(epoch(2), ben))).toBe(true);
+    expect(session.history).toEqual([
+      { entryEpoch: new EntryEpoch(Epoch.FIRST, ana.id), from: 1 },
+      { entryEpoch: new EntryEpoch(epoch(2), ben), from: 3 },
     ]);
   });
 });
@@ -474,18 +538,13 @@ describe('Session.follow', () => {
     expect(followed.events.map(({ kind }) => kind)).toEqual(['leaderChanged']);
   });
 
-  it('follows, in the same epoch, a leader ranked before its own leader only', () => {
-    // Ben and Chloe each started epoch 2: Chloe gives way to Ben, who ranks first.
+  it('SC-28: `follow` takes no second leader of the epoch number followed', () => {
+    // Ben and Chloe each started epoch 2: two groups meet, which a merge settles.
     const chloes = ledBy(anaBenChloe(), chloe);
-    const followed = chloes.follow(ben, epoch(2), epoch(2));
-    if (typeof followed === 'string') throw new Error(`refused: ${followed}`);
-    expect(followed.session.leader.compare(ben)).toBe(0);
+    expect(chloes.follow(ben, epoch(2), epoch(2))).toBe('olderEpoch');
     const bens = ledBy(anaBenChloe(), ben);
     expect(bens.follow(chloe, epoch(2), epoch(2))).toBe('olderEpoch');
     expect(bens.follow(ben, epoch(2), epoch(2))).toBe('olderEpoch');
-    // A leader that is not a member ranks after every member.
-    const stranger = new ParticipantId(new Uint8Array(16).fill(7));
-    expect(chloes.follow(stranger, epoch(2), epoch(2))).toBe('olderEpoch');
   });
 
   it('SC-20: refuses an older epoch, and a sender of an older epoch', () => {
@@ -493,6 +552,75 @@ describe('Session.follow', () => {
     expect(bens.follow(ana.id, Epoch.FIRST, Epoch.FIRST)).toBe('olderEpoch');
     expect(bens.follow(chloe, epoch(3), Epoch.FIRST)).toBe('olderEpoch');
     expect(bens.follow(ana.id, Epoch.FIRST, epoch(2))).toBe('olderEpoch');
+  });
+});
+
+const dan = new ParticipantId(new Uint8Array(16).fill(4));
+const eve = new ParticipantId(new Uint8Array(16).fill(5));
+const fay = new ParticipantId(new Uint8Array(16).fill(6));
+const member = (participant: ParticipantId, text: string, realAddress = false) => ({
+  participant,
+  displayName: name(text),
+  realAddress,
+});
+/** A summary of these members, led by the first. */
+const group = (members: ReturnType<typeof member>[], left: ParticipantId[] = []) => ({
+  members,
+  epoch: epoch(2),
+  leader: members[0]?.participant ?? fail('a leader'),
+  lastSequence: 3,
+  history: [],
+  left,
+});
+/** Ana's session of maximum max, with Ben and Chloe, Chloe disconnected. */
+const kept = (max: number) => {
+  const withBen = admitted(created(1, max, listApp), ben, name('Ben'), listApp).session;
+  const withChloe = admitted(withBen, chloe, name('Chloe'), listApp).session;
+  return withChloe.disconnect(chloe, listApp).session;
+};
+
+describe('SC-28, DR-15: Session.mergeAdmission', () => {
+  it("gives the other summary's members that the session holds as rejoined, the others as joined in order, a default name already used given a new default and a chosen one kept, a participant in both summaries left out", () => {
+    const session = kept(8);
+    const own = group([member(ana.id, 'Ana'), member(ben, 'Ben')]);
+    const other = group([
+      member(chloe, 'Chloe'),
+      member(dan, 'Participant 2', true),
+      member(ben, 'Ben'),
+      member(eve, 'Ana'),
+      member(fay, 'Participant 2'),
+    ]);
+    const admission = session.mergeAdmission(own, other);
+    expect(admission.rejoined).toEqual([chloe]);
+    expect(admission.joined.map(({ participant }) => participant)).toEqual([dan, eve, fay]);
+    // Dan's default name is free; Eve's chosen one stays; Fay's default is now Dan's: a new default.
+    expect(admission.joined.map(({ displayName }) => displayName.text)).toEqual([
+      'Participant 2',
+      'Ana',
+      'Participant 1',
+    ]);
+    expect(admission.joined.map(({ realAddress }) => realAddress)).toEqual([true, false, false]);
+    expect(admission.refused).toEqual([]);
+  });
+
+  it("refuses the last of joined over `limits.max`, the places counted after the other summary's `left`, disconnected members included", () => {
+    const own = group([member(ana.id, 'Ana'), member(ben, 'Ben')]);
+    const other = group([member(chloe, 'Chloe'), member(dan, 'Dan'), member(eve, 'Eve')]);
+    // Ana, Ben and Chloe (disconnected) hold three places of four: Dan joins, Eve is refused.
+    const four = kept(4).mergeAdmission(own, other);
+    expect(four.joined.map(({ participant }) => participant)).toEqual([dan]);
+    expect(four.refused).toEqual([eve]);
+    expect(kept(3).mergeAdmission(own, other).refused).toEqual([dan, eve]);
+    // Ben left in the other group: his place is free.
+    const leaving = kept(4).mergeAdmission(own, { ...other, left: [ben] });
+    expect(leaving.joined.map(({ participant }) => participant)).toEqual([dan, eve]);
+    expect(leaving.refused).toEqual([]);
+  });
+
+  it('refuses none when only one group admitted newcomers', () => {
+    const session = kept(3);
+    const own = group([member(ana.id, 'Ana'), member(ben, 'Ben')]);
+    expect(session.mergeAdmission(own, group([member(chloe, 'Chloe')])).refused).toEqual([]);
   });
 });
 
@@ -528,6 +656,42 @@ describe('Session.entriesAfter', () => {
   });
 });
 
+describe('Session, each entry following the one before it', () => {
+  it("DR-03: the leader's commands give each entry the entry epoch of the one before it, the base's for the first", () => {
+    const session = anaBenChloe();
+    const [first, second] = session.log;
+    expect(first?.previous.equals(session.base.entryEpoch)).toBe(true);
+    expect(second?.previous.equals(first?.entryEpoch ?? fail('expected an entry'))).toBe(true);
+    const { entry } = numbered(ledBy(session, ben), action(ben, 1, 'Ben'));
+    // The first entry of a new epoch follows the last one of the former leader.
+    expect(entry?.previous.equals(session.last.entryEpoch)).toBe(true);
+    expect(entry?.entryEpoch.equals(session.last.entryEpoch)).toBe(false);
+  });
+
+  it('DR-03: `applyEntry` refuses `diverged` the next entry whose `previous` is not the entry epoch of the last one, and applies it when it is', () => {
+    const session = anaBenChloe();
+    const { entry } = numbered(session, action(ben, 1, 'one'));
+    if (entry === undefined) throw new Error('expected an entry');
+    const follower = followerOf(session);
+    const other = { ...entry, previous: new EntryEpoch(epoch(2), chloe) };
+    expect(follower.applyEntry(other, Epoch.FIRST, listApp)).toBe('diverged');
+    const applied = follower.applyEntry(entry, Epoch.FIRST, listApp);
+    if (typeof applied === 'string') throw new Error(`refused: ${applied}`);
+    expect(applied.session.last.n).toBe(entry.n);
+  });
+
+  it('DR-03: `entriesAfter` cuts a page to fit `MAX_MESSAGE_SIZE`, which the caller tells, the first entry always kept', () => {
+    let session = anaBenChloe();
+    for (let counter = 1; counter <= 6; counter += 1) {
+      session = numbered(session, action(ben, counter, counter)).session;
+    }
+    expect(session.entriesAfter(2, (page) => page.length <= 3).map(({ n }) => n)).toEqual([
+      3, 4, 5,
+    ]);
+    expect(session.entriesAfter(2, () => false).map(({ n }) => n)).toEqual([3]);
+  });
+});
+
 describe('Session.holds', () => {
   it('SC-19: holds a point that is its base, or one of its entries with the same number and entry epoch', () => {
     let session = anaBenChloe();
@@ -535,14 +699,262 @@ describe('Session.holds', () => {
       session = numbered(session, action(ben, counter, counter)).session;
     }
     const { n } = session.last;
-    expect(session.holds(LogPoint.START)).toBe(true);
-    expect(session.holds(new LogPoint(n - 1, Epoch.FIRST))).toBe(true);
-    expect(session.holds(new LogPoint(n - 1, Epoch.FIRST.next()))).toBe(false);
-    expect(session.holds(new LogPoint(n + 1, Epoch.FIRST))).toBe(false);
+    const first = new EntryEpoch(Epoch.FIRST, ana.id);
+    expect(session.holds(LogPoint.start(ana.id))).toBe(true);
+    expect(session.holds(new LogPoint(n - 1, first))).toBe(true);
+    expect(session.holds(new LogPoint(n - 1, new EntryEpoch(epoch(2), ana.id)))).toBe(false);
+    expect(session.holds(new LogPoint(n + 1, first))).toBe(false);
     // A follower's log starts at its snapshot point, its base.
     const follower = followerOf(session);
     expect(follower.base).toEqual(session.last);
     expect(follower.holds(session.last)).toBe(true);
-    expect(follower.holds(new LogPoint(n - 1, Epoch.FIRST))).toBe(false);
+    expect(follower.holds(new LogPoint(n - 1, first))).toBe(false);
+  });
+});
+
+describe('Session, entry epochs that name their leader', () => {
+  it('SC-28: holds and applyEntry tell apart two entry epochs of one number with different leaders', () => {
+    const session = anaBenChloe();
+    // Ben and Chloe each start epoch 2, and each numbers an entry at the same number.
+    const { entry: bens, session: bensLog } = numbered(ledBy(session, ben), action(ben, 1, 'Ben'));
+    const chloes = ledBy(session, chloe);
+    const { entry: chloesEntry } = numbered(chloes, action(chloe, 1, 'Chloe'));
+    if (bens === undefined || chloesEntry === undefined) throw new Error('expected entries');
+    expect(bens.n).toBe(chloesEntry.n);
+    expect(bens.entryEpoch.epoch.number).toBe(chloesEntry.entryEpoch.epoch.number);
+    const chloesLog = numbered(chloes, action(chloe, 1, 'Chloe')).session;
+    expect(chloesLog.applyEntry(bens, epoch(2), listApp)).toBe('diverged');
+    expect(chloesLog.applyEntry(chloesEntry, epoch(2), listApp)).toBe('duplicate');
+    expect(bensLog.holds(bensLog.last)).toBe(true);
+    expect(bensLog.holds(chloesLog.last)).toBe(false);
+    // Before its base, a follower tells them apart by its epoch history.
+    const follower = followerOf(chloesLog);
+    const [first] = session.log;
+    if (first === undefined) throw new Error('expected an entry');
+    expect(follower.applyEntry(first, epoch(2), listApp)).toBe('duplicate');
+    expect(
+      follower.applyEntry(
+        { ...first, entryEpoch: new EntryEpoch(Epoch.FIRST, ben) },
+        epoch(2),
+        listApp,
+      ),
+    ).toBe('diverged');
+  });
+
+  it("SC-28: a new session's base has sequence number 0, epoch 1 and the creator", () => {
+    const session = created(1, 8);
+    expect(session.base).toEqual(LogPoint.start(ana.id));
+    expect(session.base.entryEpoch.equals(new EntryEpoch(Epoch.FIRST, ana.id))).toBe(true);
+    expect(session.last).toEqual(session.base);
+  });
+});
+
+describe('Session, disconnections and returns', () => {
+  it('SC-22, SC-26: numbers a participant-disconnected entry: the member keeps its place, disconnected, and a follower applies it alike', () => {
+    const leader = anaBenChloe();
+    const { session, entry, events } = leader.disconnect(ben, listApp);
+    expect(entry).toMatchObject({ n: leader.last.n + 1, kind: 'participantDisconnected' });
+    expect(entry?.entryEpoch.equals(new EntryEpoch(Epoch.FIRST, ana.id))).toBe(true);
+    expect(session.members.map(({ displayName, status }) => [displayName.text, status])).toEqual([
+      ['Ana', 'connected'],
+      ['Ben', 'disconnected'],
+      ['Chloe', 'connected'],
+    ]);
+    expect(events).toEqual([{ kind: 'participantDisconnected', participant: ben }]);
+    if (entry === undefined) throw new Error('expected an entry');
+    const applied = followerOf(leader).applyEntry(entry, Epoch.FIRST, listApp);
+    if (typeof applied === 'string') throw new Error(`refused: ${applied}`);
+    expect(applied.session.members).toEqual(session.members);
+  });
+
+  it('SC-21, SC-24: numbers a participant-rejoined entry: the member moves to the end of the list, connected, its name and counter kept', () => {
+    const withAction = numbered(anaBenChloe(), action(ben, 1, 'kept')).session;
+    const away = withAction.disconnect(ben, listApp).session;
+    const { session, entry, events } = away.readmit(ben, true, listApp);
+    expect(entry).toMatchObject({ kind: 'participantRejoined', realAddress: true });
+    expect(session.members.map(({ displayName }) => displayName.text)).toEqual([
+      'Ana',
+      'Chloe',
+      'Ben',
+    ]);
+    expect(session.members[2]).toMatchObject({
+      status: 'connected',
+      lastCounter: 1,
+      realAddress: true,
+    });
+    expect(events).toEqual([{ kind: 'participantCameBack', participant: ben }]);
+  });
+
+  it('DR-17: isPaused is false before the app starts, and true once a participant disconnects or leaves below the minimum', () => {
+    const waiting = admitted(created(3, 8, listApp), ben, name('Ben'), listApp).session;
+    expect(waiting.started).toBe(false);
+    expect(waiting.isPaused()).toBe(false);
+    const running = anaBenChloe(3);
+    expect(running.isPaused()).toBe(false);
+    const disconnected = running.disconnect(chloe, listApp).session;
+    expect(disconnected.isPaused()).toBe(true);
+    expect(running.remove(chloe, listApp).session.isPaused()).toBe(true);
+    expect(disconnected.readmit(chloe, false, listApp).session.isPaused()).toBe(false);
+  });
+
+  it('DR-17: refuses an action with paused while the app is paused', () => {
+    const paused = anaBenChloe(3).disconnect(chloe, listApp).session;
+    expect(paused.number(action(ben, 1, 'x'), listApp)).toBe('paused');
+  });
+});
+
+describe('Session.summary', () => {
+  it("SC-28, DR-15: `summary` gives the last action entry of the log as `lastAction`, else the base's `baseLastAction` kept from the snapshot, none when neither; a session's snapshot carries its `/lastAction`", () => {
+    const none = anaBenChloe();
+    expect(none.summary([ana.id]).lastAction).toBeUndefined();
+    const withAction = numbered(none, action(ben, 1, 'x')).session;
+    const last = new LogPoint(withAction.last.n, withAction.last.entryEpoch);
+    expect(withAction.summary([ana.id]).lastAction).toEqual(last);
+    const later = withAction.disconnect(chloe, listApp).session;
+    expect(later.lastAction).toEqual(last);
+    // A follower welcomed after it: its log starts at the snapshot base, the base keeping lastAction.
+    const { id, appId, limits, leader, members, history, appState } = later;
+    const parts = {
+      id,
+      appId,
+      limits,
+      epoch: later.epoch,
+      leader,
+      members,
+      last: later.last,
+      history,
+      appState,
+    };
+    const welcomed = Session.restore({ ...parts, baseLastAction: later.lastAction });
+    expect(welcomed.log).toEqual([]);
+    expect(welcomed.baseLastAction).toEqual(last);
+    expect(welcomed.summary([ana.id]).lastAction).toEqual(last);
+  });
+
+  it('SC-24, SC-28: `summary` lists the members given in seniority order, each with its display name and `realAddress`, names its partner in `to`, with the epoch, leader, last sequence number, history and the members that left', () => {
+    const session = anaBenChloe().remove(chloe, listApp).session;
+    const summary = session.summary([ben, ana.id]);
+    expect(summary.members.map(({ participant }) => participant)).toEqual([ana.id, ben]);
+    expect(summary.members.map(({ displayName }) => displayName.text)).toEqual(
+      session.members.map(({ displayName }) => displayName.text),
+    );
+    expect(summary.members.map(({ realAddress }) => realAddress)).toEqual(
+      session.members.map(({ realAddress }) => realAddress),
+    );
+    expect(summary.to).toBeUndefined();
+    expect(session.summary([ana.id], chloe).to).toBe(chloe);
+    expect(summary.lastSequence).toBe(session.last.n);
+    expect(summary.epoch).toEqual(session.epoch);
+    expect(summary.leader.compare(ana.id)).toBe(0);
+    expect(summary.history).toEqual(session.history);
+    expect(summary.left.map((id) => id.compare(chloe))).toEqual([0]);
+  });
+});
+
+/** Ana's session after `count` actions of hers, a new epoch of hers every `perEpoch` actions. */
+function played(count: number, perEpoch: number): Session {
+  let session = created(1, 8, listApp);
+  for (let counter = 1; counter <= count; counter += 1) {
+    if (counter > 1 && (counter - 1) % perEpoch === 0) {
+      session = session.startEpoch(ana.id, session.epoch).session;
+    }
+    session = numbered(session, action(ana.id, counter, counter)).session;
+  }
+  return session;
+}
+
+const departed = (index: number) => new ParticipantId(new Uint8Array(16).fill(20 + index));
+
+/** Ana's session where `count` members joined and left one after the other, then `after` actions of hers. */
+function leftThenPlayed(count: number, after: number): Session {
+  let session = created(1, 8, listApp);
+  for (let index = 0; index < count; index += 1) {
+    session = admitted(session, departed(index), name(`Member ${index}`), listApp).session;
+    session = session.remove(departed(index), listApp).session;
+  }
+  for (let counter = 1; counter <= after; counter += 1) {
+    session = numbered(session, action(ana.id, counter, counter)).session;
+  }
+  return session;
+}
+
+describe('the bounded log and history (P-LOG-05, P-LOG-07)', () => {
+  it('SC-25, DR-03: an entry that makes the log longer than MAX_LOG drops the oldest into the base, an action becoming `baseLastAction`; the history keeps its latest MAX_HISTORY starts, with 200 entries in 100 epochs (P-LOG-05)', () => {
+    const session = played(200, 2);
+    expect(session.log).toHaveLength(MAX_LOG);
+    expect(session.log[0]?.n).toBe(200 - MAX_LOG + 1);
+    expect(session.base.n).toBe(200 - MAX_LOG);
+    expect(session.baseLastAction).toEqual(session.base);
+    expect(session.history).toHaveLength(MAX_HISTORY);
+    expect(session.history.at(-1)?.entryEpoch.epoch.number).toBe(100);
+    expect(session.history[0]?.from).toBe(2 * (100 - MAX_HISTORY) + 1);
+    expect(session.history[0]?.from).toBeLessThan(session.base.n);
+  });
+
+  it('SC-28: `holds` is false before the base and true at it; `entriesAfter` a point before the base gives none, at it the next page (P-LOG-04)', () => {
+    const session = played(100, 10);
+    const before = session.base.n - 1;
+    const entryEpoch = session.history.findLast(({ from }) => from <= before)?.entryEpoch;
+    expect(session.holds(session.base)).toBe(true);
+    expect(session.holds(new LogPoint(before, entryEpoch ?? fail('an entry epoch')))).toBe(false);
+    expect(session.entriesAfter(before)).toEqual([]);
+    expect(session.entriesAfter(session.base.n)[0]?.n).toBe(session.base.n + 1);
+  });
+
+  it('SC-28, SC-26: a participant-left entry dropped from the log is kept with the base and still in the summary`s `left` (P-LOG-07)', () => {
+    const session = leftThenPlayed(1, MAX_LOG);
+    expect(session.log.some(({ kind }) => kind === 'participantLeft')).toBe(false);
+    expect(session.baseLeft).toEqual([departed(0)]);
+    expect(session.summary([ana.id]).left).toEqual([departed(0)]);
+  });
+
+  it("SC-28: the summary's `left` holds the latest MAX_PARTICIPANTS departures, the log's own first, then those kept with the base, the latest first (P-LOG-07)", () => {
+    // 10 joined and left: 20 entries; 50 actions drop the first 6 entries, the first 3 departures.
+    const session = leftThenPlayed(10, 50);
+    expect(session.baseLeft).toEqual([departed(0), departed(1), departed(2)]);
+    expect(session.summary([ana.id]).left).toEqual([
+      ...[3, 4, 5, 6, 7, 8, 9].map(departed),
+      departed(2),
+    ]);
+    expect(leftThenPlayed(12, MAX_LOG).baseLeft).toEqual(
+      [2, 3, 4, 5, 6, 7, 8, 9, 10, 11].slice(-AppLimits.MAX_PARTICIPANTS).map(departed),
+    );
+  });
+
+  it("SC-28: the summary's `left` holds the log's latest MAX_PARTICIPANTS departures when the log has more, none kept with the base then (P-LOG-07)", () => {
+    const session = leftThenPlayed(10, 0);
+    expect(session.baseLeft).toEqual([]);
+    expect(session.summary([ana.id]).left).toEqual([2, 3, 4, 5, 6, 7, 8, 9].map(departed));
+  });
+
+  it('SC-28: a dropped membership entry keeps the action kept with the base, which the summary gives as its `lastAction` (P-LOG-05, D-15)', () => {
+    let session = created(1, 8, listApp);
+    session = numbered(session, action(ana.id, 1, 1)).session;
+    for (let index = 0; index < MAX_LOG; index += 1) {
+      session = admitted(session, departed(index), name(`Member ${index}`), listApp).session;
+      session = session.remove(departed(index), listApp).session;
+    }
+    expect(session.base.n).toBeGreaterThan(1);
+    expect(session.baseLastAction?.n).toBe(1);
+    expect(session.summary([ana.id]).lastAction?.n).toBe(1);
+  });
+
+  it('a session restored from a snapshot, a Welcome or a merge, keeps no departure with its base (P-LOG-06)', () => {
+    const left = leftThenPlayed(1, MAX_LOG);
+    expect(left.baseLeft).toHaveLength(1);
+    const { id, appId, limits, leader, members, last, history, appState } = left;
+    const parts = {
+      id,
+      appId,
+      limits,
+      epoch: left.epoch,
+      leader,
+      members,
+      last,
+      history,
+      appState,
+    };
+    expect(Session.restore(parts).baseLeft).toEqual([]);
+    expect(Session.restore(parts).summary([ana.id]).left).toEqual([]);
   });
 });

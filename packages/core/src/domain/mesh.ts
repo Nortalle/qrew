@@ -1,4 +1,4 @@
-import type { ParticipantId } from './participant-id.ts';
+import { isAmong, type ParticipantId } from './participant-id.ts';
 
 /** The participants that one member has a direct link with, as it tells them (LinkState). */
 export interface LinkList {
@@ -20,7 +20,7 @@ export class Mesh {
 
   /** The mesh once owner has a direct link with these peers, and with no other. */
   withLinks(owner: ParticipantId, peers: readonly ParticipantId[]): Mesh {
-    const others = this.lists.filter((list) => list.owner.compare(owner) !== 0);
+    const others = this.lists.filter((list) => !list.owner.equals(owner));
     return new Mesh([...others, { owner, peers }]);
   }
 
@@ -38,7 +38,7 @@ export class Mesh {
     seniority: readonly ParticipantId[],
   ): readonly ParticipantId[] | undefined {
     const rank = (id: ParticipantId) => {
-      const at = seniority.findIndex((member) => member.compare(id) === 0);
+      const at = seniority.findIndex((member) => member.equals(id));
       return at === -1 ? seniority.length : at;
     };
     const seen = [from];
@@ -46,8 +46,8 @@ export class Mesh {
     for (let step = queue.shift(); step !== undefined; step = queue.shift()) {
       const peers = this.peersOf(step.node).toSorted((a, b) => rank(a) - rank(b) || a.compare(b));
       for (const peer of peers) {
-        if (peer.compare(to) === 0) return step.path;
-        if (seen.some((known) => known.compare(peer) === 0)) continue;
+        if (peer.equals(to)) return step.path;
+        if (isAmong(seen, peer)) continue;
         seen.push(peer);
         queue.push({ node: peer, path: [...step.path, peer] });
       }
@@ -56,6 +56,6 @@ export class Mesh {
   }
 
   private peersOf(owner: ParticipantId): readonly ParticipantId[] {
-    return this.lists.find((list) => list.owner.compare(owner) === 0)?.peers ?? [];
+    return this.lists.find((list) => list.owner.equals(owner))?.peers ?? [];
   }
 }

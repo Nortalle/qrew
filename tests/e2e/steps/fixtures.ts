@@ -1,6 +1,6 @@
 import type { FrameLocator, Page } from '@playwright/test';
 import { createBdd, test as base } from 'playwright-bdd';
-import type { Frame } from '@qrew/core';
+import type { CameraFailure, Frame, LinkFailure } from '@qrew/core';
 import type { DeviceSetup, DeviceState } from '../harness/harness-api.ts';
 
 /** The shell's registry sets the test app to 1 to 8 participants (ADR-0029). */
@@ -11,8 +11,16 @@ export class Harness {
   readonly names: string[] = [];
   /** The devices that a step silenced: nothing passes between them and the others (SC-19). */
   readonly silenced: string[] = [];
+  /** The groups of each network split, whose devices hear nothing of each other (SC-27, SC-28). */
+  readonly splits: (readonly [readonly string[], readonly string[]])[] = [];
   /** The devices whose participant left the session (SC-19, SC-29). */
   readonly left: string[] = [];
+  /** The newcomers that the session refused (SC-12, SC-13). */
+  readonly refused: string[] = [];
+  /** The devices whose Qrew version is incompatible with the others' (SC-13). */
+  readonly incompatible: string[] = [];
+  /** Each reloaded device's participant identifier before its reload (SC-25). */
+  readonly selfBefore = new Map<string, string | undefined>();
   /** The epoch of the device that a step silenced or made leave, just before (SC-19). */
   epochBefore?: number;
   /** The registry of the devices opened from now on: the same app as the session's (ADR-0029). */
@@ -21,6 +29,12 @@ export class Harness {
   readonly codes: string[] = [];
   /** The device whose camera a step aims, for the steps that follow ("it gives…", SC-36). */
   scanner?: string;
+  /** The devices whose camera fails to start, and why (SC-14, SC-16). */
+  readonly cameraFailures = new Map<string, CameraFailure>();
+  /** The device that a step saw explain a failure, for the step that follows ("it proposes…", SC-14, SC-16). */
+  explainer?: string;
+  /** The element that each screen reader user's device focused before the scenario's event (SC-37). */
+  readonly focusBefore = new Map<string, string>();
 
   constructor(readonly page: Page) {}
 
@@ -62,6 +76,12 @@ export class Harness {
     );
   }
 
+  /** Reloads the device's page (K5): its links close, its record stays, and its frame opens again. */
+  async reload(name: string): Promise<void> {
+    await this.page.evaluate((device) => window.qrewHarness.reload(device), name);
+    await this.device(name).locator('[data-screen]').waitFor();
+  }
+
   isOpen(name: string): boolean {
     return this.names.includes(name);
   }
@@ -83,6 +103,24 @@ export class Harness {
     return this.page.evaluate(([d, t]) => window.qrewHarness.slowCameraStart(d, t), [
       name,
       delay,
+    ] as const);
+  }
+
+  /** The device's camera fails to start with this reason from now on; undefined: it starts again. */
+  async failCamera(name: string, reason: CameraFailure | undefined): Promise<void> {
+    await this.page.evaluate(([d, r]) => window.qrewHarness.failCamera(d, r), [
+      name,
+      reason ?? null,
+    ] as const);
+    if (reason === undefined) this.cameraFailures.delete(name);
+    else this.cameraFailures.set(name, reason);
+  }
+
+  /** The device's next link stays in its checks, its transport giving this reason why. */
+  failNextLink(name: string, reason: LinkFailure): Promise<void> {
+    return this.page.evaluate(([d, r]) => window.qrewHarness.failNextLink(d, r), [
+      name,
+      reason,
     ] as const);
   }
 
@@ -109,9 +147,45 @@ export class Harness {
     this.silenced.push(name);
   }
 
-  /** The devices of the session that hear each other, the silenced ones and those that left left out. */
+  /** Nothing passes between the two groups from now on, their links open (SC-27, SC-28). */
+  async split(one: readonly string[], other: readonly string[]): Promise<void> {
+    await this.page.evaluate(([a, b]) => window.qrewHarness.split(a, b), [one, other] as const);
+    this.splits.push([one, other]);
+  }
+
+  /**
+   * Two devices on either side of a split are on one network again, for a
+   * QR handshake between them: their messages pass, on any link (SC-28).
+   */
+  async meetAcrossSplit(one: string, other: string): Promise<void> {
+    const across = this.splits.some(
+      ([a, b]) => (a.includes(one) && b.includes(other)) || (a.includes(other) && b.includes(one)),
+    );
+    if (across)
+      await this.page.evaluate(([a, b]) => window.qrewHarness.carryAgain(a, b), [
+        one,
+        other,
+      ] as const);
+  }
+
+  /** Every link of the device closes; it is silent to the others until it comes back (SC-22, SC-24). */
+  async disconnect(name: string): Promise<void> {
+    await this.page.evaluate((d) => window.qrewHarness.disconnect(d), name);
+    this.silenced.push(name);
+  }
+
+  /** The device came back: the others hear it again (SC-24). */
+  cameBack(name: string): void {
+    const at = this.silenced.indexOf(name);
+    if (at !== -1) this.silenced.splice(at, 1);
+  }
+
+  /** The devices of the session that hear each other, the silenced ones, those that left and those refused left out. */
   get heard(): string[] {
-    return this.names.filter((name) => !this.silenced.includes(name) && !this.left.includes(name));
+    return this.names.filter(
+      (name) =>
+        !this.silenced.includes(name) && !this.left.includes(name) && !this.refused.includes(name),
+    );
   }
 
   openLinks(name: string): Promise<number> {

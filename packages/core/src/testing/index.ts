@@ -16,3 +16,49 @@ export { type FakeDevice, FakeWorld, TEST_OFFER_PREFIX } from './fake-world.ts';
 export { MemoryStorage } from './memory-storage.ts';
 export { storageContract } from './contracts/storage.contract.ts';
 export { SeededRandom } from './seeded-random.ts';
+export {
+  arrives,
+  encodedEntryEpoch,
+  encodedId,
+  epochStarted,
+  lastBody,
+  newId,
+  type Sent,
+  sentBy,
+  typesOf,
+} from './envelopes.ts';
+export {
+  carryAgain,
+  comeBack,
+  comeBackLinked,
+  cutOff,
+  NAMES,
+  sessionWith,
+  split,
+} from './scenarios.ts';
+export {
+  appliedActions,
+  codes,
+  entriesAfter,
+  epoch,
+  epochOf,
+  fail,
+  follows,
+  idOf,
+  isSmaller,
+  listed,
+  type Queried,
+  shownBy,
+} from './session-queries.ts';
+export {
+  codeOf,
+  deviceIn,
+  fragmentOf,
+  joinThrough,
+  listApp,
+  read,
+  reloadIn,
+  sessionOf,
+  type TestDevice,
+  testDevice,
+} from './test-device.ts';

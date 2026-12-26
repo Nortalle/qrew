@@ -112,6 +112,11 @@ note bottom of AppContract
   validate runs on the leader only; apply and
   participantsChanged run on every replica, in the
   leader's order, and must be pure (SC-17).
+  participantsChanged: once the app has started, at
+  each change; participant as it was before the
+  change (one who left included), participants after
+  it; the join that starts the app gives only
+  initialState (SC-35).
   An app never sees links, epochs or leaders (K7).
   Logic and view are separate modules, so that the
   logic loads without React (DR-13).
