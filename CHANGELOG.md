@@ -1414,6 +1414,14 @@ epoch}`, again after `SILENCE_TIMEOUT` until a merge starts; the leader
 
 ### Fixed
 
+- Session logic: a device decided against its own branch, or in both
+  summaries of a merge, whose QR handshake, started before the decision, comes to send its `JoinRequest` keeps its
+  merge and sends it once the merge has ended (P-SUMMARY-16); before, the
+  `JoinRequest` ended the merge with no abandon, and the device kept its
+  kept leader's entries aside, its proposals unsent, for good. The message
+  protocol now also writes that a returner's `JoinRequest` replaces an
+  undecided merge, or a part decided for its own leader's branch
+  (P-SUMMARY-15).
 - Session logic: a follower that `Entries` leave behind the last entry of its leader's
   latest `Heartbeat` asks for the next page at once, as the message protocol
   says, not at the leader's next `Heartbeat`: a member `MAX_LOG` entries

@@ -864,7 +864,10 @@ package "session (application service)" {
     mergedIn (step 1, step 4).
     returning: the summary of its group, its view, or the
     same one again; none while it keeps its branch
-    (P-KEPTLEADER-08). newHandshake: abandons a merge decided
+    (P-KEPTLEADER-08), or decided against its own group
+    or in both summaries (P-SUMMARY-16); any other merge
+    it replaces
+    (P-SUMMARY-15). newHandshake: abandons a merge decided
     against its own group, untold (P-NEWQR-01).
     groupSummary: kept, the latest per leader; a pair
     decides (Branches.decide, D-15) into a MergePhase.

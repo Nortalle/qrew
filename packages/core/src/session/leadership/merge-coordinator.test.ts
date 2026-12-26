@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { toBase64Url } from '../../protocol/base64url.ts';
 import { EntryEpoch } from '../../domain/entry-epoch.ts';
 import { ParticipantId } from '../../domain/participant-id.ts';
 import type { Message } from '../../protocol/messages.ts';
@@ -9,7 +10,13 @@ import {
   LEAVE_GRACE,
   SILENCE_TIMEOUT,
 } from '../../protocol/constants.ts';
-import { codeOf, joinThrough, fragmentOf, type TestDevice } from '../../testing/test-device.ts';
+import {
+  codeOf,
+  joinThrough,
+  fragmentOf,
+  read,
+  type TestDevice,
+} from '../../testing/test-device.ts';
 import type { FakeWorld } from '../../testing/fake-world.ts';
 import {
   arrives,
@@ -21,6 +28,7 @@ import {
   linksOf,
   mergingOf,
   outsider,
+  outsidersSnapshot,
   outsidersSummary,
   type Sent,
   sentBy,
@@ -1237,5 +1245,144 @@ describe("SessionLogic, a follower whose merge kept its own leader's branch, tha
     const summary = { ...own.summary([idOf(chloe), idOf(dan)], idOf(ben)), epoch: theirs };
     arrives(world, dan, chloe, theirs, { t: 'GroupSummary', body: summary });
     expect(sentTo(dans(), 'ResyncRequest')).toEqual([encodedId(chloe)]);
+  });
+});
+
+describe('SessionLogic, a returner whose QR handshake asks for its summary during another merge', () => {
+  it("SC-24, SC-28: Dan, Chloe's follower, whose part of Chloe's merge with the outsider is decided for Chloe's branch, reads Chloe's code: his return replaces that part, his `JoinRequest` goes at once with his view of Chloe's group, and Chloe's answer ends his handshake's screens (P-SUMMARY-15, P-SUMMARY-05)", async () => {
+    const { world, chloe, dan } = await danDecidedForChloe();
+    const dans = sentBy(dan);
+    const requests = () =>
+      dans().filter(({ t, from }) => t === 'JoinRequest' && from === encodedId(dan));
+    await comeBack(world, dan, chloe);
+    expect(requests()).toHaveLength(1);
+    expect(requests()[0]?.body['group']).toMatchObject({ leader: encodedId(chloe) });
+    await world.pass(HEARTBEAT_INTERVAL);
+    expect(dan.shown()?.screen).toBe('session');
+    expect(follows(dan, chloe)).toBe(true);
+  });
+
+  it("SC-24, SC-28: Dan, Chloe's follower, whose part of Chloe's merge with the outsider is not decided yet, reads Chloe's code: his return replaces that part, his `JoinRequest` goes at once with his view of Chloe's group, and Chloe's answer, her summary with no `to`, ends it with his handshake's screens (P-SUMMARY-15, P-SUMMARY-05)", async () => {
+    const { world, chloe, dan, e } = await danWithChloeAlone();
+    const own = chloe.logic.replica?.session ?? fail('expected a replica');
+    arrives(world, dan, chloe, e, {
+      t: 'GroupSummary',
+      body: own.summary([idOf(chloe), idOf(dan)], outsider),
+    });
+    const dans = sentBy(dan);
+    const requests = () =>
+      dans().filter(({ t, from }) => t === 'JoinRequest' && from === encodedId(dan));
+    await comeBack(world, dan, chloe);
+    expect(requests()).toHaveLength(1);
+    expect(requests()[0]?.body['group']).toMatchObject({ leader: encodedId(chloe) });
+    await world.pass(HEARTBEAT_INTERVAL);
+    expect(dan.shown()?.screen).toBe('session');
+    expect(follows(dan, chloe)).toBe(true);
+  });
+
+  it("SC-24, SC-28: Chloe, whose merge with Ben is not decided yet, reads the code of Dan, her follower: her return replaces that merge, her `JoinRequest` goes at once, not refused for a merge of her own, and Dan's answer ends it with the handshake's screens (P-SUMMARY-15, P-SUMMARY-14)", async () => {
+    const { world, ben, chloe, dan, e } = await danWithChloeAlone();
+    expect(idOf(chloe).compare(idOf(ben))).toBeLessThan(0);
+    // Chloe, with the smaller identifier, starts the merge on Ben's Heartbeat (P-PAIR-11); his summary never comes.
+    const chloes = sentBy(chloe);
+    arrives(world, chloe, ben, e, leading(ben));
+    await world.pass(HEARTBEAT_INTERVAL);
+    expect(mergingOf(chloes()).at(-1)).toBe(encodedId(ben));
+    const requests = () =>
+      chloes().filter(({ t, from }) => t === 'JoinRequest' && from === encodedId(chloe));
+    await comeBack(world, chloe, dan);
+    expect(requests()).toHaveLength(1);
+    await world.pass(HEARTBEAT_INTERVAL);
+    expect([chloe.shown()?.screen, dan.shown()?.screen]).toEqual(['session', 'session']);
+  });
+
+  it("SC-24, SC-28: Dan, Chloe's follower, starts reading her code; his part of Chloe's merge with the outsider is then decided against his branch: once Chloe reads his answer, his `JoinRequest` waits, his part kept, until the outsider's merge `Snapshot`, which he adopts; then his `JoinRequest` goes at `JOIN_RETRY` with his group as it stands (P-SUMMARY-16)", async () => {
+    const { world, ana, ben, chloe, dan, e } = await danWithChloeAlone();
+    chloe.logic.inviteSomeone();
+    await world.settle();
+    dan.logic.readACode();
+    await world.settle();
+    await read(world, dan, codeOf(chloe));
+    arrives(world, dan, outsider, e, outsidersSummary(ana, outsider, e, [ana, ben], chloe));
+    const own = chloe.logic.replica?.session ?? fail('expected a replica');
+    arrives(world, dan, chloe, e, {
+      t: 'GroupSummary',
+      body: own.summary([idOf(chloe), idOf(dan)], outsider),
+    });
+    const dans = sentBy(dan);
+    const requests = () =>
+      dans().filter(({ t, from }) => t === 'JoinRequest' && from === encodedId(dan));
+    chloe.logic.readACode();
+    await read(world, chloe, codeOf(dan));
+    expect(dan.shown()?.screen).toBe('linking');
+    // Before any abandon: the first would be at the outsider's silence, SILENCE_TIMEOUT after the decision.
+    await world.pass(HEARTBEAT_INTERVAL);
+    expect(requests()).toEqual([]);
+    expect(follows(dan, chloe)).toBe(true);
+    arrives(world, dan, outsider, epoch(e.number + 1), outsidersSnapshot(ana, outsider, e));
+    await world.settle();
+    expect(codesOf(dan)).toContain('actionsDiscarded');
+    expect(dan.logic.replica?.session.leader.equals(outsider)).toBe(true);
+    await world.pass(JOIN_RETRY);
+    expect(requests()).toHaveLength(1);
+    expect(requests()[0]?.body['group']).toMatchObject({ leader: toBase64Url(outsider.bytes) });
+  });
+
+  it("SC-24, SC-28: as above, but the outsider falls silent before its merge `Snapshot`: Dan abandons the merge at its silence, told `notLinkedAgain`, his handshake's screens kept, and his `JoinRequest` goes at the next `JOIN_RETRY`, whose answer ends his handshake's screens (P-SUMMARY-16, P-VANISH-01)", async () => {
+    const { world, ana, ben, chloe, dan, e } = await danWithChloeAlone();
+    chloe.logic.inviteSomeone();
+    await world.settle();
+    dan.logic.readACode();
+    await world.settle();
+    await read(world, dan, codeOf(chloe));
+    arrives(world, dan, outsider, e, outsidersSummary(ana, outsider, e, [ana, ben], chloe));
+    const own = chloe.logic.replica?.session ?? fail('expected a replica');
+    arrives(world, dan, chloe, e, {
+      t: 'GroupSummary',
+      body: own.summary([idOf(chloe), idOf(dan)], outsider),
+    });
+    const dans = sentBy(dan);
+    const requests = () =>
+      dans().filter(({ t, from }) => t === 'JoinRequest' && from === encodedId(dan));
+    chloe.logic.readACode();
+    await read(world, chloe, codeOf(dan));
+    for (let waited = 0; !codesOf(dan).includes('notLinkedAgain'); waited += 100) {
+      expect(waited).toBeLessThan(SILENCE_TIMEOUT + HEARTBEAT_INTERVAL);
+      await world.pass(100);
+    }
+    expect(dan.shown()?.screen).toBe('linking');
+    expect(requests()).toEqual([]);
+    await world.pass(JOIN_RETRY);
+    expect(requests()).toHaveLength(1);
+    expect(dan.shown()?.screen).toBe('session');
+  });
+
+  it("SC-24, SC-28: Dan, Chloe's follower, starts reading her code; then he is in both summaries of Chloe's merge with the outsider, whose branch is kept: once Chloe reads his answer, his `JoinRequest` waits, his merge kept, until the outsider's `EpochStarted` naming him, which he follows; then his `JoinRequest` goes at `JOIN_RETRY` with his group as it stands (P-SUMMARY-16, P-BOTH-02)", async () => {
+    const { world, ana, ben, chloe, dan, e } = await danWithChloeAlone();
+    chloe.logic.inviteSomeone();
+    await world.settle();
+    dan.logic.readACode();
+    await world.settle();
+    await read(world, dan, codeOf(chloe));
+    arrives(world, dan, outsider, e, outsidersSummary(ana, outsider, e, [ana, ben, dan], chloe));
+    const own = chloe.logic.replica?.session ?? fail('expected a replica');
+    arrives(world, dan, chloe, e, {
+      t: 'GroupSummary',
+      body: own.summary([idOf(chloe), idOf(dan)], outsider),
+    });
+    const dans = sentBy(dan);
+    const requests = () =>
+      dans().filter(({ t, from }) => t === 'JoinRequest' && from === encodedId(dan));
+    chloe.logic.readACode();
+    await read(world, chloe, codeOf(dan));
+    expect(dan.shown()?.screen).toBe('linking');
+    await world.pass(HEARTBEAT_INTERVAL);
+    expect(requests()).toEqual([]);
+    arrives(world, dan, outsider, epoch(e.number + 1), mergeStarted([ana, ben, dan], ana));
+    await world.settle();
+    expect(dan.logic.replica?.session.leader.equals(outsider)).toBe(true);
+    await world.pass(JOIN_RETRY);
+    expect(requests()).toHaveLength(1);
+    expect(requests()[0]?.body['group']).toMatchObject({ leader: toBase64Url(outsider.bytes) });
   });
 });

@@ -189,13 +189,19 @@ export class MergeCoordinator {
    * its view of its leader's group, which pairs with nothing; the same one
    * again for a repeat, until the merge's outcome or its drop (Linking
    * groups again, step 1). As a kept leader whose merge is still under way,
-   * none: its JoinRequest waits for the end of that merge (P-KEPTLEADER-08).
+   * none: its JoinRequest waits for the end of that merge (P-KEPTLEADER-08);
+   * nor, decided against its own branch or in both summaries, in a merge
+   * that is not its own return, until that merge ends: its merge Snapshot,
+   * its kept leader's EpochStarted, or the abandon (P-SUMMARY-16). Any
+   * other merge, undecided or decided for its own leader's branch, the
+   * return replaces (P-SUMMARY-15).
    */
   returning(): GroupSummary | undefined {
     const replica = this.host.replica();
     if (replica === undefined || this.keeping() !== undefined) return undefined;
     const mine = this.merge?.returned;
     if (mine !== undefined) return mine;
+    if (decidedFor(this.merge) !== undefined) return undefined;
     const leads = this.parts.election.leads();
     const followers = leads
       ? this.parts.meeting.ownGroup(replica)
