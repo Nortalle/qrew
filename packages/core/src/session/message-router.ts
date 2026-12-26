@@ -109,7 +109,7 @@ export class MessageRouter {
         this.leadership.epochStarted(from, envelope.body, e);
         return;
       case 'EpochAck':
-        this.leadership.epochAck(from, envelope.body);
+        this.leadership.epochAck(from, envelope.body, e);
         return;
       case 'EntriesRequest':
         this.leadership.entriesRequest(from, envelope.body);

@@ -1048,4 +1048,44 @@ describe('Network split', () => {
       expect(oneLeader(devices)).toBe(true);
     },
   );
+
+  it.each([4, 5, 6, 8])(
+    'SC-27, SC-28: %i devices, every link carrying nothing for 6, 10 and 30 s while it stays open, each device a group of one, at heartbeat phases 0, 130, 370, 610 and 850 ms, then every link carrying again: within `HEARTBEAT_INTERVAL` + `SILENCE_TIMEOUT` + (N − 1) × 4 s every device follows one leader in one epoch and lists every member connected, and that epoch is at most the highest when the links carry again plus N − 1 (F2, P-PAIR-11, P-SUMMARY-17)',
+    async (count) => {
+      const bound = HEARTBEAT_INTERVAL + SILENCE_TIMEOUT + (count - 1) * 4000;
+      for (const outage of [6000, 10_000, 30_000]) {
+        for (const phase of [0, 130, 370, 610, 850]) {
+          const world = new FakeWorld();
+          const devices = await testAppSession(world, count);
+          const names = NAMES.slice(0, count);
+          await world.pass(HEARTBEAT_INTERVAL + phase);
+          split(world, names, names);
+          await world.pass(outage);
+          expect(devices.every((member) => follows(member, member))).toBe(true);
+          const highest = Math.max(...devices.map((member) => epochOf(member) ?? 0));
+          carryAgain(world, names, names);
+          const leader = () => devices.find((member) => follows(member, member));
+          const one = () => {
+            const first = leader();
+            return (
+              first !== undefined &&
+              devices.every(
+                (member) =>
+                  follows(member, first) &&
+                  epochOf(member) === epochOf(first) &&
+                  listed(member).length === count &&
+                  listed(member).every(([, connected]) => connected),
+              )
+            );
+          };
+          await stepUntil(world, one, bound);
+          const final = epochOf(leader() ?? fail('expected a leader'));
+          expect(final, `outage ${outage} ms, phase ${phase} ms`).toBeLessThanOrEqual(
+            highest + count - 1,
+          );
+        }
+      }
+    },
+    30_000,
+  );
 });

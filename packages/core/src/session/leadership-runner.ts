@@ -214,7 +214,8 @@ export class LeadershipRunner {
   }
 
   /** A member named in this device's epoch acknowledged it (Catching up). */
-  epochAck(sender: ParticipantId, body: LastEntryBody): void {
+  epochAck(sender: ParticipantId, body: LastEntryBody, e: Epoch): void {
+    this.meeting.acknowledged(sender, e);
     this.catchUp.epochAck(sender, body);
   }
 

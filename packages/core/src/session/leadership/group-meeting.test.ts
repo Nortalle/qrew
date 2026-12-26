@@ -132,6 +132,62 @@ describe('SessionLogic, two groups that meet', () => {
   });
 });
 
+describe('SessionLogic, a follower that has just followed a merge', () => {
+  it("SC-28: a leader's summary lists a member whose `EpochAck` of its epoch came after a `Heartbeat` naming the leader of that member's former group: Dan, alone, merges into Chloe's group of one, kept by D-15, his `Heartbeat`s to her lost after one naming him as leader in her epoch, and Chloe's answer to Ana's summary lists him; without the `EpochAck` it would not, and Dan would be in neither summary (P-SUMMARY-17, P-BOTH-03)", async () => {
+    const { world, ana, chloe, dan } = await groupsOfOne();
+    const before = epoch(epochOf(chloe) ?? fail('expected an epoch'));
+    expect(epochOf(dan)).toBe(before.number);
+    // Dan's Heartbeats never reach Chloe again: the last she holds names Dan, leading his group of one.
+    carryAgain(world, ['Chloe'], ['Dan']);
+    world.network.drop('Dan', 'Chloe', ['Heartbeat']);
+    arrives(world, chloe, dan, before, leading(dan));
+    await world.pass(HEARTBEAT_INTERVAL + ELECTION_WAIT);
+    expect([follows(dan, chloe), epochOf(dan)]).toEqual([true, before.number + 1]);
+    const chloes = sentBy(chloe);
+    const anas = ana.logic.replica?.session.summary([idOf(ana)], idOf(chloe));
+    const e = epoch(epochOf(ana) ?? fail('expected an epoch'));
+    arrives(world, chloe, ana, e, { t: 'GroupSummary', body: anas ?? fail('expected a replica') });
+    await world.settle();
+    const answer = chloes().find(
+      ({ t, body }) => t === 'GroupSummary' && body['to'] === encodedId(ana),
+    );
+    expect(answer?.body['members']).toEqual(
+      [chloe, dan].map((one) => expect.objectContaining({ participant: encodedId(one) })),
+    );
+  });
+  it.each([
+    ['in his former epoch', false, false],
+    ["in Chloe's epoch", true, false],
+    ["in Chloe's epoch, after his `Heartbeat` of a later epoch naming Ana", true, true],
+  ])(
+    "SC-28: Dan's own `EpochAck` to Chloe lost, an `EpochAck` %s puts him in her summary: %s; only one sent in the leader's own epoch counts, and not over a `Heartbeat` of that epoch or a later one (P-SUMMARY-17)",
+    async (_when, current, beatFirst) => {
+      const { world, ana, chloe, dan } = await groupsOfOne();
+      const before = epoch(epochOf(chloe) ?? fail('expected an epoch'));
+      carryAgain(world, ['Chloe'], ['Dan']);
+      world.network.drop('Dan', 'Chloe', ['Heartbeat', 'EpochAck']);
+      arrives(world, chloe, dan, before, leading(dan));
+      await world.pass(HEARTBEAT_INTERVAL + ELECTION_WAIT);
+      expect([follows(dan, chloe), epochOf(dan)]).toEqual([true, before.number + 1]);
+      const now = epoch(before.number + 1);
+      if (beatFirst) arrives(world, chloe, dan, epoch(now.number + 1), following(dan, ana));
+      arrives(world, chloe, dan, current ? now : before, { t: 'EpochAck', body: lastBody(dan) });
+      const chloes = sentBy(chloe);
+      const anas = ana.logic.replica?.session.summary([idOf(ana)], idOf(chloe));
+      const e = epoch(epochOf(ana) ?? fail('expected an epoch'));
+      arrives(world, chloe, ana, e, {
+        t: 'GroupSummary',
+        body: anas ?? fail('expected a replica'),
+      });
+      const answer = chloes().find(
+        ({ t, body }) => t === 'GroupSummary' && body['to'] === encodedId(ana),
+      );
+      const listed = JSON.stringify(answer?.body['members'] ?? []).includes(encodedId(dan));
+      expect(listed).toBe(current && !beatFirst);
+    },
+  );
+});
+
 describe('SessionLogic, GroupSeen', () => {
   it("SC-28: a follower with no merge under way that hears a member following another leader sends its leader `GroupSeen` with that leader and epoch, and none once its leader's summary has started a merge; a leader drops a `GroupSeen` that names itself, and one whose named leader's last `Heartbeat` names this leader in its epoch; a device that does not lead drops a `GroupSeen`", async () => {
     // Ana's identifier is the smallest of the four (the seeds), so Chloe, leading, never starts.

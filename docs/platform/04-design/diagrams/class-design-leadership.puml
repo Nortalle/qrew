@@ -87,7 +87,7 @@ package "session/leadership" {
     + exclude(outsiders : Outsiders) : void
     + heardFrom(sender : ParticipantId, lastEntryEpoch : EntryEpoch) : void
     + adoptedMerge() : void
-    + epochAck(sender : ParticipantId, body : MessageBody) : void
+    + epochAck(sender : ParticipantId, body : MessageBody, e : Epoch) : void
     + entriesRequest(sender : ParticipantId, body : MessageBody) : void
     + snapshot(sender : ParticipantId, body : MessageBody, e : Epoch) : void
     + entries(sender : ParticipantId, body : MessageBody, e : Epoch) : void
@@ -109,6 +109,7 @@ package "session/leadership" {
     - seenAt : Map<ParticipantId, number>
     - seen : GroupSeen [0..1]
     + heard(sender : ParticipantId, beat : Beat) : void
+    + acknowledged(sender : ParticipantId, e : Epoch) : void
     + groupSeen(sender : ParticipantId, body : MessageBody) : void
     + meets(sender : ParticipantId, other : ParticipantId, e : Epoch, force : boolean) : void
     + summaryHeard(leader : ParticipantId, e : Epoch) : void

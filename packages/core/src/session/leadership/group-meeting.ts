@@ -82,6 +82,26 @@ export class GroupMeeting implements GroupView {
     this.beats.set(sender, beat);
   }
 
+  /**
+   * On the leader, a member's EpochAck of its epoch, the envelope's epoch
+   * being the leader's, from a member of its replica: kept as that member's
+   * Heartbeat naming this leader in that epoch, until its next Heartbeat,
+   * unless one of that epoch or a later one is kept already. A follower
+   * that has just followed this leader's EpochStarted, its last Heartbeat
+   * naming the leader of its former group, is so in this leader's next
+   * summary, not in neither summary of the next merge (P-SUMMARY-17).
+   */
+  acknowledged(sender: ParticipantId, e: Epoch): void {
+    const replica = this.host.replica();
+    const { election } = this.parts;
+    if (replica === undefined || !election.isLeader(replica.self)) return;
+    const { epoch } = replica.session;
+    if (e.number !== epoch.number || !election.isMember(sender)) return;
+    const beat = this.beats.get(sender);
+    if (beat !== undefined && !beat.e.isOlderThan(epoch)) return;
+    this.beats.set(sender, { leader: replica.self, merging: undefined, e: epoch });
+  }
+
   /** This device leaves (SC-29): it keeps no Heartbeat and tells its leader nothing more. */
   forget(): void {
     this.beats.clear();

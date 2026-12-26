@@ -64,7 +64,7 @@ class CatchUp {
   - timer : TimerId [0..1]
   + start(epoch, named)
   + stop()
-  + epochAck(sender, body)
+  + epochAck(sender, body, e)
   + entriesRequest(sender, body)
   + entries(sender, body, e)
   + snapshot(sender, body, e)
@@ -83,6 +83,7 @@ class GroupMeeting {
   - seen : Seen [0..1]
   + groupSeen(sender, body)
   + meets(sender, other, e, force)
+  + acknowledged(sender, e)
   + clearSeen()
   - meetAsLeader(other)
   - tellLeader(other, e)

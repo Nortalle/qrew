@@ -1419,6 +1419,13 @@ epoch}`, again after `SILENCE_TIMEOUT` until a merge starts; the leader
 
 ### Fixed
 
+- Session logic: a leader's group summary lists a member that has just
+  acknowledged its epoch (`EpochAck`) even while that member's last
+  `Heartbeat` still names the leader of its former group (P-SUMMARY-17).
+  Before, N groups that met at once after an outage cost one more merge
+  for each group gained this way: the epoch rose by 21, not 7, for eight
+  devices, and they took 23 s to be one session, now 10 s.
+
 - Session logic: a device decided against its own branch, or in both
   summaries of a merge, whose QR handshake, started before the decision, comes to send its `JoinRequest` keeps its
   merge and sends it once the merge has ended (P-SUMMARY-16); before, the

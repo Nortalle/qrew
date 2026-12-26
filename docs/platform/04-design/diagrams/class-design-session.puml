@@ -780,7 +780,7 @@ package "session (application service)" {
     + heartbeat(sender : ParticipantId, body : MessageBody, e : Epoch) : void
     + epochStarted(sender : ParticipantId, body : MessageBody, e : Epoch) : void
     + newerEntry(sender : ParticipantId, body : MessageBody, e : Epoch) : void
-    + epochAck(sender : ParticipantId, body : MessageBody) : void
+    + epochAck(sender : ParticipantId, body : MessageBody, e : Epoch) : void
     + entriesRequest(sender : ParticipantId, body : MessageBody) : void
     + entries(sender : ParticipantId, body : MessageBody, e : Epoch) : void
     + snapshot(sender : ParticipantId, body : MessageBody, e : Epoch) : void
