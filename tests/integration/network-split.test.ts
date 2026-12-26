@@ -1282,4 +1282,88 @@ describe('Network split', () => {
     );
     expect(waited).toBeLessThanOrEqual(HEARTBEAT_INTERVAL);
   });
+
+  it.each([0, 370, 850])(
+    'SC-28: three groups, Ana alone, Chloe leading Dan, Ben alone, at heartbeat phase %i ms: only the links between Chloe and Ben and between Dan and Ana carry again, so that Chloe hears of Ana only through Dan, his `GroupSeen` and what he relays: within `HEARTBEAT_INTERVAL` + `SILENCE_TIMEOUT` + 2 × 4 s the four are one session (F2, P-PAIR-10, P-PAIR-11)',
+    async (phase) => {
+      const world = new FakeWorld();
+      const devices = await testAppSession(world, 4);
+      const [, ben, chloe, dan] = four(devices);
+      await world.pass(HEARTBEAT_INTERVAL + phase);
+      split(world, ['Ana'], ['Ben', 'Chloe', 'Dan']);
+      split(world, ['Ben'], ['Chloe', 'Dan']);
+      await world.pass(10_000);
+      expect([follows(ben, ben), follows(chloe, chloe), follows(dan, chloe)]).toEqual([
+        true,
+        true,
+        true,
+      ]);
+      const fromDan = typesReceived(chloe, dan);
+      world.network.carryAgain('Chloe', 'Ben');
+      world.network.carryAgain('Dan', 'Ana');
+      await stepUntil(
+        world,
+        () => oneSession(devices),
+        HEARTBEAT_INTERVAL + SILENCE_TIMEOUT + 2 * 4000,
+      );
+      expect(fromDan()).toContain('GroupSeen');
+    },
+  );
+
+  it.each([0, 370, 850])(
+    'SC-28: as above, but the link between Dan and Ana carries only from Ana, so that she hears none of the others, at heartbeat phase %i ms: Chloe and Ben, Ana the smallest leader that each hears, wait for her as long as that link carries, 30 s here, and once it closes, as the transport closes a link that carries one way, they are one session within `SILENCE_TIMEOUT` + `HEARTBEAT_INTERVAL` + 4 s, Ana leading alone (F2, P-PAIR-11, P-PAIR-14)',
+    async (phase) => {
+      const world = new FakeWorld();
+      const devices = await testAppSession(world, 4);
+      const [ana, ben, chloe, dan] = four(devices);
+      await world.pass(HEARTBEAT_INTERVAL + phase);
+      split(world, ['Ana'], ['Ben', 'Chloe', 'Dan']);
+      split(world, ['Ben'], ['Chloe', 'Dan']);
+      await world.pass(10_000);
+      world.network.carryAgain('Dan', 'Ana');
+      world.network.drop('Dan', 'Ana');
+      await world.pass(SILENCE_TIMEOUT);
+      world.network.carryAgain('Chloe', 'Ben');
+      await world.pass(30_000);
+      expect([follows(ben, ben), follows(chloe, chloe), follows(dan, chloe)]).toEqual([
+        true,
+        true,
+        true,
+      ]);
+      dan.transport.close(world.network.linkBetween('Dan', 'Ana') ?? fail('expected a link'));
+      await stepUntil(
+        world,
+        () => oneSession([ben, chloe, dan], false),
+        SILENCE_TIMEOUT + HEARTBEAT_INTERVAL + 4000,
+      );
+      expect(follows(ana, ana)).toBe(true);
+    },
+  );
+
+  it.each([0, 370, 850])(
+    'SC-28: two groups, Ana alone, Chloe leading Dan, at heartbeat phase %i ms: the link between Dan and Ana carries again both ways and the one between Chloe and Ana only toward Ana, so that Ana, the smaller, sends her summary to Chloe over that link and it is lost: they stay two groups as long as that link carries, 30 s here, and once it closes they are one session within `SILENCE_TIMEOUT` + `HEARTBEAT_INTERVAL` + 4 s (F2, P-PAIR-11, P-PAIR-14)',
+    async (phase) => {
+      const world = new FakeWorld();
+      const [ana, , chloe, dan] = four(await testAppSession(world, 4));
+      await world.pass(HEARTBEAT_INTERVAL + phase);
+      split(world, ['Ana'], ['Ben', 'Chloe', 'Dan']);
+      split(world, ['Ben'], ['Chloe', 'Dan']);
+      await world.pass(10_000);
+      world.network.carryAgain('Dan', 'Ana');
+      world.network.carryAgain('Chloe', 'Ana');
+      world.network.drop('Ana', 'Chloe');
+      await world.pass(30_000);
+      expect([follows(ana, ana), follows(chloe, chloe), follows(dan, chloe)]).toEqual([
+        true,
+        true,
+        true,
+      ]);
+      ana.transport.close(world.network.linkBetween('Ana', 'Chloe') ?? fail('expected a link'));
+      await stepUntil(
+        world,
+        () => oneSession([ana, chloe, dan], false),
+        SILENCE_TIMEOUT + HEARTBEAT_INTERVAL + 4000,
+      );
+    },
+  );
 });

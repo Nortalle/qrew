@@ -1049,7 +1049,8 @@ identifier is smaller than that of every live leader that it hears
 (P-PAIR-10), and then only with the smallest of them, its partner, once that
 leader's last `Heartbeat` that it heard, if any, names no partner in
 `merging`: while that leader is in another merge, it waits for that merge to
-end, and takes no other partner meanwhile.
+end, and takes no other partner meanwhile. P-PAIR-14 says when these waits
+end.
 
 **P-PAIR-12.** A leader with no merge under way starts its part of the merge
 on a summary that names it in `to` (P-PAIR-06) when the summary's sender is a
@@ -1084,6 +1085,20 @@ it were lost, and its summary starts a merge as P-PAIR-12 says. The record
 goes as A repeat or a new return says; a summary of that leader in a later
 epoch starts a merge as any (P-PAIR-10 to P-PAIR-12), and so does one of that
 leader and epoch that lists the same members as the one merged.
+
+**P-PAIR-14.** The waits of P-PAIR-11 end when the smallest leader starts a
+merge that reaches its partner, or leaves the list (P-PAIR-10). A link that
+carries only one way can withhold both: a smallest leader that hears nothing
+of the waiting leader's group, while a follower of that group hears it, starts
+no merge with it, and the waiting leader, with every leader whose smallest it
+is too, merges with nobody; a smallest leader that keeps a partner on its list
+by a `GroupSeen` alone waits on that partner's last `Heartbeat` that it heard,
+which may name a merge long over, or sends its summary over that one-way link,
+where it is lost. These waits last as long as that link carries. The transport
+ends such a link, WebRTC stopping sending on it 30 s after its last consent
+check succeeded (see Choices, A quiet link is left out of the mesh and kept
+open); the leader it told of then leaves the list, or the summary takes
+another route, and the merges go on.
 
 #### A follower's undecided merge
 
@@ -1656,7 +1671,7 @@ rule states.
 | Another leader's `GroupSummary`, from a member, with no merge under way                                                                                                                                                                      | P-ORDER-22 | P-MEET-03, P-PAIR-06, P-PAIR-08; `GroupSummary`                                  |
 | Another leader's `GroupSummary` during a merge, or one that names another leader in `to`                                                                                                                                                     | P-ORDER-23 | P-PAIR-04, P-PAIR-08, P-UNDECIDED-01                                             |
 | A leader's partner whose summary or `Heartbeat` (`merging`) names another partner                                                                                                                                                            | P-ORDER-24 | P-PAIR-01, P-PAIR-09                                                             |
-| Leaders that meet without a `JoinRequest`                                                                                                                                                                                                    | P-ORDER-25 | P-PAIR-10, P-PAIR-11, P-PAIR-06, P-PAIR-07, P-KEPTLEADER-01                      |
+| Leaders that meet without a `JoinRequest`                                                                                                                                                                                                    | P-ORDER-25 | P-PAIR-10, P-PAIR-11, P-PAIR-14, P-PAIR-06, P-PAIR-07, P-KEPTLEADER-01           |
 | A follower's merge under way, not decided yet                                                                                                                                                                                                | P-ORDER-26 | P-UNDECIDED-01                                                                   |
 | A participant in both summaries of a decided merge, or in neither                                                                                                                                                                            | P-ORDER-27 | P-BOTH-02, P-BOTH-03                                                             |
 | An `Entry` from another leader of the epoch number of the leader it follows                                                                                                                                                                  | P-ORDER-28 | P-FOLLOW-04                                                                      |
@@ -2764,6 +2779,28 @@ as a newcomer, its language and sound choice kept (DR-10).
   a new QR handshake does (P-NEWQR-01), which would drop a decision that
   its merge `Snapshot` may still complete.
 
+- **The wait for a smallest leader that hears nothing of the waiting leader
+  lasts as long as the link that tells of it.** Decided on 2026-12-26 by the
+  maintainer. F2's row asked whether P-PAIR-11's waits end when the smallest
+  live leader never answers. Measured: Ana alone, Chloe leading Dan, Ben
+  alone, the link between Dan and Ana carrying only from Ana for
+  `SILENCE_TIMEOUT` before Chloe and Ben hear each other: Chloe and Ben wait
+  for Ana and stay two groups, for the 200 s measured at one heartbeat phase
+  and the 30 s measured at five; once that link closes, they are one session
+  within 4.1 to 5 s. When the one-way link and the link between Chloe and Ben
+  carry again at once, Chloe and Ben merge before Ana is on their lists. The
+  same three groups with that link carrying both ways are one session within 5
+  s. Its review built the two waits of a list kept by `GroupSeen` alone, each
+  120 s without a merge and one session 1 s after the one-way link closed:
+  Ana, leading Dan, waiting on Chloe's last `Heartbeat` heard, which named
+  another partner, the link between them carrying only from Ana; and Ana
+  alone, the smallest, whose summary to Chloe went over the link between them
+  that carried only toward her (P-PAIR-14). With that link dead both ways, the
+  merge was done within 6 s. Nothing that a device does changes, since a link
+  that carries one way is one that the transport ends. Not taken: a leader
+  that passes over a smallest leader, free, that has sent it no summary within
+  `JOIN_RETRY`, which changes P-PAIR-11's order of merges in every
+  arrangement, chains included, for a case that the transport ends.
 - **A leader starts no merge on a summary of a leader whose merge it kept on
   another summary of that epoch.** Decided on 2026-12-26 by the author on the
   maintainer's standing instruction to take the recommended option; it changes

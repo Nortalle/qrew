@@ -21,7 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   leader of the other group that now follows its group's new leader (F5), and
   the fork point after a leader
   that adopted a merge `Snapshot`, with three phones (L2, P-FORK-04), also
-  as a unit test.
+  as a unit test; and three groups that meet through a follower's link to
+  a third leader, carrying both ways or one way only (P-PAIR-14).
 - The to-be design of the session logic for the slice 5 refactoring
   (`docs/platform/04-design/to-be-refactoring.md`): the target structure,
   the split of the leadership runner, decided at a checkpoint, and the merge
