@@ -24,16 +24,25 @@ export interface Keeping {
   readonly epoch: Epoch;
 }
 
+/** A summary's members, in one order, to compare two summaries' members. */
+const membersOf = (summary: GroupSummary): string =>
+  summary.members
+    .map(({ participant }) => participant.key)
+    .toSorted()
+    .join();
+
 /**
  * The kept leader's record of a participant of the other group that it
  * merged in, or refused over the app's maximum (Linking groups again,
  * step 4, A repeat or a new return): the other group's summary that it
  * merged, its own that it sent, the merge's epoch, in whose entry epoch the
- * merge Snapshot's last entry is, and for a member refused, the
- * EpochStarted that names it in refused.
+ * merge Snapshot's last entry is, for a member refused, the EpochStarted
+ * that names it in refused, and whether a Heartbeat of the other summary's
+ * leader, heard since, showed it still leading the summary's epoch.
  */
 interface MergedIn {
   readonly other: GroupSummary;
+  readonly stillLed?: boolean;
   readonly own: GroupSummary;
   readonly epoch: Epoch;
   readonly refused?: EpochStartedBody;
@@ -220,6 +229,36 @@ export class KeptBranch {
     }
     this.mergedIn.delete(participant);
     return false;
+  }
+
+  /**
+   * Whether a record of a merge holds another summary of this summary's
+   * leader in its epoch that lists other members: that leader decided the
+   * merge on another pair of summaries (P-PAIR-13).
+   */
+  mergedOtherwise(summary: GroupSummary): boolean {
+    return [...this.mergedIn.values()].some(
+      ({ other, stillLed }) =>
+        stillLed !== true &&
+        other.leader.equals(summary.leader) &&
+        other.epoch.number === summary.epoch.number &&
+        membersOf(other) !== membersOf(summary),
+    );
+  }
+
+  /**
+   * A Heartbeat of a leader naming itself: a record whose other summary is
+   * that leader's in this epoch shows that the leader has not left that
+   * epoch, so has decided no merge of its own on it (P-PAIR-13).
+   */
+  stillLeads(sender: ParticipantId, leader: ParticipantId, e: Epoch): void {
+    if (!sender.equals(leader)) return;
+    for (const [id, record] of this.mergedIn.entries()) {
+      const { other } = record;
+      if (other.leader.equals(sender) && other.epoch.number === e.number) {
+        this.mergedIn.set(id, { ...record, stillLed: true });
+      }
+    }
   }
 
   /** Whether a record of a merge holds the other summary of this leader, in this epoch. */

@@ -93,6 +93,7 @@ interface GroupView {
   + ownGroup(replica) : ParticipantId [*]
   + viewOf(replica) : ParticipantId [*]
   + namesOtherPartner(leader) : boolean
+  + namesAsPartner(leader) : boolean
   + liveLeaders() : ParticipantId [*]
 }
 
@@ -125,6 +126,8 @@ class KeptBranch {
   + finishKeep(keeping)
   + resyncRequest(sender, e) : boolean
   + merged(leader, epoch) : boolean
+  + mergedOtherwise(summary) : boolean
+  + stillLeads(sender, leader, e)
   + heardFrom(sender, lastEntryEpoch)
   + forgetMember(member)
   - realAddressOf(other, id) : boolean
@@ -184,7 +187,7 @@ MergeCoordinator --> Election : raiseEpoch, settleFollower,\nlead, clearHeld
 MergeCoordinator --> CatchUp : exclude
 MergeCoordinator --> GroupMeeting : endUndecided: meets
 MergeCoordinator ..> GroupView
-MergeCoordinator --> KeptBranch : keepBranch; joinRequest:\nmerged, forgetMember
+MergeCoordinator --> KeptBranch : keepBranch; joinRequest:\nmerged, forgetMember;\ngroupSummary: mergedOtherwise
 KeptBranch ..> MergeCoordinator : resyncRequest\nreads the phase
 KeptBranch --> Election : startCatchingUp\n(its epoch, named)
 CatchUp ..> LeadershipView

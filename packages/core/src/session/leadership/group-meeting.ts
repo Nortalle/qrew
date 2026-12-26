@@ -31,6 +31,8 @@ export interface GroupView {
   viewOf(replica: Replica): ParticipantId[];
   /** Whether the leader's last Heartbeat names a partner other than this device in merging. */
   namesOtherPartner(leader: ParticipantId): boolean;
+  /** Whether the leader's last Heartbeat names this device in merging (P-VANISH-12). */
+  namesAsPartner(leader: ParticipantId): boolean;
   /**
    * Whether the latest Heartbeat of a member heard within SILENCE_TIMEOUT
    * names that device as its leader (P-PAIR-12).
@@ -223,6 +225,12 @@ export class GroupMeeting implements GroupView {
         this.mesh.isHeard(id);
       return id.equals(leader) || id.equals(replica.self) || follows ? [id] : [];
     });
+  }
+
+  namesAsPartner(leader: ParticipantId): boolean {
+    const merging = this.beats.get(leader)?.merging;
+    const self = this.host.replica()?.self;
+    return merging !== undefined && self !== undefined && merging.equals(self);
   }
 
   namesOtherPartner(leader: ParticipantId): boolean {

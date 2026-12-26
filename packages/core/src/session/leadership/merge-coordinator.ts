@@ -374,6 +374,8 @@ export class MergeCoordinator {
           this.parts.meeting.summaryHeard(summary.leader, summary.epoch);
           return;
         }
+        // A merge that it kept paired another summary of that leader in that epoch: that leader decided it on its own pair (P-PAIR-13).
+        if (this.parts.kept.mergedOtherwise(summary)) return;
         const followers = this.parts.meeting.ownGroup(replica);
         const own = session.summary(followers, summary.leader);
         const started: Merge = {
@@ -607,7 +609,7 @@ export class MergeCoordinator {
    * merge's, at least two above the higher epoch of the two summaries
    * (Linking groups again, step 4). Told: the host hears of it, which ends
    * the QR handshake screens and says that it could not link again, as
-   * when the kept leader vanished (vanished, P-VANISH-10, P-VANISH-11); an
+   * when the kept leader vanished (vanished, P-VANISH-10 to P-VANISH-12); an
    * abandon at a new QR handshake is not told.
    */
   abandon(told: boolean): void {
@@ -638,7 +640,8 @@ export class MergeCoordinator {
 
   /**
    * Its kept leader vanished before the merge's outcome, fallen silent or
-   * gone (P-VANISH-10, P-VANISH-11): the merge is abandoned first, then a
+   * gone, or shows the merge undecided at a later JOIN_RETRY (P-VANISH-10 to
+   * P-VANISH-12): the merge is abandoned first, then a
    * follower that still follows and hears its own leader, another device
    * than the kept leader, keeps following it, and any other device leads an
    * epoch of its own, never an election across branches (step 4).
@@ -765,10 +768,18 @@ export class MergeCoordinator {
    * asks for the merge Snapshot, or, in both summaries, for the merge's
    * EpochStarted (step 4). At the first, with no decision of the kept leader
    * shown yet, it sends none and waits HEARTBEAT_INTERVAL more, then
-   * abandons the merge if still none is shown (P-VANISH-11).
+   * abandons the merge if still none is shown (P-VANISH-11). At each
+   * JOIN_RETRY after its first ResyncRequest, a kept leader whose latest
+   * Heartbeat names this device in merging shows this merge undecided, or
+   * is still catching up: abandoned (P-VANISH-12).
    */
   private askForMergeSnapshot(merge: Merge, first = true): void {
     merge.timer = this.clock.setTimer(JOIN_RETRY, () => {
+      const kept = decidedFor(merge)?.keptLeader;
+      if (!first && kept !== undefined && this.parts.meeting.namesAsPartner(kept)) {
+        this.vanished(kept);
+        return;
+      }
       if (first && !this.decisionShown(merge)) this.awaitDecision(merge);
       else this.askAgain(merge);
     });

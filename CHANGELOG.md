@@ -1419,6 +1419,18 @@ epoch}`, again after `SILENCE_TIMEOUT` until a merge starts; the leader
 
 ### Fixed
 
+- Session logic: a device decided on an older summary of its kept leader,
+  which has since led another merge and started a new one with it, abandons
+  its merge at its second `JOIN_RETRY` (P-VANISH-12). Before, in a chain of
+  leaders that hear each other only through relays, the two waited for each
+  other for good: five groups of one did not become one session in 4 of 240
+  orders and phases.
+- Session logic: a leader with no merge under way starts no merge on a
+  summary of a leader whose merge it kept on that leader's other summary of
+  the same epoch (P-PAIR-13). Before, in a chain of six groups of one, two
+  leaders that each kept their own branch of one merge merged again and again
+  without end in 4 of 1440 orders and phases.
+
 - Session logic: a leader's group summary lists a member that has just
   acknowledged its epoch (`EpochAck`) even while that member's last
   `Heartbeat` still names the leader of its former group (P-SUMMARY-17).

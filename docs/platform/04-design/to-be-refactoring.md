@@ -247,7 +247,8 @@ though they cannot tell the variants apart.
 
 Every phase is checked against one invariant: it ends on its own timer, or on
 a message that a live device must send. A timer that only sends a request
-again (`JOIN_RETRY`) is no end. The coloured exits are rule changes that today's
+again (`JOIN_RETRY`) is no end, unless it can also end the phase, as the
+`JOIN_RETRY` after the first `ResyncRequest` does (P-VANISH-12). The coloured exits are rule changes that today's
 code lacks:
 
 | Exit                                                                                                                                                                                                              | Source                                             | When                                   |
@@ -258,6 +259,7 @@ code lacks:
 | `returning()` during `Keeping` gives nothing; `QrHandshake` sends its `JoinRequest` again at `JOIN_RETRY`                                                                                                         | as-is F06, option A                                | step 5g                                |
 | `AwaitsSnapshot` and `InBoth` abandon when, `JOIN_RETRY` + `HEARTBEAT_INTERVAL` after the decision, the kept leader's `Heartbeat` is still in an epoch not above `above` and no merge `EpochStarted` was followed | to-be review F5, maintainer's choice; 5g review G7 | step 5g                                |
 | `KeptByOwnLeader` ends when its own leader's `Heartbeat` names no partner, or another, in `merging`, in an epoch not above the summaries'                                                                         | 5g review G3                                       | step 5g                                |
+| `AwaitsSnapshot` and `InBoth` abandon at a `JOIN_RETRY` after the first `ResyncRequest` when the kept leader's latest `Heartbeat` names the device in `merging`                                                   | F2's chain of leaders, P-VANISH-12's review        | step 5g                                |
 
 One case broke the invariant, found by the review of this design and not
 run: with one summary lost, one leader could stay in `LeaderAwaits` and the
@@ -270,7 +272,11 @@ evidence stops and `LeaderAwaits` ends on its own timer; the review of the
 step 5g rules added the last row, so that `KeptByOwnLeader` on that
 leader's followers ends at its next `Heartbeat`. The protocol states each
 exit with its rule ID (P-VANISH-10, P-KEPTLEADER-07, P-KEPTLEADER-08,
-P-VANISH-11, P-KEPTFOLLOWER-04).
+P-VANISH-11, P-KEPTFOLLOWER-04, P-VANISH-12). A chain of leaders that hear
+each other only through relays broke the invariant again: a device decided on
+an older summary of its kept leader, which then led another merge and started
+one with it, waited in `AwaitsSnapshot` while that leader waited in
+`LeaderAwaits`; the last row ends it.
 
 ## The other step 5g rules
 

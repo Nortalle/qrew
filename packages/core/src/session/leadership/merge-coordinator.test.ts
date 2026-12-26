@@ -988,6 +988,44 @@ describe('SessionLogic, a kept leader that follows another leader or shows no de
     },
   );
 
+  it.each([
+    ['decided against its own branch', 'names it', false],
+    ['in both summaries', 'names it', true],
+    ['decided against its own branch', 'names no partner', false],
+    ['decided against its own branch', 'names another partner', false],
+    ['decided against its own branch', "names this merge's other leader", false],
+  ] as const)(
+    "SC-28: a device %s whose kept leader's `Heartbeat`, above both summaries' epochs, every second, %s in `merging`: at `JOIN_RETRY` it sends its `ResyncRequest`, and at the next `JOIN_RETRY` it abandons the merge, told `notLinkedAgain`, only when that `Heartbeat` names it, else it sends its `ResyncRequest` again (P-VANISH-12)",
+    async (_device, merging, inBoth) => {
+      const { world, ana, ben, chloe, dan, e } = await danDecidedForTheOutsider(inBoth);
+      const dans = sentBy(dan);
+      const partner = {
+        'names it': idOf(dan),
+        'names no partner': undefined,
+        'names another partner': idOf(ben),
+        "names this merge's other leader": idOf(chloe),
+      }[merging];
+      const body = {
+        leader: outsider,
+        ...lastBody(ana),
+        ...(partner === undefined ? {} : { merging: partner }),
+      };
+      for (let waited = 0; waited < JOIN_RETRY; waited += HEARTBEAT_INTERVAL) {
+        arrives(world, dan, outsider, epoch(e.number + 1), { t: 'Heartbeat', body });
+        await world.pass(HEARTBEAT_INTERVAL);
+      }
+      expect(typesOf(dans()).filter((t) => t === 'ResyncRequest')).toHaveLength(1);
+      expect(codesOf(dan)).not.toContain('notLinkedAgain');
+      for (let waited = 0; waited < JOIN_RETRY; waited += HEARTBEAT_INTERVAL) {
+        arrives(world, dan, outsider, epoch(e.number + 1), { t: 'Heartbeat', body });
+        await world.pass(HEARTBEAT_INTERVAL);
+      }
+      const named = merging === 'names it';
+      expect(codesOf(dan).includes('notLinkedAgain')).toBe(named);
+      expect(typesOf(dans()).filter((t) => t === 'ResyncRequest')).toHaveLength(named ? 1 : 2);
+    },
+  );
+
   it("SC-28: a device decided against its own branch whose kept leader showed its decision by `JOIN_RETRY` checks no more: a later `Heartbeat` of it in the summaries' epoch, late by another route, makes it abandon nothing at the next `ResyncRequest` (P-VANISH-11)", async () => {
     const { dan, e, beat, heard } = await danDecidedForTheOutsider(false);
     const dans = sentBy(dan);
@@ -1385,4 +1423,57 @@ describe('SessionLogic, a returner whose QR handshake asks for its summary durin
     expect(requests()).toHaveLength(1);
     expect(requests()[0]?.body['group']).toMatchObject({ leader: toBase64Url(outsider.bytes) });
   });
+});
+
+describe('SessionLogic, a summary of a leader whose merge it kept on another summary of that epoch', () => {
+  it.each([
+    ["Dan's, of the same epoch, listing another member too", false, 0, true, false, false],
+    ["Dan's, of the same epoch, listing the same members", true, 0, false, false, false],
+    ["Dan's, of a later epoch, listing another member too", true, 1, true, false, false],
+    ["Ana's, of the same epoch, listing another member too", true, 0, true, true, false],
+    [
+      "Dan's, of the same epoch, listing another member too, after his `Heartbeat` naming himself in that epoch",
+      true,
+      0,
+      true,
+      false,
+      true,
+    ],
+  ] as const)(
+    "SC-28: Chloe, which kept a merge with Dan's summary listing Dan alone, gets a summary naming her, %s: she starts a merge on it: %s (P-PAIR-13)",
+    async (_summary, starts, later, withBen, fromAna, stillLeading) => {
+      const { world, ana, ben, chloe, dan } = await sessionWith(4);
+      split(world, ['Ana', 'Ben'], ['Chloe', 'Dan']);
+      split(world, ['Chloe'], ['Dan']);
+      await world.pass(10_000);
+      expect([follows(chloe, chloe), follows(dan, dan)]).toEqual([true, true]);
+      const e = epoch(epochOf(dan) ?? fail('expected an epoch'));
+      const dans = dan.logic.replica?.session ?? fail('expected a replica');
+      const anas = ana.logic.replica?.session ?? fail('expected a replica');
+      const summary = (members: readonly TestDevice[], at: number, of = dans) => ({
+        ...of.summary(members.map(idOf), idOf(chloe)),
+        epoch: epoch(at),
+      });
+      const first = sentBy(chloe);
+      arrives(world, chloe, dan, e, { t: 'GroupSummary', body: summary([dan], e.number) });
+      await world.pass(ELECTION_WAIT + HEARTBEAT_INTERVAL);
+      // Chloe's identifier is the smaller: she kept her branch and numbered Dan in.
+      expect([epochOf(chloe), typesOf(first())]).toEqual([
+        e.number + 1,
+        expect.arrayContaining(['EpochStarted', 'Entry']),
+      ]);
+      const kept = epochOf(chloe);
+      if (stillLeading) arrives(world, chloe, dan, e, leading(dan));
+      const chloes = sentBy(chloe);
+      const n = e.number + later;
+      const [sender, members] = fromAna ? [ana, [ana, ben]] : [dan, withBen ? [dan, ben] : [dan]];
+      const body = summary(members, n, fromAna ? anas : dans);
+      arrives(world, chloe, sender, epoch(n), { t: 'GroupSummary', body });
+      const named = chloes().filter(
+        ({ t, body: sent }) => t === 'GroupSummary' && sent['to'] === encodedId(sender),
+      );
+      // Starting no merge, she keeps her epoch.
+      expect([named.length > 0, starts || epochOf(chloe) === kept]).toEqual([starts, true]);
+    },
+  );
 });

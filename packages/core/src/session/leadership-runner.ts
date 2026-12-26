@@ -137,6 +137,7 @@ export class LeadershipRunner {
     const { leader, lastEntryEpoch, merging } = body;
     this.catchUp.heardFrom(sender, lastEntryEpoch);
     this.kept.heardFrom(sender, lastEntryEpoch);
+    this.kept.stillLeads(sender, leader, e);
     this.meeting.heard(sender, { leader, merging, e });
     const replica = this.host.replica();
     if (replica === undefined || replica.self.equals(sender)) return;

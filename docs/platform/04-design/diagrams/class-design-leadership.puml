@@ -98,6 +98,7 @@ package "session/leadership" {
     + ownGroup(replica : Replica) : ParticipantId[1..8]
     + viewOf(replica : Replica) : ParticipantId[1..8]
     + namesOtherPartner(leader : ParticipantId) : boolean
+    + namesAsPartner(leader : ParticipantId) : boolean
     + namedAsLeader(leader : ParticipantId) : boolean
     + namesAsLeader(member : ParticipantId, leader : ParticipantId) : boolean
     + lastEpochOf(member : ParticipantId) : Epoch [0..1]
@@ -162,6 +163,8 @@ package "session/leadership" {
     + resyncRequest(sender : ParticipantId, e : Epoch) : boolean
     + answersRepeat(link : LinkId, participant : ParticipantId, group : GroupSummary, session : Session) : boolean
     + merged(leader : ParticipantId, epoch : Epoch) : boolean
+    + mergedOtherwise(summary : GroupSummary) : boolean
+    + stillLeads(sender : ParticipantId, leader : ParticipantId, e : Epoch) : void
     + heardFrom(sender : ParticipantId, lastEntryEpoch : EntryEpoch) : void
     + forgetMember(member : ParticipantId) : void
     + forget() : void
@@ -356,7 +359,7 @@ MergeCoordinator ..> Election : raiseEpoch, settleFollower,\nlead, clearHeld, le
 MergeCoordinator ..> CatchUp : exclude, adoptedMerge
 MergeCoordinator ..> GroupMeeting : meets, clearSeen,\nsummaryHeard
 MergeCoordinator ..> GroupView
-MergeCoordinator ..> KeptBranch : keepBranch, catchUpFirst,\nanswersRepeat, dropKeep
+MergeCoordinator ..> KeptBranch : keepBranch, catchUpFirst,\nanswersRepeat, dropKeep,\nmergedOtherwise
 KeptBranch ..> Election : known, raiseEpoch,\nstartCatchingUp
 KeptBranch ..> MergeCoordinator : keeping, returnerLink, end
 @enduml

@@ -26,7 +26,7 @@ state DecidedFor {
 }
 
 state DecidedAgainst {
-  state AwaitsSnapshot : keptLeader, above, partner\nJOIN_RETRY: ResyncRequest again (a retry)\n[keptLeader's Heartbeat above above, or its\nmerge EpochStarted followed], else\nHEARTBEAT_INTERVAL more, then ends the phase
+  state AwaitsSnapshot : keptLeader, above, partner\nJOIN_RETRY: ResyncRequest again (a retry;\nends the phase when the keptLeader's\nHeartbeat names it in merging, P-VANISH-12)\n[keptLeader's Heartbeat above above, or its\nmerge EpochStarted followed], else\nHEARTBEAT_INTERVAL more, then ends the phase
   state InBoth : keptLeader, above, partner\nJOIN_RETRY: as AwaitsSnapshot
 }
 
@@ -58,6 +58,7 @@ KeptByOwnLeader -[#B07800,bold]up-> NoMerge : <color:#B07800>FIX FIRST: it stops
 DecidedAgainst -[#B07800,bold]up-> NoMerge : <color:#B07800>5g L5 (P-VANISH-10): keptLeader's Heartbeat names\n<color:#B07800>another leader [epoch not below its summary's]\n<color:#B07800>/ abandon
 Keeping -[#B07800,bold]up-> NoMerge : <color:#B07800>5g F07 (P-KEPTLEADER-07): it follows\n<color:#B07800>another EpochStarted / abandon, untold
 DecidedAgainst -[#B07800,bold]up-> NoMerge : <color:#B07800>5g lost summary (P-VANISH-11): JOIN_RETRY\n<color:#B07800>+ HEARTBEAT_INTERVAL [keptLeader's Heartbeat\n<color:#B07800>not above above, no merge EpochStarted\n<color:#B07800>followed] / abandon
+DecidedAgainst -[#B07800,bold]up-> NoMerge : <color:#B07800>5g chain (P-VANISH-12): JOIN_RETRY after\n<color:#B07800>the first ResyncRequest\n<color:#B07800>[keptLeader's Heartbeat names it in merging]\n<color:#B07800>/ abandon
 KeptByOwnLeader -[#B07800,bold]up-> NoMerge : <color:#B07800>5g G3 (P-KEPTFOLLOWER-04): own leader's Heartbeat\n<color:#B07800>naming no partner or another [not above the summaries]\n<color:#B07800>/ end, GroupSeen again if the groups still meet
 KeptByOwnLeader -[#B07800,bold]-> FollowerPart : <color:#B07800>5g (P-KEPTFOLLOWER-05): own leader's summary\n<color:#B07800>naming another leader in to [not above the summaries]\n<color:#B07800>/ forget the decision, start the new part
 Undecided -[#B07800,bold]-> ReturnerAwaits : <color:#B07800>5g (P-SUMMARY-15): returning()\n<color:#B07800>[not its own return] / end, start the return

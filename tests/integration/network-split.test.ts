@@ -197,6 +197,23 @@ function expectOneSessionWith(devices: readonly Device[], leader: Device, action
   }
 }
 
+/**
+ * Makes these devices' sends throw past a total, so that merges repeated at
+ * one instant of the fake clock, which would never let it advance, fail the
+ * test instead of hanging it. A run that ends takes a few thousand.
+ */
+function capSends(devices: readonly Device[], most: number): void {
+  let sent = 0;
+  for (const { transport } of devices) {
+    const send = transport.send.bind(transport);
+    vi.spyOn(transport, 'send').mockImplementation((link, bytes) => {
+      sent += 1;
+      if (sent > most) throw new Error(`more than ${most} messages sent`);
+      send(link, bytes);
+    });
+  }
+}
+
 /** Passes 50 ms at a time until the condition holds, at most within the bound; returns the time passed. */
 async function stepUntil(world: FakeWorld, holds: () => boolean, bound: number): Promise<number> {
   let waited = 0;
@@ -206,6 +223,25 @@ async function stepUntil(world: FakeWorld, holds: () => boolean, bound: number):
     waited += 50;
   }
   return waited;
+}
+
+/**
+ * Whether these devices are one session: one leader that each follows in its
+ * epoch, and, when asked, every member listed connected, as many as the devices.
+ */
+function oneSession(members: readonly Device[], everyMember = true): boolean {
+  const leader = members.find((member) => follows(member, member));
+  return (
+    leader !== undefined &&
+    members.every(
+      (member) =>
+        follows(member, leader) &&
+        epochOf(member) === epochOf(leader) &&
+        (!everyMember ||
+          (listed(member).length === members.length &&
+            listed(member).every(([, connected]) => connected))),
+    )
+  );
 }
 
 /** Whether these devices all follow the same leader. */
@@ -1088,4 +1124,162 @@ describe('Network split', () => {
     },
     30_000,
   );
+
+  it.each([
+    ['Ana', 'Chloe', 'Ben', 'Dan', 'Eve'],
+    ['Ana', 'Chloe', 'Eve', 'Dan', 'Ben'],
+    ['Ben', 'Dan', 'Eve', 'Chloe', 'Ana'],
+    ['Eve', 'Dan', 'Ben', 'Chloe', 'Ana'],
+    ['Ana', 'Ben', 'Chloe', 'Dan', 'Eve'],
+  ])(
+    'SC-28: five groups of one in a chain %s, %s, %s, %s, %s, each leader hearing only its neighbours, the others through relays, at heartbeat phases 0 and 610 ms: within `HEARTBEAT_INTERVAL` + `SILENCE_TIMEOUT` + 4 × 4 s + 2 × `JOIN_RETRY` every device follows one leader in one epoch and lists every member connected; in the first and fourth orders, a device decided on an older summary of a leader that then led another merge abandons at the `JOIN_RETRY` after its first `ResyncRequest`, without which they never are one session; the second and third were the slowest orders before P-SUMMARY-17, and the fifth is a chain in identifier order (F2, P-PAIR-10, P-PAIR-11, P-VANISH-12)',
+    async (...order) => {
+      for (const phase of [0, 610]) {
+        const world = new FakeWorld();
+        const devices = await testAppSession(world, 5);
+        const names = NAMES.slice(0, 5);
+        await world.pass(HEARTBEAT_INTERVAL + phase);
+        split(world, names, names);
+        await world.pass(10_000);
+        expect(devices.every((member) => follows(member, member))).toBe(true);
+        for (const [at, name] of order.entries()) {
+          const next = order[at + 1];
+          if (next !== undefined) world.network.carryAgain(name, next);
+        }
+        const bound = HEARTBEAT_INTERVAL + SILENCE_TIMEOUT + 4 * 4000 + 2 * JOIN_RETRY;
+        await stepUntil(world, () => oneSession(devices), bound);
+      }
+    },
+    30_000,
+  );
+
+  it.each([
+    ['Ana', 'Eve', 'Fay', 'Dan', 'Ben', 'Chloe'],
+    ['Chloe', 'Ben', 'Dan', 'Fay', 'Eve', 'Ana'],
+  ])(
+    "SC-28: six groups of one in a chain %s, %s, %s, %s, %s, %s, each leader hearing only its neighbours, at heartbeat phases 0 and 610 ms: two leaders that each kept their own branch of one merge, decided on summaries of one epoch listing different members, do not merge again on the other's summary of that epoch, and within `HEARTBEAT_INTERVAL` + `SILENCE_TIMEOUT` + 5 × 4 s + 2 × `JOIN_RETRY` every device follows one leader in one epoch and lists every member connected; without P-PAIR-13 they merge again and again without end, and without P-VANISH-12 a device decided on an older summary waits for good (F2, P-PAIR-13, P-VANISH-12)",
+    async (...order) => {
+      for (const phase of [0, 610]) {
+        const world = new FakeWorld();
+        const devices = await testAppSession(world, 6);
+        const names = NAMES.slice(0, 6);
+        await world.pass(HEARTBEAT_INTERVAL + phase);
+        split(world, names, names);
+        await world.pass(10_000);
+        expect(devices.every((member) => follows(member, member))).toBe(true);
+        capSends(devices, 20_000);
+        for (const [at, name] of order.entries()) {
+          const next = order[at + 1];
+          if (next !== undefined) world.network.carryAgain(name, next);
+        }
+        const bound = HEARTBEAT_INTERVAL + SILENCE_TIMEOUT + 5 * 4000 + 2 * JOIN_RETRY;
+        await stepUntil(world, () => oneSession(devices), bound);
+      }
+    },
+    30_000,
+  );
+
+  it('SC-28: five groups in a chain Ana, Chloe, Ben, Dan, Eve, Eve with a follower, Fay, each leader hearing only its neighbours, at heartbeat phases 0 and 610 ms: Eve, decided on an older summary of a leader that then led another merge, abandons at the `JOIN_RETRY` after its first `ResyncRequest` and leads an epoch of its own, Fay following it, and within `HEARTBEAT_INTERVAL` + `SILENCE_TIMEOUT` + 4 × 4 s + 2 × `JOIN_RETRY` every device follows one leader in one epoch and lists all six connected (F2, P-VANISH-02, P-VANISH-12)', async () => {
+    for (const phase of [0, 610]) {
+      const world = new FakeWorld();
+      const devices = await testAppSession(world, 6);
+      const groups = [['Ana'], ['Ben'], ['Chloe'], ['Dan'], ['Eve', 'Fay']];
+      await world.pass(HEARTBEAT_INTERVAL + phase);
+      for (const one of groups)
+        for (const other of groups) if (one !== other) split(world, one, other);
+      await world.pass(10_000);
+      expect(devices.filter((member) => follows(member, member))).toHaveLength(5);
+      const order = ['Ana', 'Chloe', 'Ben', 'Dan', 'Eve'];
+      for (const [at, name] of order.entries()) {
+        const next = order[at + 1];
+        if (next !== undefined) world.network.carryAgain(name, next);
+      }
+      const bound = HEARTBEAT_INTERVAL + SILENCE_TIMEOUT + 4 * 4000 + 2 * JOIN_RETRY;
+      await stepUntil(world, () => oneSession(devices), bound);
+    }
+  }, 30_000);
+
+  it.each([
+    [[1, 2, 3], 'falls silent'],
+    [[1, 2, 3], 'reloads its page'],
+    [[2, 2, 4], 'falls silent'],
+    [[2, 2, 4], 'reloads its page'],
+  ])(
+    "SC-28: groups of %j meet at once over open links, at heartbeat phases 0, 370 and 850 ms, and 0, 1 and 3 s later the last device still leading %s, the largest group's leader before the merges or between two of them, the whole session's after the last: the others are one session within `HEARTBEAT_INTERVAL` + `SILENCE_TIMEOUT` + 2 × 4 s + `SILENCE_TIMEOUT` + 4 s, and a device that reloaded comes back through a code (F2, P-SUMMARY-17)",
+    async (sizes, event) => {
+      const count = sizes.reduce((sum, size) => sum + size, 0);
+      const bound = HEARTBEAT_INTERVAL + SILENCE_TIMEOUT + 2 * 4000 + SILENCE_TIMEOUT + 4000;
+      for (const phase of [0, 370, 850]) {
+        for (const after of [0, 1000, 3000]) {
+          const world = new FakeWorld();
+          const devices = await testAppSession(world, count);
+          const names = NAMES.slice(0, count);
+          const groups = sizes.map((size, at) => {
+            const start = sizes.slice(0, at).reduce((sum, one) => sum + one, 0);
+            return names.slice(start, start + size);
+          });
+          await world.pass(HEARTBEAT_INTERVAL + phase);
+          for (const one of groups)
+            for (const other of groups) if (one !== other) split(world, one, other);
+          await world.pass(10_000);
+          expect(devices.filter((member) => follows(member, member))).toHaveLength(3);
+          for (const one of groups)
+            for (const other of groups) if (one !== other) carryAgain(world, one, other);
+          await world.pass(after);
+          const leading = devices.filter((member) => follows(member, member));
+          const hit = leading.at(-1) ?? fail('expected a leader');
+          const rest = devices.filter((member) => member !== hit);
+          let back: Device | undefined;
+          if (event === 'falls silent') world.network.silence(hit.transport.name);
+          else {
+            back = reload(world, hit, hit.transport.name, 300 + phase + after);
+            await back.logic.resumeAfterReload();
+          }
+          await stepUntil(world, () => oneSession(rest, false), bound);
+          if (back !== undefined) {
+            const leader =
+              rest.find((member) => follows(member, member)) ?? fail('expected a leader');
+            await comeBackLinked(world, back, leader);
+            await world.pass(2 * HEARTBEAT_INTERVAL);
+          }
+          // Everyone, the device that reloaded back through a code, is one session.
+          expect(oneSession(back === undefined ? rest : [...rest, back], back !== undefined)).toBe(
+            true,
+          );
+        }
+      }
+    },
+    30_000,
+  );
+
+  it('SC-28: two groups of two, Ana hearing nothing of her follower, merge while what the kept leader sends the other is lost, then all it sends for 10 s; the other leader, still leading its epoch, readmits its follower and names it in a summary of that epoch: the kept leader, having heard that leader still leading the epoch of the summary that it merged, takes that summary, and within `HEARTBEAT_INTERVAL` + 4 s every device follows one leader in one epoch (P-PAIR-13)', async () => {
+    const world = new FakeWorld();
+    const devices = await testAppSession(world, 4);
+    const [ana, ben, chloe, dan] = devices;
+    if (ana === undefined || ben === undefined || chloe === undefined || dan === undefined) {
+      throw new Error('expected four devices');
+    }
+    await world.pass(HEARTBEAT_INTERVAL);
+    split(world, ['Ana', 'Chloe'], ['Ben', 'Dan']);
+    await world.pass(12_000);
+    expect([follows(chloe, ana), follows(dan, ben)]).toEqual([true, true]);
+    world.network.drop('Chloe', 'Ana');
+    await world.pass(SILENCE_TIMEOUT + 2 * HEARTBEAT_INTERVAL);
+    world.network.carryAgain('Ben', 'Ana');
+    world.network.drop('Ben', 'Ana', ['GroupSummary', 'EpochStarted', 'Snapshot', 'Entry']);
+    await world.pass(HEARTBEAT_INTERVAL);
+    // Ben kept his branch; Ana decided nothing and still leads her epoch.
+    expect([follows(ben, ben), follows(ana, ana), epochOf(ana)]).toEqual([true, true, 1]);
+    world.network.drop('Ben', 'Ana');
+    await world.pass(10_000);
+    world.network.carryAgain('Chloe', 'Ana');
+    await world.pass(6000);
+    world.network.carryAgain('Ben', 'Ana');
+    const waited = await stepUntil(
+      world,
+      () => oneSession(devices, false),
+      HEARTBEAT_INTERVAL + 4000,
+    );
+    expect(waited).toBeLessThanOrEqual(HEARTBEAT_INTERVAL);
+  });
 });
