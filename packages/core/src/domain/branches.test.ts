@@ -7,6 +7,7 @@ import { Epoch } from './epoch.ts';
 import type { GroupSummary } from './group-summary.ts';
 import { LogPoint } from './log-point.ts';
 import { ParticipantId } from './participant-id.ts';
+import { MAX_HISTORY } from './session.ts';
 
 const id = (fill: number) => new ParticipantId(new Uint8Array(16).fill(fill));
 const [ana, ben, chloe] = [id(1), id(2), id(3)];
@@ -294,5 +295,33 @@ describe('Branches.forkPoint on histories that keep their latest starts (P-FORK-
         4,
       ),
     ).toBe(1);
+  });
+});
+
+/** A history as a Session keeps it: its latest `MAX_HISTORY` starts (L2). */
+const kept = (history: readonly EpochStart[]) => history.slice(-MAX_HISTORY);
+
+describe('Branches.forkPoint after a leader that adopted a merge Snapshot (L2, P-FORK-04)', () => {
+  // Ana leads Chloe and Dan in epoch 1; Dan's phone locks after entry 10, the fork.
+  const dans = [start(1, ana, 1)];
+  // Ana numbers 11 to 15; Chloe reloads, leads epoch 2 alone, and comes back through Ana's
+  // merge of epoch 3 from 16, adopting its Snapshot; Ana locks and Chloe leads epoch 4 from 20.
+  const chloes = [start(1, ana, 1), start(3, ana, 16), start(4, chloe, 20)];
+
+  it("SC-28, DR-15: three phones, Dan's locked at the fork, Chloe's history through her merge `Snapshot` and her own epoch: the fork point when Dan returns is the exact fork, entry 10, on histories that keep their latest `MAX_HISTORY` starts", () => {
+    expect(Branches.forkPoint(kept(chloes), 25, kept(dans), 10)).toBe(10);
+    expect(Branches.forkPoint(kept(dans), 10, kept(chloes), 25)).toBe(10);
+    // A history cut at the merge's base, as before L2, lost the fork: 0.
+    expect(Branches.forkPoint(chloes.slice(1), 25, dans, 10)).toBe(0);
+  });
+
+  it("SC-28, DR-15: the fork point falls back to 0 only once Chloe's branch started `MAX_HISTORY` entry epochs since the fork", () => {
+    const since = (count: number) =>
+      Array.from({ length: count }, (_, k) => start(k + 2, chloe, 11 + k));
+    const almost = kept([start(1, ana, 1), ...since(MAX_HISTORY - 1)]);
+    expect(almost).toHaveLength(MAX_HISTORY);
+    expect(Branches.forkPoint(almost, 10 + MAX_HISTORY, dans, 10)).toBe(10);
+    const past = kept([start(1, ana, 1), ...since(MAX_HISTORY)]);
+    expect(Branches.forkPoint(past, 11 + MAX_HISTORY, dans, 10)).toBe(0);
   });
 });

@@ -1,9 +1,16 @@
-import { HEARTBEAT_INTERVAL, JOIN_RETRY, LINK_OPEN_TIMEOUT, SILENCE_TIMEOUT } from '@qrew/core';
+import {
+  HEARTBEAT_INTERVAL,
+  JOIN_RETRY,
+  LINK_OPEN_TIMEOUT,
+  MAX_LOG,
+  SILENCE_TIMEOUT,
+} from '@qrew/core';
 import {
   appliedActions,
   carryAgain,
   codes,
   comeBack,
+  comeBackLinked,
   cutOff,
   epochOf,
   FakeWorld,
@@ -16,7 +23,14 @@ import {
   split,
 } from '@qrew/core/testing';
 import { describe, expect, it, vi } from 'vitest';
-import { type Device, device, testAppSession, typesReceived } from './devices.ts';
+import {
+  type Device,
+  device,
+  reload,
+  shownIdOf,
+  testAppSession,
+  typesReceived,
+} from './devices.ts';
 
 /**
  * The summaries that each device sends as a leader from now on, once each
@@ -925,6 +939,113 @@ describe('Network split', () => {
       expectOneSessionWith([ana, ben, chloe, dan], chloe, [{ by: 'Chloe' }]);
       expect(codes(dan)).toContain('actionsDiscarded');
       expect(codes(dan)).not.toContain('actionsLost');
+    },
+  );
+
+  it.each([
+    ['kept', MAX_LOG + 6, 1, ['Eve']],
+    ['discarded', 1, MAX_LOG + 6, ['Dan', 'Eve']],
+  ])(
+    "SC-28, DR-15: Ana, Ben and Chloe split from Dan and Eve, minimum 2, after an action of Dan's; the %s branch numbers more than `MAX_LOG` entries, Ben numbering %i actions and Eve %i: once the links carry again, within `HEARTBEAT_INTERVAL` + `SILENCE_TIMEOUT` + 4 s one session that Ana leads keeps her group's branch (D-15), and only %j are told `actionsDiscarded`: Eve for her own actions, Dan, whose action before the fork is kept, only when the action kept with his base comes after the fork (L2, P-DISCARD-05)",
+    async (_branch, bens, eves, told) => {
+      const world = new FakeWorld();
+      const devices = await testAppSession(world, 5, 2);
+      const [ana, ben, , , eve] = devices;
+      if (ana === undefined || ben === undefined || eve === undefined)
+        fail('expected five devices');
+      devices[3]?.logic.proposeAction('before');
+      await world.settle();
+      split(world, ['Ana', 'Ben', 'Chloe'], ['Dan', 'Eve']);
+      await world.pass(10_000);
+      for (let k = 0; k < bens; k += 1) ben.logic.proposeAction(`Ben ${k}`);
+      for (let k = 0; k < eves; k += 1) eve.logic.proposeAction(`Eve ${k}`);
+      await world.settle();
+      await world.pass(HEARTBEAT_INTERVAL);
+      const longest = Math.max(
+        ...devices.map((member) => member.logic.replica?.session.log.length ?? 0),
+      );
+      expect(longest).toBe(MAX_LOG);
+      carryAgain(world, ['Ana', 'Ben', 'Chloe'], ['Dan', 'Eve']);
+      await world.pass(HEARTBEAT_INTERVAL + SILENCE_TIMEOUT + 4000);
+      const kept = ['before', ...Array.from({ length: bens }, (_, k) => `Ben ${k}`)];
+      expectOneSessionWith(devices, ana, kept);
+      for (const member of devices) {
+        const name = member.transport.name;
+        expect([name, codes(member).includes('actionsDiscarded')]).toEqual([
+          name,
+          told.includes(name),
+        ]);
+        expect(codes(member)).not.toContain('actionsLost');
+      }
+    },
+  );
+
+  it("SC-28, DR-15: three phones, Chloe's split from Ana and Ben (the fork) after an action of her own; Ben reloads his page, Ana numbers one, and Ben comes back through her code, adopting her merge `Snapshot`, so his history goes through it; Ana is split from both and Ben leads; Chloe comes back through Ben's code: one session that Ben leads keeps his branch with Chloe's action from before the fork, and Chloe is not told `actionsDiscarded`, the fork point being the exact fork (L2, P-FORK-04)", async () => {
+    const world = new FakeWorld();
+    const [ana, first, chloe] = await testAppSession(world, 3);
+    if (ana === undefined || first === undefined || chloe === undefined)
+      fail('expected three devices');
+    chloe.logic.proposeAction('Chloe before');
+    ana.logic.proposeAction('Ana before');
+    await world.settle();
+    await world.pass(HEARTBEAT_INTERVAL);
+    split(world, ['Chloe'], ['Ana', 'Ben']);
+    await world.pass(3 * SILENCE_TIMEOUT);
+    expect(follows(chloe, chloe)).toBe(true);
+    const ben = reload(world, first, 'Ben', 101);
+    await ben.logic.resumeAfterReload();
+    // Ana numbers after Ben's reload, so that her branch is kept and Ben adopts her merge `Snapshot`.
+    ana.logic.proposeAction('Ana after');
+    await world.settle();
+    const fromAna = typesReceived(ben, ana);
+    await comeBackLinked(world, ben, ana);
+    expect(fromAna()).toContain('Snapshot');
+    await world.pass(2 * HEARTBEAT_INTERVAL);
+    split(world, ['Ana'], ['Ben', 'Chloe']);
+    await world.pass(3 * SILENCE_TIMEOUT);
+    expect(follows(ben, ben)).toBe(true);
+    carryAgain(world, ['Chloe'], ['Ben']);
+    await comeBackLinked(world, chloe, ben);
+    expectOneSession([ben, chloe], ben);
+    for (const member of [ben, chloe]) {
+      expect(appliedActions(member)).toEqual(['Ana before', 'Chloe before', 'Ana after']);
+    }
+    expect(codes(chloe)).not.toContain('actionsDiscarded');
+  });
+
+  it.each([2500, 3500, 6000])(
+    "SC-28: Ana leads Ben, and the leader of Chloe, Dan and Eve is heard by Ben only, one way; %i ms later that leader's group stops hearing it and elects another, then hears it again, and it follows the new leader; once every link carries again, Ana sends that former leader no summary, and within `HEARTBEAT_INTERVAL` + `SILENCE_TIMEOUT` + 4 s one leader is left (F5, P-MEET-02)",
+    async (shift) => {
+      const world = new FakeWorld();
+      const devices = await testAppSession(world, 5);
+      const [ana, ben, ...rest] = devices;
+      if (ana === undefined || ben === undefined) fail('expected five devices');
+      split(world, ['Ana', 'Ben'], ['Chloe', 'Dan', 'Eve']);
+      await world.pass(10_000);
+      const former = rest.find((member) => follows(member, member)) ?? fail('expected a leader');
+      const name = former.transport.name;
+      const summaries = ownSummaries(world, devices);
+      // Ben hears the former leader while it leads; nothing of Ben's reaches it.
+      world.network.carryAgain('Ben', name);
+      world.network.drop('Ben', name);
+      await world.pass(HEARTBEAT_INTERVAL + shift);
+      const others = rest
+        .filter((member) => member !== former)
+        .map(({ transport }) => transport.name);
+      for (const other of others) world.network.drop(name, other);
+      await world.pass(SILENCE_TIMEOUT + 3 * HEARTBEAT_INTERVAL + shift);
+      for (const other of others) world.network.carryAgain(name, other);
+      await world.pass(shift);
+      const next = rest.find((member) => member !== former && follows(member, member));
+      expect(next !== undefined && follows(former, next)).toBe(true);
+      const at = world.clock.now();
+      carryAgain(world, ['Ana', 'Ben'], ['Chloe', 'Dan', 'Eve']);
+      await world.pass(HEARTBEAT_INTERVAL + SILENCE_TIMEOUT + 4000);
+      const toFormer = summaries().filter(
+        (sent) => sent.leader === shownIdOf(ana) && sent.to === shownIdOf(former) && sent.at >= at,
+      );
+      expect(toFormer).toEqual([]);
+      expect(oneLeader(devices)).toBe(true);
     },
   );
 });
