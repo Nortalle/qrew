@@ -9,6 +9,7 @@ import {
   SILENCE_TIMEOUT,
 } from '../../protocol/constants.ts';
 import { decodeUtf8 } from '../../protocol/utf8.ts';
+import { EntryEpoch } from '../../domain/entry-epoch.ts';
 import { FakeWorld } from '../../testing/fake-world.ts';
 import { MemoryStorage } from '../../testing/memory-storage.ts';
 import {
@@ -20,6 +21,7 @@ import {
 } from '../../testing/test-device.ts';
 import {
   arrives,
+  dansSummary,
   encodedId,
   lastBody,
   membershipNumbered,
@@ -41,6 +43,7 @@ import {
   carryAgain,
   comeBack,
   cutOff,
+  danSilent,
   NAMES,
   sessionWith,
   split,
@@ -371,6 +374,25 @@ describe('SessionLogic, a kept leader that catches up from its own follower', ()
     expect(sentTo(after(), 'Snapshot')).toEqual([encodedId(dan)]);
     expect(follows(dan, ben)).toBe(true);
     expect(dan.shown()?.appState).toEqual(ben.shown()?.appState);
+  });
+});
+
+describe("SessionLogic, the kept leader's sources", () => {
+  it("SC-28: a kept leader catches up from the members that only its own summary lists, never from one in both summaries, though that member's `EpochAck` shows the longer log (step 4)", async () => {
+    const { world, ana, ben, chloe, dan } = await sessionWith(4);
+    await danSilent(world);
+    // Chloe's own acknowledgements never reach Ana; Dan's summary lists Chloe too, and is the smaller group.
+    world.network.drop('Chloe', 'Ana', ['EpochAck']);
+    const anas = sentBy(ana);
+    arrives(world, ana, dan, epoch(2), dansSummary(ana, dan, epoch(2), [dan, chloe], ana));
+    await world.settle();
+    expect([follows(ana, ana), epochOf(ana)]).toEqual([true, 3]);
+    // Chloe, in both summaries, acknowledges the merge's epoch with a longer log: no source of Ana's.
+    const longer = { lastSequence: 99, lastEntryEpoch: new EntryEpoch(epoch(1), idOf(ana)) };
+    arrives(world, ana, chloe, epoch(3), { t: 'EpochAck', body: longer });
+    await world.pass(HEARTBEAT_INTERVAL);
+    expect(sentTo(anas(), 'EntriesRequest')).toEqual([]);
+    expect(follows(ben, ana)).toBe(true);
   });
 });
 

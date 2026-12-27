@@ -296,19 +296,23 @@ function numbered(session: Session, proposed: Action) {
   return result;
 }
 
-/** listApp, whose state lists each participant change: its kind, the subject's name and the members' names. */
+/** listApp, whose state lists each participant change: its kind, the subject's name and status, and the members' names. */
 const changesApp: AppStep = {
   ...listApp,
   participantsChanged: (state, { kind }, subject, members) => ({
     actions: [
       ...listed(state),
-      [kind, subject.displayName.text, ...members.map(({ displayName }) => displayName.text)],
+      [
+        kind,
+        `${subject.displayName.text} ${subject.status}`,
+        ...members.map(({ displayName }) => displayName.text),
+      ],
     ],
   }),
 };
 
 describe('participantsChanged', () => {
-  it('SC-35: once the app has started, each membership entry tells the app its kind, the participant as it was before the entry and the members after it; the join that starts the app gives initialState only', () => {
+  it('SC-35: once the app has started, each membership entry tells the app its kind, the participant as it was before the entry, its status asserted (disconnected before `participantCameBack`, connected before `participantDisconnected`), and the members after it; the join that starts the app gives initialState only', () => {
     // Minimum 2: Ben's join starts the app, Chloe's is told.
     const started = admitted(created(2, 8, changesApp), ben, name('Ben'), changesApp).session;
     expect(listed(started.appState)).toEqual([]);
@@ -317,10 +321,10 @@ describe('participantsChanged', () => {
     const back = away.readmit(ben, false, changesApp).session;
     const gone = back.remove(chloe, changesApp).session;
     expect(listed(gone.appState)).toEqual([
-      ['participantJoined', 'Chloe', 'Ana', 'Ben', 'Chloe'],
-      ['participantDisconnected', 'Ben', 'Ana', 'Ben', 'Chloe'],
-      ['participantCameBack', 'Ben', 'Ana', 'Chloe', 'Ben'],
-      ['participantLeft', 'Chloe', 'Ana', 'Ben'],
+      ['participantJoined', 'Chloe connected', 'Ana', 'Ben', 'Chloe'],
+      ['participantDisconnected', 'Ben connected', 'Ana', 'Ben', 'Chloe'],
+      ['participantCameBack', 'Ben disconnected', 'Ana', 'Chloe', 'Ben'],
+      ['participantLeft', 'Chloe connected', 'Ana', 'Ben'],
     ]);
     // An entry about no member tells the app nothing.
     expect(gone.remove(chloe, changesApp).session.appState).toEqual(gone.appState);

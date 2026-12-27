@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Tests that the end-of-slice review found missing (F7, F8): the app is
+  told the participant as it was before the change, its status asserted;
+  it is told when a participant comes back (the contract's fourth kind);
+  `dismissMessage` leaves a message that is not dismissible; a kept leader
+  never catches up from a member in both summaries.
 - The seeded convergence run of step 5g (L8): 200 seeds of 3, 4 and 5
   devices, 120 s of splits, heals, reloads, hidden pages, lost messages,
   proposals and returns through a code, then every device agrees within 60 s

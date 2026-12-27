@@ -182,7 +182,7 @@ describe('SessionLogic, a follower whose log is repaired', () => {
     expect(chloe.shown()?.messages.some(({ code }) => code === 'actionsLost')).toBe(false);
   });
 
-  it('SC-28, DR-03: `dismissMessage` removes a message that stays until dismissed, by its identifier, and leaves the others; an identifier shown by no message changes nothing', async () => {
+  it('SC-28, DR-03: `dismissMessage` removes a message that stays until dismissed, by its identifier, and leaves the others; an identifier shown by no message, or by one that is not dismissible, changes nothing', async () => {
     const { world, ana, ben, chloe } = await sessionWith(3);
     arrives(world, ben, ana, Epoch.FIRST, {
       t: 'Entry',
@@ -197,6 +197,10 @@ describe('SessionLogic, a follower whose log is repaired', () => {
     const codes = () => ben.shown()?.messages.map(({ code }) => code);
     expect(codes()).toEqual(['actionsLost', 'participantDisconnected']);
     ben.logic.dismissMessage(lost.id + 1000);
+    expect(codes()).toEqual(['actionsLost', 'participantDisconnected']);
+    const disconnected = ben.shown()?.messages.at(-1) ?? fail('expected a message');
+    expect(disconnected.dismissible).toBe(false);
+    ben.logic.dismissMessage(disconnected.id);
     expect(codes()).toEqual(['actionsLost', 'participantDisconnected']);
     ben.logic.dismissMessage(lost.id);
     expect(codes()).toEqual(['participantDisconnected']);

@@ -1,5 +1,5 @@
 import { HEARTBEAT_INTERVAL, SILENCE_TIMEOUT } from '@qrew/core';
-import { cutOff, FakeWorld, joinThrough } from '@qrew/core/testing';
+import { comeBackLinked, cutOff, FakeWorld, joinThrough } from '@qrew/core/testing';
 import { describe, expect, it } from 'vitest';
 import { type Device, device, shownIdOf, testAppSession } from './devices.ts';
 
@@ -66,5 +66,25 @@ describe('App contract', () => {
       { kind: 'disconnected', participant: anaId },
     ]);
     expect(ben.shown().participants.find(({ id }) => id === anaId)?.connected).toBe(false);
+  });
+
+  it("SC-35: the app is also told when a participant comes back, the app contract's fourth kind, beside the Scenario Outline's three events: Ben, cut off, comes back to Ana and Chloe, whose branch is kept", async () => {
+    const world = new FakeWorld();
+    // Ana, Ben and Chloe, so that Ben's group of one is the branch discarded when he comes back.
+    const [ana, ben, chloe] = await testAppSession(world, 3);
+    if (ana === undefined || ben === undefined || chloe === undefined)
+      throw new Error('expected three devices');
+    const [benId, chloeId] = [shownIdOf(ben), shownIdOf(chloe)];
+    await cutOff(world, ben);
+    await comeBackLinked(world, ben, ana);
+    // Every app is told that Ben came back, Ben's own after it adopted the kept branch.
+    for (const member of [ana, chloe, ben]) {
+      expect(eventsOf(member)).toEqual([
+        { kind: 'joined', participant: benId },
+        { kind: 'joined', participant: chloeId },
+        { kind: 'disconnected', participant: benId },
+        { kind: 'cameBack', participant: benId },
+      ]);
+    }
   });
 });
