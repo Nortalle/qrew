@@ -51,7 +51,15 @@ function meshOf(self: ParticipantId | null = ben, random?: Random) {
     silent: (member) => silent.push(member),
     refusalSent: (on, max) => refusals.push([on.value, max]),
   });
-  return { world, mesh, received, routes, silent, refusals, sent: vi.spyOn(transport, 'send') };
+  return {
+    world,
+    mesh,
+    received,
+    routes,
+    silent,
+    refusals,
+    sent: vi.spyOn(transport, 'send'),
+  };
 }
 const bensMesh = meshOf;
 
@@ -114,6 +122,22 @@ const backOf = (id: number) =>
 /** An Away from a participant, as it arrives on a link. */
 const awayOf = (from: ParticipantId, id: number) =>
   encodeMessage({ v: PROTOCOL_VERSION, id, from, e: Epoch.FIRST, t: 'Away', body: {} });
+
+/** A Heartbeat of Ben's naming Ana, from a hidden page when away is true, as it arrives on a link. */
+const bensHeartbeat = (id: number, away: boolean) =>
+  encodeMessage({
+    v: PROTOCOL_VERSION,
+    id,
+    from: ben,
+    e: Epoch.FIRST,
+    t: 'Heartbeat',
+    body: {
+      leader: ana,
+      lastSequence: 1,
+      lastEntryEpoch: new EntryEpoch(Epoch.FIRST, ana),
+      ...(away ? { away: true } : {}),
+    },
+  });
 
 describe('MeshRunner', () => {
   it('numbers the messages it sends, one more for each, from the first identifier drawn', () => {
@@ -495,6 +519,21 @@ describe('MeshRunner', () => {
     await world.pass(HEARTBEAT_INTERVAL);
     expect(told()).toEqual([2]);
     expect(mesh.isHeard(ben)).toBe(false);
+  });
+
+  it('DR-07: a `Heartbeat` from a visible page ends the mark away that a lost `Back` left; one from a hidden page, which says so, leaves a mark as it is and makes none (P-ELECT-08)', async () => {
+    const { world, mesh, received } = anasMeshWith(ben, chloe);
+    // Ben's Away never arrived: his Heartbeats from a hidden page do not mark him away.
+    mesh.message({ value: 1 }, bensHeartbeat(5, true));
+    expect([mesh.isAway(ben), received.map(({ t }) => t)]).toEqual([false, ['Heartbeat']]);
+    // His Away arrives: his Heartbeats from the hidden page leave him away.
+    mesh.message({ value: 1 }, awayOf(ben, 6));
+    mesh.message({ value: 1 }, bensHeartbeat(7, true));
+    expect(mesh.isAway(ben)).toBe(true);
+    // His Back is lost: his first Heartbeat from the visible page marks him present.
+    await world.pass(LINK_SILENCE * 2);
+    mesh.message({ value: 1 }, bensHeartbeat(8, false));
+    expect(mesh.isAway(ben)).toBe(false);
   });
 
   it('Protocol: Transport and encoding: drops and counts a message that fails validation, and gives the others', () => {

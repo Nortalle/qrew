@@ -561,6 +561,8 @@ describe('Protocol: Transport and encoding: decodeMessage drops what fails valid
     ['a leader that is not an identifier', 'body.leader', 'Ana'],
     ['a negative lastSequence', 'body.lastSequence', -1],
     ['no lastEntryEpoch', 'body.lastEntryEpoch', undefined],
+    ['an away of false (P-ELECT-08)', 'body.away', false],
+    ['an away that is not a boolean (P-ELECT-08)', 'body.away', 1],
   ])('Heartbeat with %s', (_, path, value) => {
     expect(decoded(changed(HEARTBEAT, path, value))).toBeInstanceOf(Invalid);
   });
@@ -907,6 +909,19 @@ describe('SC-24, SC-28: a returning participant and its group summary', () => {
     ['a `to` equal to its `leader`', 'body.to', BEN],
   ])('SC-28: refuses a `GroupSummary` with %s', (_, path, value) => {
     expect(decoded(changed(SUMMARY, path, value))).toBeInstanceOf(Invalid);
+  });
+
+  it("DR-07: a `Heartbeat`'s `away`, true or none, round trips, a visible page's `Heartbeat` unchanged (P-ELECT-08)", () => {
+    const away = changed(HEARTBEAT, 'body.away', true);
+    expect(reEncoded(away)).toEqual(away);
+    const heartbeat = decoded(away);
+    if (heartbeat instanceof Invalid || heartbeat.t !== 'Heartbeat')
+      throw new Error('expected a Heartbeat');
+    expect(heartbeat.body.away).toBe(true);
+    const visible = decoded(HEARTBEAT);
+    if (visible instanceof Invalid || visible.t !== 'Heartbeat')
+      throw new Error('expected a Heartbeat');
+    expect('away' in visible.body).toBe(false);
   });
 
   it("SC-28: a `Heartbeat`'s `merging`, present or none, round trips; an `EpochStarted`'s `refused`, empty or up to 7, round trips", () => {

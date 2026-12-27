@@ -747,7 +747,9 @@ package "session (application service)" {
     once; a member away is
     silent only once no route reaches it; this
     device always hears itself. isAway: it sent
-    Away, and not Back since. The election ranks
+    Away, and neither Back nor a Heartbeat from
+    its visible page since (P-ELECT-08). The
+    election ranks
     the members heard and not away, and names
     every member heard (DR-07).
   end note

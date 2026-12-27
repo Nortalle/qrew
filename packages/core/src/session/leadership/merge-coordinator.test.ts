@@ -268,7 +268,7 @@ async function keptWhileCatchingUp(danGetsEpoch: boolean) {
 /**
  * The leader comes to lead an epoch that names Dan: Dan, silenced, is heard
  * only through what arrives, away so that he is not ranked, his Heartbeats
- * naming the leader he follows; once the leader leads, Dan's EpochAck shows
+ * naming the leader he follows and saying that his page is hidden (P-ELECT-08); once the leader leads, Dan's EpochAck shows
  * a log ending at that last entry, while the leader still catches up. What
  * the leader sends meanwhile is returned.
  */
@@ -286,7 +286,7 @@ async function ackedByAwayDan(
   for (let beat = 0; beat < 40 && !follows(leader, leader); beat++) {
     arrives(world, leader, dan, e, {
       t: 'Heartbeat',
-      body: { leader: idOf(follows_), ...lastBody(dan) },
+      body: { leader: idOf(follows_), ...lastBody(dan), away: true },
     });
     await world.pass(HEARTBEAT_INTERVAL / 2);
   }

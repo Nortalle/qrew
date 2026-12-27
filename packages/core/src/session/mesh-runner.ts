@@ -154,9 +154,19 @@ export class MeshRunner {
     }
   }
 
-  /** Whether the member's page is hidden: it sent Away, and not Back since (DR-07). */
+  /**
+   * Whether the member's page is hidden: it sent Away, and neither Back
+   * nor a Heartbeat from a visible page since (DR-07, P-ELECT-08).
+   */
   isAway(member: ParticipantId): boolean {
     return this.away.has(member);
+  }
+
+  /** The member is present again: the count of its link starts again, so that it is not quiet at once (Relays). */
+  private markBack(member: ParticipantId): void {
+    this.away.delete(member);
+    const back = this.openLinkTo(member);
+    if (back !== undefined) this.countQuiet(back);
   }
 
   /** Messages that failed validation and were dropped, for the tests (message protocol). */
@@ -311,13 +321,12 @@ export class MeshRunner {
       });
     }
     if (envelope.t === 'Away') this.away.add(from);
-    if (envelope.t === 'Back') {
-      this.away.delete(from);
-      // The count of its link starts again, so that it is not quiet at once (Relays).
-      const back = this.openLinkTo(from);
-      if (back !== undefined) this.countQuiet(back);
-    }
+    if (envelope.t === 'Back') this.markBack(from);
     if (TO_EVERYONE.has(envelope.t)) this.relay(from, bytes);
+    // A Heartbeat from a visible page ends a mark that a lost Back left behind (P-ELECT-08).
+    if (envelope.t === 'Heartbeat' && envelope.body.away !== true && this.away.has(from)) {
+      this.markBack(from);
+    }
     this.host.received(link, envelope);
   }
 

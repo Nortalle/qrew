@@ -8,12 +8,14 @@ import {
 } from '@qrew/core';
 import {
   appliedActions,
+  carryAgain,
   comeBackLinked,
   cutOff,
   epochOf,
   FakeWorld,
   joinThrough,
   NAMES,
+  split,
 } from '@qrew/core/testing';
 import type { Json } from '@qrew/sdk';
 import { describe, expect, it, vi } from 'vitest';
@@ -734,6 +736,52 @@ describe('Failover', () => {
     await world.settle();
     for (const member of [ben, chloe, dan]) {
       expect(appliedActions(member)).toEqual([{ by: 'Chloe' }]);
+    }
+  });
+
+  it('DR-07: a follower whose `Back` is lost is present again at its next `Heartbeat`, and ranked when the leader goes silent (P-ELECT-08)', async () => {
+    const world = new FakeWorld();
+    const devices = await joinedInThatOrder(world, 3);
+    const [, ben, chloe] = devices;
+    if (ben === undefined || chloe === undefined) throw new Error('expected three devices');
+    ben.visibility.hide();
+    await world.pass(HEARTBEAT_INTERVAL);
+    for (const other of ['Ana', 'Chloe']) world.network.drop('Ben', other, ['Back']);
+    ben.visibility.show();
+    await world.pass(HEARTBEAT_INTERVAL);
+
+    // Ana goes silent: Ben, first in rank and present in Chloe's eyes, leads, with no second epoch.
+    world.network.silence('Ana');
+    await world.pass(SILENCE_TIMEOUT + ELECTION_WAIT);
+    expect(leads(ben, [ben, chloe])).toBe(true);
+    expect([ben, chloe].map(epochOf)).toEqual([2, 2]);
+  });
+
+  it("DR-07: two leaders apart, one of which missed the other's `Back`, merge once they hear each other again (P-ELECT-08)", async () => {
+    const world = new FakeWorld();
+    const devices = await joinedInThatOrder(world, 3);
+    const [ana, ben, chloe] = devices;
+    if (ana === undefined || ben === undefined || chloe === undefined)
+      throw new Error('expected three devices');
+    // Ben hides, which Ana and Chloe hear; then nothing passes between him and them.
+    ben.visibility.hide();
+    await world.pass(HEARTBEAT_INTERVAL);
+    split(world, ['Ana', 'Chloe'], ['Ben']);
+    await world.pass(SILENCE_TIMEOUT + HEARTBEAT_INTERVAL);
+    // Ben shows Qrew again, his Back lost: he leads a group of one.
+    ben.visibility.show();
+    await world.pass(SILENCE_TIMEOUT + ELECTION_WAIT);
+    expect(leads(ben, [ben])).toBe(true);
+    expect(leads(ana, [ana, chloe])).toBe(true);
+
+    // They hear each other again: one session, every member connected, within one merge.
+    carryAgain(world, ['Ana', 'Chloe'], ['Ben']);
+    await world.pass(SILENCE_TIMEOUT + HEARTBEAT_INTERVAL);
+    const leader = devices.find((member) => leads(member, devices));
+    expect(leader).toBeDefined();
+    expect(new Set(devices.map(epochOf)).size).toBe(1);
+    for (const member of devices) {
+      expect(member.shown().participants.every(({ connected }) => connected)).toBe(true);
     }
   });
 

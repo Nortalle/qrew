@@ -151,19 +151,27 @@ const forwarded = (kinds: readonly ConnectionKind[]): BodyCodec<ForwardedBody> =
 const forwardedOffer = forwarded(['offer']);
 const forwardedAnswer = forwarded(['answer', 'refusal']);
 
+/** A Heartbeat's away: true when present, its only value (P-ELECT-08). */
+function readAway(value: unknown): { away: true } {
+  if (value !== true) throw new Refused('away: not true');
+  return { away: true };
+}
+
 const heartbeat: BodyCodec<HeartbeatBody> = {
   encode: (body) => {
-    const { leader, merging } = body;
+    const { leader, merging, away } = body;
     return {
       leader: toBase64Url(leader.bytes),
       ...encodeLastEntry(body),
       ...(merging === undefined ? {} : { merging: toBase64Url(merging.bytes) }),
+      ...(away === true ? { away } : {}),
     };
   },
   decode: (body) => ({
     leader: readParticipant(body.leader, 'leader'),
     ...readLastEntry(body),
     ...(body.merging === undefined ? {} : { merging: readParticipant(body.merging, 'merging') }),
+    ...(body.away === undefined ? {} : readAway(body.away)),
   }),
 };
 

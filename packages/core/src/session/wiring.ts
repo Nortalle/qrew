@@ -68,6 +68,7 @@ export function wire(ports: Ports, offerPrefix: string, hooks: SessionHooks): Ru
         lastSequence: last.n,
         lastEntryEpoch: last.entryEpoch,
         ...(merging === undefined ? {} : { merging }),
+        ...(ports.visibility.isHidden() ? { away: true } : {}),
       };
     },
     silent: (member) => hooks.silent(member),

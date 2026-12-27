@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The seeded convergence run of step 5g (L8): 200 seeds of 3, 4 and 5
+  devices, 120 s of splits, heals, reloads, hidden pages, lost messages,
+  proposals and returns through a code, then every device agrees within 60 s
+  (`tests/integration/convergence.test.ts`). The 200 seeds are a sample: 12
+  of 3600 runs on later seeds never agree, open points of step 5g.
 - Integration tests of step 5g on the fake network: departures past the
   log's bound on either side of a split (P-LOG-07), a lost summary between
   two leaders and a returner as kept leader (P-VANISH-11), a kept leader
@@ -1419,6 +1424,12 @@ epoch}`, again after `SILENCE_TIMEOUT` until a merge starts; the leader
   identifier.
 
 ### Fixed
+
+- A device that missed another's `Back` (a split, a closed link, or no
+  link yet) no longer holds it away for good: a `Heartbeat` now says `away`
+  while its page is hidden, and one from a visible page marks its sender
+  present (P-ELECT-08). Two groups whose leaders heard each other never
+  merged in 6 of the 600 runs of the convergence run before it.
 
 - Session logic: a device decided on an older summary of its kept leader,
   which has since led another merge and started a new one with it, abandons

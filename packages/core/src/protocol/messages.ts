@@ -73,6 +73,8 @@ export interface HeartbeatBody {
   readonly lastEntryEpoch: EntryEpoch;
   /** From a leader with a merge under way, its partner, until that merge ends or is dropped (SC-28). */
   readonly merging?: ParticipantId;
+  /** From a participant whose page is hidden; none while it is visible (P-ELECT-08, DR-07). */
+  readonly away?: true;
 }
 
 /**
