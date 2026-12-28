@@ -53,8 +53,8 @@ export class FakeCamera implements Camera {
     this.playLater(frames);
   }
 
-  /** The next starts fail with this reason. */
-  fail(reason: CameraFailure): void {
+  /** The next starts fail with this reason; undefined: they work again. */
+  fail(reason: CameraFailure | undefined): void {
     this.failure = reason;
   }
 

@@ -11,14 +11,16 @@ package "protocol (depends on domain)" {
   class Codec <<utility>> {
     + {static} encodeMessage(envelope : Envelope) : Uint8Array
     + {static} decodeMessage(bytes : Uint8Array) : Envelope | Invalid
+    + {static} fitsInMessage(entries : Entry[1..16]) : boolean
     + {static} encodeConnectionData(description : string, kind : ConnectionKind, qrPrefix : string [0..1]) : string | Impossible
     + {static} encodeRefusal() : string
+    + {static} readVersions(text : string) : ProtocolVersions | Invalid
     + {static} decodeConnectionData(text : string) : ConnectionData | Invalid
     + {static} toDescription(data : ConnectionData) : string
     + {static} isCompatible(own : ProtocolVersions, other : ProtocolVersions) : boolean
     + {static} whoMustUpdate(own : ProtocolVersions, other : ProtocolVersions) : UpdateSide
     + {static} encodeReplica(replica : Replica) : string
-    + {static} decodeReplica(text : string) : Replica | Invalid
+    + {static} decodeReplica(text : string, limitsOf : (appId : string) => AppLimits [0..1]) : Replica | Invalid
   }
   note right of Codec
     encodeConnectionData parses the browser's description and keeps
@@ -28,18 +30,89 @@ package "protocol (depends on domain)" {
     until prefix and text fit QR version 10 at level M; Impossible
     ends the handshake (IN-15, SC-15). encodeRefusal: this device's
     versions and the kind refusal (SC-13).
-    decodeConnectionData takes the base64url text: an answer code,
-    or an offer URL's fragment without "o=". toDescription rebuilds
+    readVersions checks the frame that every version keeps, before
+    any decoding, and gives the first two bytes: Invalid unless
+    base64url, oldest compatible from 1 to the version, third byte
+    with kind 1 to 3 and bits 4 to 7 at 0, and exactly 3 bytes for
+    a refusal or at least 71 otherwise. Incompatible versions are
+    refused whatever follows (SC-13). A long foreign base64url text
+    passes about 2 % of the time (message protocol).
+    decodeConnectionData, for compatible data only, takes the
+    base64url text: an answer code, or an offer URL's fragment
+    without "o=". toDescription rebuilds
     the minimal description (D-14). whoMustUpdate: the side whose
     version is below the other's oldest compatible one, when
     isCompatible is false.
     decodeMessage checks every field and limit; Invalid is dropped.
+    fitsInMessage: an Entries page with these entries stays within
+    MAX_MESSAGE_SIZE, with room for the envelope (Session.entriesAfter).
     The limits of the domain come from AppLimits.MAX_PARTICIPANTS
     and DisplayName.MAX_LENGTH.
     encodeReplica gives the JSON that the Storage port saves: the
-    snapshot fields, the log, self, nextCounter and the proposals
-    not numbered yet, in order.
+    snapshot fields, baseLastAction and baseLeft with base, the log
+    (at most MAX_LOG entries), self,
+    nextCounter and the proposals
+    not numbered yet, in order. decodeReplica checks it as
+    decodeMessage does, the session under limitsOf(appId),
+    the limits of this device's own app, as a Welcome's are
+    (SC-25); a record of an app this device does not have
+    (no limits), or of an older build, is Invalid, which
+    counts as no saved session (DR-10).
   end note
+  note top of Codec
+    Codec gathers the protocol's operations by role. Its files:
+    codec.ts (encodeMessage, decodeMessage, fitsInMessage, one
+    BodyCodec per message type), connection-data.ts and
+    replica-encoding.ts; messages.ts holds the types of the
+    messages (Envelope and the bodies).
+  end note
+  interface "BodyCodec<Body>" as BodyCodec {
+    + encode(body : Body) : unknown
+    + decode(body : JsonObject) : Body
+  }
+  note bottom of BodyCodec
+    One per message type, in codec.ts; Welcome and Snapshot share
+    one, so do Away, Back and Leave, and EpochAck, EntriesRequest
+    and ResyncRequest. decode checks every field and limit and
+    throws Refused at the first check that fails; the order of its
+    checks decides the reason.
+  end note
+  class Structures <<utility>> {
+    + {static} encodeEntry(entry : Entry) : unknown
+    + {static} readEntry(body : JsonObject) : Entry
+    + {static} encodeSnapshot(snapshot : Snapshot) : JsonObject
+    + {static} readSnapshot(body : JsonObject) : Snapshot
+    + {static} encodeGroupSummary(group : GroupSummary) : unknown
+    + {static} readGroupSummary(value : unknown) : GroupSummary
+    + {static} encodeEntryEpoch(entryEpoch : EntryEpoch) : EncodedEntryEpoch
+    + {static} encodeLastEntry(body : LastEntryBody) : JsonObject
+    + {static} readLastEntry(body : JsonObject) : LastEntryBody
+    + {static} readLastAction(value : unknown) : LogPoint [0..1]
+  }
+  note bottom of Structures
+    structures.ts: what several messages and the saved replica
+    share, entries, the snapshot, the group summary, entry
+    epochs and last entries.
+  end note
+  class JsonRead <<utility>> {
+    + {static} MAX_INTEGER : number = 2^31 - 1 {readOnly}
+    + {static} readRecord(value : unknown, what : string) : JsonObject
+    + {static} readList(value : unknown, what : string, min : number, max : number) : unknown[*]
+    + {static} readInteger(value : unknown, what : string, min : number, max : number) : number
+    + {static} readBoolean(value : unknown, what : string) : boolean
+    + {static} readIdentifier(value : unknown, what : string) : Uint8Array
+    + {static} readParticipant(value : unknown, what : string) : ParticipantId
+    + {static} readEpoch(value : unknown, what : string) : Epoch
+    + {static} readEntryEpoch(value : unknown, what : string) : EntryEpoch
+    + {static} readDisplayName(value : unknown, what : string) : DisplayName
+    + {static} readAppJson(value : unknown, what : string, max : number) : AppJson
+  }
+  note bottom of JsonRead
+    json-read.ts: each reader gives the value or throws Refused,
+    naming what; decodeMessage and decodeReplica turn Refused
+    into Invalid.
+  end note
+  class Refused <<exception>>
   class Invalid <<value object>>
   class Impossible <<value object>>
   enum UpdateSide {
@@ -113,6 +186,7 @@ package "protocol (depends on domain)" {
     ResyncRequest
     Snapshot
     GroupSummary
+    GroupSeen
     Leave
   }
   abstract class MessageBody <<value object>>
@@ -127,23 +201,28 @@ package "protocol (depends on domain)" {
     Welcome and Snapshot. Encodes a domain
     Session as the protocol's snapshot table:
     lastSequence and lastEntryEpoch are its /last,
+    lastAction its /lastAction, {n, epoch} or none,
     started is written from /started; the log is
-    not sent. The receiver's base is that point.
+    not sent. The receiver's base is that point,
+    and its baseLastAction that lastAction.
   end note
   class EntryBody <<value object>>
   note top of EntryBody
     Entry. An action entry's subject
     and counter are written from its
     Action's proposer and counter.
+    previous: the entry's previous,
+    an entry epoch like epoch.
   end note
   class EntriesBody <<value object>>
   class GroupSummaryBody <<value object>>
 
   class Constants <<utility>> {
-    + {static} PROTOCOL_VERSION = 1
-    + {static} OLDEST_COMPATIBLE = 1
+    + {static} PROTOCOL_VERSION = 2
+    + {static} OLDEST_COMPATIBLE = 2
     + {static} HEARTBEAT_INTERVAL = 1 s
     + {static} SILENCE_TIMEOUT = 4 s
+    + {static} LINK_SILENCE = 2 s
     + {static} ELECTION_WAIT = 2 s
     + {static} ENTRIES_WAIT = 1 s
     + {static} LINK_OPEN_TIMEOUT = 15 s
@@ -152,6 +231,8 @@ package "protocol (depends on domain)" {
     + {static} MAX_MESSAGE_SIZE = 64 KiB
     + {static} MAX_ACTION_SIZE = 4 KiB
     + {static} MAX_APP_STATE_SIZE = 32 KiB
+    + {static} MAX_LOG = 64 (from the domain)
+    + {static} MAX_HISTORY = 65 (from the domain)
   }
 }
 
@@ -174,6 +255,12 @@ EntriesBody -down-> "1..16" Entry : entries\n{ordered}
 GroupSummaryBody -down-> "1" GroupSummary : summary
 
 Codec .down.> Replica : encodes
+Codec "1" *-- "16" BodyCodec : one per message type >
+Codec ..> Structures
+Codec ..> JsonRead
+BodyCodec ..> Structures
+Structures ..> JsonRead
+JsonRead ..> Refused : throws
 ProtocolVersions -[hidden]down- ConnectionData
 Invalid -[hidden]right- Impossible
 Impossible -[hidden]right- UpdateSide

@@ -1,14 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { fromBase64Url, toBase64Url } from './base64url.ts';
 import {
-  type ConnectionData,
   decodeConnectionData,
   encodeConnectionData,
+  encodeRefusal,
   Impossible,
+  isCompatible,
+  type LinkData,
   QR_CAPACITY,
   Invalid,
+  readVersions,
   toDescription,
+  whoMustUpdate,
 } from './connection-data.ts';
+import { OLDEST_COMPATIBLE, PROTOCOL_VERSION } from './constants.ts';
 import {
   CHROMIUM_ANSWER,
   CHROMIUM_OFFER as RECORDED_CHROMIUM_OFFER,
@@ -79,10 +84,11 @@ const hostCandidates = (description: string) =>
 
 const encode = (...parts: number[][]) => toBase64Url(Uint8Array.from(parts.flat()));
 
-function decoded(text: string | Impossible): ConnectionData {
+function decoded(text: string | Impossible): LinkData {
   if (typeof text !== 'string') throw new Error(text.reason);
   const data = decodeConnectionData(text);
   if (data instanceof Invalid) throw new Error(data.reason);
+  if (data.kind === 'refusal') throw new Error('a refusal');
   return data;
 }
 
@@ -100,7 +106,7 @@ describe('ADR-0016: encodeConnectionData and decodeConnectionData', () => {
   it('keeps the UDP host candidates of a Chromium offer, in order', () => {
     const data = decoded(encodeConnectionData(CHROMIUM_OFFER, 'offer'));
     expect(data).toMatchObject({
-      versions: { version: 1, oldestCompatible: 1 },
+      versions: { version: PROTOCOL_VERSION, oldestCompatible: OLDEST_COMPATIBLE },
       kind: 'offer',
       setup: 'actpass',
       ufrag: 'EsAw',
@@ -128,7 +134,7 @@ describe('ADR-0016: encodeConnectionData and decodeConnectionData', () => {
     const bytes = fromBase64Url(typeof text === 'string' ? text : '') ?? new Uint8Array();
     // 3 + (1 + 4) + (1 + 24) + 32 + 1 + (1 + 16 + 2) + (1 + 4 + 2)
     expect(bytes).toHaveLength(92);
-    expect(Array.from(bytes.subarray(0, 3))).toEqual([1, 1, 0b0001]);
+    expect(Array.from(bytes.subarray(0, 3))).toEqual([PROTOCOL_VERSION, OLDEST_COMPATIBLE, 0b0001]);
   });
 
   it('writes the setup role in bits 2 and 3', () => {
@@ -310,14 +316,16 @@ describe('decodeConnectionData refuses what is not connection data', () => {
   const pwd = valid.slice(8, 33);
   const fingerprint = valid.slice(33, 65);
   const ipv4 = [0, 10, 0, 0, 1, 0x13, 0x88];
+  const versions = [PROTOCOL_VERSION, OLDEST_COMPATIBLE];
 
   it.each([
     ['text that is not base64url', '!!!!'],
-    ['fewer than 3 bytes', encode([1, 1])],
-    ['the kind 0', encode([1, 1, 0], ufrag, pwd, fingerprint, [1], ipv4)],
-    ['the kind refusal, which this slice does not read', encode([1, 1, 3])],
-    ['the setup role 3', encode([1, 1, 0b1101], ufrag, pwd, fingerprint, [1], ipv4)],
-    ['reserved bits set', encode([1, 1, 0b10001], ufrag, pwd, fingerprint, [1], ipv4)],
+    ['fewer than 3 bytes', encode(versions)],
+    ['the kind 0', encode([...versions, 0], ufrag, pwd, fingerprint, [1], ipv4)],
+    ['a refusal with a setup role', encode([...versions, 0b0111])],
+    ['a refusal followed by more bytes', encode([...versions, 3], ufrag)],
+    ['the setup role 3', encode([...versions, 0b1101], ufrag, pwd, fingerprint, [1], ipv4)],
+    ['reserved bits set', encode([...versions, 0b10001], ufrag, pwd, fingerprint, [1], ipv4)],
     ['a user fragment of 3 bytes', encode(header, [3, 97, 98, 99], pwd, fingerprint, [1], ipv4)],
     ['only the header', encode(header)],
     ['a user fragment cut short', encode(header, [10, 97, 98])],
@@ -346,5 +354,101 @@ describe('decodeConnectionData refuses what is not connection data', () => {
     expect(decodeConnectionData(encode(header, ufrag, pwd, fingerprint, [1], ipv4))).toMatchObject({
       candidates: [{ family: 'ipv4', port: 5000 }],
     });
+  });
+});
+
+/** This build's versions. */
+const OWN = { version: PROTOCOL_VERSION, oldestCompatible: OLDEST_COMPATIBLE };
+/** A build whose version is below this build's oldest compatible one. */
+const OLDER = { version: OLDEST_COMPATIBLE - 1, oldestCompatible: OLDEST_COMPATIBLE - 1 };
+/** A build whose oldest compatible version is above this build's version. */
+const NEWER = { version: PROTOCOL_VERSION + 1, oldestCompatible: PROTOCOL_VERSION + 1 };
+
+/** A Chromium offer whose first two bytes are these versions, as another build makes it. */
+function offerAt({ version, oldestCompatible }: typeof OWN): string {
+  const text = encodeConnectionData(CHROMIUM_OFFER, 'offer');
+  const bytes = fromBase64Url(typeof text === 'string' ? text : '') ?? new Uint8Array();
+  return toBase64Url(Uint8Array.from([version, oldestCompatible, ...bytes.subarray(2)]));
+}
+
+describe('SC-13, DR-09: protocol versions', () => {
+  it("isCompatible: each version is at least the other one's oldest compatible", () => {
+    expect(isCompatible(OWN, OWN)).toBe(true);
+    expect(isCompatible(OWN, OLDER)).toBe(false);
+    expect(isCompatible(OWN, NEWER)).toBe(false);
+    expect(
+      isCompatible(OWN, { version: PROTOCOL_VERSION + 1, oldestCompatible: OLDEST_COMPATIBLE }),
+    ).toBe(true);
+  });
+
+  it("whoMustUpdate: the side whose version is below the other one's oldest compatible", () => {
+    expect(whoMustUpdate(OWN, OLDER)).toBe('other');
+    expect(whoMustUpdate(OWN, NEWER)).toBe('own');
+  });
+
+  it("encodeRefusal: only this build's two versions and the kind refusal", () => {
+    expect(Array.from(fromBase64Url(encodeRefusal()) ?? [])).toEqual([
+      PROTOCOL_VERSION,
+      OLDEST_COMPATIBLE,
+      3,
+    ]);
+    expect(decodeConnectionData(encodeRefusal())).toEqual({ versions: OWN, kind: 'refusal' });
+  });
+
+  it('SC-13: a build refuses connection data whose version is below its OLDEST_COMPATIBLE, and names the other device as the one to update', () => {
+    const data = decodeConnectionData(offerAt(OLDER));
+    if (data instanceof Invalid) throw new Error(data.reason);
+    expect(data.versions).toEqual(OLDER);
+    expect(isCompatible(OWN, data.versions)).toBe(false);
+    expect(whoMustUpdate(OWN, data.versions)).toBe('other');
+  });
+
+  it('SC-13: a version 1 offer, as a slice 4 build makes it, is refused', () => {
+    const data = decodeConnectionData(offerAt({ version: 1, oldestCompatible: 1 }));
+    if (data instanceof Invalid) throw new Error(data.reason);
+    expect(isCompatible(OWN, data.versions)).toBe(false);
+  });
+});
+
+/** The smallest link data: 3 + 1 + 4 + 1 + 22 + 32 + 1 + 7 = 71 bytes, one IPv4 candidate. */
+const SMALLEST = 71;
+const bytes = (...parts: number[][]) => toBase64Url(Uint8Array.from(parts.flat()));
+const filler = (count: number) => Array.from({ length: count }, (_, at) => at % 251);
+
+describe('SC-13: readVersions checks the frame that every version keeps, before any decoding', () => {
+  it('reads the versions of data whose bytes after the third follow an unknown layout', () => {
+    const newer = PROTOCOL_VERSION + 1;
+    expect(readVersions(bytes([newer, newer, 1], filler(SMALLEST - 3)))).toEqual({
+      version: newer,
+      oldestCompatible: newer,
+    });
+    expect(readVersions(bytes([newer, 1, 2], filler(200)))).toEqual({
+      version: newer,
+      oldestCompatible: 1,
+    });
+    expect(readVersions(encodeRefusal())).toEqual({
+      version: PROTOCOL_VERSION,
+      oldestCompatible: OLDEST_COMPATIBLE,
+    });
+  });
+
+  it.each([
+    ['text that is not base64url', 'o=!!'],
+    ['digits only', '1234567890'],
+    ['a word', 'hello'],
+    ['a short token', 'AgIB'],
+    [
+      'a long foreign base64url text',
+      'dGhpcyBpcyBzb21lIGxvbmcgdGV4dCB0aGF0IGlzIG5vdCBhIFFyZXcgY29kZSBhdCBhbGwsIGJ1dCBiYXNlNjR1cmw',
+    ],
+    ['an oldest compatible version of 0', bytes([2, 0, 1], filler(SMALLEST - 3))],
+    ['an oldest compatible version above the version', bytes([2, 3, 1], filler(SMALLEST - 3))],
+    ['the kind 0', bytes([2, 2, 0], filler(SMALLEST - 3))],
+    ['high bits in the third byte', bytes([2, 2, 0b10001], filler(SMALLEST - 3))],
+    ['a refusal with a setup role', bytes([2, 2, 0b0111])],
+    ['a refusal of more than three bytes', bytes([2, 2, 3, 0])],
+    ['link data under 71 bytes', bytes([2, 2, 1], filler(SMALLEST - 4))],
+  ])('is Invalid for %s', (_, text) => {
+    expect(readVersions(text)).toBeInstanceOf(Invalid);
   });
 });

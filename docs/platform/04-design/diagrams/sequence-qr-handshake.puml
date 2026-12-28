@@ -60,9 +60,10 @@ else Ben reads the offer with Qrew's in-page scanner
 end
 
 note over benLogic
-  Protocol: decodeConnectionData(text), then
+  Protocol: readVersions(text), then
   isCompatible(own, offer's): if not, see
-  sequence-qr-handshake-failures (SC-13).
+  sequence-qr-handshake-failures (SC-13);
+  if so, decodeConnectionData(text).
   Ben chooses a display name, or none (sc-04-display-name):
   setDisplayName(name) gives answerAs(newcomer) (SC-04, SC-05).
 end note

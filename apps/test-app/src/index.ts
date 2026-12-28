@@ -1,4 +1,4 @@
-import type { AppContract, AppParticipant, Json } from '@qrew/sdk';
+import type { AppContract, AppParticipant, Json, ParticipantsChanged } from '@qrew/sdk';
 import en from '../messages/en.json';
 import fr from '../messages/fr.json';
 
@@ -10,7 +10,9 @@ export interface TestAppState {
 /**
  * The test app: an app behind the app contract, with the limits and the
  * refused actions that each test sets (ADR-0029). Its actions append to a
- * list; its rules refuse the actions it was given (SC-18).
+ * list; its rules refuse the actions it was given (SC-18); it records the
+ * participant events it is told, each kind with its participant's
+ * identifier, in its state's events (SC-35).
  */
 export class TestAppLogic implements AppContract<TestAppState> {
   readonly id = 'test-app';
@@ -34,6 +36,14 @@ export class TestAppLogic implements AppContract<TestAppState> {
 
   apply(state: TestAppState, action: Json): TestAppState {
     return { ...state, actions: [...state.actions, action] };
+  }
+
+  participantsChanged(
+    state: TestAppState,
+    { kind, participant }: ParticipantsChanged,
+  ): TestAppState {
+    const events = Array.isArray(state['events']) ? state['events'] : [];
+    return { ...state, events: [...events, { kind, participant: participant.id }] };
   }
 }
 

@@ -26,7 +26,16 @@ export function ScreenLayout({ screen, start, end, children, actions }: ScreenLa
       </header>
       <main className="mx-auto flex w-full max-w-120 flex-1 flex-col gap-4 p-4 portrait:justify-between">
         <div className="flex flex-col gap-4">{children}</div>
-        {actions === undefined ? null : <div className="flex flex-col gap-2.5">{actions}</div>}
+        {actions === undefined ? null : (
+          // An action reached by the keyboard is scrolled fully into view, the
+          // page's bottom padding with it, in every engine (WCAG 2.4.11).
+          <div
+            className="flex flex-col gap-2.5 *:scroll-mb-4"
+            onFocus={(event) => event.target.scrollIntoView({ block: 'nearest' })}
+          >
+            {actions}
+          </div>
+        )}
       </main>
     </div>
   );

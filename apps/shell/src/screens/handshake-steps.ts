@@ -17,7 +17,7 @@ export function stepOf(screen: Screen, handshake: HandshakeView): HandshakeStep 
   const first =
     screen === 'scanning'
       ? readsOffer(handshake)
-      : screen !== 'answerShown' && screen !== 'answerSwapOffered';
+      : screen !== 'answerShown' && screen !== 'answerSwapOffered' && screen !== 'answerExplained';
   if (handshake.rolesSwapped) {
     return first ? { label: m.step_swapped_1(), step: 1 } : { label: m.step_swapped_2(), step: 2 };
   }

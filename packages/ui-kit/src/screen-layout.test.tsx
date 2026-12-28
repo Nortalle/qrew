@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ScreenLayout } from './screen-layout.tsx';
 import { cleanUp, render } from './test-render.tsx';
 
@@ -23,5 +23,21 @@ describe('ScreenLayout', () => {
     expect(header?.textContent).toBe(`${site}${language}`);
     expect(header?.lastElementChild?.lastElementChild?.textContent).toBe(language);
     expect(into.querySelector('main')?.textContent).toBe(`${content}${action}`);
+  });
+
+  it('scrolls an action that gets the focus fully into view', () => {
+    const into = render(
+      <ScreenLayout
+        screen="sc-15-network-failure"
+        actions={<button type="button">{action}</button>}
+      >
+        <p>{content}</p>
+      </ScreenLayout>,
+    );
+    const button = into.querySelector('main button');
+    if (!(button instanceof HTMLButtonElement)) throw new Error('No action');
+    const scroll = vi.spyOn(button, 'scrollIntoView');
+    button.focus();
+    expect(scroll).toHaveBeenCalledWith({ block: 'nearest' });
   });
 });

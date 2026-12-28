@@ -14,7 +14,7 @@ test-results/
 tests/e2e/.features-gen/
 
 # Samples written and removed by scripts/check-dependency-rules.mjs
-**/__dependency-sample__.ts
+**/__dependency-sample-*__.ts
 
 # Failure screenshots of Vitest's browser projects (ADR-0025)
 .vitest/

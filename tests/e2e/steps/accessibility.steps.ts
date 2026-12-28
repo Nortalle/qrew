@@ -10,7 +10,8 @@ import {
   showAnswer,
   showOffer,
 } from './handshake.ts';
-import { checkChangedFrames } from './screen-checks.ts';
+import { appArea } from './actions.ts';
+import { checkChangedFrames, focusMovedBy, focusOf } from './screen-checks.ts';
 
 /** After each step, every frame whose screen or status changed is checked (strategy, End-to-end harness). */
 AfterStep(async ({ page, harness }) => {
@@ -83,3 +84,37 @@ Then('it gives an announcement when {} is read', async ({ page, harness }) => {
     'vibrate codeRead',
   ]);
 });
+
+Given('{word} uses a screen reader', async ({ page, harness }, name: string) => {
+  // What a screen reader says of the status regions is checked by hand (M-11); the steps read
+  // the regions and where the focus is: on a control of the app's view, not the h1.
+  await appArea(harness.device(name)).getByRole('button', { name: 'Add an action' }).focus();
+  harness.focusBefore.set(name, await focusMovedBy(page, name));
+});
+
+/**
+ * The status text that tells the device's participant the message: of its own
+ * disconnection a device is never told, and says "Disconnected from the others"
+ * (sc-23-disconnected, SC-23); otherwise the message itself (sc-17-session-running).
+ */
+function statusText(listener: string, message: string): string {
+  return message === `${listener} is disconnected` ? 'Disconnected from the others' : message;
+}
+
+Then(
+  "{word}'s screen reader gives an announcement that {}",
+  async ({ page, harness }, listener: string, message: string) => {
+    // Announced: the text is in a status region (I-14), the first while disconnected.
+    await expect(status(listener, harness).first()).toHaveText(statusText(listener, message));
+    await checkChangedFrames(page, harness);
+  },
+);
+
+Then(
+  "the announcement does not move {word}'s focus",
+  async ({ page, harness }, listener: string) => {
+    const before = harness.focusBefore.get(listener);
+    expect(before).toMatch(/^BUTTON#/u);
+    expect(await focusOf(page, listener)).toBe(before);
+  },
+);

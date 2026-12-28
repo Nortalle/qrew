@@ -1,21 +1,30 @@
 import { describe, expect, it, type MockInstance, vi } from 'vitest';
-import type { LinkId, Opened } from '../ports/transport.ts';
-import { Epoch } from '../domain/epoch.ts';
-import { toBase64Url } from '../protocol/base64url.ts';
-import { encodeMessage } from '../protocol/codec.ts';
-import { encodeConnectionData } from '../protocol/connection-data.ts';
-import { LEAVE_GRACE, LINK_OPEN_TIMEOUT, PROTOCOL_VERSION } from '../protocol/constants.ts';
-import { decodeUtf8, encodeUtf8 } from '../protocol/utf8.ts';
-import type { FakeTransport } from '../testing/fake-network.ts';
-import { FakeWorld } from '../testing/fake-world.ts';
-import { MemoryStorage } from '../testing/memory-storage.ts';
+import type { LinkId, Opened } from '../../ports/transport.ts';
+import { EntryEpoch } from '../../domain/entry-epoch.ts';
+import { Epoch } from '../../domain/epoch.ts';
+import { fromBase64Url, toBase64Url } from '../../protocol/base64url.ts';
+import { encodeMessage } from '../../protocol/codec.ts';
+import { encodeConnectionData, encodeRefusal } from '../../protocol/connection-data.ts';
+import {
+  LEAVE_GRACE,
+  LINK_OPEN_TIMEOUT,
+  OLDEST_COMPATIBLE,
+  PROTOCOL_VERSION,
+} from '../../protocol/constants.ts';
+import { decodeUtf8, encodeUtf8 } from '../../protocol/utf8.ts';
+import type { FakeTransport } from '../../testing/fake-network.ts';
+import { FakeWorld } from '../../testing/fake-world.ts';
+import { MemoryStorage } from '../../testing/memory-storage.ts';
 import {
   deviceIn,
   joinThrough,
   listApp,
   sessionOf,
   type TestDevice,
-} from '../testing/test-device.ts';
+} from '../../testing/test-device.ts';
+import { newId } from '../../testing/envelopes.ts';
+import { comeBack, cutOff } from '../../testing/scenarios.ts';
+import { isSmaller } from '../../testing/session-queries.ts';
 
 /** A device of this world whose offers carry a local address, or only `.local` names (DR-02). */
 function deviceWith(world: FakeWorld, name: string, seed: number, publishes = false): TestDevice {
@@ -200,7 +209,7 @@ describe('SessionLogic, a forwarded offer that comes before the entry that admit
     const links = { t: 'LinkState', body: { links: [self, newcomer] } } as const;
     entry.receive(
       link,
-      encodeMessage({ v: PROTOCOL_VERSION, id: 1_000_000, from, e: Epoch.FIRST, ...links }),
+      encodeMessage({ v: PROTOCOL_VERSION, id: newId(), from, e: Epoch.FIRST, ...links }),
     );
     await world.settle();
     expect(closes).not.toHaveBeenCalled();
@@ -253,12 +262,12 @@ describe('SessionLogic, a forwarded offer from a participant that is never admit
     const stranger = toBase64Url(new Uint8Array(16).fill(9));
     const sent = vi.spyOn(ben.transport, 'send');
     const answers = () => envelopes(sent).filter(({ t }) => t === 'ForwardedAnswer');
-    offer.receive(link, resent(bytes, stranger, 2_000_000, await freshOffer(chloe)));
+    offer.receive(link, resent(bytes, stranger, newId(), await freshOffer(chloe)));
     await world.settle();
     expect(answers()).toHaveLength(1);
 
     await world.pass(LINK_OPEN_TIMEOUT);
-    offer.receive(link, resent(bytes, stranger, 2_000_001, await freshOffer(chloe)));
+    offer.receive(link, resent(bytes, stranger, newId(), await freshOffer(chloe)));
     await world.settle();
     expect(answers()).toHaveLength(2);
   });
@@ -360,6 +369,90 @@ describe('SessionLogic, a forwarded handshake whose link does not open', () => {
     await joinThrough(ana, dan, 'Dan');
     const offeredTo = envelopes(sent).flatMap(({ t, to }) => (t === 'ForwardedOffer' ? [to] : []));
     expect(offeredTo).toEqual([selfOf(chloe), selfOf(dan)].map(({ bytes }) => toBase64Url(bytes)));
+  });
+});
+
+/** Connection data as a build whose version is below this build's oldest compatible one makes them (SC-13). */
+function older(data: string): string {
+  const bytes = fromBase64Url(data) ?? new Uint8Array();
+  return toBase64Url(
+    Uint8Array.from([OLDEST_COMPATIBLE - 1, OLDEST_COMPATIBLE - 1, ...bytes.subarray(2)]),
+  );
+}
+
+/** The device reads the forwarded connection data of this type as an older build made them. */
+function readAsOlder(device: TestDevice, type: string): void {
+  const receive = device.logic.message.bind(device.logic);
+  vi.spyOn(device.logic, 'message').mockImplementation((link, bytes) => {
+    const envelope: { t?: unknown; body?: { data?: unknown } } = JSON.parse(
+      decodeUtf8(bytes) ?? '',
+    );
+    const data = envelope.body?.data;
+    if (envelope.t !== type || typeof data !== 'string') {
+      receive(link, bytes);
+      return;
+    }
+    receive(link, encodeUtf8(JSON.stringify({ ...envelope, body: { data: older(data) } })));
+  });
+}
+
+/** Ana's session with Ben in it, Ben offering to Chloe once she joins (DR-02), Ben's or Chloe's side reading the other as an older build. */
+async function incompatiblePair(olderSeenBy: 'Ben' | 'Chloe') {
+  const world = new FakeWorld();
+  const ana = await sessionOf(deviceWith(world, 'Ana', 1), 'Ana');
+  const ben = deviceWith(world, 'Ben', 2, true);
+  const chloe = deviceWith(world, 'Chloe', 3);
+  await joinThrough(ana, ben, 'Ben');
+  if (olderSeenBy === 'Chloe') readAsOlder(chloe, 'ForwardedOffer');
+  else readAsOlder(ben, 'ForwardedAnswer');
+  const offers = vi.spyOn(ben.transport, 'createOffer');
+  const closes = vi.spyOn(ben.transport, 'close');
+  const sent = vi.spyOn(ben.transport, 'send');
+  const chloeSent = vi.spyOn(chloe.transport, 'send');
+  const chloeAccepts = vi.spyOn(chloe.transport, 'acceptOffer');
+  await joinThrough(ana, chloe, 'Chloe');
+  await world.settle();
+  return { world, ana, ben, chloe, offers, closes, sent, chloeSent, chloeAccepts };
+}
+
+describe('SessionLogic, a forwarded handshake between incompatible versions', () => {
+  it('SC-13: the answerer that reads an incompatible offer answers with its refusal code and opens no link; the offerer closes its link and tells its links', async () => {
+    const { world, ana, ben, chloe, offers, closes, sent, chloeSent, chloeAccepts } =
+      await incompatiblePair('Chloe');
+    // Chloe accepted the QR offer that she joined with, and no forwarded one.
+    expect(chloeAccepts).toHaveBeenCalledTimes(1);
+    const [answer] = envelopes(chloeSent).filter(({ t }) => t === 'ForwardedAnswer');
+    expect(answer?.['body']).toEqual({ data: encodeRefusal() });
+    const opened = await offers.mock.results[0]?.value;
+    expect(closes.mock.calls).toEqual([[opened?.link]]);
+    expect(typesSent(sent)).toEqual(['ForwardedOffer', 'LinkState']);
+    expect(envelopes(sent)[1]?.['body']).toEqual(ANA_ONLY);
+    // The pair stays a session, unlinked, its messages relayed (SC-09).
+    expect(names(chloe)).toEqual(['Ana', 'Ben', 'Chloe']);
+    expect(world.network.openLinks('Ben')).toHaveLength(1);
+
+    // A forwarded handshake that a member refuses keeps its entry: neither offers again.
+    const dan = deviceWith(world, 'Dan', 4);
+    await joinThrough(ana, dan, 'Dan');
+    await world.pass(LINK_OPEN_TIMEOUT);
+    const offeredTo = envelopes(sent).flatMap(({ t, to }) => (t === 'ForwardedOffer' ? [to] : []));
+    expect(offeredTo).toEqual([selfOf(chloe), selfOf(dan)].map(({ bytes }) => toBase64Url(bytes)));
+    const chloeOffered = envelopes(chloeSent).flatMap(({ t, to }) =>
+      t === 'ForwardedOffer' ? [to] : [],
+    );
+    expect(chloeOffered).not.toContain(toBase64Url(selfOf(ben).bytes));
+  });
+
+  it('SC-13: the offerer that reads an incompatible answer closes its link, tells its links and offers no more', async () => {
+    const { world, ana, ben, offers, closes, sent } = await incompatiblePair('Ben');
+    const opened = await offers.mock.results[0]?.value;
+    expect(closes.mock.calls).toEqual([[opened?.link]]);
+    expect(typesSent(sent)).toEqual(['ForwardedOffer', 'LinkState']);
+    expect(world.network.openLinks('Ben')).toHaveLength(1);
+    const dan = deviceWith(world, 'Dan', 4);
+    await joinThrough(ana, dan, 'Dan');
+    expect(typesSent(sent).filter((t) => t === 'ForwardedOffer')).toHaveLength(2);
+    expect(ben.logic.replica?.session.members).toHaveLength(4);
   });
 });
 
@@ -495,13 +588,6 @@ function selfOf(device: TestDevice) {
   return self;
 }
 
-/** Whether the first device's participant identifier is the smaller one. */
-function isSmaller(first: TestDevice, other: TestDevice): boolean {
-  const [self, peer] = [first, other].map((member) => member.logic.replica?.self);
-  if (self === undefined || peer === undefined) throw new Error('expected two members');
-  return self.compare(peer) < 0;
-}
-
 describe('SessionLogic, which device offers in a forwarded handshake', () => {
   it.each([
     ['the member that publishes a real address offers, not the newcomer', true, false],
@@ -526,5 +612,88 @@ describe('SessionLogic, which device offers in a forwarded handshake', () => {
     for (const name of ['Ana', 'Ben', 'Chloe']) {
       expect(world.network.openLinks(name)).toHaveLength(2);
     }
+  });
+});
+
+const offeredBy = (sent: MockInstance<FakeTransport['send']>) =>
+  envelopes(sent).flatMap(({ t, to }) => (t === 'ForwardedOffer' ? [to] : []));
+
+describe('SessionLogic, forwarded handshakes that a return ends and opens again', () => {
+  it('DR-02: an offer from a member whose forwarded handshake ended relayed or refused replaces that handshake', async () => {
+    const { world, ben, chloe } = await bensLinkWithChloeHeld(true);
+    await world.pass(LINK_OPEN_TIMEOUT);
+    world.network.stopHolding('Ben');
+    const accepts = vi.spyOn(chloe.transport, 'acceptOffer');
+    const [link] = world.network.openLinks('Chloe');
+    if (link === undefined) throw new Error("expected Chloe's link with Ana");
+    const offer = {
+      v: PROTOCOL_VERSION,
+      id: newId(),
+      from: selfOf(ben),
+      to: selfOf(chloe),
+      e: Epoch.FIRST,
+      t: 'ForwardedOffer',
+      body: { data: await freshOffer(ben) },
+    } as const;
+    chloe.logic.message(link, encodeMessage(offer));
+    await world.settle();
+    expect(accepts).toHaveBeenCalledTimes(1);
+  });
+
+  it('SC-24: offers to a returning member only once its participant-rejoined entry arrives', async () => {
+    const world = new FakeWorld();
+    const ana = await sessionOf(deviceWith(world, 'Ana', 1), 'Ana');
+    const ben = deviceWith(world, 'Ben', 2);
+    // Chloe publishes a real address: she offers to Ben (DR-02).
+    const chloe = deviceWith(world, 'Chloe', 3, true);
+    await joinThrough(ana, ben, 'Ben');
+    await joinThrough(ana, chloe, 'Chloe');
+    await world.settle();
+    await cutOff(world, ben);
+    const sent = vi.spyOn(chloe.transport, 'send');
+    // The participant-rejoined entry reaches Chloe late, alone or in the Entries of a resync.
+    const entries = hold(chloe, (bytes) => carries('Entry')(bytes) || carries('Entries')(bytes));
+    await comeBack(world, ben, ana);
+    await world.pass(SECOND);
+    expect(entries.held.length).toBeGreaterThan(0);
+    expect(offeredBy(sent)).toEqual([]);
+    entries.release();
+    await world.pass(SECOND);
+    expect(offeredBy(sent)).toEqual([toBase64Url(selfOf(ben).bytes)]);
+    expect(world.network.openLinks('Ben')).toHaveLength(2);
+  });
+
+  it('SC-13: a forwarded handshake that a member refuses keeps its entry until a return, after which the pair is offered again', async () => {
+    const { world, ana, ben, chloe, sent } = await incompatiblePair('Chloe');
+    expect(offeredBy(sent)).toEqual([toBase64Url(selfOf(chloe).bytes)]);
+    await cutOff(world, ben);
+    await comeBack(world, ben, ana);
+    await world.pass(SECOND);
+    expect(offeredBy(sent)).toEqual(
+      [selfOf(chloe), selfOf(chloe)].map(({ bytes }) => toBase64Url(bytes)),
+    );
+  });
+
+  it('DR-02: a `Snapshot` that answers a `ResyncRequest` leaves a relayed or refused handshake as it is', async () => {
+    const { world, ana, ben, chloe, sent } = await bensLinkWithChloeHeld(true);
+    await world.pass(LINK_OPEN_TIMEOUT);
+    const snapshots = vi.spyOn(ana.transport, 'send');
+    // An entry of another leader at Ben's next number: Ben resyncs from Ana's Snapshot.
+    const [link] = world.network.openLinks('Ben');
+    const last = ben.logic.replica?.session.last;
+    if (link === undefined || last === undefined) throw new Error("expected Ben's link and log");
+    const foreign = new EntryEpoch(Epoch.FIRST, selfOf(chloe));
+    const entry = {
+      n: last.n + 1,
+      entryEpoch: foreign,
+      previous: last.entryEpoch,
+      kind: 'action',
+      action: { proposer: selfOf(ben), counter: 9, payload: 'x' },
+    } as const;
+    const envelope = { v: PROTOCOL_VERSION, id: newId(), from: selfOf(ana), e: Epoch.FIRST };
+    ben.logic.message(link, encodeMessage({ ...envelope, t: 'Entry', body: entry }));
+    await world.pass(SECOND);
+    expect(envelopes(snapshots).some(({ t }) => t === 'Snapshot')).toBe(true);
+    expect(offeredBy(sent)).toEqual([toBase64Url(selfOf(chloe).bytes)]);
   });
 });

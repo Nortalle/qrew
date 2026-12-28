@@ -1,654 +1,141 @@
-import type { DisplayName } from '../domain/display-name.ts';
-import { ForwardedHandshake } from '../domain/forwarded-handshake.ts';
 import type { ParticipantId } from '../domain/participant-id.ts';
-import type { Replica } from '../domain/replica.ts';
-import type { CameraListener, Frame, PreviewHandle } from '../ports/camera.ts';
-import type { TimerId } from '../ports/clock.ts';
-import type { LinkId } from '../ports/transport.ts';
-import {
-  type ConnectionData,
-  decodeConnectionData,
-  encodeConnectionData,
-  Impossible,
-  Invalid,
-  toDescription,
-} from '../protocol/connection-data.ts';
-import { JOIN_RETRY, LINK_OPEN_TIMEOUT } from '../protocol/constants.ts';
+import type { LinkFailure, LinkId } from '../ports/transport.ts';
+import { ForwardedHandshakes } from './handshake/forwarded-handshakes.ts';
+import type { HandshakeHost } from './handshake/handshake-host.ts';
+import { type HandshakeState, type Newcomer, QrHandshake } from './handshake/qr-handshake.ts';
 import type { MeshRunner } from './mesh-runner.ts';
 import type { Ports } from './ports.ts';
-import { type GuidanceMessage, ScanGuidance } from './scan-guidance.ts';
-import type { HandshakeSide, Screen } from './view-state.ts';
-
-export type HandshakeScreen = Extract<
-  Screen,
-  | 'displayName'
-  | 'startingCamera'
-  | 'offerShown'
-  | 'scanning'
-  | 'answerShown'
-  | 'answerSwapOffered'
-  | 'linking'
-  | 'swapOffered'
->;
-
-/** The newcomer, until the leader's Welcome. */
-export interface Newcomer {
-  readonly self: ParticipantId;
-  /** Absent: the leader gives a default one (SC-05). */
-  readonly displayName?: DisplayName;
-}
-
-/** What the screens show of the QR handshake under way. */
-export interface HandshakeState {
-  readonly screen: HandshakeScreen;
-  readonly side: HandshakeSide;
-  readonly rolesSwapped: boolean;
-  readonly code?: string;
-  readonly cameraPreview?: PreviewHandle;
-  readonly scanGuidance?: GuidanceMessage;
-}
-
-/** What the handshake asks of the session logic. */
-export interface HandshakeHost {
-  changed(): void;
-  /** Sound and vibration are on (DR-05). */
-  feedbackOn(): boolean;
-  /** This device's replica, once it is a member. */
-  replica(): Replica | undefined;
-}
 
 /**
- * One forwarded handshake of this device, with the participant at the other
- * end. It ends when its link closes, or once the participant is no longer a
- * member (SC-29); one that ended relayed forgets its link and stays, so that
- * this device does not offer to that participant again (DR-02). Slice 5 ends
- * those at a comeback or a merge.
+ * One device's handshakes, behind one facade over two parts: its QR
+ * handshake (QrHandshake: SC-06, SC-07, SC-10, SC-11) and its forwarded
+ * handshakes (ForwardedHandshakes: SC-08, SC-09, DR-02), both of which read
+ * codes and connection data through the version check (SC-13). An opened
+ * link goes to the forwarded handshakes first, then, if not theirs, to the
+ * QR flow; a closed link goes to both.
  */
-interface Forwarded {
-  handshake: ForwardedHandshake;
-  readonly peer: ParticipantId;
-  /** The link it opens, once the transport gives it, until it ends relayed. */
-  link?: LinkId;
-  /** LINK_OPEN_TIMEOUT, from its offer or answer sent. */
-  timer?: TimerId;
-}
+export class HandshakeRunner {
+  private readonly qr: QrHandshake;
+  private readonly forwarded: ForwardedHandshakes;
 
-interface QrHandshakeFlow {
-  screen: HandshakeScreen;
-  readonly side: HandshakeSide;
-  readonly rolesSwapped: boolean;
-  /** The camera view closed at once on the offer read: the next screen says "code read" (SC-36). */
-  offerJustRead: boolean;
-  /** The link this handshake opens. */
-  link?: LinkId;
-  /** This device's code: the offer URL or the answer. */
-  code?: string;
-  preview?: PreviewHandle;
-  guidance?: GuidanceMessage;
-  /** The newcomer's offer read, until it chooses its display name. */
-  offer?: ConnectionData;
-  checking: boolean;
-  /** LINK_OPEN_TIMEOUT, from the answer shown or the checks started, then JOIN_RETRY. */
-  timer?: TimerId;
-}
-
-/** Whether the participant is among these identifiers. */
-const among = (ids: readonly ParticipantId[], peer: ParticipantId) =>
-  ids.some((id) => id.compare(peer) === 0);
-
-/** Marks an offer in its URL, `<origin>/qrew/#o=` (message protocol, Offer as a URL). */
-const OFFER_MARK = '#o=';
-
-/**
- * Runs one device's part of its forwarded handshakes (SC-08, DR-02): the
- * device that DR-02 chooses offers to each member it has no link with,
- * through the relays of its route, and the other answers by the way the
- * offer came. Each end counts LINK_OPEN_TIMEOUT from sending its offer or
- * its answer: past it, or with connection data that no message can carry,
- * the handshake ends relayed, and a relay carries the pair's messages (SC-09).
- *
- * Runs one device's part of a QR handshake (SC-06, SC-07, SC-10, SC-11):
- * the camera before the offer (DR-01), no time limit on reading a code
- * (DR-04), the screen kept on while a code is shown or read (DR-06), and the
- * newcomer's JoinRequest, sent again after JOIN_RETRY until Welcome. It counts
- * LINK_OPEN_TIMEOUT from the checks with the other end; a device showing its
- * answer that no check reaches keeps it on screen and, LINK_OPEN_TIMEOUT after
- * showing it, adds the offer to swap roles (DR-04).
- */
-export class HandshakeRunner implements CameraListener {
-  private qr: QrHandshakeFlow | undefined;
-  /** At most one per other member: MAX_PARTICIPANTS - 1. */
-  private readonly forwarded: Forwarded[] = [];
-  /**
-   * The members at the last reconcile: a participant missing from them now
-   * is no longer a member, while a newcomer whose offer came before the
-   * entry that admits it is not one yet (SC-08, SC-29).
-   */
-  private members: readonly ParticipantId[] = [];
-  private newcomer: Newcomer | undefined;
-  /** Whether the newcomer publishes a real address, from its throwaway offer (DR-02). */
-  private realAddress: Promise<boolean> | undefined;
-  private screenKeptOn = false;
-  private readonly guidance: ScanGuidance;
-
-  constructor(
-    private readonly ports: Ports,
-    private readonly offerPrefix: string,
-    private readonly mesh: MeshRunner,
-    private readonly host: HandshakeHost,
-  ) {
-    this.guidance = new ScanGuidance(ports.feedback, ports.clock);
-    ports.camera.listen(this);
+  constructor(ports: Ports, offerPrefix: string, mesh: MeshRunner, host: HandshakeHost) {
+    this.qr = new QrHandshake(ports, offerPrefix, mesh, host);
+    this.forwarded = new ForwardedHandshakes(ports, mesh, host, () => this.qr.newcomerSelf);
   }
 
   get state(): HandshakeState | undefined {
-    const flow = this.qr;
-    if (flow === undefined) return undefined;
-    const { screen, side, rolesSwapped, code, preview, guidance, offerJustRead } = flow;
-    const scans = screen === 'scanning';
-    // The screen that follows the offer read at once tells it (SC-36).
-    const tellsRead =
-      scans || (offerJustRead && (screen === 'displayName' || screen === 'answerShown'));
-    return {
-      screen,
-      side,
-      rolesSwapped,
-      ...(showsCode(screen) && code !== undefined ? { code } : {}),
-      ...(scans && preview !== undefined ? { cameraPreview: preview } : {}),
-      ...(tellsRead && guidance !== undefined ? { scanGuidance: guidance } : {}),
-    };
+    return this.qr.state;
   }
 
   /** The newcomer's participant identifier, from its display name until Welcome. */
   get newcomerSelf(): ParticipantId | undefined {
-    return this.newcomer?.self;
+    return this.qr.newcomerSelf;
   }
 
   /** The newcomer has read an offer and chooses its display name. */
   get awaitsDisplayName(): boolean {
-    return this.qr?.screen === 'displayName';
+    return this.qr.awaitsDisplayName;
   }
 
-  /** A participant invites someone: its camera starts, then its offer shows (SC-06, DR-01). */
   invite(): void {
-    void this.showOffer(this.begin('startingCamera', 'participant', false));
+    this.qr.invite();
   }
 
-  /** The newcomer opened an offer's URL with its phone's camera app (SC-07). */
   joinFromOffer(fragment: string): void {
-    const offer = readOffer(fragment);
-    // A code that cannot be read is explained with SC-16.
-    if (offer === undefined) return;
-    this.begin('displayName', 'newcomer', false).offer = offer;
-    this.changed();
+    this.qr.joinFromOffer(fragment);
   }
 
-  /** Opens the camera view: the newcomer's, for an offer, or the participant's, for the answer. */
   readACode(): void {
-    const flow = this.qr;
-    if (flow === undefined) {
-      void this.startCamera(this.begin('scanning', 'newcomer', false));
-    } else if (flow.screen === 'offerShown') {
-      flow.screen = 'scanning';
-      flow.guidance = undefined;
-      this.guidance.restart();
-      this.changed();
-    }
+    this.qr.readACode();
   }
 
   showMyCodeAgain(): void {
-    const flow = this.qr;
-    if (flow?.screen !== 'scanning' || flow.code === undefined) return;
-    flow.screen = 'offerShown';
-    this.changed();
+    this.qr.showMyCodeAgain();
   }
 
-  /** The newcomer answers the offer it read, under its display name (SC-04, SC-05). */
   answerAs(newcomer: Newcomer): void {
-    const flow = this.qr;
-    if (flow?.screen !== 'displayName' || flow.offer === undefined) return;
-    this.newcomer = newcomer;
-    // Joining starts the throwaway offer of DR-02; a failure counts as no.
-    this.realAddress = this.ports.transport.publishesRealAddress().catch(() => false);
-    flow.offerJustRead = false;
-    void this.answer(flow, flow.offer);
+    this.qr.answerAs(newcomer);
   }
 
-  /** After a link that did not open: the newcomer shows a fresh offer, the participant reads it (SC-11). */
   swapRoles(): void {
-    const flow = this.qr;
-    if (flow?.screen !== 'swapOffered' && flow?.screen !== 'answerSwapOffered') return;
-    if (flow.side === 'newcomer') {
-      void this.showOffer(this.begin('startingCamera', 'newcomer', true));
-    } else {
-      void this.startCamera(this.begin('scanning', 'participant', true));
-    }
+    this.qr.swapRoles();
   }
 
   cancel(): void {
-    this.end(true);
-    this.newcomer = undefined;
-    this.realAddress = undefined;
-    this.changed();
+    this.qr.cancel();
   }
 
-  frame(frame: Frame): void {
-    const flow = this.qr;
-    if (flow?.screen !== 'scanning') return;
-    const message = this.guidance.frame(frame, this.host.feedbackOn());
-    if (message !== undefined) {
-      flow.guidance = message;
-      this.changed();
-    }
-    if (frame.kind === 'codeRead' && frame.text !== undefined) this.codeRead(flow, frame.text);
-  }
-
-  /** The checks with the other end started: the link has LINK_OPEN_TIMEOUT to open (SC-10). */
   linkChecking(link: LinkId): void {
-    const flow = this.flowOf(link);
-    if (flow === undefined || flow.checking) return;
-    this.cancelTimer(flow);
-    flow.checking = true;
-    flow.screen = 'linking';
-    flow.timer = this.ports.clock.setTimer(LINK_OPEN_TIMEOUT, () => this.linkDidNotOpen(flow));
-    this.changed();
+    this.qr.linkChecking(link);
   }
 
+  /** A forwarded handshake's link, or else the QR flow's, opened. */
   linkOpen(link: LinkId): void {
-    const forwarded = this.forwardedOn(link);
-    if (forwarded !== undefined) {
-      forwarded.handshake = forwarded.handshake.on('linkOpen');
-      // Naming the link's peer sends this device's LinkState.
-      this.mesh.identify(link, forwarded.peer);
-      return;
-    }
-    const flow = this.flowOf(link);
-    if (flow === undefined) return;
-    this.cancelTimer(flow);
-    if (flow.side === 'newcomer') void this.requestToJoin(flow, link);
+    if (this.forwarded.linkOpen(link)) return;
+    this.qr.linkOpen(link);
   }
 
-  /** A forwarded handshake's link closed: its entry ends, and a later one may link the pair (SC-09). */
+  /**
+   * A link closed: a forwarded handshake on it ends; a refused newcomer's
+   * link waits no longer, and the participant's QR flow that had opened it
+   * ends, before admission.
+   */
   linkClosed(link: LinkId): void {
-    const forwarded = this.forwardedOn(link);
-    if (forwarded !== undefined) this.forwarded.splice(this.forwarded.indexOf(forwarded), 1);
+    this.forwarded.linkClosed(link);
+    this.qr.linkClosed(link);
   }
 
-  /**
-   * Drops the entry of a participant that is no longer a member, closing its
-   * link and cancelling its timer if its handshake was under way (SC-29);
-   * the entry of a newcomer whose offer came before the entry that admits
-   * it stays while under way or linked, since it is not a member yet
-   * (SC-08), and goes once it ended relayed, as endRelayed drops it then.
-   * Starts the forwarded
-   * handshakes in which this member offers: one with each member it has no
-   * link and no entry with, and a route to (SC-08, DR-02); an entry that
-   * ended relayed stays, so the pair is offered once.
-   */
+  linkFailed(link: LinkId, reason: LinkFailure): void {
+    this.qr.linkFailed(link, reason);
+  }
+
+  newcomerRefused(link: LinkId, max: number): void {
+    this.qr.newcomerRefused(link, max);
+  }
+
   reconcile(): void {
-    const replica = this.host.replica();
-    if (replica === undefined) return;
-    const { members } = replica.session;
-    const now = members.map(({ id }) => id);
-    const left = this.forwarded.filter(
-      ({ peer, handshake }) =>
-        !among(now, peer) && (among(this.members, peer) || handshake.state === 'relayed'),
-    );
-    this.members = now;
-    for (const forwarded of left) this.drop(forwarded);
-    const self = members.find((member) => member.id.compare(replica.self) === 0);
-    if (self === undefined) return;
-    for (const member of members) {
-      if (member === self || this.busyWith(member.id)) continue;
-      const handshake = ForwardedHandshake.between(self, member);
-      if (handshake.offerer.compare(self.id) !== 0 || !this.mesh.reaches(member.id)) continue;
-      const forwarded: Forwarded = { handshake, peer: member.id };
-      this.forwarded.push(forwarded);
-      void this.offer(forwarded);
-    }
+    this.forwarded.reconcile();
   }
 
-  /**
-   * This device leaves (SC-29): every forwarded handshake ends, its timer
-   * cancelled and its link closed unless linked, a link that the mesh
-   * runner closes with the others; its entry goes, so that no link opens
-   * afterwards and a session joined next offers to every member again. A QR
-   * flow under way ends too.
-   */
+  /** This device leaves (SC-29): its forwarded handshakes end, then its QR flow. */
   forget(): void {
-    for (const forwarded of this.forwarded.splice(0)) this.stop(forwarded);
-    this.members = [];
-    this.cancel();
+    this.forwarded.forget();
+    this.qr.forget();
   }
 
-  /** The other end's offer, which this device answers by the way it came. */
-  async offered(offerer: ParticipantId, arrival: LinkId, data: string): Promise<void> {
-    const offer = decodeConnectionData(data);
-    if (offer instanceof Invalid || this.busyWith(offerer)) return;
-    const self = this.host.replica()?.self ?? this.newcomer?.self;
-    if (self === undefined) return;
-    const forwarded: Forwarded = {
-      handshake: ForwardedHandshake.answered(offerer, self),
-      peer: offerer,
-    };
-    this.forwarded.push(forwarded);
-    const { link, description } = await this.ports.transport.acceptOffer(toDescription(offer));
-    if (this.ended(forwarded, link)) return;
-    forwarded.link = link;
-    // Forwarded, the connection data are whole: only a QR code drops candidates (message protocol).
-    const answer = encodeConnectionData(description, 'answer');
-    if (answer instanceof Impossible) {
-      this.endRelayed(forwarded);
-      return;
-    }
-    this.mesh.send(arrival, { t: 'ForwardedAnswer', body: { data: answer } }, offerer);
-    this.awaitLink(forwarded);
+  offered(offerer: ParticipantId, arrival: LinkId, data: string): Promise<void> {
+    return this.forwarded.offered(offerer, arrival, data);
   }
 
-  /** The other end's answer to this device's offer. */
   answered(answerer: ParticipantId, data: string): void {
-    const answer = decodeConnectionData(data);
-    const forwarded = this.forwarded.find(
-      ({ handshake, peer }) => handshake.state === 'offerSent' && peer.compare(answerer) === 0,
-    );
-    if (answer instanceof Invalid || forwarded?.link === undefined) return;
-    this.ports.transport.acceptAnswer(forwarded.link, toDescription(answer));
-    forwarded.handshake = forwarded.handshake.on('answerRead');
+    this.forwarded.answered(answerer, data);
   }
 
-  /** The newcomer is welcomed on this link: the handshake ends, and gives who joined. */
   welcomed(link: LinkId): Newcomer | undefined {
-    const newcomer = this.newcomer;
-    if (this.flowOf(link)?.side !== 'newcomer' || newcomer === undefined) return undefined;
-    this.end(false);
-    this.newcomer = undefined;
-    this.realAddress = undefined;
-    return newcomer;
+    return this.qr.welcomed(link);
   }
 
-  /** The participant's newcomer on this link was admitted: the handshake ends. */
+  refused(link: LinkId, max: number): void {
+    this.qr.refused(link, max);
+  }
+
+  refusedOtherSession(link: LinkId): void {
+    this.qr.refusedOtherSession(link);
+  }
+
+  forgetUnlinked(among?: (peer: ParticipantId) => boolean): void {
+    this.forwarded.forgetUnlinked(among);
+  }
+
+  mergeEnded(): void {
+    this.qr.mergeEnded();
+  }
+
   admitted(link: LinkId): void {
-    if (this.flowOf(link)?.side === 'participant') this.end(false);
+    this.qr.admitted(link);
   }
 
-  /** The page is visible again: the browser released the screen lock when it was hidden (DR-06). */
   visible(): void {
-    if (this.screenKeptOn) void this.ports.wakeLock.keepScreenOn();
+    this.qr.visible();
   }
-
-  /**
-   * Whether this device has a link or an entry with the participant: a
-   * forwarded handshake under way, or one that ended relayed, whose offer
-   * slice 5 lets the other end replace.
-   */
-  private busyWith(peer: ParticipantId): boolean {
-    return (
-      this.mesh.linkedWith(peer) ||
-      this.forwarded.some((forwarded) => forwarded.peer.compare(peer) === 0)
-    );
-  }
-
-  /** Sends this device's offer to the other end, through the relays of its route. */
-  private async offer(forwarded: Forwarded): Promise<void> {
-    const { link, description } = await this.ports.transport.createOffer();
-    if (this.ended(forwarded, link)) return;
-    forwarded.link = link;
-    // Forwarded, the connection data are whole: only a QR code drops candidates (message protocol).
-    const offer = encodeConnectionData(description, 'offer');
-    if (offer instanceof Impossible) {
-      this.endRelayed(forwarded);
-      return;
-    }
-    this.mesh.sendTo(forwarded.peer, { t: 'ForwardedOffer', body: { data: offer } });
-    this.awaitLink(forwarded);
-  }
-
-  /** The link has LINK_OPEN_TIMEOUT from this device's offer or answer sent: past it, the pair is relayed (SC-09). */
-  private awaitLink(forwarded: Forwarded): void {
-    forwarded.timer = this.ports.clock.setTimer(LINK_OPEN_TIMEOUT, () => {
-      forwarded.timer = undefined;
-      if (forwarded.handshake.state !== 'linked' && this.forwarded.includes(forwarded)) {
-        this.endRelayed(forwarded);
-      }
-    });
-  }
-
-  /** The entry of a participant that left ends; a handshake under way closes its link. */
-  private drop(forwarded: Forwarded): void {
-    this.forwarded.splice(this.forwarded.indexOf(forwarded), 1);
-    this.stop(forwarded);
-  }
-
-  /** Its timer is cancelled and, if the handshake was under way, its link closed. */
-  private stop(forwarded: Forwarded): void {
-    if (forwarded.timer !== undefined) this.ports.clock.cancelTimer(forwarded.timer);
-    const { state } = forwarded.handshake;
-    const underWay = state === 'offerSent' || state === 'linking';
-    if (underWay && forwarded.link !== undefined) this.ports.transport.close(forwarded.link);
-  }
-
-  /** The transport gave the link of an entry that ended meanwhile (SC-29): it closes at once. */
-  private ended(forwarded: Forwarded, link: LinkId): boolean {
-    if (this.forwarded.includes(forwarded)) return false;
-    this.ports.transport.close(link);
-    return true;
-  }
-
-  /**
-   * The link did not open, or no message can carry the connection data: the
-   * handshake ends relayed. Its entry forgets the link before the runner
-   * closes it, so that a linkClosed that the transport may report ends
-   * nothing, and stays, so that this device offers once only (DR-02); this
-   * device tells its links, which hold none with the other end (SC-09,
-   * message protocol, LinkState).
-   */
-  private endRelayed(forwarded: Forwarded): void {
-    const { link } = forwarded;
-    forwarded.handshake = forwarded.handshake.on('linkFailed');
-    forwarded.link = undefined;
-    if (link !== undefined) this.ports.transport.close(link);
-    // A participant that is not a member keeps no entry, so that its offer is answered again.
-    const members = this.host.replica()?.session.members;
-    if (members !== undefined && !members.some(({ id }) => id.compare(forwarded.peer) === 0)) {
-      this.forwarded.splice(this.forwarded.indexOf(forwarded), 1);
-    }
-    this.mesh.tellLinks();
-  }
-
-  private forwardedOn(link: LinkId): Forwarded | undefined {
-    return this.forwarded.find((each) => each.link?.value === link.value);
-  }
-
-  /** Ends the flow under way, if any, and starts this one. */
-  /** Starts a flow; offerRead: it starts on an offer read, which its next screen tells (SC-36). */
-  private begin(
-    screen: HandshakeScreen,
-    side: HandshakeSide,
-    rolesSwapped: boolean,
-    offerRead = false,
-  ): QrHandshakeFlow {
-    this.end(true);
-    const flow: QrHandshakeFlow = {
-      screen,
-      side,
-      rolesSwapped,
-      offerJustRead: offerRead,
-      checking: false,
-    };
-    if (offerRead) flow.guidance = 'codeRead';
-    this.qr = flow;
-    this.guidance.restart();
-    this.changed();
-    return flow;
-  }
-
-  /** Stops the flow's camera and timer, and closes its link unless the link serves the session. */
-  private end(closeLink: boolean): void {
-    const flow = this.qr;
-    if (flow === undefined) return;
-    this.qr = undefined;
-    this.cancelTimer(flow);
-    this.ports.camera.stop();
-    if (closeLink && flow.link !== undefined) this.ports.transport.close(flow.link);
-  }
-
-  /** Resolves whether the camera runs for this flow; a failure is explained with SC-14. */
-  private async startCamera(flow: QrHandshakeFlow): Promise<boolean> {
-    const preview = await this.ports.camera.start();
-    if (this.qr !== flow || typeof preview === 'string') {
-      if (this.qr === flow) this.cancel();
-      return false;
-    }
-    flow.preview = preview;
-    this.changed();
-    return true;
-  }
-
-  private async showOffer(flow: QrHandshakeFlow): Promise<void> {
-    if (!(await this.startCamera(flow))) return;
-    const { link, description } = await this.ports.transport.createOffer();
-    const code = encodeConnectionData(description, 'offer', this.offerPrefix);
-    if (this.qr !== flow || code instanceof Impossible) {
-      this.ports.transport.close(link);
-      // Connection data that no QR code can carry is explained with SC-15 (slice 5).
-      if (this.qr === flow) this.cancel();
-      return;
-    }
-    flow.link = link;
-    flow.code = `${this.offerPrefix}${code}`;
-    flow.screen = 'offerShown';
-    this.changed();
-  }
-
-  private codeRead(flow: QrHandshakeFlow, text: string): void {
-    const readsOffer = (flow.side === 'newcomer') !== flow.rolesSwapped;
-    if (readsOffer) {
-      const offer = readOffer(text);
-      if (offer === undefined) return;
-      this.ports.camera.stop();
-      flow.preview = undefined;
-      flow.offerJustRead = true;
-      if (flow.side === 'participant') {
-        void this.answer(flow, offer);
-        return;
-      }
-      flow.offer = offer;
-      flow.screen = 'displayName';
-      this.changed();
-      return;
-    }
-    // The participant's own offer, in view again, is not the other device's.
-    const fresh = flow.side === 'participant' && text !== flow.code ? readOffer(text) : undefined;
-    if (fresh !== undefined) {
-      this.takeTheirSwap(fresh);
-      return;
-    }
-    const answer = decodeConnectionData(text);
-    if (answer instanceof Invalid || answer.kind !== 'answer' || flow.link === undefined) return;
-    this.ports.camera.stop();
-    flow.preview = undefined;
-    this.ports.transport.acceptAnswer(flow.link, toDescription(answer));
-    flow.screen = 'linking';
-    this.changed();
-  }
-
-  /**
-   * The other device swapped roles alone: its fresh offer, read where its
-   * answer was awaited, stands for the swap (DR-04, SC-11).
-   */
-  private takeTheirSwap(offer: ConnectionData): void {
-    void this.answer(this.begin('scanning', 'participant', true, true), offer);
-  }
-
-  private async answer(flow: QrHandshakeFlow, offer: ConnectionData): Promise<void> {
-    const { link, description } = await this.ports.transport.acceptOffer(toDescription(offer));
-    // An answer code holds the connection data alone.
-    const code = encodeConnectionData(description, 'answer', '');
-    if (this.qr !== flow || code instanceof Impossible) {
-      this.ports.transport.close(link);
-      if (this.qr === flow) this.cancel();
-      return;
-    }
-    flow.link = link;
-    flow.code = code;
-    flow.screen = 'answerShown';
-    // Its checks start once the other end reads the answer; none may ever reach it (DR-04).
-    flow.timer = this.ports.clock.setTimer(LINK_OPEN_TIMEOUT, () => this.noCheckReached(flow));
-    this.changed();
-  }
-
-  /** No check from the other end reached this device: its answer stays, beside the offer to swap roles (DR-04, SC-10). */
-  private noCheckReached(flow: QrHandshakeFlow): void {
-    flow.timer = undefined;
-    flow.screen = 'answerSwapOffered';
-    this.changed();
-  }
-
-  /** The newcomer asks the leader to join, again after JOIN_RETRY until Welcome. */
-  private async requestToJoin(flow: QrHandshakeFlow, link: LinkId): Promise<void> {
-    const newcomer = this.newcomer;
-    if (newcomer === undefined || this.realAddress === undefined) return;
-    // Whether it publishes a real address decides who offers in its forwarded handshakes (DR-02).
-    const realAddress = await this.realAddress;
-    if (this.qr !== flow) return;
-    const { self, displayName } = newcomer;
-    this.mesh.send(link, {
-      t: 'JoinRequest',
-      body: {
-        participant: self,
-        ...(displayName === undefined ? {} : { displayName }),
-        realAddress,
-      },
-    });
-    flow.timer = this.ports.clock.setTimer(JOIN_RETRY, () => void this.requestToJoin(flow, link));
-  }
-
-  private linkDidNotOpen(flow: QrHandshakeFlow): void {
-    flow.timer = undefined;
-    if (flow.link !== undefined) this.ports.transport.close(flow.link);
-    flow.link = undefined;
-    flow.code = undefined;
-    flow.checking = false;
-    flow.screen = 'swapOffered';
-    this.changed();
-  }
-
-  private flowOf(link: LinkId): QrHandshakeFlow | undefined {
-    const flow = this.qr;
-    return flow?.link?.value === link.value ? flow : undefined;
-  }
-
-  private cancelTimer(flow: QrHandshakeFlow): void {
-    if (flow.timer === undefined) return;
-    this.ports.clock.cancelTimer(flow.timer);
-    flow.timer = undefined;
-  }
-
-  private changed(): void {
-    this.keepScreenOn();
-    this.host.changed();
-  }
-
-  /** DR-06: the screen stays on while a code is shown or read, and no longer. */
-  private keepScreenOn(): void {
-    const screen = this.qr?.screen;
-    const wanted = screen !== undefined && (showsCode(screen) || screen === 'scanning');
-    if (wanted === this.screenKeptOn) return;
-    this.screenKeptOn = wanted;
-    if (wanted) void this.ports.wakeLock.keepScreenOn();
-    else this.ports.wakeLock.release();
-  }
-}
-
-/** The screens that show this device's code. */
-function showsCode(screen: HandshakeScreen): boolean {
-  return screen === 'offerShown' || screen === 'answerShown' || screen === 'answerSwapOffered';
-}
-
-/** The offer in a code: an offer's URL, its fragment, or the base64url text alone. */
-function readOffer(text: string): ConnectionData | undefined {
-  const mark = text.indexOf(OFFER_MARK);
-  const fragment = mark === -1 ? text.replace(/^o=/u, '') : text.slice(mark + OFFER_MARK.length);
-  const data = decodeConnectionData(fragment);
-  return data instanceof Invalid || data.kind !== 'offer' ? undefined : data;
 }

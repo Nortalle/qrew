@@ -1,15 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LINK_OPEN_TIMEOUT } from '../protocol/constants.ts';
 import { FakeWorld } from '../testing/fake-world.ts';
-import { deviceIn, type TestDevice } from '../testing/test-device.ts';
-
-function codeOf(device: TestDevice): string {
-  const code = device.shown()?.code;
-  if (code === undefined) throw new Error(`expected a code, on ${String(device.shown()?.screen)}`);
-  return code;
-}
-
-const fragmentOf = (url: string) => url.slice(url.indexOf('#') + 1);
+import { codeOf, deviceIn, fragmentOf, read } from '../testing/test-device.ts';
 
 async function twoDevices() {
   const world = new FakeWorld();
@@ -18,11 +10,6 @@ async function twoDevices() {
   ana.logic.setDisplayName('Ana');
   await world.settle();
   return { world, ana, ben: deviceIn(world, 'Ben', 2) };
-}
-
-async function read(world: FakeWorld, reader: TestDevice, code: string): Promise<void> {
-  reader.camera.play([{ kind: 'codeRead', text: code }]);
-  await world.settle();
 }
 
 describe('DR-06: SessionLogic, the screen kept on', () => {

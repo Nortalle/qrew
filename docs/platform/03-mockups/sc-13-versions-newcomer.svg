@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="780" height="720" viewBox="0 0 780 720" font-family="system-ui, sans-serif">
+  <title>The newcomer reads an incompatible offer: it shows a refusal code</title>
+  <desc>Ben's device says that the Qrew versions are incompatible, which device must update and how, and shows a refusal code for the camera of Ana's device, so that Ana's device explains it too.</desc>
+  <!-- Traces: SC-13 -->
+  <defs>
+    <symbol id="warn" viewBox="0 0 20 20"><path d="M10 1 L19 18 H1 Z" fill="none" stroke="#1A1A1A" stroke-width="2" stroke-linejoin="round"/><line x1="10" y1="7" x2="10" y2="12" stroke="#1A1A1A" stroke-width="2"/><circle cx="10" cy="15" r="1.3" fill="#1A1A1A"/></symbol>
+  </defs>
+  <rect width="780" height="720" fill="#FFFFFF"/>
+  <text x="20" y="706" font-size="14" fill="#4D4D4D">SC-13 · Versions incompatible (Ben, a newcomer) · 360 × 640 CSS px</text>
+
+  <g transform="translate(20,40)">
+    <rect x="0" y="0" width="360" height="640" fill="#FFFFFF" stroke="#6B6B6B" stroke-width="1"/>
+    <line x1="0" y1="56" x2="360" y2="56" stroke="#6B6B6B"/>
+    <rect x="8" y="6" width="92" height="44" rx="6" fill="#FFFFFF" stroke="#6B6B6B" stroke-width="2"/>
+    <text x="54" y="34" font-size="15" font-weight="700" fill="#1A1A1A" text-anchor="middle">Cancel</text>
+    <rect x="168" y="6" width="180" height="44" rx="6" fill="#FFFFFF" stroke="#6B6B6B" stroke-width="2"/>
+    <text x="180" y="34" font-size="15" fill="#1A1A1A">Language: English ▾</text>
+    <text x="16" y="100" font-size="24" font-weight="700" fill="#1A1A1A">You cannot join</text>
+    <text x="16" y="130" font-size="24" font-weight="700" fill="#1A1A1A">this session</text>
+    <rect x="16" y="146" width="328" height="140" rx="6" fill="#F2F2F2" stroke="#6B6B6B"/>
+    <use href="#warn" x="26" y="166" width="20" height="20"/>
+    <text x="56" y="171" font-size="15" fill="#1A1A1A">Your Qrew versions are</text>
+    <text x="56" y="191" font-size="15" fill="#1A1A1A">incompatible: update Qrew on this</text>
+    <text x="56" y="211" font-size="15" fill="#1A1A1A">device. Turn your screen toward the</text>
+    <text x="56" y="231" font-size="15" fill="#1A1A1A">camera of the device that showed</text>
+    <text x="56" y="251" font-size="15" fill="#1A1A1A">the code, so that it explains this</text>
+    <text x="56" y="271" font-size="15" fill="#1A1A1A">too.</text>
+    <text x="16" y="314" font-size="16" fill="#1A1A1A">To update it, close Qrew in every tab on</text>
+    <text x="16" y="335" font-size="16" fill="#1A1A1A">this device, open it again, then try</text>
+    <text x="16" y="356" font-size="16" fill="#1A1A1A">again.</text>
+    <rect x="92" y="376" width="176" height="176" fill="#FFFFFF" stroke="#6B6B6B" stroke-dasharray="4 4"/>
+    <g fill="#1A1A1A"><rect x="106" y="390" width="42" height="42"/><rect x="112" y="396" width="30" height="30" fill="#FFFFFF"/><rect x="118" y="402" width="18" height="18"/><rect x="212" y="390" width="42" height="42"/><rect x="218" y="396" width="30" height="30" fill="#FFFFFF"/><rect x="224" y="402" width="18" height="18"/><rect x="106" y="496" width="42" height="42"/><rect x="112" y="502" width="30" height="30" fill="#FFFFFF"/><rect x="118" y="508" width="18" height="18"/><rect x="164" y="396" width="14" height="14"/><rect x="184" y="420" width="14" height="14"/><rect x="164" y="452" width="14" height="14"/><rect x="200" y="468" width="14" height="14"/><rect x="228" y="484" width="14" height="14"/><rect x="180" y="500" width="14" height="14"/><rect x="216" y="516" width="14" height="14"/><rect x="156" y="436" width="14" height="14"/></g>
+    <rect x="16" y="578" width="328" height="52" rx="6" fill="#1A1A1A"/>
+    <text x="180.0" y="610.0" font-size="17" font-weight="700" text-anchor="middle" fill="#FFFFFF">Back to the home screen</text>
+  </g>
+
+  <g stroke="#6A1B9A" stroke-width="1.5">
+    <line x1="74" y1="35" x2="74" y2="46"/>
+    <line x1="278" y1="35" x2="278" y2="46"/>
+    <line x1="365" y1="162" x2="383" y2="162"/>
+    <line x1="365" y1="226" x2="383" y2="226"/>
+    <line x1="365" y1="352" x2="383" y2="352"/>
+    <line x1="289" y1="504" x2="383" y2="504"/>
+    <line x1="365" y1="644" x2="383" y2="644"/>
+  </g>
+  <g font-size="13" font-weight="700" fill="#FFFFFF" text-anchor="middle">
+    <circle cx="74" cy="24" r="11" fill="#6A1B9A"/><text x="74" y="29">1</text>
+    <circle cx="278" cy="24" r="11" fill="#6A1B9A"/><text x="278" y="29">2</text>
+    <circle cx="394" cy="162" r="11" fill="#6A1B9A"/><text x="394" y="167">3</text>
+    <circle cx="394" cy="226" r="11" fill="#6A1B9A"/><text x="394" y="231">4</text>
+    <circle cx="394" cy="352" r="11" fill="#6A1B9A"/><text x="394" y="357">5</text>
+    <circle cx="394" cy="504" r="11" fill="#6A1B9A"/><text x="394" y="509">6</text>
+    <circle cx="394" cy="644" r="11" fill="#6A1B9A"/><text x="394" y="649">7</text>
+  </g>
+
+  <g font-size="13" fill="#1A1A1A">
+    <text x="414" y="60" font-size="15" font-weight="700">Annotations</text>
+    <text x="414" y="84"><tspan font-weight="700">1 Button</tspan> "Cancel" ends the QR handshake.</text>
+    <text x="414" y="104"><tspan font-weight="700">2 Select</tspan> "Language".</text>
+    <text x="414" y="124"><tspan font-weight="700">3 h1</tspan> "You cannot join this session"; page</text>
+    <text x="414" y="141">title "Cannot join – Qrew".</text>
+    <text x="414" y="161"><tspan font-weight="700">4 p role="status"</tspan> "Your Qrew versions are</text>
+    <text x="414" y="178">incompatible: update Qrew on this device." (or</text>
+    <text x="414" y="195">"the other device", SC-13, I-07), then "Turn your</text>
+    <text x="414" y="212">screen toward the camera of the device that</text>
+    <text x="414" y="229">showed the code, so that it explains this too.";</text>
+    <text x="414" y="246">a warning icon. No "Code read.": the status says</text>
+    <text x="414" y="263">what the code held; its tone and vibration play.</text>
+    <text x="414" y="283"><tspan font-weight="700">5 p</tspan> the next action (DR-09): "To update it, close</text>
+    <text x="414" y="300">Qrew in every tab on this device (or the other</text>
+    <text x="414" y="317">device), open it again, then try again."</text>
+    <text x="414" y="337"><tspan font-weight="700">6 img</tspan> alt "QR code telling the other device</text>
+    <text x="414" y="354">that the versions are incompatible": the refusal</text>
+    <text x="414" y="371">code, with a quiet zone; the screen stays on.</text>
+    <text x="414" y="391"><tspan font-weight="700">7 Button</tspan> "Back to the home screen", the one</text>
+    <text x="414" y="408">primary action.</text>
+    <text x="414" y="438" font-size="15" font-weight="700">Focus order</text>
+    <text x="414" y="458">1, 2, 7. On arrival the focus moves to the h1.</text>
+    <text x="414" y="488" font-size="15" font-weight="700">Announcements</text>
+    <text x="414" y="508">On arrival the h1 is read, then the text of 4,</text>
+    <text x="414" y="525">the instruction included; no separate</text>
+    <text x="414" y="542">announcement.</text>
+    <text x="414" y="572" font-size="15" font-weight="700">Notes</text>
+    <text x="414" y="592">Session logic: explained, side newcomer, failure</text>
+    <text x="414" y="609">ownMustUpdate or otherMustUpdate, code the</text>
+    <text x="414" y="626">refusal code (DR-06: the screen stays on).</text>
+  </g>
+</svg>

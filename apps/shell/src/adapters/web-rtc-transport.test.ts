@@ -72,6 +72,64 @@ describe('WebRtcTransport.publishesRealAddress', () => {
   });
 });
 
+/** navigator.permissions.query answers this state, or rejects. */
+function permission(state: PermissionState | 'rejected') {
+  return vi
+    .spyOn(navigator.permissions, 'query')
+    .mockImplementation(() =>
+      state === 'rejected'
+        ? Promise.reject(new TypeError('unknown permission'))
+        : Promise.resolve(
+            Object.assign(new EventTarget(), { state, name: 'local-network', onchange: null }),
+          ),
+    );
+}
+
+describe('WebRtcTransport, why a link did not open', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it.each([
+    ['denied', 'localNetworkDenied'],
+    ['granted', 'checksFailed'],
+    ['prompt', 'checksFailed'],
+    ['rejected', 'checksFailed'],
+  ] as const)('SC-14, R-15: whyNotOpen with local-network %s gives %s', async (state, reason) => {
+    const query = permission(state);
+    const transport = new WebRtcTransport();
+    const { link } = await transport.createOffer();
+    expect(await transport.whyNotOpen(link)).toBe(reason);
+    // The offer's own ICE may fail meanwhile and ask too; the legacy name is never asked.
+    const names = new Set(query.mock.calls.map(([descriptor]) => descriptor.name));
+    expect([...names]).toEqual(['local-network']);
+  });
+
+  it.each([
+    ['denied', 'localNetworkDenied'],
+    ['prompt', 'checksFailed'],
+  ] as const)(
+    'SC-14, R-15: reports an ICE failure with local-network %s as linkFailed %s',
+    async (state, reason) => {
+      permission(state);
+      const created = vi.spyOn(window, 'RTCPeerConnection');
+      const transport = new WebRtcTransport();
+      const failed: [number, string][] = [];
+      transport.listen({
+        linkChecking: () => undefined,
+        linkOpen: () => undefined,
+        message: () => undefined,
+        linkClosed: () => undefined,
+        linkFailed: (link, why) => failed.push([link.value, why]),
+      });
+      const { link } = await transport.createOffer();
+      const connection: RTCPeerConnection | undefined = created.mock.results[0]?.value;
+      vi.spyOn(RTCPeerConnection.prototype, 'iceConnectionState', 'get').mockReturnValue('failed');
+      connection?.dispatchEvent(new Event('iceconnectionstatechange'));
+      connection?.dispatchEvent(new Event('iceconnectionstatechange'));
+      await vi.waitFor(() => expect(failed).toEqual([[link.value, reason]]));
+    },
+  );
+});
+
 // The links open in Chromium only on both the devcontainer and the CI runner
 // (strategy, Browser adapters): Firefox gathers no ICE candidate, and WebKit
 // on Linux links within one page on the runner only.

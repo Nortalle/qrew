@@ -27,10 +27,17 @@ end note
 
 == A network split separates Ana and Ben from Chloe and Dan (SC-27) ==
 
+note over anaTr, danTr
+  The links between the two groups may stay open: after LINK_SILENCE with nothing
+  arriving on them, each end finds them quiet and leaves them out of its LinkState,
+  so that no route crosses them; they stay open, and are told again if they carry
+  messages again, when the two groups meet (message protocol, Relays).
+end note
+
 note over anaLogic : Still hears Ben: stays leader of epoch 1.
 note over chloeLogic : Ana silent for SILENCE_TIMEOUT:\nelection among those heard (Chloe, Dan).
-chloeLogic -> chloeDomain : chooseLeader(presentParticipants)
-chloeDomain --> chloeLogic : Chloe
+chloeLogic -> chloeDomain : rank(members, those heard)
+chloeDomain --> chloeLogic : [Chloe, Dan]: Chloe leads
 chloeTr ->> danTr : EpochStarted {members: [Chloe, Dan]} (envelope e: 2)
 danTr ->> chloeTr : EpochAck
 note over chloeLogic : Chloe leads within 10 s (SC-27).
@@ -43,20 +50,34 @@ end
 note over anaTr, danTr : Each group has its minimum, so each accepts actions (D-16).
 par
   benTr ->> anaTr : ProposeAction
-  anaTr ->> benTr : Entry {n: 13, epoch: 1, kind: action, subject: Ben}
+  anaTr ->> benTr : Entry {n: 13, epoch: {epoch: 1, leader: Ana}, kind: action, subject: Ben}
 else
   danTr ->> chloeTr : ProposeAction
-  chloeTr ->> danTr : Entry {n: 13, epoch: 2, kind: action, subject: Dan}
+  chloeTr ->> danTr : Entry {n: 13, epoch: {epoch: 2, leader: Chloe}, kind: action, subject: Dan}
 end
 
-== Chloe comes back through a reconnection with Ana (SC-28) ==
-
+alt Chloe comes back through a reconnection with Ana (SC-28)
 ref over anaTr, chloeTr
   QR handshake between Chloe and Ana, up to the open link (sequence-qr-handshake)
 end ref
 chloeTr ->> anaTr : JoinRequest {participant, rejoin, group: summary of Chloe's group}
+else The link between Ben and Dan, which stayed open, carries messages again (SC-28)
+danTr ->> benTr : Heartbeat {leader: Chloe, ...} (envelope e: 2)
+note over benTr : A member that follows another live leader:\ntwo groups meet; Ben follows Ana, with no merge under way.
+benTr ->> anaTr : GroupSeen {leader: Chloe, epoch: 2}
+benTr ->> danTr : Heartbeat {leader: Ana, ...} (envelope e: 1)
+danTr ->> chloeTr : GroupSeen {leader: Ana, epoch: 1}
+note over anaLogic, chloeLogic
+  Of Ana and Chloe, only the leader with the smaller identifier starts step 1 on its
+  GroupSeen: it sends its GroupSummary to everyone it reaches, with to naming the other
+  leader, and names it in its Heartbeat's merging. The other drops its own GroupSeen,
+  without harm, and starts step 1 on that summary, which names it. If a GroupSeen is
+  lost, or its leader is busy with another merge, Ben or Dan sends it again
+  SILENCE_TIMEOUT later while the groups still meet.
+end note
+end
 ref over anaLogic, danTr
-  Merging two groups (sequence-merge): D-15 keeps Chloe's branch by epoch;
-  Ben is told that his actions were discarded; all four show the kept app state
+  Merging two groups (sequence-merge): D-15 keeps Chloe's branch by its later last action;
+  Ben is told that its actions were discarded; all four show the kept app state
 end ref
 @enduml

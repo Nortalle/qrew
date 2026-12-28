@@ -11,7 +11,7 @@ state Disconnected {
   Waiting --> Reconnecting : reads the offer of a participant
   Reconnecting --> Waiting : the handshake fails
 }
-Disconnected : their own device shows that they are disconnected;\nthe other devices show it too
+Disconnected : their own device shows that it is disconnected\nfrom the others; the other devices show them disconnected
 
 note bottom of Disconnected
   During a network split, the participants of the

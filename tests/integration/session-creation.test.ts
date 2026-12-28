@@ -1,8 +1,8 @@
 import { SessionLogic, type ViewState } from '@qrew/core';
-import { FakeWorld, TEST_OFFER_PREFIX } from '@qrew/core/testing';
+import { FakeWorld, joinThrough, TEST_OFFER_PREFIX } from '@qrew/core/testing';
 import { TestAppLogic } from '@qrew/test-app';
 import { describe, expect, it } from 'vitest';
-import { device, join } from './devices.ts';
+import { device } from './devices.ts';
 
 describe('Create a session', () => {
   it('SC-01: The creator of a session is its first leader', async () => {
@@ -67,7 +67,7 @@ describe('Create a session', () => {
     expect(ana.shown().appState).toBeUndefined();
 
     // When Ben joins the session
-    await join(world, ana, ben, 'Ben');
+    await joinThrough(ana, ben, 'Ben');
 
     // Then the app runs on Ana's and Ben's devices
     const initial = new TestAppLogic(2, 4).initialState();

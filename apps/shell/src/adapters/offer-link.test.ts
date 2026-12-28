@@ -10,8 +10,8 @@ describe('offer link', () => {
   });
 
   it('takes the offer from the address, once, and removes it from the address', () => {
-    window.history.replaceState(null, '', `${start}#o=AQEB`);
-    expect(takeOffer()).toBe('o=AQEB');
+    window.history.replaceState(null, '', `${start}#o=AgIB`);
+    expect(takeOffer()).toBe('o=AgIB');
     expect(window.location.hash).toBe('');
     expect(`${window.location.pathname}${window.location.search}`).toBe(start);
     expect(takeOffer()).toBeUndefined();

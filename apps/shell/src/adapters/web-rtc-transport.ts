@@ -3,6 +3,7 @@ import {
   encodeConnectionData,
   Impossible,
   Invalid,
+  type LinkFailure,
   type LinkId,
   type Opened,
   type Transport,
@@ -28,6 +29,8 @@ interface Link {
   /** The offerer has the answer, or this end is the answerer. */
   answered: boolean;
   checking: boolean;
+  /** Its ICE failure was reported, once. */
+  failed: boolean;
   poll?: ReturnType<typeof setInterval>;
 }
 
@@ -89,13 +92,35 @@ export class WebRtcTransport implements Transport {
     }
   }
 
+  /**
+   * Why the link did not open (design README, Local network access denied):
+   * the permission local-network denied gives localNetworkDenied; any other
+   * state, or a browser that does not know the name, failed checks. The
+   * legacy name local-network-access is never queried: it crashes the
+   * renderer of older Chrome versions.
+   */
+  async whyNotOpen(_link: LinkId): Promise<LinkFailure> {
+    try {
+      // The name is newer than TypeScript's PermissionName.
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+      const descriptor = { name: 'local-network' } as unknown as PermissionDescriptor;
+      const { state } = await navigator.permissions.query(descriptor);
+      return state === 'denied' ? 'localNetworkDenied' : 'checksFailed';
+    } catch {
+      return 'checksFailed';
+    }
+  }
+
   private open(answered: boolean): { link: LinkId; connection: RTCPeerConnection } {
     const link = { value: this.nextLink++ };
     const connection = new RTCPeerConnection(CONFIGURATION);
     // Both ends create the same negotiated channel, so neither waits for the other's.
     const channel = connection.createDataChannel('qrew', { negotiated: true, id: 0 });
     channel.binaryType = 'arraybuffer';
-    connection.addEventListener('iceconnectionstatechange', () => this.checkingIfStarted(link));
+    connection.addEventListener('iceconnectionstatechange', () => {
+      this.checkingIfStarted(link);
+      this.failedIfSo(link);
+    });
     channel.addEventListener('open', () => {
       this.checking(link);
       this.listener?.linkOpen(link);
@@ -109,8 +134,21 @@ export class WebRtcTransport implements Transport {
       connection.close();
       this.listener?.linkClosed(link);
     });
-    this.links.set(link.value, { connection, channel, answered, checking: false });
+    this.links.set(link.value, { connection, channel, answered, checking: false, failed: false });
     return { link, connection };
+  }
+
+  /** ICE failed before the link opened: reported once, with why (SC-14, R-15). */
+  private failedIfSo(link: LinkId): void {
+    const found = this.links.get(link.value);
+    if (found === undefined || found.failed || found.connection.iceConnectionState !== 'failed') {
+      return;
+    }
+    found.failed = true;
+    void this.whyNotOpen(link).then((reason) => {
+      if (this.links.has(link.value)) this.listener?.linkFailed(link, reason);
+      return undefined;
+    });
   }
 
   /** The offerer's checks with the answerer start once it has the answer: its ICE state "checking". */
@@ -171,7 +209,8 @@ function carriesRealAddress(offer: string): boolean {
   // An offer without a UDP host candidate cannot be carried at all.
   if (text instanceof Impossible) return false;
   const data = decodeConnectionData(text);
-  return !(data instanceof Invalid) && data.candidates.some(({ family }) => family !== 'mdns');
+  if (data instanceof Invalid || data.kind === 'refusal') return false;
+  return data.candidates.some(({ family }) => family !== 'mdns');
 }
 
 /** The local description once ICE gathering is complete, or with the candidates gathered within the limit. */

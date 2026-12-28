@@ -1,5 +1,11 @@
-import type { LinkId, Opened, Transport, TransportListener } from '../ports/transport.ts';
-import type { Message } from '../protocol/codec.ts';
+import type {
+  LinkFailure,
+  LinkId,
+  Opened,
+  Transport,
+  TransportListener,
+} from '../ports/transport.ts';
+import type { Message } from '../protocol/messages.ts';
 import { decodeUtf8 } from '../protocol/utf8.ts';
 import type { FakeClock } from './fake-clock.ts';
 
@@ -68,6 +74,10 @@ export class FakeNetwork {
   private readonly held = new Set<string>();
   private readonly cut = new Set<string>();
   private readonly silenced = new Set<string>();
+  /** The devices whose next link fails, with why. */
+  private readonly failing = new Map<string, LinkFailure>();
+  /** Why each failed link did not open, by device and link. */
+  private readonly failures = new Map<string, LinkFailure>();
   private dropped: readonly Dropped[] = [];
   private nextOffer = 1;
 
@@ -87,11 +97,34 @@ export class FakeNetwork {
     this.held.add(device);
   }
 
+  /**
+   * The next link of this device that completes stays in its checks and never
+   * opens, and the device's whyNotOpen gives this reason for it (SC-14, R-15).
+   */
+  failNext(device: string, reason: LinkFailure): void {
+    this.failing.set(device, reason);
+  }
+
+  /** Why this device's link did not open: the reason that failNext set, else failed checks. */
+  whyNotOpen(device: FakeTransport, link: LinkId): LinkFailure {
+    return this.failures.get(`${device.name} ${String(link.value)}`) ?? 'checksFailed';
+  }
+
   /** The links of this device that are open. */
   openLinks(device: string): LinkId[] {
     return [...this.links.values()].flatMap(({ offerer, answerer, open }) =>
       [offerer, answerer].flatMap((end) => (open && end?.device.name === device ? [end.link] : [])),
     );
+  }
+
+  /** This device's end of its open link with the other, if they have one. */
+  linkBetween(device: string, other: string): LinkId | undefined {
+    for (const { offerer, answerer, open } of this.links.values()) {
+      if (!open || answerer === undefined) continue;
+      if (offerer.device.name === device && answerer.device.name === other) return offerer.link;
+      if (answerer.device.name === device && offerer.device.name === other) return answerer.link;
+    }
+    return undefined;
   }
 
   /**
@@ -127,10 +160,28 @@ export class FakeNetwork {
     this.dropped = [...this.dropped, { from, to, types: new Set(types) }];
   }
 
+  /** The messages between these two devices pass again, both ways, their other drops kept (SC-28). */
+  carryAgain(one: string, other: string): void {
+    this.dropped = this.dropped.filter(
+      ({ from, to }) => !((from === one && to === other) || (from === other && to === one)),
+    );
+  }
+
   /** The device's messages pass again ("back from silence", SC-20), those it dropped included. */
   restore(device: string): void {
     this.silenced.delete(device);
     this.dropped = this.dropped.filter(({ from, to }) => from !== device && to !== device);
+  }
+
+  /**
+   * The device's page reloads: every link of it closes, on both ends, as a
+   * browser closes a page's data channels (SC-25, SC-30).
+   */
+  reload(device: string): void {
+    for (const { offerer, answerer, open } of this.links.values()) {
+      const end = [offerer, answerer].find((one) => one?.device.name === device);
+      if (open && end !== undefined) this.close(end.device, end.link);
+    }
   }
 
   offer(device: FakeTransport, link: LinkId): string {
@@ -160,7 +211,13 @@ export class FakeNetwork {
     // device keeps showing its answer until then (DR-04).
     const ends = [offerer.device.name, answerer.device.name];
     const cutOff = ends.some((name) => this.cut.has(name));
-    const held = ends.some((name) => this.held.has(name));
+    const failed = [offerer, answerer].filter(({ device }) => this.failing.has(device.name));
+    for (const { device, link } of failed) {
+      const reason = this.failing.get(device.name) ?? 'checksFailed';
+      this.failing.delete(device.name);
+      this.failures.set(`${device.name} ${String(link.value)}`, reason);
+    }
+    const held = failed.length > 0 || ends.some((name) => this.held.has(name));
     this.clock.setTimer(0, () => {
       offerer.device.listener?.linkChecking(offerer.link);
       if (cutOff) return;
@@ -250,6 +307,10 @@ export class FakeTransport implements Transport {
 
   publishesRealAddress(): Promise<boolean> {
     return Promise.resolve(this.realAddress);
+  }
+
+  whyNotOpen(link: LinkId): Promise<LinkFailure> {
+    return Promise.resolve(this.network.whyNotOpen(this, link));
   }
 
   listen(listener: TransportListener): void {

@@ -23,19 +23,69 @@ package "domain (depends on nothing)" {
     + number : number {1 to 2^31 - 1}
     + next() : Epoch
     + isOlderThan(other : Epoch) : boolean
+    + {static} max(one : Epoch, other : Epoch) : Epoch
   }
-  class LogPoint <<value object>> {
-    + n : number
-    + epoch : Epoch
-    + isAfter(other : LogPoint) : boolean
-  }
-  class GroupSummary <<value object>> {
-    + size : number {1 to AppLimits.MAX_PARTICIPANTS}
+  class EntryEpoch <<value object>> {
     + epoch : Epoch
     + leader : ParticipantId
-    + lastSequence : number
-    + left : ParticipantId[0..8]
+    + equals(other : EntryEpoch) : boolean
   }
+  note right of EntryEpoch
+    The epoch in which an entry was numbered
+    and the leader that numbered it (glossary):
+    equals when both the epoch number and the
+    leader are the same. Used by Entry, LogPoint
+    and EpochStart (class-design-domain).
+  end note
+  class LogPoint <<value object>> {
+    + n : number
+    + entryEpoch : EntryEpoch
+    + isAfter(other : LogPoint) : boolean
+  }
+  note right of LogPoint
+    A position in a log, with the entry epoch
+    of its entry; the empty log's base, n = 0,
+    has epoch 1 and the creator. isAfter
+    compares the epoch number, then n.
+  end note
+  class GroupSummary <<value object>> {
+    + epoch : Epoch
+    + leader : ParticipantId
+    + to : ParticipantId [0..1] {not leader}
+    + lastSequence : number
+    + lastAction : LogPoint [0..1]
+    + left : ParticipantId[0..8]
+    + lists(member : ParticipantId) : boolean
+    + sameGroup(other : GroupSummary) : boolean
+  }
+  note bottom of GroupSummary
+    lists and sameGroup are functions beside the
+    type, the summary first. sameGroup: the same
+    epoch, leader and last sequence number, a
+    merge's repeat.
+  end note
+  class GroupMember <<value object>> {
+    + participant : ParticipantId
+    + displayName : DisplayName
+    + realAddress : boolean
+  }
+  note bottom of GroupMember
+    A member of a group summary, with what
+    participant-joined needs when the kept
+    replica does not hold it (step 4).
+  end note
+  class MergeAdmission <<value object>> {
+    + rejoined : ParticipantId[0..8] {ordered}
+    + refused : ParticipantId[0..7] {ordered}
+  }
+  note bottom of MergeAdmission
+    What Session.mergeAdmission gives the
+    kept leader of a merge: participant-
+    rejoined, participant-joined (a default
+    name already used replaced) and the
+    members refused over the app's maximum,
+    which EpochStarted's refused names.
+  end note
   class AppLimits <<value object>> {
     + {static} MAX_PARTICIPANTS = 8
     + min : number
@@ -52,21 +102,71 @@ package "domain (depends on nothing)" {
     array or object.
   end note
   class Leadership <<domain service>> {
-    + {static} chooseLeader(present : Participant[1..8]) : ParticipantId
+    + {static} rank(members : Participant[1..8], eligible : (ParticipantId) -> boolean) : ParticipantId[0..8]
+    + {static} prefers(held : StartedEpoch [0..1], started : StartedEpoch, members : Participant[0..8]) : boolean
+    + {static} longestSource(acks : Acknowledgement[0..7], own : LogPoint, eligible : (ParticipantId) -> boolean) : Acknowledgement [0..1]
   }
   note bottom of Leadership
-    The first by seniority, which is
-    the members' order (SC-19, SC-21).
+    rank: the eligible members by seniority,
+    which is the members' order; the first
+    leads (SC-19, SC-21). prefers: a started
+    epoch replaces the held one if higher,
+    or on the same number if its sender
+    ranks higher, a non-member first.
+    longestSource: the first eligible
+    acknowledgement whose log is the
+    longest and goes beyond its own.
   end note
+  class StartedEpoch <<value object>> {
+    + sender : ParticipantId
+    + e : Epoch
+  }
+  class Acknowledgement <<value object>> {
+    + member : ParticipantId
+    + last : LogPoint
+  }
   class Branches <<domain service>> {
     + {static} chooseKeptBranch(a : GroupSummary, b : GroupSummary) : GroupSummary
-    + {static} forkPoint(a : EpochStart[0..16], b : EpochStart[0..16]) : number
+    + {static} forkPoint(a : EpochStart[0..65], aLast : number, b : EpochStart[0..65], bLast : number) : number
+    + {static} partner(own : GroupSummary, summaries : GroupSummary[1..*]) : GroupSummary [0..1]
+    + {static} decide(own : GroupSummary, other : GroupSummary, self : ParticipantId) : MergeOutcome
   }
+  class MergeOutcome <<union>> {
+    + kind : leadAlone | keepOwnBranch | followKeptOwnLeader | decidedAgainst | inBoth
+    + above : Epoch
+    + outsiders : ParticipantId[0..7] {followKeptOwnLeader only}
+    + keptLeader : ParticipantId {decidedAgainst and inBoth only}
+  }
+  note bottom of MergeOutcome
+    decide: in neither summary, leadAlone;
+    else chooseKeptBranch: its own leadership
+    of it, keepOwnBranch; its own leader's,
+    followKeptOwnLeader, outsiders being the
+    other summary's members that its own does
+    not list; the other leader's, inBoth if
+    the kept summary lists it, else
+    decidedAgainst. above: the higher epoch
+    of the two summaries. partner: when its
+    own names no partner, the summary that
+    names its leader; otherwise the named
+    partner's, naming it or none.
+  end note
   note bottom of Branches
-    D-15: more participants, then the
-    higher epoch, then the smaller leader
-    identifier. forkPoint: the last sequence
-    number numbered in the same epoch in both.
+    D-15: more members, then the later
+    lastAction (epoch number, then sequence
+    number; none last), then the higher
+    epoch, then the smaller leader
+    identifier: an epoch that numbered no
+    action never discards actions numbered
+    since the fork. forkPoint: the last sequence
+    number, at most aLast and bLast (each log's
+    last), that both histories cover (from their
+    first start's from) and give the same entry
+    epoch, number and leader: when both end in
+    the same entry epoch, the shorter log's last;
+    0 when no number that both cover matches,
+    the histories keeping their latest
+    MAX_HISTORY starts (P-FORK-04).
   end note
   class DisplayNames <<domain service>> {
     + {static} defaultDisplayName(members : Participant[0..8]) : DisplayName
@@ -81,14 +181,20 @@ package "domain (depends on nothing)" {
   class Participant <<entity>>
 }
 
-GroupSummary "1" *-- "0..16" EpochStart : history\n{ordered} >
+GroupSummary "1" *-- "0..65" EpochStart : history\n{ordered} >
+GroupSummary "1" *-- "1..8" GroupMember : members\n{ordered, unique} >
 Branches ..> GroupSummary
+MergeAdmission "1" *-- "0..8" GroupMember : joined\n{ordered} >
 Branches ..> EpochStart
 Leadership ..> Participant
+Leadership ..> StartedEpoch
+Leadership ..> Acknowledgement
+Branches ..> MergeOutcome
 DisplayNames ..> Participant
 
 ParticipantId -[hidden]down- SessionId
 SessionId -[hidden]down- DisplayName
-Epoch -[hidden]down- LogPoint
+Epoch -[hidden]down- EntryEpoch
+EntryEpoch -[hidden]down- LogPoint
 Language -[hidden]down- AppJson
 @enduml

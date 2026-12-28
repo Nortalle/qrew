@@ -25,4 +25,11 @@ describe('Epoch', () => {
     expect(epoch(2).isOlderThan(Epoch.FIRST)).toBe(false);
     expect(epoch(2).isOlderThan(epoch(2))).toBe(false);
   });
+
+  it('SC-28: the higher of two epochs is the one of the higher number, the first on a tie', () => {
+    expect(Epoch.max(epoch(2), epoch(5)).number).toBe(5);
+    expect(Epoch.max(epoch(5), epoch(2)).number).toBe(5);
+    const first = epoch(3);
+    expect(Epoch.max(first, epoch(3))).toBe(first);
+  });
 });

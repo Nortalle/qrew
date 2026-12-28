@@ -9,7 +9,11 @@ left to right direction
 
 package "session" {
   class SessionLogic <<application service>>
+  class MessageRouter
+  interface RouterHost
   class HandshakeRunner
+  class QrHandshake
+  class ForwardedHandshakes
   class ScanGuidance
   class MeshRunner
   class LeadershipRunner
@@ -52,7 +56,23 @@ package "@qrew/sdk" {
 
 SessionLogic ..|> TransportListener
 SessionLogic ..|> VisibilityListener
-HandshakeRunner ..|> CameraListener
+QrHandshake ..|> CameraListener
+HandshakeRunner "1" *-- "1" QrHandshake
+HandshakeRunner "1" *-- "1" ForwardedHandshakes
+QrHandshake ..> Transport
+QrHandshake ..> Camera
+QrHandshake ..> WakeLock
+QrHandshake ..> Clock
+QrHandshake ..> Codec
+QrHandshake ..> MeshRunner : send
+QrHandshake ..> HandshakeHost : changed, feedbackOn, replica,\nannounce, returning, starting
+QrHandshake ..> ScanGuidance : restart, frame
+ForwardedHandshakes ..> Transport
+ForwardedHandshakes ..> Clock
+ForwardedHandshakes ..> Codec
+ForwardedHandshakes ..> MeshRunner : send, sendTo, identify,\nlinkedWith, reaches, tellLinks
+ForwardedHandshakes ..> ForwardedHandshake : between,\nanswered, on
+ForwardedHandshakes ..> HandshakeHost : replica, merging
 AppAdapter ..|> AppStep
 
 SessionLogic ..> Session : create
@@ -64,29 +84,32 @@ SessionLogic ..> Random
 SessionLogic ..> Clock : setTimer,\ncancelTimer\n(LEAVE_GRACE)
 SessionLogic ..> Codec : encodeReplica
 SessionLogic ..> Replica : welcome
-HandshakeRunner ..> Transport
-HandshakeRunner ..> Camera
-HandshakeRunner ..> WakeLock
-HandshakeRunner ..> Clock
-HandshakeRunner ..> Codec
-HandshakeRunner ..> MeshRunner : send, sendTo, identify,\nlinkedWith, reaches, tellLinks
-HandshakeRunner ..> ForwardedHandshake : between,\nanswered, on
-HandshakeRunner ..> HandshakeHost : changed,\nfeedbackOn, replica
+MessageRouter ..> MeshRunner : send, identify,\npeerOf, forward
+MessageRouter ..> HandshakeRunner : refused, refusedOtherSession,\noffered, answered, reconcile
+MessageRouter ..> ActionPipeline : proposal, admit, entry,\nrefused, entries, resync,\nresyncRequest, leaderHeartbeat
+MessageRouter ..> LeadershipRunner : joinRequest, newerEntry, heartbeat,\nawayOf, backOf, leaveOf, epochStarted,\nepochAck, entriesRequest, entries,\nresyncRequest, snapshot, mergeSnapshot,\nawaitsMergeFrom, catchingUp,\ngroupSummary, groupSeen,\nleaderAbove, ended, resumedLeaderApplies,\nasksEpochStartedAgain
+MessageRouter ..> RouterHost : replica, welcomed
+MessageRouter ..> Codec : Envelope
 ScanGuidance ..> Feedback
 ScanGuidance ..> Clock
 MeshRunner ..> Transport
 MeshRunner ..> Codec
 MeshRunner ..> Clock
+MeshRunner ..> Random
 MeshRunner ..> Mesh : withLinks, routeTo
 MeshRunner ..> MeshHost : self, epoch, seniority,\nreceived, routeChanged,\nheartbeat, silent
 LeadershipRunner ..> Session : startEpoch, follow,\napplyEntry, entriesAfter,\nholds, readmit, remove
 LeadershipRunner ..> Leadership
 LeadershipRunner ..> Branches
 LeadershipRunner ..> Clock
-LeadershipRunner ..> MeshRunner : broadcast, sendTo,\nisHeard, isAway
+LeadershipRunner ..> MeshRunner : broadcast, sendTo,\nisHeard, heardRecently, isAway
 LeadershipRunner ..> LeadershipHost : replica, app,\nkeep, hidden
 LeadershipRunner ..> ActionPipeline : leaderChanged, entry
 LeadershipRunner ..> Replica : adoptAfterMerge,\nadoptAfterResync, record
+note right of LeadershipRunner
+  Through its five parts
+  (class-design-leadership).
+end note
 ActionPipeline ..> Session : admit, number,\napplyEntry, entriesAfter,\nholds
 ActionPipeline ..> MeshRunner : broadcast,\nsendTo, send
 ActionPipeline ..> AppAdapter : passes as AppStep
@@ -97,16 +120,16 @@ AppAdapter ..> AppContract : adapts
 
 note top of SessionLogic
   Receives the Transport and Visibility
-  events and dispatches them to the
-  runners; on hidden and visible, the
-  mesh runner sends Away and Back, and
-  visible goes to the leadership runner
-  (DR-07).
-  A returning participant's JoinRequest
-  goes to the leadership runner
-  (joinRequest, slice 5).
-  It gives each runner its host, what the
-  runner asks of it (class-design-session);
+  events; the message router gives each
+  message to its runner, a returning
+  participant's JoinRequest to the
+  leadership runner (joinRequest). On
+  hidden and visible, the mesh runner
+  sends Away and Back, and visible goes
+  to the leadership runner (DR-07).
+  Wiring gives each runner its host, what
+  the runner asks of it, which passes on to
+  the session logic (class-design-session);
   the action pipeline's commands change
   this device's replica through its keep.
 end note

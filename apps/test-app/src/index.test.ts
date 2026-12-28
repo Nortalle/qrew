@@ -20,6 +20,30 @@ describe('TestAppLogic', () => {
   });
 });
 
+describe('TestAppLogic, participant events', () => {
+  it('SC-35: records each participant event it is told, its kind and its participant identifier, in order, its actions kept', () => {
+    const app = new TestAppLogic(1, 8);
+    const ana = { id: 'AQEBAQEBAQEBAQEBAQEBAQ', displayName: 'Ana', connected: true };
+    const joined = app.participantsChanged(app.apply(app.initialState(), 'first'), {
+      kind: 'joined',
+      participant: proposer,
+      participants: [ana, proposer],
+    });
+    const left = app.participantsChanged(joined, {
+      kind: 'left',
+      participant: proposer,
+      participants: [ana],
+    });
+    expect(left).toEqual({
+      actions: ['first'],
+      events: [
+        { kind: 'joined', participant: proposer.id },
+        { kind: 'left', participant: proposer.id },
+      ],
+    });
+  });
+});
+
 describe('proposerName', () => {
   const ana = { id: 'AQEBAQEBAQEBAQEBAQEBAQ', displayName: 'Ana', connected: true };
 

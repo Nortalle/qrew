@@ -1,6 +1,6 @@
 @startuml
 title Design classes: domain, handshakes and the mesh (packages/core/src/domain)
-' Traces: SC-08, SC-09, SC-13, SC-14, SC-15, SC-16, SC-22
+' Traces: SC-08, SC-09, SC-12, SC-13, SC-14, SC-15, SC-16, SC-22
 skinparam classAttributeIconSize 0
 skinparam shadowing false
 skinparam defaultFontName sans-serif
@@ -29,7 +29,25 @@ package "domain (depends on nothing)" {
     ownMustUpdate
     otherMustUpdate
     encodingImpossible
+    sessionFull
+    linkClosedBeforeJoining
+    otherSession
+    fullAfterMerge
   }
+  note bottom of HandshakeFailure
+    ownMustUpdate: this device must update Qrew;
+    otherMustUpdate: the other device must (SC-13).
+    sessionFull: JoinRefused {reason: full, max} (SC-12).
+    fullAfterMerge: a merge's kept leader named this
+    device in EpochStarted's refused, over the app's
+    maximum (SC-28, D-15); not from a handshake.
+    linkClosedBeforeJoining: the newcomer's QR link
+    closed before Welcome (SC-14).
+    otherSession: JoinRefused {reason:
+    otherSession}: a device with a saved session
+    read the code of another session's participant,
+    which refused it before identifying the link.
+  end note
 
   class ForwardedHandshake <<entity>> {
     + offerer : ParticipantId {readOnly}

@@ -28,6 +28,12 @@ export interface SessionApi {
    * (SC-17, SC-18, DR-03).
    */
   proposeAction(action: AppJson): void;
+  /**
+   * Dismisses a status message that stays until dismissed, by its
+   * identifier: its "Dismiss message" button (sc-28-actions-discarded, and
+   * the lost actions after a resync, SC-28, DR-03).
+   */
+  dismissMessage(id: number): void;
   /** Sound and vibration while reading a code, saved on the device (DR-05). */
   setFeedback(on: boolean): void;
   /** Applies at once and is saved on the device (SC-33). */

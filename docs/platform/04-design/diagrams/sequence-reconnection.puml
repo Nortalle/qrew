@@ -31,23 +31,34 @@ end note
 
 note over benTr, anaTr : Nothing from Ben reaches anyone, by any route, for SILENCE_TIMEOUT (4 s).
 anaTr ->> chloeTr : Entry {participant-disconnected: Ben}
-note over anaLogic, chloeLogic : Status disconnected; Ben keeps his place (SC-26).\nAna's and Chloe's devices show it (SC-22).
+note over anaLogic, chloeLogic : Status disconnected; Ben keeps a place (SC-26).\nAna's and Chloe's devices show it (SC-22).
 note over benLogic
   Nothing from anyone for SILENCE_TIMEOUT: Ben leads
-  a group of one in epoch 2, below the app's minimum,
-  so the app is paused and he numbers no action (D-16).
+  a group of one in epoch 2. Once caught up, Ben's
+  device numbers participant-disconnected for the
+  others, before its own kept proposals (Catching up):
+  below the app's minimum, the app is paused, no action
+  is numbered, and Ben's pending proposal stays pending
+  (D-16, DR-17).
 end note
-benLogic ->> benScreens : state: you are disconnected (SC-23)
+benLogic ->> benScreens : state: disconnected (SC-23)
+note over benScreens, benLogic
+  Ben's device hears no other member: sc-23-disconnected,
+  "Disconnected from the others", Ben with no status and the
+  others disconnected; the app's view stays readable, and an
+  action tried meanwhile is not kept ("Paused until the
+  connection is back").
+end note
 
 == A newcomer while Ben is disconnected, in a full session (SC-26) ==
 
 note over chloeLogic, anaLogic
   The app accepts at most 3 participants; Ben is disconnected.
-  Dan's JoinRequest reaches Ana through his QR handshake participant.
+  Dan's JoinRequest reaches Ana through Dan's QR handshake participant.
 end note
 anaLogic -> anaDomain : admit(Dan, displayName, realAddress, app)
-anaDomain --> anaLogic : refused: full, Ben keeps his place
-note over anaLogic : JoinRefused {reason: full} to Dan, by the same route\n(sequence-admission, SC-12); Ben stays a participant.
+anaDomain --> anaLogic : refused: full, Ben keeps a place
+note over anaLogic : JoinRefused {reason: full, max} to Dan, by the same route\n(sequence-admission, SC-12); Ben stays a participant.
 
 == Ben comes back ==
 
@@ -55,7 +66,13 @@ opt Ben's page was reloaded (SC-25)
   benScreens -> benLogic : resumeAfterReload()
   benLogic -> benStorage : load()
   benStorage --> benLogic : record: replica, participant identifier, display name
-  note over benLogic : Same participant identifier as before the reload.
+  note over benLogic
+    Same participant identifier as before the reload. No member
+    heard since the load: Ben's device starts an epoch of its own,
+    higher than the saved one, as the leader of its group of one,
+    before it numbers anything or sends a summary.
+  end note
+  benLogic ->> benScreens : state: disconnected, from the saved replica (SC-25)
 end
 
 ref over benScreens, chloeLogic
@@ -63,14 +80,18 @@ ref over benScreens, chloeLogic
   (sequence-qr-handshake): with any participant (SC-24)
 end ref
 
-benTr ->> chloeTr : JoinRequest {participant, rejoin: {session, lastSequence, lastEntryEpoch}, group: {size: 1, epoch: 2, ...}}
+benTr ->> chloeTr : JoinRequest {participant, rejoin: {session, lastSequence, lastEntryEpoch}, group: {members: [Ben], epoch: 2, leader: Ben, ...}}
 chloeTr ->> anaTr : JoinRequest (forwarded to the leader)
-note over anaLogic : A return is a merge of a group of one\n(Linking groups again in the protocol);\nBen keeps his place: no place check.
+note over anaLogic : A return is a merge of a group of one\n(Linking groups again in the protocol);\nBen keeps a place: no place check.
 ref over benScreens, anaDomain
   Merging two groups (sequence-merge), with Ana's group (Ana, Chloe) and Ben's group of one in epoch 2:
   D-15 keeps Ana's group by size; Ana starts epoch 3, numbers participant-rejoined for Ben, who moves to the end
-  of the list (SC-21) under the same display name, and sends him a Snapshot through Chloe; Ben was paused (D-16),
-  so none of his actions is discarded; his device shows the current app state (SC-24, SC-25), and the forwarded
-  handshakes link him with Ana
+  of the list (SC-21) under the same display name, and sends Ben a Snapshot through Chloe. Ben's group of one was
+  paused (D-16): its log holds no action entry after the fork point, only the participant-disconnected entries that
+  Ben's device numbered alone, which are discarded without a word, so no action of Ben's is discarded: the kept
+  proposals of Ben's record follow the Snapshot, and Ben's device sends the pending one to Ana once it follows Ana
+  (DR-03). Ben's device shows the current app state (SC-24, SC-25), and the forwarded handshakes link Ben with Ana
 end ref
+benLogic ->> benScreens : state: not disconnected, "Connected to the others again"
+note over benScreens, benLogic : At the merge's outcome: Ben follows Ana, a leader that it hears;\nthe QR handshake screens end then too.
 @enduml
