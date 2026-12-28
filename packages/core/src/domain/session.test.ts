@@ -905,7 +905,7 @@ describe('the bounded log and history (P-LOG-05, P-LOG-07)', () => {
     expect(session.entriesAfter(session.base.n)[0]?.n).toBe(session.base.n + 1);
   });
 
-  it('SC-28, SC-26: a participant-left entry dropped from the log is kept with the base and still in the summary`s `left` (P-LOG-07)', () => {
+  it("SC-28, SC-26: a participant-left entry dropped from the log is kept with the base and still in the summary's `left` (P-LOG-07)", () => {
     const session = leftThenPlayed(1, MAX_LOG);
     expect(session.log.some(({ kind }) => kind === 'participantLeft')).toBe(false);
     expect(session.baseLeft).toEqual([departed(0)]);

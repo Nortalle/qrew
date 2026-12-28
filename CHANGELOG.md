@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Tests that the end-of-slice test strategy review asked for: the shipped
+  build comes back to a saved session after a page reload, through its own
+  composition root, IndexedDB storage and registry, and shows the home
+  screen after Leave (F8, `tests/e2e/shipped/reload.spec.ts`); a reloaded
+  participant comes back through a follower, not only the leader (F9).
+
 - Tests that the end-of-slice review found missing (F7, F8): the app is
   told the participant as it was before the change, its status asserted;
   it is told when a participant comes back (the contract's fourth kind);
@@ -543,6 +549,16 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
   disconnected, this device or another (SC-28).
 
 ### Changed
+
+- The traceability matrix after the end-of-slice test strategy review: every
+  test file whose titles cite an ID is named in that ID's row and section,
+  and the check now fails otherwise, reading also the titles of
+  `it.each` tables, and when a row names a test file that does not exist; the cited titles that the review named are the tests'
+  titles as written, and test titles no longer use a backtick as an
+  apostrophe; DR-02, DR-08 and ADR-0016 say what keeps them
+  planned; R-15 is among the rows that slice 5 marks written, the risk
+  closing with its manual item; `sc-28-actions-discarded` says that its
+  `data-screen` stays `sc-17-session-running`'s.
 
 - End-to-end harness and CI after the end-of-slice test strategy review:
   SC-26's step adds 15 s per device that leaves and joins again; SC-37 runs

@@ -5,11 +5,12 @@
 //   cites its ID: a test title `<ID>: ...` (several IDs: `K6, ADR-0019: ...`),
 //   or, for a feature file, the scenario's tag selected for the end-to-end run.
 // - Every ID that a test title cites is a row of a matrix.
-// - Reported, not failed: each test file whose titles cite an ID that the
-//   ID's rows do not name in their test cell (by path, or by base name for
-//   a file written without its folder).
+// - Every test file that a row names by its path exists.
+// - Every test file whose titles cite an ID is named in that ID's row (by
+//   path, or by base name for a file written without its folder).
 // - The end-to-end selection holds exactly the written rows that name a
-//   feature file, and the desktop selection is part of it.
+//   feature file; the desktop selection is part of it and holds exactly the
+//   scenarios that the desktop mockup states name.
 // - The message protocol's rule IDs, `P-<TOPIC>-<nn>`: each is defined once,
 //   no topic code is a prefix or a one-letter variant of another, and every
 //   rule ID that the repository cites is defined (reviewer reports aside:
@@ -196,7 +197,9 @@ function titleCitations() {
     files(folder, (name) => /\.(?:test|spec|contract)\.tsx?$/.test(name)),
   );
   const title = new RegExp(
-    String.raw`\b(?:describe|it|test)(?:\.\w+(?:\([^)]*\))?)*\(\s*(['"\`])((?:${ID})(?:, ${ID})*): `,
+    // The first argument of a call: `it(`, `describe(`, the second call of `it.each([...])(`,
+    // whatever its table holds, or a contract suite's name.
+    String.raw`\(\s*(['"\`])((?:${ID})(?:, ${ID})*): `,
     'g',
   );
   return tests.flatMap((file) =>
@@ -233,6 +236,12 @@ for (const { id, matrix, tests, status } of all) {
     problems.push(
       `${matrix}: ${id} is written with a feature file, but the end-to-end run does not select it`,
     );
+  }
+}
+// Every test file that a row names by its path exists.
+for (const { id, matrix, tests } of all) {
+  for (const [, path] of tests.matchAll(/`([^`]*\/[^`]*\.(?:test|spec|contract)\.tsx?)`/g)) {
+    if (!existsSync(path)) problems.push(`${matrix}: ${id} names ${path}, which does not exist`);
   }
 }
 for (const { id, file } of cited) {
@@ -286,11 +295,9 @@ for (const id of DESKTOP) {
 console.log(
   `Matrix rows: ${ids.size}; written: ${all.filter(({ status }) => status === 'written').length}; IDs cited by test titles: ${citedIds.size}`,
 );
-if (unnamed.length > 0) {
-  console.log(
-    `Test files citing an ID whose row does not name them (reported, not failed): ${unnamed.length}\n${unnamed.join('\n')}`,
-  );
-}
+// Every test of an ID is listed with its level: the row of an ID names every file whose test titles cite it.
+for (const pair of unnamed)
+  problems.push(`a test file cites an ID whose row does not name it: ${pair}`);
 if (problems.length > 0) {
   console.error([...new Set(problems)].join('\n'));
   process.exit(1);

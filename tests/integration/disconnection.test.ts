@@ -356,7 +356,7 @@ describe('A member numbered disconnected that never left', () => {
     },
   );
 
-  it('SC-22, SC-24: the member readmitted at its `Heartbeat` with a gap in its log, the entries it missed meanwhile actions of the others: its resync repairs it, no `actionsLost` told, and it ends listed connected with the leader`s log (P-NEVERLEFT-05)', async () => {
+  it("SC-22, SC-24: the member readmitted at its `Heartbeat` with a gap in its log, the entries it missed meanwhile actions of the others: its resync repairs it, no `actionsLost` told, and it ends listed connected with the leader's log (P-NEVERLEFT-05)", async () => {
     const world = new FakeWorld();
     const devices = await testAppSession(world, 3, 2);
     const [ana, ben, chloe] = devices;
@@ -605,6 +605,33 @@ describe('Page reload', () => {
     for (const member of [ana, ben, chloe]) expect(appliedActions(member)).toEqual(['kept']);
     expect(codes(ben)).not.toContain('actionsDiscarded');
     expect(ben.logic.replica?.pending).toBeUndefined();
+  });
+
+  it('SC-25, K5: a participant whose page reloads comes back through a follower, not the leader: one session, every member listed connected, the app state and its display name the same everywhere', async () => {
+    const world = new FakeWorld();
+    const [ana, before, chloe] = await testAppSession(world, 3);
+    if (ana === undefined || before === undefined || chloe === undefined)
+      throw new Error('devices');
+    ana.logic.proposeAction('one');
+    await world.settle();
+    const ben = reload(world, before, 'Ben', 31);
+    await ben.logic.resumeAfterReload();
+    chloe.logic.proposeAction('two');
+    await world.pass(SILENCE_TIMEOUT + HEARTBEAT_INTERVAL);
+    await comeBackLinked(world, ben, chloe);
+    await world.pass(JOIN_RETRY);
+    for (const member of [ana, ben, chloe]) {
+      expect(member.shown().disconnected).toBe(false);
+      expect(follows(member, ana)).toBe(true);
+      expect(appliedActions(member)).toEqual(['one', 'two']);
+      // The returner is listed last, as after any return (D-15, mergeAdmission).
+      expect(listed(member)).toEqual([
+        ['Ana', true],
+        ['Chloe', true],
+        ['Ben', true],
+      ]);
+    }
+    expect(codes(ben)).not.toContain('actionsDiscarded');
   });
 
   it('DR-10: a record that cannot be loaded after a reload counts as no saved session: the device joins as a newcomer, and the others keep its participant disconnected', async () => {

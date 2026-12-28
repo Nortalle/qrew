@@ -241,7 +241,7 @@ describe('the saved record, bounded as the log and history (P-LOG-03, P-LOG-07)'
     );
   });
 
-  it('SC-28: keeps the members that left kept with the base, which the summary`s `left` gives (P-LOG-07)', () => {
+  it("SC-28: keeps the members that left kept with the base, which the summary's `left` gives (P-LOG-07)", () => {
     let session = replica(1).session;
     session = sessionOf(session.admit(ben, DisplayName.of('Ben'), false, app));
     session = sessionOf(session.remove(ben, app));

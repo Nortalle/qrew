@@ -699,7 +699,7 @@ describe('SessionLogic, leaving', () => {
 });
 
 describe('SessionLogic, a leader whose own replica lists it disconnected', () => {
-  it('SC-22, SC-24: a follower that its leader numbered disconnected while it kept following, and that then leads, numbers `participant-rejoined` for itself once caught up, with its kept `realAddress`, before the upkeep`s `participant-left` and `participant-disconnected`, and its group lists it connected (P-NEVERLEFT-06, P-CATCH-07)', async () => {
+  it("SC-22, SC-24: a follower that its leader numbered disconnected while it kept following, and that then leads, numbers `participant-rejoined` for itself once caught up, with its kept `realAddress`, before the upkeep's `participant-left` and `participant-disconnected`, and its group lists it connected (P-NEVERLEFT-06, P-CATCH-07)", async () => {
     const { world, ana, ben, chloe } = await sessionWith(3);
     // Ben's messages stop reaching Ana: she numbers him disconnected, and he applies it.
     world.network.drop('Ben', 'Ana');
@@ -808,7 +808,7 @@ const resyncsFrom = (sent: readonly Sent[], device: TestDevice) =>
 
 describe('SessionLogic, a leader that resumed', () => {
   it.each(resumedSays)(
-    'SC-25: a follower that receives %s, in an epoch above its own, sends that leader one `ResyncRequest`, and with no `EpochStarted` of it naming the follower within `HEARTBEAT_INTERVAL` starts its election without ranking it, in an epoch above that leader`s (P-RESUME-04, P-ORDER-48)',
+    "SC-25: a follower that receives %s, in an epoch above its own, sends that leader one `ResyncRequest`, and with no `EpochStarted` of it naming the follower within `HEARTBEAT_INTERVAL` starts its election without ranking it, in an epoch above that leader's (P-RESUME-04, P-ORDER-48)",
     async (_, says) => {
       const { world, ben, back } = await anaResumed();
       const above = epochOf(back) ?? fail('expected an epoch');
@@ -837,7 +837,7 @@ describe('SessionLogic, a leader that resumed', () => {
     },
   );
 
-  it('SC-25: a follower sends its resumed leader one `ResyncRequest` only, though that leader`s `Heartbeat` above its epoch comes each `HEARTBEAT_INTERVAL` on a link between them, during the wait and during the election that follows (P-RESUME-04)', async () => {
+  it("SC-25: a follower sends its resumed leader one `ResyncRequest` only, though that leader's `Heartbeat` above its epoch comes each `HEARTBEAT_INTERVAL` on a link between them, during the wait and during the election that follows (P-RESUME-04)", async () => {
     const { world, chloe, back } = await anaResumed();
     // Ben's EpochStarted is lost on its way to Chloe: she stays a candidate, awaiting him.
     world.network.drop('Ben', 'Chloe', ['EpochStarted']);
@@ -865,7 +865,7 @@ describe('SessionLogic, a leader that resumed', () => {
     expect(follows(ben, ana)).toBe(true);
   });
 
-  it('SC-25: a follower that reads its resumed leader`s code: that leader drops its `JoinRequest`, whose group names it in the saved epoch; its `Heartbeat` on the new link ends the follower`s own view of its group and starts the rule, and the follower`s next `JoinRequest` carries its group as it stands then (P-RESUME-03, P-RESUME-04)', async () => {
+  it("SC-25: a follower that reads its resumed leader's code: that leader drops its `JoinRequest`, whose group names it in the saved epoch; its `Heartbeat` on the new link ends the follower's own view of its group and starts the rule, and the follower's next `JoinRequest` carries its group as it stands then (P-RESUME-03, P-RESUME-04)", async () => {
     const { world, ben, back } = await anaResumed();
     const benSent = sentBy(ben);
     const backSent = sentBy(back);
@@ -911,7 +911,7 @@ describe('SessionLogic, a leader that resumed', () => {
     );
   });
 
-  it('SC-25: a follower with a merge under way, its leader`s summary naming a partner, does not apply the rule to that leader`s `EpochStarted` that does not name it, in an epoch above its own (P-RESUME-04)', async () => {
+  it("SC-25: a follower with a merge under way, its leader's summary naming a partner, does not apply the rule to that leader's `EpochStarted` that does not name it, in an epoch above its own (P-RESUME-04)", async () => {
     const { world, ana, ben, saved } = await benInAnasMerge();
     const sent = sentBy(ben);
     arrives(world, ben, ana, epoch(saved + 1), epochStarted([ana], ana));
@@ -920,7 +920,7 @@ describe('SessionLogic, a leader that resumed', () => {
     expect(follows(ben, ana)).toBe(true);
   });
 
-  it('SC-25: a returner whose own view of its group became a part of its leader`s merge, that leader`s summary naming a partner, does not apply the rule (P-RESUME-04)', async () => {
+  it("SC-25: a returner whose own view of its group became a part of its leader's merge, that leader's summary naming a partner, does not apply the rule (P-RESUME-04)", async () => {
     const { world, ana, ben, chloe, dan } = await sessionWith(3);
     await sessionOf(dan, 'Dan');
     // Ben reads Chloe's code while he still follows Ana: his own view, Ana's answer lost.
@@ -942,7 +942,7 @@ describe('SessionLogic, a leader that resumed', () => {
     expect(follows(ben, ana)).toBe(true);
   });
 
-  it('SC-25: a follower whose part is decided for its own leader`s branch ends it at that leader`s `Heartbeat` above the summaries` epoch, sends it a `ResyncRequest` when that `Heartbeat` shows an entry beyond its own, and with no answer elects only once `JOIN_RETRY` has passed (P-KEPTFOLLOWER-01, P-KEPTFOLLOWER-03, P-RESUME-04)', async () => {
+  it("SC-25: a follower whose part is decided for its own leader's branch ends it at that leader's `Heartbeat` above the summaries' epoch, sends it a `ResyncRequest` when that `Heartbeat` shows an entry beyond its own, and with no answer elects only once `JOIN_RETRY` has passed (P-KEPTFOLLOWER-01, P-KEPTFOLLOWER-03, P-RESUME-04)", async () => {
     const { world, ana, ben, saved } = await benInAnasMerge(true);
     world.network.drop('Ana', 'Ben', ['Heartbeat', 'EpochStarted', 'Entry']);
     const sent = sentBy(ben);
@@ -965,7 +965,7 @@ describe('SessionLogic, a leader that resumed', () => {
     ['naming no partner', false],
     ['naming its partner', true],
   ])(
-    'SC-28: a follower whose part is decided for its own leader`s branch, the merge `EpochStarted` lost, sends that leader a `ResyncRequest` at each of its `Heartbeat`s in the higher epoch, %s in `merging`, its log already the leader`s, and follows the `EpochStarted` that answers, with its `EpochAck` (P-KEPTFOLLOWER-01, P-KEPTFOLLOWER-03)',
+    "SC-28: a follower whose part is decided for its own leader's branch, the merge `EpochStarted` lost, sends that leader a `ResyncRequest` at each of its `Heartbeat`s in the higher epoch, %s in `merging`, its log already the leader's, and follows the `EpochStarted` that answers, with its `EpochAck` (P-KEPTFOLLOWER-01, P-KEPTFOLLOWER-03)",
     async (_merging, named) => {
       const { world, ana, ben, chloe, dan, saved } = await benInAnasMerge(true);
       world.network.drop('Ana', 'Ben', ['Heartbeat', 'EpochStarted', 'Entry']);
@@ -992,7 +992,7 @@ describe('SessionLogic, a leader that resumed', () => {
     },
   );
 
-  it('SC-28: a follower that asks its leader for the merge`s `EpochStarted` again sends no `ResyncRequest` at a `Heartbeat` of that leader in its own epoch, its log the leader`s (P-KEPTFOLLOWER-01)', async () => {
+  it("SC-28: a follower that asks its leader for the merge's `EpochStarted` again sends no `ResyncRequest` at a `Heartbeat` of that leader in its own epoch, its log the leader's (P-KEPTFOLLOWER-01)", async () => {
     const { world, ana, ben, saved } = await benInAnasMerge(true);
     world.network.drop('Ana', 'Ben', ['Heartbeat', 'EpochStarted', 'Entry']);
     const sent = sentBy(ben);
@@ -1020,7 +1020,7 @@ describe('SessionLogic, a leader that resumed', () => {
     expect(follows(ben, ben)).toBe(true);
   });
 
-  it('SC-25: a follower whose merge part ended at its leader`s `Heartbeat` in a higher epoch, while it asks for the merge`s `EpochStarted` again, does not elect within `JOIN_RETRY` of that `Heartbeat`; after it, the rule applies (P-RESUME-04, P-KEPTFOLLOWER-03)', async () => {
+  it("SC-25: a follower whose merge part ended at its leader's `Heartbeat` in a higher epoch, while it asks for the merge's `EpochStarted` again, does not elect within `JOIN_RETRY` of that `Heartbeat`; after it, the rule applies (P-RESUME-04, P-KEPTFOLLOWER-03)", async () => {
     const { world, ana, ben, saved } = await benInAnasMerge();
     world.network.drop('Ana', 'Ben', ['Heartbeat', 'EpochStarted', 'Entry']);
     const beat = anaBeat(ana, ben);
@@ -1042,7 +1042,7 @@ describe('SessionLogic, a leader that resumed', () => {
     expect(follows(ben, ana)).toBe(false);
   });
 
-  it('SC-25: a follower whose merge part ended at its leader`s `Heartbeat` in a higher epoch and that then follows that leader`s `EpochStarted` applies the rule again at once, within `JOIN_RETRY` of that `Heartbeat` (P-RESUME-04, P-KEPTFOLLOWER-03)', async () => {
+  it("SC-25: a follower whose merge part ended at its leader's `Heartbeat` in a higher epoch and that then follows that leader's `EpochStarted` applies the rule again at once, within `JOIN_RETRY` of that `Heartbeat` (P-RESUME-04, P-KEPTFOLLOWER-03)", async () => {
     const { world, ana, ben, chloe, saved } = await benInAnasMerge();
     world.network.drop('Ana', 'Ben', ['Heartbeat', 'EpochStarted', 'Entry']);
     const beatIn = (e: number) => arrives(world, ben, ana, epoch(e), anaBeat(ana, ben));
@@ -1054,7 +1054,7 @@ describe('SessionLogic, a leader that resumed', () => {
     expect(follows(ben, ana)).toBe(false);
   });
 
-  it('SC-25: the resumed leader`s `JoinRequest`, its group in an epoch above the follower`s, ends that leadership as its `Heartbeat` does and goes to no one; the resumed leader drops a `JoinRequest` whose group names it in an older epoch (P-RESUME-03, P-RESUME-04)', async () => {
+  it("SC-25: the resumed leader's `JoinRequest`, its group in an epoch above the follower's, ends that leadership as its `Heartbeat` does and goes to no one; the resumed leader drops a `JoinRequest` whose group names it in an older epoch (P-RESUME-03, P-RESUME-04)", async () => {
     const { world, chloe, back } = await anaResumed();
     const chloeSent = sentBy(chloe);
     const backSent = sentBy(back);
@@ -1076,7 +1076,7 @@ describe('SessionLogic, a leader that resumed', () => {
     expect(follows(chloe, back)).toBe(false);
   });
 
-  it('SC-25: a QR handshake participant in an election that the rule started forwards a newcomer`s `JoinRequest` to no one, though a route to that leader exists (P-RESUME-04)', async () => {
+  it("SC-25: a QR handshake participant in an election that the rule started forwards a newcomer's `JoinRequest` to no one, though a route to that leader exists (P-RESUME-04)", async () => {
     const { world, ben, chloe, back } = await anaResumed();
     const eve = deviceIn(world, 'Eve', 5, [listApp], new MemoryStorage());
     await sessionOf(eve, 'Eve');
@@ -1116,7 +1116,7 @@ describe('SessionLogic, a leader that resumed', () => {
   });
 
   it.each(['paused', 'rules'] as const)(
-    'SC-25: a follower keeps its pending proposal at an `ActionRefused` %s of its resumed leader, sent in that leader`s epoch above its own, sends it again to the leader it follows next, which numbers it (P-FILTER-03)',
+    "SC-25: a follower keeps its pending proposal at an `ActionRefused` %s of its resumed leader, sent in that leader's epoch above its own, sends it again to the leader it follows next, which numbers it (P-FILTER-03)",
     async (reason) => {
       const { world, ben, chloe, back } = await anaResumed();
       chloe.logic.proposeAction('late');
@@ -1144,7 +1144,7 @@ describe('SessionLogic, a leader that resumed', () => {
     },
   );
 
-  it('SC-25: a follower applies none of the entries that its resumed leader numbers in its epoch above the follower`s (P-ORDER-08)', async () => {
+  it("SC-25: a follower applies none of the entries that its resumed leader numbers in its epoch above the follower's (P-ORDER-08)", async () => {
     const { world, ben, back } = await anaResumed();
     const before = ben.logic.replica?.session.last;
     back.logic.proposeAction('after the reload');
