@@ -86,7 +86,7 @@ jobs:
       - run: npm run build
 
   e2e:
-    name: End-to-end tests (${{ matrix.engine }})
+    name: End-to-end tests (${{ matrix.engine }}${{ matrix.part }})
     runs-on: ubuntu-24.04
     # One job per engine, in parallel, before the time budget is raised (strategy, End-to-end harness, Time).
     # The image of the lockfile's Playwright holds its browsers and their system libraries, so nothing is installed.
@@ -104,8 +104,16 @@ jobs:
               --project=harness-chromium --project=desktop --project=criteria-chromium
               --project=rules-chromium --project=rules-harness-chromium
               --project=shipped --project=real-link-chromium
+          # Firefox, the slowest engine, in two halves of its tests: Playwright's shards cover
+          # every test by construction, so a new feature file runs in one of them (strategy, Time).
           - engine: firefox
-            projects: --project=harness-firefox --project=criteria-firefox
+            part: ' 1 of 2'
+            report: '-1'
+            projects: --project=harness-firefox --project=criteria-firefox --shard=1/2
+          - engine: firefox
+            part: ' 2 of 2'
+            report: '-2'
+            projects: --project=harness-firefox --project=criteria-firefox --shard=2/2
           - engine: webkit
             projects: --project=harness-webkit --project=criteria-webkit
     steps:
@@ -124,7 +132,7 @@ jobs:
       - uses: actions/upload-artifact@v7.0.2
         if: ${{ !cancelled() }}
         with:
-          name: playwright-report-${{ matrix.engine }}
+          name: playwright-report-${{ matrix.engine }}${{ matrix.report }}
           path: playwright-report/
           retention-days: 30
 

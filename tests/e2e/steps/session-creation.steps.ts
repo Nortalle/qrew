@@ -11,6 +11,8 @@ When(
   '{word} creates a session with an app that accepts from {int} to {int} participants',
   async ({ page, harness }, name: string, min: number, max: number) => {
     await harness.useApp(name, { minParticipants: min, maxParticipants: max });
+    // The home screen opened anew is checked as a new page before the session is created.
+    await checkChangedFrames(page, harness);
     const device = harness.device(name);
     await device
       .getByRole('radio', { name: new RegExp(`Test app.*${min} to ${max} participants`) })

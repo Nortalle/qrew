@@ -1085,7 +1085,11 @@ which this slice completes. R-07 keeps its manual item, M-10.
 
 **CI jobs added:** the End-to-end job split into one job per engine, in
 step 5a, its local time at 17 min, before the budget is raised (strategy,
-End-to-end harness, Time).
+End-to-end harness, Time); at the end of the slice, Firefox's job in two
+halves of its tests (Playwright's shards). These jobs, their container and
+the shards have not yet run in CI: CI runs on `main` and on pull requests,
+and the first run of the slice's merge into `main` confirms the split and
+gives the CI times.
 
 **ADR items met:** ADR-0010 (K4 and K5 end to end with a fake transport),
 ADR-0012 and ADR-0013 for the new components, ADR-0027 (each end-to-end row

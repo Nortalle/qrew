@@ -544,6 +544,14 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- End-to-end harness and CI after the end-of-slice test strategy review:
+  SC-26's step adds 15 s per device that leaves and joins again; SC-37 runs
+  in the `desktop` project, and the traceability check compares that
+  project with the desktop mockup states; a frame that opens anew is
+  checked as a new page and every text node of a status region counts;
+  Firefox's end-to-end job runs in two shards; the strategy records the
+  end-of-slice times.
+
 - Screen texts and mockups after the end-of-slice mockups review: French
   strings no longer use a masculine generic for one person ("la personne
   invitée", "un autre appareil de la session") nor an agreeing adjective;

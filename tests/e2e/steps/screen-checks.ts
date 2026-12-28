@@ -26,14 +26,20 @@ function look(frame: Frame): Promise<Seen> {
       // change: a live region announces it again.
       status: Array.from(document.querySelectorAll('[role="status"]'), (s) => {
         const nodes = (window.qrewTextNodes ??= { ids: new WeakMap(), next: 1 });
-        const text = s.querySelector('span')?.firstChild;
-        if (text === null || text === undefined) return s.textContent;
-        let id = nodes.ids.get(text);
-        if (id === undefined) {
-          id = nodes.next++;
-          nodes.ids.set(text, id);
-        }
-        return `${s.textContent}#${id}`;
+        const texts: Node[] = [];
+        const walker = document.createTreeWalker(s, NodeFilter.SHOW_TEXT);
+        for (let text = walker.nextNode(); text !== null; text = walker.nextNode())
+          texts.push(text);
+        if (texts.length === 0) return s.textContent;
+        const ids = texts.map((text) => {
+          let id = nodes.ids.get(text);
+          if (id === undefined) {
+            id = nodes.next++;
+            nodes.ids.set(text, id);
+          }
+          return id;
+        });
+        return `${s.textContent}#${ids.join(',')}`;
       }).join('\n'),
       focus: active === null ? '' : `${active.tagName}#${active.id}:${active.textContent ?? ''}`,
     };
@@ -94,6 +100,9 @@ export async function checkChangedFrames(
 ): Promise<void> {
   const before = seen.get(page) ?? new Map<string, Seen>();
   seen.set(page, before);
+  // A frame that opened anew is a new page, whatever mockup state it shows (ADR-0029, K5).
+  for (const name of harness.reopened) before.delete(name);
+  harness.reopened.clear();
   for (const name of harness.names) {
     const frame = page.frame({ name });
     if (frame === null) continue;

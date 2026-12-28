@@ -50,8 +50,15 @@ export class Harness {
     return device;
   }
 
-  /** Gives the device's registry the test app with these limits (ADR-0029); the device must be on the home screen. */
+  /** The devices whose frame opened anew since the last screen checks: their next check is that of a new page. */
+  readonly reopened = new Set<string>();
+
+  /**
+   * Gives the device's registry the test app with these limits (ADR-0029); the
+   * device must be on the home screen. Its frame opens anew (`reopened`).
+   */
   async useApp(name: string, setup: DeviceSetup): Promise<void> {
+    this.reopened.add(name);
     await this.page.evaluate(([device, limits]) => window.qrewHarness.setApp(device, limits), [
       name,
       setup,

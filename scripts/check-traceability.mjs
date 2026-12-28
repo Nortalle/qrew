@@ -260,6 +260,28 @@ for (const id of DESKTOP) {
   if (!selected.has(id))
     problems.push(`tests/e2e/selection.ts: ${id} is a desktop scenario, but not selected`);
 }
+// The desktop project runs exactly the scenarios that the desktop mockup states name as checking them.
+const desktopNamed = new Set();
+let desktopRows = 0;
+for (const line of readFileSync(MATRICES[0], 'utf8').split('\n')) {
+  const cells = line.split('|').map((cell) => cell.trim());
+  if (!/^`sc-[\w-]+-desktop`$/u.test(cells[1] ?? '')) continue;
+  desktopRows += 1;
+  if (!(cells[3] ?? '').includes('`desktop`'))
+    problems.push(`${MATRICES[0]}: ${cells[1]} does not name the \`desktop\` project`);
+  for (const [id] of (cells[2] ?? '').matchAll(/\bSC-\d{2}\b/gu)) {
+    desktopNamed.add(id);
+    if (!DESKTOP.includes(id))
+      problems.push(`tests/e2e/selection.ts: ${cells[1]} names ${id}, which DESKTOP does not run`);
+  }
+}
+if (desktopRows === 0) problems.push(`${MATRICES[0]}: no desktop mockup state found`);
+for (const id of DESKTOP) {
+  if (!desktopNamed.has(id))
+    problems.push(
+      `tests/e2e/selection.ts: DESKTOP runs ${id}, which no desktop mockup state names`,
+    );
+}
 
 console.log(
   `Matrix rows: ${ids.size}; written: ${all.filter(({ status }) => status === 'written').length}; IDs cited by test titles: ${citedIds.size}`,

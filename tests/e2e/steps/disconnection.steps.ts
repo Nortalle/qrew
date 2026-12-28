@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 import { HEARTBEAT_INTERVAL, SILENCE_TIMEOUT } from '@qrew/core';
 import { appArea, listedActions, proposeAtOnce } from './actions.ts';
-import { Given, type Harness, Then, When } from './fixtures.ts';
+import { Given, type Harness, Then, test, When } from './fixtures.ts';
 import { checkChangedFrames, forgetFrame } from './screen-checks.ts';
 import {
   aimAtAnswer,
@@ -220,6 +220,8 @@ Given(
   async ({ page, harness }, limit: number) => {
     // The Background's session ends: its participants leave, then join again one of this maximum.
     const members = [...harness.names];
+    // Each device that leaves and joins again adds its time, as in "the session has {int} participants".
+    test.info().setTimeout(test.info().timeout + members.length * 15_000);
     for (const name of members) {
       const device = harness.device(name);
       await device.getByRole('button', { name: CONTROLS.session }).click();

@@ -34,4 +34,4 @@ export const WRITTEN = [
 ];
 
 // Of those, the scenarios that reach a desktop mockup state (strategy, End-to-end harness).
-export const DESKTOP = ['SC-01', 'SC-06', 'SC-07', 'SC-17', 'SC-34', 'SC-36'];
+export const DESKTOP = ['SC-01', 'SC-06', 'SC-07', 'SC-17', 'SC-34', 'SC-36', 'SC-37'];
