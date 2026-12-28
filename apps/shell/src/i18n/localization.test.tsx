@@ -211,9 +211,9 @@ describe('Localization', () => {
     [
       'fr',
       8,
-      'Le nouveau venu n’a pas pu rejoindre\u202f: la session est complète, 8 participants sur 8.',
-      'Le nouveau venu n’a pas pu rejoindre\u202f: la session est complète, 1 participant sur 1.',
-      'Le nouveau venu n’a pas pu rejoindre\u202f: la liaison s’est fermée.',
+      'La personne invitée n’a pas pu rejoindre\u202f: la session est complète, 8 participants sur 8.',
+      'La personne invitée n’a pas pu rejoindre\u202f: la session est complète, 1 participant sur 1.',
+      'La personne invitée n’a pas pu rejoindre\u202f: la liaison s’est fermée.',
     ],
   ] as const)(
     'SC-12: gives the session screen the statuses of a newcomer who could not join, in %s, with plural forms and the warning icon',
@@ -315,7 +315,7 @@ describe('Localization', () => {
       'L’accès au réseau local est nécessaire | Réseau local nécessaire | L’accès au réseau local a été refusé. | Qrew a besoin d’accéder au réseau local pour relier les appareils. | Autorisez l’accès au réseau local pour ce site dans les réglages du navigateur, puis réessayez. | Réessayer',
       'La liaison s’est fermée | Liaison fermée | La liaison s’est fermée avant que vous ayez rejoint la session. | L’autre personne a peut-être annulé ou fermé Qrew, ou le réseau a été coupé. | Demandez à l’autre personne de montrer à nouveau le code, puis réessayez. | Réessayer',
       'Personne ne peut rejoindre par cet appareil | Invitation impossible | Cet appareil n’a pas de caméra utilisable. | Personne ne peut rejoindre par un appareil sans caméra utilisable. | Recréez la session depuis un appareil avec une caméra utilisable. | Retour à l’écran d’accueil',
-      'Personne ne peut rejoindre par cet appareil | Invitation impossible | Cet appareil n’a pas de caméra utilisable. | Personne ne peut rejoindre par un appareil sans caméra utilisable. | Laissez le nouveau venu rejoindre par un autre participant. | Retour à la session',
+      'Personne ne peut rejoindre par cet appareil | Invitation impossible | Cet appareil n’a pas de caméra utilisable. | Personne ne peut rejoindre par un appareil sans caméra utilisable. | Laissez la personne invitée rejoindre par un autre appareil de la session. | Retour à la session',
       'Ces appareils ne peuvent pas se joindre | Liaison impossible | La liaison ne s’est pas ouverte, même en échangeant les rôles. | Ce réseau Wi-Fi ne laisse peut-être pas les appareils se joindre. | Rejoignez un autre réseau Wi-Fi sur les deux appareils, puis recommencez. | Recommencer',
     ]);
   });
@@ -346,12 +346,12 @@ describe('Localization', () => {
     [
       'fr',
       8,
-      'La session est devenue complète | Session complète | Quand les groupes ont été de nouveau reliés, la session était complète\u202f: 8 participants sur 8. | Vous faisiez partie des derniers arrivés pendant la coupure du réseau. Ce que vous avez fait dans la session a été écarté. | Créez une nouvelle session ou rejoignez-en une autre. | Retour à l’écran d’accueil',
+      'La session est devenue complète | Session complète | Quand les groupes ont été de nouveau reliés, la session était complète\u202f: 8 participants sur 8. | Vous avez rejoint la session parmi les dernières personnes pendant la coupure du réseau. Ce que vous avez fait dans la session a été écarté. | Créez une nouvelle session ou rejoignez-en une autre. | Retour à l’écran d’accueil',
     ],
     [
       'fr',
       1,
-      'La session est devenue complète | Session complète | Quand les groupes ont été de nouveau reliés, la session était complète\u202f: 1 participant sur 1. | Vous faisiez partie des derniers arrivés pendant la coupure du réseau. Ce que vous avez fait dans la session a été écarté. | Créez une nouvelle session ou rejoignez-en une autre. | Retour à l’écran d’accueil',
+      'La session est devenue complète | Session complète | Quand les groupes ont été de nouveau reliés, la session était complète\u202f: 1 participant sur 1. | Vous avez rejoint la session parmi les dernières personnes pendant la coupure du réseau. Ce que vous avez fait dans la session a été écarté. | Créez une nouvelle session ou rejoignez-en une autre. | Retour à l’écran d’accueil',
     ],
   ] as const)(
     "SC-28, SC-34: gives the `fullAfterMerge` failure, in %s, for an app of maximum %s, its h1, page title, status with the plural of the app's maximum, explanation, next action and primary action",

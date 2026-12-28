@@ -81,7 +81,7 @@
   "answer_alt": "Code QR avec votre réponse",
   "answer_waiting": "En attente de la lecture par sa caméra.",
   "answer_waiting_code_read": "Code lu. En attente de la lecture par sa caméra.",
-  "answer_not_linked": "Pas encore reliés. Si l’autre appareil indique que la liaison ne s’est pas ouverte, touchez tous les deux Échanger les rôles.",
+  "answer_not_linked": "Pas encore reliés. Si l’autre appareil indique que la liaison ne s’est pas ouverte, touchez Échanger les rôles sur les deux appareils.",
   "scan_answer_title": "Lire la réponse",
   "scan_offer_heading": "Lire le code",
   "scan_their_code": "Lire son code",
@@ -126,23 +126,23 @@
   "versions_newcomer_next_own": "Pour le mettre à jour, fermez Qrew dans tous les onglets de cet appareil, rouvrez-le, puis réessayez.",
   "versions_newcomer_next_other": "Pour le mettre à jour, fermez Qrew dans tous les onglets de l’autre appareil, rouvrez-le, puis réessayez.",
   "versions_refusal_alt": "Code QR qui indique à l’autre appareil que les versions sont incompatibles",
-  "versions_participant_heading": "Le nouveau venu ne peut pas rejoindre",
+  "versions_participant_heading": "La personne invitée ne peut pas rejoindre",
   "versions_participant_own": "Vos versions de Qrew sont incompatibles : mettez à jour Qrew sur cet appareil.",
-  "versions_participant_other": "Vos versions de Qrew sont incompatibles : mettez à jour Qrew sur l’appareil du nouveau venu.",
+  "versions_participant_other": "Vos versions de Qrew sont incompatibles : mettez à jour Qrew sur l’appareil de la personne invitée.",
   "versions_participant_next_own": "Pour le mettre à jour, fermez Qrew dans tous les onglets de cet appareil, rouvrez-le, puis réessayez.",
-  "versions_participant_next_other": "Pour le mettre à jour, fermez Qrew dans tous les onglets de l’appareil du nouveau venu, rouvrez-le, puis réessayez.",
+  "versions_participant_next_other": "Pour le mettre à jour, fermez Qrew dans tous les onglets de l’appareil de la personne invitée, rouvrez-le, puis réessayez.",
   "back_to_session": "Retour à la session",
   "message_newcomer_refused_full": [
     {
       "declarations": ["input max", "local maxPlural = max: plural"],
       "selectors": ["maxPlural"],
       "match": {
-        "maxPlural=one": "Le nouveau venu n’a pas pu rejoindre : la session est complète, {max} participant sur {max}.",
-        "maxPlural=other": "Le nouveau venu n’a pas pu rejoindre : la session est complète, {max} participants sur {max}."
+        "maxPlural=one": "La personne invitée n’a pas pu rejoindre : la session est complète, {max} participant sur {max}.",
+        "maxPlural=other": "La personne invitée n’a pas pu rejoindre : la session est complète, {max} participants sur {max}."
       }
     }
   ],
-  "message_newcomer_link_closed": "Le nouveau venu n’a pas pu rejoindre : la liaison s’est fermée.",
+  "message_newcomer_link_closed": "La personne invitée n’a pas pu rejoindre : la liaison s’est fermée.",
   "message_actions_discarded": "Les groupes sont de nouveau reliés. Vos actions pendant la coupure du réseau ont été écartées.",
   "message_actions_lost": "Vos dernières actions ont été perdues lors d’un problème de connexion. Refaites-les si besoin.",
   "message_participant_back": "{name} est de retour",
@@ -151,7 +151,7 @@
   "message_not_linked_again": "Impossible de vous relier de nouveau. Lisez un code pour réessayer.",
   "disconnected_title": "Connexion perdue",
   "disconnected_status": "Connexion perdue avec les autres",
-  "disconnected_explanation": "Toutes les places sont gardées. Pour vous relier de nouveau, lisez le code d’un autre appareil ou montrez le vôtre avec Inviter quelqu’un.",
+  "disconnected_explanation": "Toutes les places sont gardées. Pour vous relier de nouveau, lisez le code d’un autre appareil ou montrez le vôtre : Session, puis Inviter quelqu’un.",
   "dismiss_message": "Fermer le message",
   "read_a_code": "Lire un code",
   "failure_what_to_do": "Que faire",
@@ -195,7 +195,7 @@
       }
     }
   ],
-  "failure_full_after_merge_why": "Vous faisiez partie des derniers arrivés pendant la coupure du réseau. Ce que vous avez fait dans la session a été écarté.",
+  "failure_full_after_merge_why": "Vous avez rejoint la session parmi les dernières personnes pendant la coupure du réseau. Ce que vous avez fait dans la session a été écarté.",
   "failure_full_after_merge_next": "Créez une nouvelle session ou rejoignez-en une autre.",
   "failure_other_session_heading": "Ce code vient d’une autre session",
   "failure_other_session_title": "Autre session",
@@ -207,7 +207,7 @@
   "failure_cannot_invite_status": "Cet appareil n’a pas de caméra utilisable.",
   "failure_cannot_invite_why": "Personne ne peut rejoindre par un appareil sans caméra utilisable.",
   "failure_cannot_invite_next_alone": "Recréez la session depuis un appareil avec une caméra utilisable.",
-  "failure_cannot_invite_next_others": "Laissez le nouveau venu rejoindre par un autre participant.",
+  "failure_cannot_invite_next_others": "Laissez la personne invitée rejoindre par un autre appareil de la session.",
   "network_failure_heading": "Ces appareils ne peuvent pas se joindre",
   "network_failure_title": "Liaison impossible",
   "network_failure_status": "La liaison ne s’est pas ouverte, même en échangeant les rôles.",

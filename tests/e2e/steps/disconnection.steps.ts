@@ -98,7 +98,7 @@ Then(
     await expect(statusesOf(harness, name).first()).toHaveText('Disconnected from the others');
     await expect(
       device.getByText(
-        "Everyone keeps their place. To link again, read another participant's code, or show yours with Invite someone.",
+        'Everyone keeps their place. To link again, read another participant’s code, or show yours: Session, then Invite someone.',
       ),
     ).toBeVisible();
     // A device cannot tell which side lost the network: its own entry has no status.

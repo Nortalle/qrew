@@ -544,6 +544,17 @@ network`) once `LINK_OPEN_TIMEOUT` passes, or with an earlier ICE
 
 ### Changed
 
+- Screen texts and mockups after the end-of-slice mockups review: French
+  strings no longer use a masculine generic for one person ("la personne
+  invitée", "un autre appareil de la session") nor an agreeing adjective;
+  the disconnected screen says where "Invite someone" is (Session, then
+  Invite someone), with the typographic apostrophe; `sc-28-actions-discarded`
+  shows the warning icon and no "all connected" summary; `sc-07-linking`,
+  `sc-14-handshake-failure` and `sc-23-disconnected` name the outcomes and
+  texts that the README and the code give; the README states the French
+  rules as applied, narrow no-break spaces included, and traces
+  `otherSession` to SC-24.
+
 - Session logic: an undecided merge says whose it is, a leader's awaiting
   its partner, a returning member's, or a follower's part of its leader's
   merge, as the merge phase diagram draws them; no behaviour changes (step

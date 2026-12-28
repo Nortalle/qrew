@@ -114,3 +114,19 @@ m2 pass.
 - The severity of F1 follows the README's rule as written in this slice; if
   the maintainer exempts the glossary's nouns, only "derniers arrivés"
   remains, and F1 becomes minor.
+
+## Producer's corrections
+
+| ID         | Done                                                                                                                                                                                  |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| F1         | Epicene French ("la personne invitée", "un autre appareil de la session", "parmi les dernières personnes"); the README rule says that "participant", the glossary's role noun, stays. |
+| F2, F3, F9 | `sc-28-actions-discarded`, `sc-07-linking` and `sc-23-disconnected` redrawn as the README and the code; the glossary's "disconnected participant" in place of "returner".             |
+| F4         | `sc-14-handshake-failure` traces SC-14, SC-16, SC-24, SC-28; `otherSession` traced to SC-24 in the coverage table.                                                                    |
+| F5 to F7   | U+202F in the five French cells, "Dan joined", the typographic apostrophe.                                                                                                            |
+| F8         | The rule narrowed to a participant's disconnection (option taken under the maintainer's standing instruction).                                                                        |
+| F10        | The explanation says where Invite someone is; the message's place accepted and said in the README.                                                                                    |
+| F11        | Accepted, with the reason in the README.                                                                                                                                              |
+| F12        | Open: a separate implementation change (live regions).                                                                                                                                |
+| F13        | The guillemets already had U+202F; "touchez Échanger les rôles sur les deux appareils".                                                                                               |
+
+Review of these corrections: `platform-06-mockups-error-cases-corrections.md`.
