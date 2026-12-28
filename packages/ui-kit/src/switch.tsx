@@ -21,7 +21,7 @@ export function Switch({ label, stateText, ...props }: SwitchProps) {
           {stateText}
         </span>
         <span className="flex h-7.5 w-13 shrink-0 items-center rounded-full border-2 border-line bg-white px-0.5 group-selected:border-ink group-selected:bg-ink forced-colors:group-selected:bg-[Highlight]">
-          <span className="size-5.5 rounded-full bg-line transition-transform group-selected:translate-x-5.5 group-selected:bg-white motion-reduce:transition-none forced-colors:bg-[ButtonText]" />
+          <span className="size-5.5 rounded-full bg-line transition-transform group-selected:translate-x-5.5 group-selected:bg-white rtl:group-selected:-translate-x-5.5 motion-reduce:transition-none forced-colors:bg-[ButtonText]" />
         </span>
       </span>
     </AriaSwitch>

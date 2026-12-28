@@ -1324,7 +1324,8 @@ that comes back), with R-05 and R-06; if the timing values must change, the
 message protocol changes first through `architecture-and-adr`, then the code,
 before the release.
 
-**Status:** steps 5a to 5f done; step 5g, from the end-of-slice code review, planned.
+**Status:** steps 5a to 5g done; the end-of-slice reviews' remaining
+corrections (mockups, test strategy, implementation F9 to F11) in progress.
 
 ## After the slices: recorded descriptions
 

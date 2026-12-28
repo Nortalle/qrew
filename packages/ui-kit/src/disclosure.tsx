@@ -21,7 +21,7 @@ export function Disclosure({ title, summary, children }: DisclosureProps) {
       <Heading level={2} className="m-0 text-base font-normal">
         <AriaButton
           slot="trigger"
-          className={`flex min-h-11 w-full cursor-default items-center gap-2 rounded-md px-3 text-left text-ink ${focusRing}`}
+          className={`flex min-h-11 w-full cursor-default items-center gap-2 rounded-md px-3 text-start text-ink ${focusRing}`}
         >
           <svg
             aria-hidden="true"

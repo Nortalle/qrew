@@ -121,7 +121,7 @@ export function StatusMessage({
         <Button
           aria-label={dismissLabel}
           onPress={onDismiss}
-          className={`absolute top-0 right-0 inline-flex size-11 cursor-default items-center justify-center rounded-md text-ink pressed:bg-line ${focusRing}`}
+          className={`absolute top-0 end-0 inline-flex size-11 cursor-default items-center justify-center rounded-md text-ink pressed:bg-line ${focusRing}`}
         >
           <svg aria-hidden="true" viewBox="0 0 20 20" className="size-5">
             <path

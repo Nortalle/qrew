@@ -136,9 +136,16 @@ module.exports = {
   ],
   options: {
     doNotFollow: { path: 'node_modules' },
-    // Built and generated files of the workspaces, not those of node_modules.
+    // Built and generated files of the workspaces, not those of node_modules,
+    // and the samples of scripts/check-dependency-rules.mjs, which passes its
+    // own exclude so that it still checks them.
     exclude: {
-      path: ['^(apps|packages|tests/e2e)/[^/]+/dist/', '/src/paraglide/', '\\.features-gen/'],
+      path: [
+        '^(apps|packages|tests/e2e)/[^/]+/dist/',
+        '/src/paraglide/',
+        '\\.features-gen/',
+        '__dependency-sample-',
+      ],
     },
     tsPreCompilationDeps: true,
     tsConfig: { fileName: 'tsconfig.json' },

@@ -1430,6 +1430,16 @@ epoch}`, again after `SILENCE_TIMEOUT` until a merge starts; the leader
 
 ### Fixed
 
+- The status message's Dismiss button, the disclosure's label, the test
+  app's list of actions and the switch's thumb follow the writing direction
+  (`end-0`, `text-start`, `ps-6`, an `rtl:` translation), so a right-to-left
+  locale would not put the button over the text nor the thumb outside its
+  track (end-of-slice review F10).
+- The dependency rules check no longer breaks other checks run beside it:
+  each run names its samples with a random tag, and the tree-wide
+  `depcruise`, oxlint and type check leave the samples out, a sample left
+  by a killed run included (end-of-slice review F11).
+
 - A device that missed another's `Back` (a split, a closed link, or no
   link yet) no longer holds it away for good: a `Heartbeat` now says `away`
   while its page is hidden, and one from a visible page marks its sender

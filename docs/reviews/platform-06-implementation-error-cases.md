@@ -116,3 +116,13 @@ were each reproduced on the unmodified code of the head commit.
   message told again is announced again, and `sc-23-disconnected` shown in
   place keeps the focus; the steps of SC-37 check the focus on a control of
   the app's view. A screen reader was not used (M-11 stays manual).
+
+## Producer's corrections
+
+| ID       | Done                                                                                                                                                                                                    |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| F1 to F6 | Step 5g, rows F1 to F6 of `docs/platform/05-testing/slices.md`, each with its review in `docs/reviews/platform-06-5g-*.md`.                                                                             |
+| F7, F8   | Step 5g, rows F7 and F8 (`docs/reviews/platform-06-5g-f7-f8-tests.md`).                                                                                                                                 |
+| F9       | Closed with no change, checked 2026-12-28: the refactoring of slice 5 brought `class-design-session.puml` in line with the code for every item named (`docs/reviews/platform-06-end-review-f9-f11.md`). |
+| F10      | Logical properties for the Dismiss button and the other physical ones found (`docs/reviews/platform-06-end-review-f9-f11.md`).                                                                          |
+| F11      | The samples have per-run names and the tree-wide checks leave them out (`docs/reviews/platform-06-end-review-f9-f11.md`).                                                                               |
