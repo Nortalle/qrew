@@ -386,21 +386,23 @@ describe('Localization', () => {
 });
 
 describe('SessionScreen, its status regions', () => {
-  it('I-14, SC-23: the status region of sc-17-session-running is the same node once sc-23-disconnected shows, and back; the region for the messages below it exists, empty, before its first message', () => {
+  it('I-14, SC-23: the status region of sc-17-session-running is the same node once sc-23-disconnected shows, and back; the regions for the messages that stay and below exist, empty, before their first message', () => {
     const into = container();
     shown(stateOf(false, [message(1, 'participantJoined')]), into);
-    const [above, below] = regions(into);
+    const all = regions(into);
+    expect(all).toHaveLength(4);
+    const [above, , , below] = all;
     expect(above?.textContent).toBe('Chloe joined');
     expect(below?.textContent).toBe('');
     shown(stateOf(true, []), into);
-    expect(regions(into)).toEqual([above, below]);
+    expect(regions(into)).toEqual(all);
     expect(above?.textContent).toBe('Disconnected from the others');
     expect(below?.textContent).toBe('');
     shown(stateOf(true, [message(2, 'pausedUntilConnected')]), into);
-    expect(regions(into)).toEqual([above, below]);
+    expect(regions(into)).toEqual(all);
     expect(below?.textContent).toBe('Paused until the connection is back');
     shown(stateOf(false, [message(3, 'connectedAgain')]), into);
-    expect(regions(into)).toEqual([above, below]);
+    expect(regions(into)).toEqual(all);
     expect(above?.textContent).toBe('Connected to the others again');
     expect(below?.textContent).toBe('');
   });
@@ -408,11 +410,11 @@ describe('SessionScreen, its status regions', () => {
   it('I-14, SC-23: a message repeated with a new identifier, "Paused until the connection is back" tried twice, puts a new text in its region, the same node, so that it is announced again', () => {
     const into = container();
     shown(stateOf(true, [message(2, 'pausedUntilConnected')]), into);
-    const [, below] = regions(into);
+    const [, , , below] = regions(into);
     const first = textIn(below);
     expect(first?.textContent).toBe('Paused until the connection is back');
     shown(stateOf(true, [message(3, 'pausedUntilConnected')]), into);
-    expect(regions(into)[1]).toBe(below);
+    expect(regions(into)[3]).toBe(below);
     expect(textIn(below)?.textContent).toBe('Paused until the connection is back');
     expect(textIn(below)).not.toBe(first);
     // The same message again, with its identifier, is no new text.
@@ -453,18 +455,107 @@ describe('SessionScreen, a message that stays until dismissed', () => {
         ...api,
         dismissMessage,
       });
-      const [above, below] = regions(into);
-      expect(above?.textContent).toBe(expected);
-      expect(above?.querySelector('path')?.getAttribute('d')).toMatch(/^M10 2\.5/u);
+      // Its kind's region, after an empty status region: the discarded actions, then the lost ones.
+      const [first, discarded, lost, below] = regions(into);
+      const region = code === 'actionsLost' ? lost : discarded;
+      expect(first?.textContent).toBe('');
+      expect(region?.textContent).toBe(expected);
+      expect(region?.querySelector('path')?.getAttribute('d')).toMatch(/^M10 2\.5/u);
       expect(below?.textContent).not.toBe('');
       const button = into.querySelector(`main button[aria-label="${name}"]`);
       expect(button).not.toBeNull();
-      expect(above?.contains(button)).toBe(false);
+      expect(region?.contains(button)).toBe(false);
       await userEvent.click(button ?? fail('expected a button'));
       expect(dismissMessage).toHaveBeenCalledWith(1);
       expect(document.activeElement?.tagName).toBe('H1');
     },
   );
+});
+
+describe('SessionScreen, the regions of the messages that stay', () => {
+  it('I-14, SC-28: dismissing a message that stays moves no text into another region: the message below keeps its text node, the status region empties, so nothing is announced again', () => {
+    const into = container();
+    const kept = { ...message(1, 'actionsDiscarded'), dismissible: true };
+    shown(stateOf(false, [kept, message(2, 'participantJoined')]), into);
+    const [above, , , below] = regions(into);
+    const joined = textIn(below);
+    expect(joined?.textContent).toBe('Chloe joined');
+    shown(stateOf(false, [message(2, 'participantJoined')]), into);
+    expect(regions(into)[3]).toBe(below);
+    expect(textIn(below)).toBe(joined);
+    expect(above?.textContent).toBe('');
+  });
+
+  it('I-14, SC-28, DR-03: a second message that stays is told in a region already in the page, empty until then, and dismissing the first leaves it in that region', () => {
+    const into = container();
+    const discarded = { ...message(1, 'actionsDiscarded'), dismissible: true };
+    const lost = { ...message(2, 'actionsLost'), dismissible: true };
+    shown(stateOf(false, [discarded]), into);
+    const [above, first, second] = regions(into);
+    expect(first?.textContent).toBe(
+      'The groups are linked again. Your actions during the network split were discarded.',
+    );
+    expect(second?.textContent).toBe('');
+    shown(stateOf(false, [discarded, lost]), into);
+    expect(regions(into)[2]).toBe(second);
+    const told = textIn(second);
+    expect(told?.textContent).toBe(
+      'Your last actions were lost in a connection problem. Do them again if needed.',
+    );
+    shown(stateOf(false, [lost]), into);
+    expect(textIn(second)).toBe(told);
+    expect(above?.textContent).toBe('');
+    expect(first?.textContent).toBe('');
+    expect(into.querySelectorAll('main button[aria-label="Dismiss message"]')).toHaveLength(1);
+  });
+});
+
+/** Messages that stay until dismissed, of each kind, and the Dismiss buttons shown. */
+const keptDiscarded = (id: number) => ({ ...message(id, 'actionsDiscarded'), dismissible: true });
+const keptLost = (id: number) => ({ ...message(id, 'actionsLost'), dismissible: true });
+const dismissButtons = (into: HTMLElement) =>
+  into.querySelectorAll('main button[aria-label="Dismiss message"]');
+
+describe('SessionScreen, each kind of message that stays in its own region', () => {
+  it.each([
+    ['connected, the discarded actions first', false, false],
+    ['disconnected, the discarded actions first', true, false],
+    ['disconnected, the lost actions first', true, true],
+  ] as const)(
+    'SC-28, DR-03: %s, both kinds told in turn, each told again while the other stays, shows both, each with its Dismiss button',
+    (_, disconnected, lostFirst) => {
+      const into = container();
+      const steps = lostFirst
+        ? [[keptLost(1)], [keptLost(1), keptDiscarded(2)], [keptDiscarded(2), keptLost(3)]]
+        : [
+            [keptDiscarded(1)],
+            [keptDiscarded(1), keptLost(2)],
+            [keptLost(2), keptDiscarded(3)],
+            [keptDiscarded(3), keptLost(4)],
+          ];
+      for (const messages of steps) shown(stateOf(disconnected, messages), into);
+      const [, first, second] = regions(into);
+      expect(first?.textContent).toBe(
+        'The groups are linked again. Your actions during the network split were discarded.',
+      );
+      expect(second?.textContent).toBe(
+        'Your last actions were lost in a connection problem. Do them again if needed.',
+      );
+      expect(dismissButtons(into)).toHaveLength(2);
+    },
+  );
+
+  it('WCAG 2.4.3, SC-28: the focus stays on a Dismiss button when the other kind is told again and when the device is disconnected', () => {
+    const into = container();
+    shown(stateOf(false, [keptDiscarded(1), keptLost(2)]), into);
+    const button = regions(into)[2]?.parentElement?.querySelector('button');
+    if (!(button instanceof HTMLElement)) throw new Error('expected a Dismiss button');
+    button.focus();
+    shown(stateOf(false, [keptLost(2), keptDiscarded(3)]), into);
+    expect(document.activeElement).toBe(button);
+    shown(stateOf(true, [keptLost(2), keptDiscarded(3)]), into);
+    expect(document.activeElement).toBe(button);
+  });
 });
 
 describe('SessionScreen, its Session menu', () => {

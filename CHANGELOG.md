@@ -1441,6 +1441,14 @@ epoch}`, again after `SILENCE_TIMEOUT` until a merge starts; the leader
 
 ### Fixed
 
+- The session screen's status messages are told in four regions that stay
+  in the page: the status, one for each kind of message that stays until
+  dismissed, and one below. Dismissing a message that stays no longer
+  announces an older message again, nor moves the focus off the other
+  Dismiss button, and a second message that stays is announced reliably. A
+  message that stays, told again, replaces the earlier one of its kind
+  (end-of-slice mockups review F12).
+
 - The status message's Dismiss button, the disclosure's label, the test
   app's list of actions and the switch's thumb follow the writing direction
   (`end-0`, `text-start`, `ps-6`, an `rtl:` translation), so a right-to-left

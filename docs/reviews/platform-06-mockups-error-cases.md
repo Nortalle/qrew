@@ -126,7 +126,7 @@ m2 pass.
 | F8         | The rule narrowed to a participant's disconnection (option taken under the maintainer's standing instruction).                                                                        |
 | F10        | The explanation says where Invite someone is; the message's place accepted and said in the README.                                                                                    |
 | F11        | Accepted, with the reason in the README.                                                                                                                                              |
-| F12        | Open: a separate implementation change (live regions).                                                                                                                                |
+| F12        | Four regions always in the page, one per kind of message that stays (`docs/reviews/platform-06-status-regions-f12.md`).                                                               |
 | F13        | The guillemets already had U+202F; "touchez Échanger les rôles sur les deux appareils".                                                                                               |
 
 Review of these corrections: `platform-06-mockups-error-cases-corrections.md`.

@@ -38,7 +38,15 @@ mockups.
   announced without moving the focus (I-14). Their box grows with the text.
   A new message replaces the last one, except a message that stays until
   dismissed (`sc-28-actions-discarded`, and the lost actions after a
-  resync, drawn the same way): a new message then shows below it.
+  resync, drawn the same way): a new message then shows below it. At most
+  one message of each kind stays: told again, it replaces the earlier one
+  and is announced again. Each kind of message that stays has a region of
+  its own, below the status region and above the newer messages; another
+  message keeps the region that first told it, except that a
+  disconnection moves a message from the status region below. The regions
+  are in the page, empty, before their first message, so that a new
+  message is announced, and a dismissal announces nothing and keeps the
+  focus on the other Dismiss buttons.
   Such a message has an X button named "Dismiss message", 44 px, drawn at
   the right of its box but placed after the `p` in the page, so that it is
   not read as part of the message; dismissing moves the focus to the `h1`.

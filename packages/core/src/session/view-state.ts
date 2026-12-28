@@ -66,6 +66,22 @@ export interface StatusMessage {
   readonly dismissible: boolean;
 }
 
+/**
+ * The messages shown once `message` is told: it replaces the last one, except
+ * those that stay until dismissed; one that stays replaces an earlier one of
+ * its code, so that the screen shows at most one of each (mockups, Status
+ * messages).
+ */
+export function withMessage(
+  messages: readonly StatusMessage[],
+  message: StatusMessage,
+): readonly StatusMessage[] {
+  const kept = messages.filter(
+    (shown) => shown.dismissible && !(message.dismissible && shown.code === message.code),
+  );
+  return [...kept, message];
+}
+
 /** A participant, as the screens show it. */
 export interface ParticipantView {
   /** Opaque: the screens compare identifiers and never read them. */

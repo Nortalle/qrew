@@ -27,7 +27,7 @@ import type { MessageRouter } from './message-router.ts';
 import type { Ports } from './ports.ts';
 import type { SessionApi, StateListener, Unsubscribe } from './session-api.ts';
 import { viewOf } from './view-projection.ts';
-import type { MessageCode, StatusMessage, ViewState } from './view-state.ts';
+import { withMessage, type MessageCode, type StatusMessage, type ViewState } from './view-state.ts';
 import { wire } from './wiring.ts';
 
 const IDENTIFIER_BYTES = 16;
@@ -488,15 +488,18 @@ export class SessionLogic implements SessionApi, TransportListener, VisibilityLi
     return new ParticipantId(this.ports.random.bytes(IDENTIFIER_BYTES));
   }
 
-  /** A new message replaces the last one, except those that stay until dismissed. */
+  /** Tells a message (`withMessage`: which messages it replaces). */
   private tell(
     code: MessageCode,
     values: Readonly<Record<string, string>>,
     dismissible = false,
   ): void {
-    const id = this.nextMessage++;
-    const kept = this.messages.filter((message) => message.dismissible);
-    this.messages = [...kept, { id, code, values, dismissible }];
+    this.messages = withMessage(this.messages, {
+      id: this.nextMessage++,
+      code,
+      values,
+      dismissible,
+    });
   }
 
   private save(record: SavedRecord): void {

@@ -206,6 +206,28 @@ describe('SessionLogic, a follower whose log is repaired', () => {
     expect(codes()).toEqual(['participantDisconnected']);
   });
 
+  it('SC-28, DR-03: a second `actionsLost` replaces the first, with a new identifier, so that it is told again and one Dismiss removes it', async () => {
+    const { world, ana, ben, chloe } = await sessionWith(3);
+    arrives(world, ben, ana, Epoch.FIRST, {
+      t: 'Entry',
+      body: bensAction(ben, lastOf(ben).n + 1, chloe),
+    });
+    await world.pass(HEARTBEAT_INTERVAL);
+    const first = ben.shown()?.messages.at(-1) ?? fail('expected a message');
+    expect(first).toMatchObject({ code: 'actionsLost', dismissible: true });
+    arrives(world, ben, ana, Epoch.FIRST, {
+      t: 'Entry',
+      body: bensAction(ben, lastOf(ben).n + 1, chloe),
+    });
+    await world.pass(HEARTBEAT_INTERVAL);
+    const messages = ben.shown()?.messages ?? [];
+    expect(messages.map(({ code }) => code)).toEqual(['actionsLost']);
+    const [second] = messages;
+    expect(second?.id).not.toBe(first.id);
+    ben.logic.dismissMessage(second?.id ?? fail('expected a message'));
+    expect(ben.shown()?.messages).toEqual([]);
+  });
+
   it('SC-22: an entry after one refused as diverged is kept aside until the resync, not applied on the diverged log', async () => {
     const { world, ana, ben, chloe } = await sessionWith(3);
     const before = lastOf(ben).n;

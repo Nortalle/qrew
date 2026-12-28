@@ -16,10 +16,11 @@ import {
   type StatusIcon,
   StatusMessage,
 } from '@qrew/ui-kit';
-import { Fragment, useId } from 'react';
+import { Fragment, useId, useState } from 'react';
 import type { RegisteredApp } from '../apps.ts';
 import { appMessage, m } from '../i18n/index.ts';
 import { LanguageSelect } from './language-select.tsx';
+import { NO_SLOTS, placeMessages, sameSlots, type StatusSlot } from './status-slots.ts';
 import { usePageTitle } from './use-page-title.ts';
 
 export interface SessionScreenProps {
@@ -101,23 +102,39 @@ export function SessionScreen({ api, state, app }: SessionScreenProps) {
   const participants = state.participants.map(toAppParticipant);
   const own = state.participants.find(({ isLocal }) => isLocal);
   const local = own === undefined ? undefined : toAppParticipant(own);
-  // A message that stays until dismissed keeps the status region; newer messages show below it (SC-28, DR-03).
+  // A message that stays until dismissed shows first, newer messages below it (SC-28, DR-03); none
+  // moves to another region at a dismissal, so that a dismissal announces nothing (status-slots.ts).
   const kept = state.messages.filter(({ dismissible }) => dismissible);
   const latest = state.messages.filter(({ dismissible }) => !dismissible).at(-1);
-  const [first, ...more] = kept;
-  const above = cutOff ? undefined : first;
-  const between = cutOff ? kept : more;
-  const below = cutOff || first !== undefined ? latest : undefined;
+  // The regions of the last render, kept as state; placing again what it placed changes nothing.
+  const [placed, setPlaced] = useState(NO_SLOTS);
+  const slots = placeMessages(
+    placed,
+    cutOff,
+    // One region per kind that stays: the discarded actions, then the lost ones (SC-28, DR-03).
+    kept.map(({ id, code }) => ({ id, slot: code === 'actionsLost' ? 'kept2' : 'kept1' })),
+    latest?.id,
+  );
+  if (!sameSlots(slots, placed)) setPlaced(slots);
   const dismiss = (id: number) => {
     api.dismissMessage(id);
     // Dismissing moves the focus to the h1 (mockups, Status messages).
     document.getElementById(heading)?.focus();
   };
-  const dismissible = (message: Message) => ({
-    icon: messageIcons[message.code],
-    dismissLabel: m.dismiss_message(),
-    onDismiss: () => dismiss(message.id),
-  });
+  // A region's props and text: its message, with a Dismiss button if it stays, or nothing.
+  const region = (slot: StatusSlot) => {
+    const message = state.messages.find(({ id }) => id === slots[slot]);
+    if (message === undefined) return { props: {}, text: undefined };
+    const icon = messageIcons[message.code];
+    const props = message.dismissible
+      ? { icon, dismissLabel: m.dismiss_message(), onDismiss: () => dismiss(message.id) }
+      : { icon };
+    return { props, text: announced(message) };
+  };
+  const status = region('status');
+  const kept1 = region('kept1');
+  const kept2 = region('kept2');
+  const below = region('below');
   usePageTitle(cutOff ? m.disconnected_title() : name);
   return (
     <ScreenLayout
@@ -145,30 +162,23 @@ export function SessionScreen({ api, state, app }: SessionScreenProps) {
       }
     >
       <ScreenHeading id={heading}>{name}</ScreenHeading>
-      {/* One status region in both states, whose text changes, so that each change is announced (I-14). */}
+      {/* Four status regions, always in the page and empty when unused, so that each message is
+          told by a text change in a region already there (I-14). The first holds sc-23-disconnected's
+          status in place, or the first message, or what the app waits for. */}
       {cutOff ? (
         <StatusMessage icon="brokenLink">{m.disconnected_status()}</StatusMessage>
-      ) : above !== undefined ? (
-        <StatusMessage {...dismissible(above)}>{textOf(above)}</StatusMessage>
       ) : (
-        <StatusMessage {...(latest === undefined ? {} : { icon: messageIcons[latest.code] })}>
-          {latest === undefined
-            ? waiting
+        <StatusMessage {...status.props}>
+          {status.text ??
+            (waiting && latest === undefined && kept.length === 0
               ? m.waiting_needed({ count: missing })
-              : undefined
-            : announced(latest)}
+              : undefined)}
         </StatusMessage>
       )}
       {cutOff ? <p className="m-0">{m.disconnected_explanation()}</p> : null}
-      {between.map((message) => (
-        <StatusMessage key={message.id} {...dismissible(message)}>
-          {textOf(message)}
-        </StatusMessage>
-      ))}
-      {/* The messages told below a status that stays; empty otherwise, so that the first is announced. */}
-      <StatusMessage {...(below === undefined ? {} : { icon: messageIcons[below.code] })}>
-        {below === undefined ? undefined : announced(below)}
-      </StatusMessage>
+      <StatusMessage {...kept1.props}>{kept1.text}</StatusMessage>
+      <StatusMessage {...kept2.props}>{kept2.text}</StatusMessage>
+      <StatusMessage {...below.props}>{below.text}</StatusMessage>
       <Disclosure
         title={m.participants_summary({ count: state.participants.length })}
         // Alone in the session: "you" (sc-02-waiting); else how many are disconnected, if any (sc-17-session-running).
