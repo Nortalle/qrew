@@ -103,3 +103,12 @@
 - Not checked: the diagrams and mockups columns of the rows (unchanged in
   this slice but for `sc-13-versions-newcomer`, which the mockup table
   has); the end-to-end suites were not run again.
+
+## Producer's corrections
+
+| ID                        | Done                                                                                                                                                                                                                       |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| F1, F2, F3, F6, F14, F15  | Harness limits, the desktop scenarios and their check, Firefox's two shards, the end-of-slice times, reopened frames and status text nodes (`platform-06-test-strategy-harness-ci.md`).                                    |
+| F4, F5, F7, F10, F11, F13 | Every citing test file named in its row and section, the check failing otherwise; the titles named corrected; the planned rows and R-15 worded as asked (`platform-06-test-strategy-traceability.md`, `-r2.md`, `-r3.md`). |
+| F8, F9                    | `tests/e2e/shipped/reload.spec.ts` and the integration test of a return through a follower, in the same batch.                                                                                                             |
+| F12                       | Open: the general rule (every citing title listed, parameterised titles as written with their cases) is the maintainer's choice; 36 stale and 124 unlisted citations remain on lines that the batch did not change.        |
